@@ -2,6 +2,7 @@
 //! abstraction layers into one generative no-limit Hold'em game.
 
 use crate::betting::BettingMenu;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nlh::{combo_cards, rank_of};
@@ -22,6 +23,13 @@ use economics::icm::PreparedIcm;
 use economics::{CompiledRake, RakeConfig, UtilityConfig};
 
 const ICM_TERMINAL_CACHE_ENTRIES: usize = 65_536;
+
+#[derive(Default)]
+struct IcmCacheCounters {
+    hits: AtomicU64,
+    misses: AtomicU64,
+    entries: AtomicU64,
+}
 
 /// Only tree diagnostics pay for matches at elided turns. Normal traversal
 /// passes BettingConfig directly, with no recording scan or atomic writes.
@@ -53,6 +61,7 @@ enum UtilityRuntime {
     TournamentIcm {
         calculator: Arc<PreparedIcm>,
         terminal_cache: Arc<Mutex<FxHashMap<[u64; MAX_SEATS], SeatVec<f64>>>>,
+        counters: Arc<IcmCacheCounters>,
     },
 }
 
@@ -105,6 +114,7 @@ impl<A: MultiwayAbstraction> HoldemGame<A> {
                 UtilityRuntime::TournamentIcm {
                     calculator: Arc::new(calculator),
                     terminal_cache: Arc::new(Mutex::new(FxHashMap::default())),
+                    counters: Arc::new(IcmCacheCounters::default()),
                 }
             }
         };
@@ -266,13 +276,21 @@ impl<A: MultiwayAbstraction> HoldemGame<A> {
         }
     }
 
-    /// Experimental L0 supports chip EV only; reject ICM before expanding a tree.
-    pub(crate) fn require_l0_chip_ev(&self) -> anyhow::Result<()> {
-        anyhow::ensure!(
-            matches!(self.utility, UtilityRuntime::ChipEv),
-            "ICM is handled in S4-1b"
-        );
-        Ok(())
+    /// Whether terminal utility is measured in chips rather than tournament prizes.
+    pub fn is_chip_ev(&self) -> bool {
+        matches!(self.utility, UtilityRuntime::ChipEv)
+    }
+
+    /// ICM terminal cache hits, misses and current entries; absent for chip EV.
+    pub fn icm_cache_stats(&self) -> Option<(u64, u64, u64)> {
+        match &self.utility {
+            UtilityRuntime::ChipEv => None,
+            UtilityRuntime::TournamentIcm { counters, .. } => Some((
+                counters.hits.load(Ordering::Relaxed),
+                counters.misses.load(Ordering::Relaxed),
+                counters.entries.load(Ordering::Relaxed),
+            )),
+        }
     }
 
     /// Bake an ordering through the same settlement and utility path as solving.
@@ -371,13 +389,26 @@ impl<A: MultiwayAbstraction> HoldemGame<A> {
     }
 
     fn utilities(&self, settlement: &Settlement) -> Result<SeatVec<f64>, HoldemGameError> {
+        self.stack_utilities(&settlement.final_stacks)
+    }
+
+    /// The seats' utilities with `final_stacks`, as a settlement that leaves them gives.
+    pub(crate) fn l0_stack_utilities(&self, final_stacks: &[u64]) -> anyhow::Result<Vec<f64>> {
+        let stacks = SeatVec::try_new(final_stacks.iter().map(|&raw| MwChips(raw)).collect())?;
+        Ok(self.stack_utilities(&stacks)?.iter().copied().collect())
+    }
+
+    fn stack_utilities(
+        &self,
+        final_stacks: &SeatVec<MwChips>,
+    ) -> Result<SeatVec<f64>, HoldemGameError> {
         match &self.utility {
             UtilityRuntime::ChipEv => Ok(SeatVec::try_new(
                 self.config
                     .seats
                     .seats()
                     .map(|seat| {
-                        (settlement.final_stacks[seat].raw() as f64
+                        (final_stacks[seat].raw() as f64
                             - self.config.seats[seat].starting_stack.raw() as f64)
                             / self.config.nominal_big_blind.raw() as f64
                     })
@@ -387,9 +418,10 @@ impl<A: MultiwayAbstraction> HoldemGame<A> {
             UtilityRuntime::TournamentIcm {
                 calculator,
                 terminal_cache,
+                counters,
             } => {
                 let mut key = [0u64; MAX_SEATS];
-                for (slot, stack) in key.iter_mut().zip(&settlement.final_stacks) {
+                for (slot, stack) in key.iter_mut().zip(final_stacks) {
                     *slot = stack.raw();
                 }
                 let cached = {
@@ -399,14 +431,19 @@ impl<A: MultiwayAbstraction> HoldemGame<A> {
                     cache.get(&key).cloned()
                 };
                 if let Some(cached) = cached {
+                    counters.hits.fetch_add(1, Ordering::Relaxed);
                     return Ok(cached);
                 }
-                let deltas = calculator.terminal_delta(&settlement.final_stacks)?;
+                counters.misses.fetch_add(1, Ordering::Relaxed);
+                let deltas = calculator.terminal_delta(final_stacks)?;
                 let mut cache = terminal_cache
                     .lock()
                     .map_err(|_| HoldemGameError::IcmCachePoisoned)?;
-                if cache.len() < ICM_TERMINAL_CACHE_ENTRIES {
-                    cache.entry(key).or_insert_with(|| deltas.clone());
+                if cache.len() < ICM_TERMINAL_CACHE_ENTRIES
+                    && let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(key)
+                {
+                    entry.insert(deltas.clone());
+                    counters.entries.fetch_add(1, Ordering::Relaxed);
                 }
                 drop(cache);
                 Ok(deltas)
@@ -1112,6 +1149,7 @@ mod tests {
             big_blind: MwChips(1_000),
             street: Street::River,
             street_active_players: [3; 4],
+            flop_players: 3,
             to_act: None,
             bet_to_match: MwChips::ZERO,
             last_full_raise: MwChips(1_000),
@@ -1300,6 +1338,7 @@ mod tests {
             big_blind: MwChips(1_000),
             street: Street::River,
             street_active_players: [non_folded; 4],
+            flop_players: non_folded,
             to_act: None,
             bet_to_match: MwChips::ZERO,
             last_full_raise: MwChips(1_000),

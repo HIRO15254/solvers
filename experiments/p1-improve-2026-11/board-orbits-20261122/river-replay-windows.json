@@ -1,0 +1,180 @@
+{
+  "baseline": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "bridge_sha256": "0727ddfa7392a3f63d80307e5b688b9efa30dde694338051c61c1fbb4ba21c11",
+  "bridge_source_sha256": "c8a1f04b018bf030bdb0db4797931e4f9a446c01133cdc680a7ce3f6dd46beaf",
+  "planner_sha256": "48c91bd0f48c3f383f93d8baf92eebe9edf5f38c3a5bf99ecf0d90206dfb583f",
+  "config_sha256": "1bdff4f15545da53f7ab7a759dae856c9ea96eecbee50223a733dd5d9ae8a7fe",
+  "input_board_list_sha256": "93b49164471a7f15e3797a4e8c457b7e98d164c40bc170744da5fafcf906eb57",
+  "plan": {
+    "suit_order": "cdhs",
+    "group": [
+      [
+        0,
+        1,
+        2,
+        3
+      ],
+      [
+        0,
+        2,
+        1,
+        3
+      ],
+      [
+        1,
+        0,
+        2,
+        3
+      ],
+      [
+        1,
+        2,
+        0,
+        3
+      ],
+      [
+        2,
+        0,
+        1,
+        3
+      ],
+      [
+        2,
+        1,
+        0,
+        3
+      ]
+    ],
+    "iterations": 48,
+    "check_every": 48,
+    "threads": 1,
+    "representatives": [
+      {
+        "input_index": 0,
+        "multiplicity": 2
+      }
+    ],
+    "original": [
+      {
+        "board": "9s 7h 2d 3c Kh",
+        "representative": 0,
+        "forward": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "inverse": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "board": "7d 2c 9s 3h Kd",
+        "representative": 0,
+        "forward": [
+          1,
+          2,
+          0,
+          3
+        ],
+        "inverse": [
+          2,
+          0,
+          1,
+          3
+        ]
+      }
+    ]
+  },
+  "source_hands_by_seat": [
+    12,
+    18
+  ],
+  "compatible_pair_mass": [
+    148.50000114440917,
+    148.50000114440917
+  ],
+  "pair_counts_block_win_tie_loss": [
+    0,
+    36,
+    0,
+    180
+  ],
+  "mapped_action_nodes": 6,
+  "mapped_terminal_payoff_cells": 1944,
+  "source_training_iterations": 48,
+  "replay_iterations": [
+    0,
+    0
+  ],
+  "source_profile_sha256": "0e4b48616fc4b5fa4c3688d6a2ae0548e70f9fb97bacbe53370f0315f9e058c8",
+  "mapped_profile_sha256": "ba4a4a708d0a59a195df0506f29632a1a710860ae53ce7ec5acf029ee4817b1f",
+  "installed_probabilities_compared": 210,
+  "installed_probabilities_unequal": 0,
+  "max_installed_probability_abs_diff": 0.0,
+  "source_replay_vs_training_abs_delta_bb": {
+    "ev_bb": [
+      0.0,
+      0.0
+    ],
+    "br_by_seat_bb": [
+      0.0,
+      0.0
+    ],
+    "gain_bb": [
+      0.0,
+      0.0
+    ]
+  },
+  "source_replay": {
+    "br_by_seat_bb": [
+      9.157982729490755e-06,
+      5.000167749846138
+    ],
+    "ev_bb": [
+      -0.00015868869677637676,
+      5.000158842463872
+    ],
+    "gain_bb": [
+      0.0001678466795058675,
+      9.061149361944132e-06
+    ],
+    "half_nashconv_pct_pot": 0.0017690782886781165,
+    "p0_lower_bb": -0.0001677498461383209,
+    "p0_upper_bb": 9.157982729490755e-06
+  },
+  "member_replay": {
+    "br_by_seat_bb": [
+      9.157982729490755e-06,
+      5.000167749846138
+    ],
+    "ev_bb": [
+      -0.00015868869677637676,
+      5.000158842463872
+    ],
+    "gain_bb": [
+      0.0001678466795058675,
+      9.061149361944132e-06
+    ],
+    "half_nashconv_pct_pot": 0.0017690782886781165,
+    "p0_lower_bb": -0.0001677498461383209,
+    "p0_upper_bb": 9.157982729490755e-06
+  },
+  "replay_absolute_delta_bb": {
+    "ev_bb": [
+      0.0,
+      0.0
+    ],
+    "br_by_seat_bb": [
+      0.0,
+      0.0
+    ],
+    "gain_bb": [
+      0.0,
+      0.0
+    ]
+  }
+}

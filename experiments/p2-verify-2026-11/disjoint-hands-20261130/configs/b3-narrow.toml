@@ -1,0 +1,83 @@
+# examples/bench/6max_20bb_checkdown.toml with the same partial starting range at every seat (286 of the 1,326
+# hands): the yardstick of the card models on narrow ranges.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 6
+
+[table.stacks]
+BTN = 20.0
+SB = 20.0
+BB = 20.0
+UTG = 20.0
+HJ = 20.0
+CO = 20.0
+
+[economics]
+kind = "cash"
+
+[ranges]
+BTN = "22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo"
+SB = "22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo"
+BB = "22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo"
+UTG = "22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo"
+HJ = "22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo"
+CO = "22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo"
+
+[tree]
+script = '''
+preflop, flop, turn, river {
+  add bet [a]
+  add raise [a]
+}
+preflop when unopened { replace raise [2.5x, a] }
+preflop when !unopened { replace raise [3x, a] }
+flop when unopened { replace bet [50%, a] }
+flop when !unopened { replace raise [75%, a] }
+turn when unopened { replace bet [50%, a] }
+turn when !unopened { replace raise [75%, a] }
+river when unopened { replace bet [50%, a] }
+river when !unopened { replace raise [75%, a] }
+preflop when unopened { remove call }
+preflop when unopened { replace raise [2.5x, a] }
+preflop when aggressions >= 1 { replace raise [3x, a] }
+preflop when aggressions >= 3 { remove raise }
+flop, turn, river when players >= 2 { checkdown }
+'''
+
+[solver]
+kind = "range-vector"
+seed = 0
+opponent_exploration = 0.0
+batch_sweeps = 1
+
+[solver.discount]
+kind = "none"
+
+[solver.pruning]
+kind = "none"
+
+[solver.abstraction]
+kind = "ehs2-percentile"
+
+[solver.abstraction.buckets]
+flop = 32
+turn = 32
+river = 32
+
+[solver.stop]
+target = 1000000.0
+check_every_sweeps = 15000
+confirmations = 1000000
+evaluation_samples = 4096
+deviator_traversals = 20000
+max_sweeps = 30000
+
+[run]
+threads = 8
+memory = "48GiB"
+max_time = "15m"
+checkpoint_interval = "5m"
+
+[output]
+probability_encoding = "u16"

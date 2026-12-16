@@ -72,7 +72,7 @@ fn main() -> Result<()> {
         l0::game_from_config(&std::fs::read_to_string(source)?, source)?
     };
     let start = Instant::now();
-    let tree = Tree::build_with(&game, l0::FlopLeaves::Checkdown)?;
+    let tree = Tree::build_with(&game, l0::FlopValues::CHECKDOWN)?;
     if tree.flop_leaves > 0 {
         println!("Postflop menus evaluated in L0 Checkdown mode.");
     }
@@ -135,9 +135,10 @@ fn main() -> Result<()> {
     let start = Instant::now();
     let evaluation = pool.install(|| l0::evaluate(&tree, &profile, &model))?;
     let evaluation_seconds = start.elapsed().as_secs_f64();
+    let unit = if game.is_chip_ev() { "bb" } else { "prizes" };
     for s in &evaluation.seats {
         println!(
-            "{}: value {:.9}, BR {:.9}, gain {:.9} bb; defaulted mass {:.6}; reach k {:?}",
+            "{}: value {:.9}, BR {:.9}, gain {:.9} {unit}; defaulted mass {:.6}; reach k {:?}",
             s.name,
             s.value,
             s.best_response,
@@ -147,7 +148,7 @@ fn main() -> Result<()> {
         );
     }
     println!(
-        "NashConv {:.9} bb; evaluation {evaluation_seconds:.3}s; phases {:?}",
+        "NashConv {:.9} {unit}; evaluation {evaluation_seconds:.3}s; phases {:?}",
         evaluation.nash_conv, evaluation.timings
     );
     for warning in &evaluation.warnings {
@@ -166,7 +167,7 @@ fn main() -> Result<()> {
             "tables": {"t2": {"file": "t2-v1.bin", "payload_blake3": t2.payload_hash().to_hex().as_str()}, "t3": {"file": format!("t3-v1-n{t3_samples}-seed{t3_seed}.bin"), "payload_blake3": t3.payload_hash().to_hex().as_str(), "samples": t3_samples, "seed": t3_seed}},
             "k4": {"samples": options.k4_samples, "seed": options.seed},
             "terminals": {"counts_by_k": tree.terminal_counts()},
-            "seats": evaluation.seats, "nash_conv": evaluation.nash_conv, "units": "bb", "warnings": evaluation.warnings,
+            "seats": evaluation.seats, "nash_conv": evaluation.nash_conv, "units": unit, "warnings": evaluation.warnings,
             "timings": {"tables": tables_seconds, "tree": tree_seconds, "profile": profile_seconds, "evaluation": evaluation_seconds, "phases": evaluation.timings}
         });
         write_json(&path, &result)?;

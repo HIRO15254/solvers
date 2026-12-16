@@ -1,0 +1,22 @@
+schema = "solvers.nlh/v1"
+[table]
+players = 2
+stack = 8
+[economics]
+kind = "cash"
+[spot]
+line = "BTN r2.5, BB c / BB x, BTN x / BB x, BTN x"
+board = "9s 7h 2d 3c Kh"
+[ranges]
+BTN = "AA,AKs:0.4,AsKs:0.2,QQ,76s:0.25"
+BB = "JJ,T9s:0.6,98s"
+[tree]
+script = '''river { replace bet [1bb] replace raise [a] }'''
+[solver]
+storage = "f32"
+iso_merging = false
+[solver.stop]
+max_iterations = 48
+check_every = 48
+[run]
+threads = 1

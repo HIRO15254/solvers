@@ -17,16 +17,26 @@ pub(crate) fn validate(
 ) -> Result<()> {
     let p = prepare(raw, path)?;
     let mut summary = p.document.summary();
-    let measured = if with_resources {
+    let trunk_resources = if with_resources && p.lowered.trunk.is_some() {
+        Some(mw_preflop::trunk_run::preflight(&p.lowered)?)
+    } else {
+        None
+    };
+    if trunk_resources.is_none() {
+        mw_preflop::trunk_run::validate_providers(&p.lowered)?;
+    }
+    let measured = if with_resources && p.lowered.trunk.is_none() {
         Some(resources(&p)?)
     } else {
         None
     };
     let rule_hit_status = match &measured {
         None => {
-            summary.warnings.push(
-                "unused tree rules not checked; use validate --resources to check them".into(),
-            );
+            summary.warnings.push(if p.lowered.trunk.is_some() {
+                "unused tree rules not checked by trunk preflight".into()
+            } else {
+                "unused tree rules not checked; use validate --resources to check them".into()
+            });
             "not-checked"
         }
         Some((r, hits)) if r.complete => {
@@ -75,6 +85,9 @@ pub(crate) fn validate(
                 "mode": if i.quadrature_nodes.is_some() { "quadrature" } else { "exact" },
                 "quadratureNodes": i.quadrature_nodes})),
         });
+    }
+    if let Some(resources) = trunk_resources {
+        value["resources"] = serde_json::to_value(resources)?;
     }
     if show {
         value["effectiveConfig"] = serde_json::to_value(&effective_value)?;
@@ -166,7 +179,17 @@ pub(crate) fn solve(
 ) -> Result<()> {
     let raw = super::p1::overrides(raw, threads, memory, max_time, None)?;
     let p = prepare(&raw, path)?;
-    check_resources(&p)?;
+    if p.lowered.trunk.is_some() {
+        let resources = mw_preflop::trunk_run::preflight(&p.lowered)?;
+        println!("tree: nodes={}", resources.tree_nodes);
+        println!(
+            "memory estimate: required={} limit={}",
+            resources.required_bytes, resources.limit_bytes
+        );
+        mw_preflop::trunk_run::check_memory_limit(&resources)?;
+    } else {
+        check_resources(&p)?;
+    }
     crate::run_dir::create_or_adopt(out)?;
     execute(p, out, None, false)
 }
@@ -179,8 +202,9 @@ pub(crate) fn resume(
     threads: Option<usize>,
     memory: Option<&str>,
     max_time: Option<&str>,
+    max_iterations: Option<u64>,
     max_sweeps: Option<u64>,
-    target: Option<f64>,
+    target: Option<&str>,
     samples: Option<u64>,
     cadence: Option<u64>,
     interval: Option<&str>,
@@ -199,7 +223,19 @@ pub(crate) fn resume(
     if doc["solver"]["stop"].as_table_like().is_none() {
         bail!("NLH002: solver.stop: expected a table");
     }
+    let trunk = doc["solver"]
+        .get("kind")
+        .and_then(toml_edit::Item::as_str)
+        .unwrap_or("trunk")
+        == "trunk";
+    if trunk && (max_sweeps.is_some() || samples.is_some() || cadence.is_some()) {
+        bail!("NLH003: legacy solver overrides cannot be used with trunk");
+    }
+    if !trunk && max_iterations.is_some() {
+        bail!("NLH003: --max-iterations requires solver.kind = \"trunk\"");
+    }
     for (key, value) in [
+        ("max_iterations", max_iterations),
         ("max_sweeps", max_sweeps),
         ("evaluation_samples", samples),
         ("check_every_sweeps", cadence),
@@ -209,20 +245,40 @@ pub(crate) fn resume(
         }
     }
     if let Some(value) = target {
-        doc["solver"]["stop"]["target"] = toml_edit::value(value);
+        doc["solver"]["stop"]["target"] = if trunk {
+            toml_edit::value(value)
+        } else {
+            toml_edit::value(
+                value
+                    .parse::<f64>()
+                    .map_err(|_| anyhow::anyhow!("NLH003: legacy stop target must be a number"))?,
+            )
+        };
     }
     let p = prepare(&doc.to_string(), Path::new("run.toml"))?;
-    check_resources(&p)?;
+    if p.lowered.trunk.is_some() {
+        let resources = mw_preflop::trunk_run::preflight(&p.lowered)?;
+        mw_preflop::trunk_run::check_memory_limit(&resources)?;
+        if let Some(limit) = max_iterations {
+            let (phase, iteration) = mw_preflop::trunk_run::checkpoint_iteration(checkpoint)?;
+            if phase == mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass && limit < iteration
+            {
+                bail!("NLH003: --max-iterations is below the checkpoint iteration ({iteration})");
+            }
+        }
+    } else {
+        check_resources(&p)?;
+        // Check legacy compatibility before creating/writing a fork directory.
+        let session = mw_preflop::prepare::build_typed_session(
+            p.lowered.clone(),
+            p.effective.clone(),
+            Some(checkpoint),
+            crate::cache::root().as_deref(),
+            &mut crate::multiway_solve::print_abstraction,
+        )?;
+        drop(session);
+    }
     let directory = out.unwrap_or_else(|| checkpoint.parent().unwrap_or(Path::new(".")));
-    // Check compatibility before creating/writing a fork directory.
-    let session = mw_preflop::prepare::build_typed_session(
-        p.lowered.clone(),
-        p.effective.clone(),
-        Some(checkpoint),
-        crate::cache::root().as_deref(),
-        &mut crate::multiway_solve::print_abstraction,
-    )?;
-    drop(session);
     if out.is_some() {
         crate::run_dir::create_or_adopt(directory)?;
     } else {
@@ -235,6 +291,15 @@ pub(crate) fn resume(
     };
     if out.is_some() {
         std::fs::copy(checkpoint, &active_checkpoint)?;
+        if p.lowered.trunk.is_some() {
+            let source = checkpoint
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join(runfiles::RUN_PASS1_PROFILE_FILE);
+            if source.is_file() {
+                std::fs::copy(source, directory.join(runfiles::RUN_PASS1_PROFILE_FILE))?;
+            }
+        }
     }
     execute(p, directory, Some(&active_checkpoint), target.is_some())
 }
@@ -269,6 +334,9 @@ fn execute(p: Prepared, directory: &Path, checkpoint: Option<&Path>, reset: bool
             command,
         )?
     };
+    if p.lowered.trunk.is_some() {
+        return execute_trunk(p, &paths, checkpoint, hash, recorder);
+    }
     let config = p.lowered;
     let outcome = if let Some(checkpoint) = checkpoint {
         crate::multiway_solve::resume_observed(
@@ -300,6 +368,132 @@ fn execute(p: Prepared, directory: &Path, checkpoint: Option<&Path>, reset: bool
     };
     let completion = crate::run_dir::completion_status(directory);
     recorder.finish(outcome, completion)
+}
+
+fn execute_trunk(
+    p: Prepared,
+    paths: &crate::run_dir::RunPaths,
+    checkpoint: Option<&Path>,
+    hash: [u8; 32],
+    mut recorder: crate::run_dir::RunRecorder,
+) -> Result<()> {
+    use mw_preflop::trunk_run::TrunkRunObservation;
+    use std::io::Write;
+    use std::sync::atomic::Ordering;
+
+    let cache = crate::cache::root();
+    let request = mw_preflop::run::RunRequest {
+        raw_config: &p.effective,
+        config: p.lowered,
+        output: Some(&paths.directory),
+        metrics_path: Some(&paths.progress),
+        checkpoint_path: Some(&paths.checkpoint),
+        config_hash: hash,
+        mwsol_path: Some(&paths.solution),
+        cancel: Some(&crate::CLI_CANCEL),
+        cache_root: cache.as_deref(),
+        emit_progress: true,
+    };
+    let mut progress = match runfiles::open_jsonl_append(&paths.progress) {
+        Ok(progress) => progress,
+        Err(error) => return recorder.finish(Err(error.into()), None),
+    };
+    let mut observer = |observation: TrunkRunObservation| -> Result<()> {
+        match observation {
+            TrunkRunObservation::ValueRefresh(refresh) => {
+                let message = format!(
+                    "leaf3 refresh iteration={} solved={} fallbacks={} seconds={:.3}{}",
+                    refresh.iteration,
+                    refresh.solved_leaves,
+                    refresh.fallback_leaves,
+                    refresh.seconds,
+                    if refresh.interrupted {
+                        " (interrupted)"
+                    } else {
+                        ""
+                    }
+                );
+                println!("{message}");
+                let _ = recorder
+                    .events_mut()
+                    .info(runfiles::RunEventPayload::Notice { message });
+            }
+            TrunkRunObservation::Progress { metrics } => {
+                serde_json::to_writer(&mut progress, &metrics)?;
+                writeln!(progress)?;
+                progress.flush()?;
+                println!(
+                    "iter={} nash_conv={} auxiliary_nash_conv={}",
+                    metrics.iteration, metrics.nash_conv, metrics.auxiliary_nash_conv
+                );
+            }
+            TrunkRunObservation::Checkpoint {
+                phase: _,
+                iteration,
+            } => {
+                let _ = recorder
+                    .events_mut()
+                    .info(runfiles::RunEventPayload::Checkpoint { sweeps: iteration });
+            }
+            TrunkRunObservation::Phase {
+                phase,
+                slots,
+                storage_bytes,
+            } => {
+                println!("storage: phase={phase:?} slots={slots} bytes={storage_bytes}");
+            }
+            TrunkRunObservation::Tables {
+                table,
+                cached,
+                elapsed_secs,
+            } => {
+                println!(
+                    "tables: {table} {} in {elapsed_secs:.2}s",
+                    if cached { "loaded" } else { "built" }
+                );
+            }
+        }
+        Ok(())
+    };
+    let result = mw_preflop::trunk_run::product_run(request, checkpoint, &mut observer);
+    match result {
+        Ok(result) => {
+            let persisted = serde_json::to_vec_pretty(&result)
+                .map_err(anyhow::Error::from)
+                .and_then(|json| crate::multiway_solve::write_atomic(&paths.result, &json));
+            if let Err(error) = persisted {
+                return recorder.finish(Err(error), None);
+            }
+            print!(
+                "done: iterations={} wall={:.2}s status={}",
+                result.iterations, result.wall_secs, result.status
+            );
+            if let Some(evaluation) = &result.evaluation {
+                for seat in &evaluation.seats {
+                    print!(
+                        " ev_p{}={} gain_p{}={}",
+                        seat.seat, seat.value, seat.seat, seat.gain
+                    );
+                }
+                print!(
+                    " nash_conv={} auxiliary_nash_conv={}",
+                    evaluation.nash_conv, evaluation.auxiliary_nash_conv
+                );
+            }
+            println!();
+            if paths.solution.is_file() {
+                println!("sol: wrote {}", paths.solution.display());
+            }
+            if result.status == "cancelled" {
+                crate::CLI_EXIT_CODE.store(130, Ordering::SeqCst);
+            }
+            let _ = recorder.events_mut().info(runfiles::RunEventPayload::Stop {
+                reason: result.status.clone(),
+            });
+            recorder.finish(Ok(()), Some(result.status))
+        }
+        Err(error) => recorder.finish(Err(error), None),
+    }
 }
 
 #[cfg(test)]

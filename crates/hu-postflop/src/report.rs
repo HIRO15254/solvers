@@ -1,6 +1,6 @@
 //! Multi-board P1 computation returning typed report rows.
+use crate::equity::report_oop_equity;
 use crate::prepare;
-use crate::range_equity;
 use crate::run;
 use anyhow::Result;
 use hu_engine::{F32Storage, I16Storage, MixedStorage, Storage};
@@ -73,7 +73,7 @@ pub fn compute(
 }
 fn board_row<S: Storage>(p: &prepare::Prepared, cancel: &AtomicBool) -> Result<BoardRow> {
     let start = Instant::now();
-    let (solver, index, (ev, expl), _) = run::query::<S>(p, None, None, cancel)?;
+    let (solver, labels, (ev, expl)) = run::query_report::<S>(p, cancel)?;
     let elapsed = start.elapsed();
     let tree = &solver.game().tree;
     let sref = tree.storage_ref(tree.node(0));
@@ -89,8 +89,8 @@ fn board_row<S: Storage>(p: &prepare::Prepared, cancel: &AtomicBool) -> Result<B
         hands.expand(Player::P0, &solver.game().root_ranges[Player::P0]),
         hands.expand(Player::P1, &solver.game().root_ranges[Player::P1]),
     );
-    let equity = range_equity(&p.config.board, &global);
-    let equity = hands.compact(Player::P0, &equity[Player::P0]);
+    let equity = report_oop_equity(&p.config.board, &global);
+    let equity = hands.compact(Player::P0, &equity);
     let total: f64 = weights.iter().map(|&w| w as f64).sum();
     let equity = if total > 0.0 {
         weights
@@ -117,14 +117,7 @@ fn board_row<S: Storage>(p: &prepare::Prepared, cancel: &AtomicBool) -> Result<B
         nash_conv: expl[Player::P0] + expl[Player::P1],
         ev: [ev[Player::P0], ev[Player::P1]],
         oop_equity: equity,
-        labels: crate::index::TreeView {
-            tree,
-            index: &index,
-        }
-        .actions(0)
-        .into_iter()
-        .map(str::to_string)
-        .collect(),
+        labels,
         frequencies: freqs,
     })
 }

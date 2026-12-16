@@ -21,6 +21,116 @@ fn config(players: usize, straddles: &str, script: &str) -> String {
 }
 
 #[test]
+fn trunk_values_defaults_and_explicit_options_round_trip() {
+    use mw_preflop::trunk::l0::FlopProvider::{Checkdown, Joint, Solve};
+
+    let raw = config(3, "[]", "flop, turn, river { checkdown }");
+    let defaults = lower(&raw).trunk.unwrap().values;
+    assert_eq!(
+        (defaults.two_way, defaults.three_way, defaults.four_plus),
+        (Joint, Solve, Checkdown)
+    );
+    assert_eq!(
+        defaults.solve,
+        input::ValueSolve {
+            flops: 128,
+            training_deals: 2_000_000,
+            value_deals: 4_000,
+            refresh_every: 100,
+            refresh_until: 1000,
+            seed: 0,
+        }
+    );
+
+    let raw = raw
+        + "[solver.values]\nthree_way = 'checkdown'\n[solver.values.solve]\nflops = 2\nseed = 17\n";
+    let doc = document(&raw);
+    let effective = doc.normalize(&P2Sections).unwrap();
+    assert!(effective.contains("[solver.values]\n"));
+    assert!(effective.contains("[solver.values.solve]\n"));
+    assert_eq!(
+        document(&effective).normalize(&P2Sections).unwrap(),
+        effective
+    );
+    let configured = lower(&effective).trunk.unwrap().values;
+    assert_eq!(configured.three_way, Checkdown);
+    assert_eq!(
+        configured.solve,
+        input::ValueSolve {
+            flops: 2,
+            seed: 17,
+            ..defaults.solve
+        }
+    );
+}
+
+#[test]
+fn trunk_value_diagnostics_name_the_full_key() {
+    use spot::Code::{NLH002, NLH003};
+    let base = config(3, "[]", "flop, turn, river { checkdown }");
+    for (input, code, key, message) in [
+        (
+            "[solver.values]\ntwo_way = 'checkdown'",
+            NLH003,
+            "solver.values.two_way",
+            "joint",
+        ),
+        (
+            "[solver.values]\nthree_way = 'joint'",
+            NLH003,
+            "solver.values.three_way",
+            "solve or checkdown",
+        ),
+        (
+            "[solver.values]\nfour_plus = 'solve'",
+            NLH003,
+            "solver.values.four_plus",
+            "checkdown",
+        ),
+        (
+            "[solver.values]\nturn = 'joint'",
+            NLH002,
+            "solver.values.turn",
+            "unknown key",
+        ),
+        (
+            "[solver.values.solve]\nbuckets = 8",
+            NLH002,
+            "solver.values.solve.buckets",
+            "unknown key",
+        ),
+        (
+            "[solver.values.solve]\nseed = -1",
+            NLH003,
+            "solver.values.solve.seed",
+            "nonnegative",
+        ),
+    ] {
+        let doc = document(&format!("{base}{input}\n"));
+        let error = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap_err();
+        assert_eq!(error.code, code);
+        assert_eq!(error.key.as_deref(), Some(key));
+        assert!(error.message.contains(message), "{error}");
+    }
+    for key in [
+        "flops",
+        "training_deals",
+        "value_deals",
+        "refresh_every",
+        "refresh_until",
+    ] {
+        let doc = document(&format!("{base}[solver.values.solve]\n{key} = 0\n"));
+        let error = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap_err();
+        assert_eq!(error.code, NLH003);
+        assert_eq!(
+            error.key.as_deref(),
+            Some(format!("solver.values.solve.{key}").as_str())
+        );
+        assert!(error.message.contains("positive"));
+    }
+}
+
+#[test]
 fn default_rake_unit_preserves_fingerprints() {
     use mw_preflop::solver::{ExternalSamplingGame, configuration_fingerprint_for_setup};
     let raw = config(3, "[]", "flop, turn, river { checkdown }")
@@ -127,7 +237,7 @@ fn spec_p2_example_defaults_normalize_idempotently_and_lower() {
         6,
         "[]",
         "preflop { when unopened { replace raise [2.5bb, a] remove call } when aggressions >= 1 { replace raise [3x, a] } } flop, turn, river { checkdown }",
-    ) + "[run]\nmemory = \"6GiB\"\nmax_time = \"12h\"\n";
+    ) + "[solver]\nkind = 'range-vector'\n[run]\nmemory = \"6GiB\"\nmax_time = \"12h\"\n";
     let doc = document(&raw);
     let normalized = doc.normalize(&P2Sections).unwrap();
     assert_eq!(
@@ -136,7 +246,7 @@ fn spec_p2_example_defaults_normalize_idempotently_and_lower() {
     );
     let parsed = document(&normalized);
     let settings = Settings::parse(&parsed.spot, &parsed.solver, &parsed.output).unwrap();
-    assert_eq!(settings.solver, input::Solver::default());
+    assert_eq!(settings.solver.kind, input::Kind::RangeVector);
     assert_eq!(settings.output, input::Output::default());
     for ordered in [
         &[
@@ -227,15 +337,34 @@ fn scriptless_tree_has_only_passive_actions_and_sb_one_is_supported() {
 #[test]
 fn product_owned_keys_and_values_have_nlh_diagnostics() {
     let base = config(6, "[]", "");
+    let legacy = |suffix: &str| {
+        if suffix.starts_with("[solver]\n") {
+            if suffix.contains("kind = 'single-hand'") {
+                suffix.to_owned()
+            } else {
+                suffix.replacen("[solver]\n", "[solver]\nkind = 'range-vector'\n", 1)
+            }
+        } else {
+            format!("[solver]\nkind = 'range-vector'\n{suffix}")
+        }
+    };
     for suffix in [
         "[solver]\niso_merging = true",
         "[output]\nsolution_streets = 'full'",
-        "[solver.stop]\nmax_iterations = 1",
     ] {
-        let doc = document(&(base.clone() + suffix));
+        let doc = document(&(base.clone() + &legacy(suffix)));
         let error = doc.normalize(&P2Sections).unwrap_err().to_string();
         assert!(
             error.contains("NLH002") && error.contains("this spot is solved by P2"),
+            "{error}"
+        );
+    }
+    for key in ["max_iterations", "check_every"] {
+        let suffix = format!("[solver.stop]\n{key} = 1");
+        let doc = document(&(base.clone() + &legacy(&suffix)));
+        let error = doc.normalize(&P2Sections).unwrap_err().to_string();
+        assert!(
+            error.contains("NLH003") && error.contains("requires solver.kind = \"trunk\""),
             "{error}"
         );
     }
@@ -245,7 +374,7 @@ fn product_owned_keys_and_values_have_nlh_diagnostics() {
         "[solver.pruning]\nthreshold = -1",
         "[solver.discount]\nkind = 'none'\nevery_sweeps = 1",
     ] {
-        let doc = document(&(base.clone() + suffix));
+        let doc = document(&(base.clone() + &legacy(suffix)));
         assert!(
             doc.normalize(&P2Sections)
                 .unwrap_err()
@@ -266,13 +395,14 @@ fn product_owned_keys_and_values_have_nlh_diagnostics() {
         "[solver.discount]\nevery_sweeps = 0",
         "[output]\nprobability_encoding = 'i16'",
     ] {
-        let doc = document(&(base.clone() + suffix));
+        let doc = document(&(base.clone() + &legacy(suffix)));
         let error = doc.normalize(&P2Sections).unwrap_err().to_string();
         assert!(error.contains("NLH003"), "{suffix}: {error}");
     }
-    let doc = document(&(base.clone() + "[solver.discount]\n[solver.pruning]\n"));
+    let doc = document(&(base.clone() + &legacy("[solver.discount]\n[solver.pruning]\n")));
     assert!(doc.normalize(&P2Sections).is_ok());
-    let disabled = lower(&(base + "[solver.discount]\nkind = 'periodic'\nuntil_sweeps = 0\n"));
+    let disabled =
+        lower(&(base + &legacy("[solver.discount]\nkind = 'periodic'\nuntil_sweeps = 0\n")));
     assert_eq!(disabled.solver.discount_until, 0);
 }
 
@@ -577,6 +707,7 @@ fn random_preflop_lines_agree_with_spot_facts_and_replay() {
             };
             let facts = &player.preflop;
             for (var, expected) in [
+                (TreeVar::FlopPlayers, Value::Number(2.0)),
                 (TreeVar::Limpers, Value::Number(facts.limpers.into())),
                 (TreeVar::Flats, Value::Number(facts.flats.into())),
                 (
@@ -624,7 +755,7 @@ fn typed_session_retains_effective_config_and_checks_resume_fingerprints() {
         3,
         "[]",
         "preflop { replace raise [a] } flop, turn, river { checkdown }",
-    );
+    ) + "[solver]\nkind = 'range-vector'\n";
     let effective = document(&raw).normalize(&P2Sections).unwrap();
     let session = input::build_session(
         lower(&effective),
@@ -827,9 +958,127 @@ fn p2_type_errors_keep_full_dotted_keys_and_target_is_strict() {
             "output.probability_encoding",
         ),
     ] {
-        let doc = document(&(base.clone() + suffix));
+        let suffix = if suffix.starts_with("[solver]\n") {
+            suffix.replacen("[solver]\n", "[solver]\nkind = 'range-vector'\n", 1)
+        } else {
+            format!("[solver]\nkind = 'range-vector'\n{suffix}")
+        };
+        let doc = document(&(base.clone() + &suffix));
         let error = doc.normalize(&P2Sections).unwrap_err();
         assert_eq!(error.code, spot::Code::NLH002, "{suffix}: {error}");
         assert!(error.to_string().contains(key), "{suffix}: {error}");
+    }
+}
+
+#[test]
+fn trunk_defaults_overrides_and_unit_targets() {
+    let raw = config(3, "[]", "flop, turn, river { checkdown }");
+    let doc = document(&raw);
+    let normalized = doc.normalize(&P2Sections).unwrap();
+    assert_eq!(
+        document(&normalized).normalize(&P2Sections).unwrap(),
+        normalized
+    );
+    let trunk = lower(&normalized).trunk.unwrap();
+    assert_eq!(trunk.stop.max_iterations, 6000);
+    assert_eq!(trunk.stop.check_every, 100);
+    assert_eq!(trunk.stop.target, None);
+    assert_eq!(trunk.leaves.buckets, 16);
+    assert_eq!(trunk.leaves.leaf_groups, "own");
+    assert_eq!(trunk.leaves.hand, "draws,pairs");
+    let customized = raw.clone()
+        + "[solver.stop]\ntarget = '0.01bb'\nmax_iterations = 9\ncheck_every = 2\n[solver.leaves]\nbuckets = 2\nlevels = 2\nlow_spr_levels = 'none'\nleaf_groups = 'none'\n";
+    let trunk = lower(&customized).trunk.unwrap();
+    assert_eq!(trunk.stop.target, Some(0.01));
+    assert_eq!(trunk.stop.check_every, 2);
+    assert_eq!(trunk.leaves.buckets, 2);
+    for suffix in [
+        "[solver.stop]\ntarget = '1%pot'\n",
+        "[solver.stop]\ntarget = 1\n",
+        "[solver.stop]\ncheck_every = 0\n",
+        "[solver.leaves]\nbuckets = 0\n",
+        "[solver.leaves]\nflop_groups = 'some-path'\n",
+    ] {
+        let doc = document(&(raw.clone() + suffix));
+        assert!(doc.normalize(&P2Sections).is_err(), "{suffix}");
+    }
+}
+
+#[test]
+fn trunk_removed_leaf_keys_are_unknown() {
+    let raw = config(3, "[]", "flop, turn, river { checkdown }");
+    let effective: toml::Table = document(&raw)
+        .normalize(&P2Sections)
+        .unwrap()
+        .parse()
+        .unwrap();
+    let leaves = effective["solver"]["leaves"].as_table().unwrap();
+    for (key, value) in [("preset", "recommended"), ("runout", "none")] {
+        assert!(!leaves.contains_key(key));
+        let input = format!("{raw}[solver.leaves]\n{key} = '{value}'\n");
+        assert_eq!(
+            document(&input).normalize(&P2Sections).unwrap_err(),
+            spot::SpotError::new(
+                spot::Code::NLH002,
+                format!("solver.leaves.{key}"),
+                "unknown key"
+            )
+        );
+    }
+}
+
+#[test]
+fn trunk_hand_accepts_only_the_product_splits() {
+    let raw = config(3, "[]", "flop, turn, river { checkdown }");
+    let input = |hand| format!("{raw}[solver.leaves]\nhand = '{hand}'\n");
+    for hand in ["none", "draws", "pairs", "draws,pairs", "pairs,draws"] {
+        assert_eq!(lower(&input(hand)).trunk.unwrap().leaves.hand, hand);
+    }
+    for hand in [
+        "made:2",
+        "potential:2",
+        "category",
+        "category:2",
+        "flop-draws",
+        "draws,backdoor",
+        "draws,gutshot",
+        "none,draws",
+        "draws,draws",
+        "pairs,pairs",
+        "draws, pairs",
+        "",
+    ] {
+        assert_eq!(
+            document(&input(hand)).normalize(&P2Sections).unwrap_err(),
+            spot::SpotError::new(
+                spot::Code::NLH003,
+                "solver.leaves.hand",
+                "expected none, or a comma list of draws and pairs",
+            ),
+            "{hand:?}"
+        );
+    }
+}
+
+#[test]
+fn trunk_prize_target_uses_total_prize_pool() {
+    let raw = config(3, "[]", "flop, turn, river { checkdown }")
+        + "[economics]\nkind = 'tournament'\npayouts = [100, 60, 0]\n[solver.stop]\ntarget = '1%prizes'\n";
+    let lowered = lower(&raw);
+    assert_eq!(lowered.trunk.unwrap().stop.target, Some(1.6));
+}
+
+#[test]
+fn trunk_bunching_defaults_to_true_for_chips_and_prizes() {
+    let cash = config(3, "[]", "flop, turn, river { checkdown }");
+    let icm = cash.clone() + "[economics]\nkind = 'tournament'\npayouts = [100, 60, 0]\n";
+    for raw in [cash, icm] {
+        let normalized = document(&raw).normalize(&P2Sections).unwrap();
+        assert!(normalized.contains("bunching = true"), "{normalized}");
+        assert!(lower(&normalized).trunk.unwrap().bunching);
+        let off = raw + "[solver]\nbunching = false\n";
+        let normalized = document(&off).normalize(&P2Sections).unwrap();
+        assert!(normalized.contains("bunching = false"), "{normalized}");
+        assert!(!lower(&normalized).trunk.unwrap().bunching);
     }
 }

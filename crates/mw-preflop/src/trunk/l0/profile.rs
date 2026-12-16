@@ -7,7 +7,7 @@ use crate::{HistoryKey, mwsol::MultiwayStrategyBlock};
 
 /// Class/action rows in legal tree order. An absent row uses the legacy
 /// unvisited-infoset uniform strategy and is separately marked as defaulted.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Profile {
     pub(crate) rows: Vec<Vec<f64>>,
     defaulted: Vec<[bool; 169]>,

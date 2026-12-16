@@ -568,21 +568,79 @@ fn mixed_live_queries_and_report_match_direct_solver() {
     direct.set_cfr_precision(prepared.settings.solver.cfr_precision);
     direct.run(8);
     let expected = direct.average_strategy_at(0);
-    queries::with_live(&prepared, None, None, &cancel, |live| {
+    let labels = queries::with_live(&prepared, None, None, &cancel, |live| {
         assert_eq!(live.summary.iterations, 8);
         assert_eq!(live.view().tree.storage_len, direct.game().tree.storage_len);
         assert_eq!(queries::LiveProvider(live).average_strategy(0)?, expected);
-        Ok(())
+        Ok(live
+            .view()
+            .actions(0)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>())
     })
     .unwrap();
     let rows =
         report::compute(&raw, path, &["Ks 7h 2d 3c 8d".into()], &cancel, &mut |_| {}).unwrap();
     assert_eq!(rows[0].iterations, 8);
+    assert_eq!(rows[0].labels, labels);
     let expl = direct.exploitability();
     assert_eq!(
         rows[0].nash_conv.to_bits(),
         (expl[Player::P0] + expl[Player::P1]).to_bits()
     );
+}
+
+#[test]
+fn report_root_labels_match_live_builder_menus() {
+    use hu_postflop::{prepare, queries, report};
+    use std::sync::atomic::AtomicBool;
+    for (menu, extra) in [
+        ("river { replace bet [75%, 33%, a] remove raise }", ""),
+        (
+            "river when unopened { force bet [1bb] } river when aggressions == 1 { replace raise [2x] }",
+            "",
+        ),
+        (
+            "river { replace bet [33%, 75%] replace raise [2x] } river when aggressions >= 2 { remove raise }",
+            "\n[economics.rake]\nrate=0.05\ncap=2\n",
+        ),
+        (
+            "river { replace bet [50%] remove raise }",
+            "\n[[profile.lock]]\nnode='root'\nhands='KK'\nstrategy={ check=1.0 }\n",
+        ),
+    ] {
+        let raw = text(
+            "",
+            "BTN r2.5, BB c / BB x, BTN x / BB x, BTN x",
+            "Ks 7h 2d 3c 8d",
+            menu,
+        ) + "\n[solver.stop]\nmax_iterations=2\ncheck_every=2\n[run]\nthreads=1\n"
+            + extra;
+        let path = Path::new("menus.toml");
+        let prepared = prepare::prepare(&raw, path).unwrap();
+        let cancel = AtomicBool::new(false);
+        let (expected, iterations, nash_conv, ev) =
+            queries::with_live(&prepared, None, None, &cancel, |live| {
+                Ok((
+                    live.view()
+                        .actions(0)
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>(),
+                    live.summary.iterations,
+                    live.summary.nash_conv,
+                    [live.summary.ev[Player::P0], live.summary.ev[Player::P1]],
+                ))
+            })
+            .unwrap();
+        let rows =
+            report::compute(&raw, path, &["Ks 7h 2d 3c 8d".into()], &cancel, &mut |_| {}).unwrap();
+        assert_eq!(rows[0].labels, expected, "{menu}");
+        assert_eq!(rows[0].iterations, iterations, "{menu}");
+        assert_eq!(rows[0].nash_conv, nash_conv, "{menu}");
+        assert_eq!(rows[0].ev, ev, "{menu}");
+    }
 }
 
 #[test]
@@ -712,6 +770,7 @@ fn each_tree_variable_is_evaluated_at_p1_nodes() {
         "raises == 0",
         "unopened",
         "players == 2",
+        "flop_players == 2",
         "position == \"BB\"",
         "!in_position",
         "spr > 17 && spr < 18",

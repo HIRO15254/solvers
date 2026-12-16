@@ -1060,7 +1060,7 @@ fn strict_size_literal_accept_reject_and_variants() {
 
 #[test]
 fn union_variable_names_types_and_p2_board_rejection() {
-    assert_eq!(TreeVar::ALL.len(), 31);
+    assert_eq!(TreeVar::ALL.len(), 32);
     assert_eq!(TreeVar::ALL.iter().filter(|v| v.is_board_var()).count(), 12);
     for &var in TreeVar::ALL {
         let expression = match var.kind() {

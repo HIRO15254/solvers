@@ -176,6 +176,36 @@ checkpointの再開では計算modeと部分木のidentityも照合し、新mode
 profileを変更したcheckpointのresumeは互換性hashの不一致として拒否する。
 profileの無いrunは追加演算を行わず、f32/f64と全storage backendで従来の結果・成果物をbit一致させる。
 
+### 線の解き直し（`freeze_upstream.line`）
+
+`freeze_upstream.line = true`は、到達の小さい線を「親nodeに着いた全rangeがその行動を取る」という仮定で解き直す（決定NL8）。
+既定はfalseで、指定しないrunの計算・進捗・成果物は変わらない。入力の条件は[共通Input規範](nlh-input-v1.jp.md)に従う。
+
+- 線は、全handに同じ1つのaction `a`を確率1で与えるlockを持つnode `P`（親）と、`P`で`a`を取った先のaction node `N`の組である。
+  `P`はrootでもよい。wildcardのselectorが複数のnodeに一致した場合は、nodeごとに1本の線になる。
+- 反復する範囲は各線の`N`を根とする部分木だけである。`P`がrootでも木全体は反復しない（`root-target`のfallbackは無い）。
+  `P`、`P`の他の子の部分木、その他の外側は基準解の平均戦略のままにし、`P`にはlockを適用する。
+  `N`への到達は、両席とも基準解で`P`に着くrangeである。
+- 外側の戦略が基準解に保存されていない場合は、木全体へfallbackせず`NLH003`で拒否する。
+  部分木外の残差によるfallback（`outside-residual`）も行わない。
+- 線のexploitabilityは、`N`に到達した条件のもとでの`N`の部分木の`(g_0 + g_1) / 2`である。
+  部分木の値（全ゲーム単位）を、`N`に到達するdealの割合`w`で割って求める。
+  `w`は`N`までのchance weight、OOPのreachと両立する相手reachの質量の積の和、rootの正規化定数から求める。`w`が0の線は`NLH003`。
+- targetがあるとき、全ての線で線のexploitabilityが閾値以下になった評価境界で`target-reached`として止まる。
+  閾値は`N%pot`なら`N`の時点のpotの`N`%、`Nbb`ならそのBB額、`N%prizes`なら賞金総額の`N`%である（後の2つはpotで換算しない）。
+  木全体のNashConvは停止に使わない。`check_every = "auto"`の予測には、線ごとの「exploitability ÷ 閾値」の最大値を使う。
+- `progress.jsonl`の行と、`run.json`の`explP0`・`explP1`・`nashConv`・EVは従来どおり木全体の値である。
+  線ごとの値は評価境界ごとにstdoutへ出し、最終値を`run.json`の`profile.lines`に記録する（第6節）。
+- `N`以下の戦略と値は仮定のrangeに対するものであり、基準解自身のrange（`P`で`a`を取るhandだけ）に対するものではない。
+  solveの表示、`run.json`の`profile.conditional`、`.sol`のsummaryの`conditional_lines`（第8節）でこの仮定を示す。
+- 同じ反復数なら、`N`以下の戦略は、同じlockを`line`無しで木全体に反復した結果と一致する（回帰testの小さい木ではbit一致）。
+  `P`の他の子の部分木は到達しないので、`line`無しではCFRの副産物、`line`有りでは基準解の戦略が保存される。
+  停止iterationは停止条件が違うため一致しない。
+- `line`のrunは再開できない。停止判定に使った値が`progress.jsonl`に無く、評価iterationを再現できないためで、`NLH003`で拒否する。
+  live query（configを直接開く`inspect`、`report`）も`line`を拒否する。
+- memoryの事前検査は従来の上流固定と同じ見積りを使う（`P`を根とする部分木。証明できない場合と`P`がrootの場合は木全体）。
+  実際に確保する反復stateは`N`の部分木だけなので、見積りは実際以上になる。
+
 ### hand category
 
 <a id="hand-category"></a>
@@ -346,6 +376,11 @@ progressが無い・読めない場合は履歴無しとしてcheckpoint iterati
 `freeze_upstream`を使う`run.json`の`profile`には計算範囲`solve_scope`（`subtree` / `whole-tree`）、部分木根の数`subtree_roots`、
 `fallback_reason`（適用時以外はnull）も記録する。fallback理由は`no-targets`、`root-target`、
 `missing-base-strategy`、`outside-residual`である。これらはrun summaryのfieldであり、`.sol`のprofileには追加しない。
+`freeze_upstream.line`のrunは`solve_scope = "subtree"`、`subtree_roots`が線の数、`fallback_reason`がnullになり、
+`profile.conditional = true`と配列`profile.lines`を加える。各要素は親nodeのhistory `parent`（rootは空文字列）、
+固定したactionのlabel `action`、線のnodeのhistory `node`、そのnodeのpot `pot_bb`（BB）、
+仮定のもとで線に到達するdealの割合`reach`、線のexploitability `exploitability`（runの利得単位）、
+その閾値`target`（targetが無ければnull）である。`line`を使わないrunには`conditional`も`lines`も出さない。
 `profile.frozen_nodes`は固定したnode IDの配列、`general_sum`は一般和評価を示すbool、
 `frequencies`は目標nodeごとの配列である。各要素の`entry`は入力目標のindex、
 `node`はnode ID、`target`は目標、`achieved`は平均戦略の達成頻度、
@@ -484,6 +519,11 @@ resumeは外部configとcheckpoint埋込みconfigの互換性を照合する。
 
 profile付きsolutionの`summary`は第6節の`profile`に加え、埋込み実効configの正規化済み
 `[profile]`をobjectとして`profile_config`に含む。profile無しでは両fieldを省く。
+`freeze_upstream.line`で解いたsolutionの`summary`は配列`conditional_lines`も含む。各要素は親nodeのhistory `parent`と
+固定したactionの`action`（lockに書かれたlabel。`combos`で書いたlockではnull）で、その線以下の戦略と値が
+「`parent`に着いた全handが`action`を取る」という仮定のものであることを示す。それ以外のsolutionでは省く。
+`.sol`の形式は変えず、埋込み実効configの`freeze_upstream.line`と保存済みのprofile解決結果から求める。
+`inspect --sol`は読込み時に同じ内容を`note: conditional result`として表示する。
 `compare`は正規化profile条件が異なる場合だけ`profile_changed: true`を含む。
 どちらか一方にprofileがある場合は`profile_conditions`を含み、左・右の順に
 正規化された`[profile]`のTOML文字列またはprofile無しを表すnullを置く。

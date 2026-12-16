@@ -401,6 +401,11 @@ fn execute(
                         );
                     }
                 }
+                run::Observation::LineProgress { iteration, lines } => {
+                    for line in lines {
+                        println!("iter={iteration:>8} line={}", serde_json::to_string(&line)?);
+                    }
+                }
                 run::Observation::Checkpoint { iterations } => {
                     let _ = recorder
                         .events_mut()
@@ -440,6 +445,11 @@ fn execute(
             result["profile"]["solve_scope"] = json!(scope.scope);
             result["profile"]["subtree_roots"] = json!(scope.subtree_roots);
             result["profile"]["fallback_reason"] = json!(scope.fallback_reason);
+        }
+        if !summary.lines.is_empty() {
+            // NL8: the result holds only on the condition of its lines.
+            result["profile"]["conditional"] = json!(true);
+            result["profile"]["lines"] = serde_json::to_value(&summary.lines)?;
         }
         std::fs::write(
             &paths.result,
@@ -517,6 +527,27 @@ pub(crate) fn print_done(summary: &RunSummary) {
             scope.scope,
             scope.subtree_roots,
             scope.fallback_reason.unwrap_or("none")
+        );
+    }
+    for line in &summary.lines {
+        let parent = if line.parent.is_empty() {
+            "root"
+        } else {
+            &line.parent
+        };
+        println!(
+            "line: parent={parent:?} action={:?} node={:?} pot={}bb reach={:.3e} exploitability={:.3e}{}",
+            line.action,
+            line.node,
+            line.pot_bb,
+            line.reach,
+            line.exploitability,
+            line.target
+                .map_or(String::new(), |target| format!(" target={target:.3e}"))
+        );
+        println!(
+            "note: conditional result: below {:?} this solution assumes that every hand arriving at {parent:?} takes {:?}",
+            line.node, line.action
         );
     }
 }

@@ -14,7 +14,7 @@ fn parallel_backward_and_updates_match_serial_arena_bitwise() {
     use super::solve::{Discounts, backward_values, regret_matching, update_row, update_rows};
 
     let game = game(include_str!("../../../../../examples/bench/6max_20bb.toml"));
-    let tree = Tree::build_with(&game, FlopLeaves::Checkdown).unwrap();
+    let tree = Tree::build_with(&game, FlopValues::CHECKDOWN).unwrap();
     assert!(tree.nodes.len() > 128);
     let model = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
     let profile = random_profile(&tree, 912);
@@ -552,6 +552,29 @@ fn game(raw: &str) -> HoldemGame<FeatureHashAbstraction> {
     game_from_config(raw, Path::new("unit.toml")).unwrap()
 }
 
+/// Five seats with tournament prizes, where an unopened pot may be called.
+fn icm_five() -> HoldemGame<FeatureHashAbstraction> {
+    icm_five_paying(vec![0.5, 0.3, 0.15, 0.05, 0.0])
+}
+
+fn icm_five_paying(payouts: Vec<f64>) -> HoldemGame<FeatureHashAbstraction> {
+    let raw = config(4, false, false)
+        .replace("remove call", "")
+        .replace("players = 4", "players = 5")
+        .replace("[ranges]", "HJ = 3\n[ranges]\nHJ = 'AA,QQ'");
+    let prepared = crate::prepare::prepare(&raw, Path::new("unit.toml")).unwrap();
+    HoldemGame::new(
+        &prepared.lowered.game,
+        &economics::UtilityConfig::TournamentIcm {
+            outside_field: Vec::new(),
+            payouts,
+        },
+        &prepared.lowered.rake,
+        FeatureHashAbstraction::default(),
+    )
+    .unwrap()
+}
+
 fn random_profile(tree: &Tree, seed: u64) -> Profile {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let mut doc = Profile::uniform(tree).export(tree);
@@ -630,6 +653,7 @@ fn reference(tree: &Tree, profile: &Profile, model: &Model<'_>) -> Vec<(f64, f64
         }
     }
     let catalog = Classes::get();
+    let reaches = super::eval::reaches(tree, profile, model);
     let support: Vec<Vec<_>> = model
         .weights()
         .iter()
@@ -668,8 +692,53 @@ fn reference(tree: &Tree, profile: &Profile, model: &Model<'_>) -> Vec<(f64, f64
                         if reach == 0.0 || weight == 0.0 {
                             continue;
                         }
-                        let payoff = if !t.active.contains(&p) || t.active.len() == 1 {
+                        let payoff = if t.active.len() == 1
+                            || (!t.active.contains(&p) && model.game().is_chip_ev())
+                        {
                             t.payoffs[0][p]
+                        } else if !t.active.contains(&p) {
+                            let first = tuple[t.active[0]];
+                            let second = tuple[t.active[1]];
+                            let (ranks, probabilities): (Vec<Vec<u16>>, Vec<f64>) =
+                                if t.active.len() == 2 {
+                                    (
+                                        vec![vec![2, 1], vec![1, 1], vec![1, 2]],
+                                        model
+                                            .tables()
+                                            .t2(first, second)
+                                            .unwrap()
+                                            .iter()
+                                            .map(|v| v / f64::from(catalog.k(first, second)))
+                                            .collect(),
+                                    )
+                                } else {
+                                    (
+                                        Ordering3::ALL.iter().map(|o| o.ranks().to_vec()).collect(),
+                                        model
+                                            .tables()
+                                            .p3(first, second, tuple[t.active[2]])
+                                            .unwrap()
+                                            .to_vec(),
+                                    )
+                                };
+                            ranks
+                                .iter()
+                                .zip(probabilities)
+                                .map(|(r, prob)| {
+                                    let seat_ranks = SeatVec::try_new(
+                                        (0..tree.seats)
+                                            .map(|j| {
+                                                t.active.iter().position(|&s| s == j).map(|i| r[i])
+                                            })
+                                            .collect(),
+                                    )
+                                    .unwrap();
+                                    prob * model
+                                        .game()
+                                        .l0_ranked_utilities(&t.state, &seat_ranks)
+                                        .unwrap()[p]
+                                })
+                                .sum()
                         } else {
                             let others: Vec<_> =
                                 t.active.iter().copied().filter(|&j| j != p).collect();
@@ -719,7 +788,26 @@ fn reference(tree: &Tree, profile: &Profile, model: &Model<'_>) -> Vec<(f64, f64
                                 })
                                 .sum()
                         };
-                        leaf[z] += weight * reach * payoff;
+                        let correction: f64 = if !model.game().is_chip_ev()
+                            && !t.active.contains(&p)
+                            && t.active.len() >= 2
+                        {
+                            t.active
+                                .iter()
+                                .map(|&seat| {
+                                    let unconditioned: f64 = reaches[z]
+                                        .rho(model, seat)
+                                        .iter()
+                                        .map(|&(d, r)| catalog.n(d) as f64 * r)
+                                        .sum();
+                                    reaches[z].mass(seat, c) * catalog.n(tuple[seat]) as f64
+                                        / (unconditioned * f64::from(catalog.k(c, tuple[seat])))
+                                })
+                                .product()
+                        } else {
+                            1.0
+                        };
+                        leaf[z] += weight * reach * payoff * correction;
                     }
                 }
                 let values = backup(tree, profile, &leaf, 0, p, c);
@@ -772,6 +860,82 @@ fn factorization_matches_tuple_enumeration_side_pots_rake_and_orientation() {
     assert_ne!(a, b);
     for o in 0..13 {
         close(a[o], b[Ordering3::ALL[o].swap_opponents().index()]);
+    }
+}
+
+#[test]
+fn three_handed_icm_jam_fold_matches_tuple_tree_reference() {
+    let prepared =
+        crate::prepare::prepare(&config(3, false, false), Path::new("unit.toml")).unwrap();
+    let game = HoldemGame::new(
+        &prepared.lowered.game,
+        &economics::UtilityConfig::TournamentIcm {
+            outside_field: Vec::new(),
+            payouts: vec![0.65, 0.35, 0.0],
+        },
+        &prepared.lowered.rake,
+        FeatureHashAbstraction::default(),
+    )
+    .unwrap();
+    let tree = Tree::build(&game).unwrap();
+    let model = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
+    for profile in [Profile::uniform(&tree), random_profile(&tree, 81)] {
+        let actual = evaluate(&tree, &profile, &model).unwrap();
+        for (seat, (value, best_response)) in
+            actual.seats.iter().zip(reference(&tree, &profile, &model))
+        {
+            close(seat.value, value);
+            close(seat.best_response, best_response);
+            close(seat.gain, best_response - value);
+        }
+    }
+}
+
+#[test]
+fn heads_up_icm_and_chip_ev_solve_same_strategy() {
+    let prepared =
+        crate::prepare::prepare(&config(2, false, false), Path::new("unit.toml")).unwrap();
+    let chip = HoldemGame::new(
+        &prepared.lowered.game,
+        &economics::UtilityConfig::ChipEv,
+        &prepared.lowered.rake,
+        FeatureHashAbstraction::default(),
+    )
+    .unwrap();
+    let icm = HoldemGame::new(
+        &prepared.lowered.game,
+        &economics::UtilityConfig::TournamentIcm {
+            outside_field: Vec::new(),
+            payouts: vec![1.0, 0.0],
+        },
+        &prepared.lowered.rake,
+        FeatureHashAbstraction::default(),
+    )
+    .unwrap();
+    let chip_tree = Tree::build(&chip).unwrap();
+    let icm_tree = Tree::build(&icm).unwrap();
+    let chip_model = Model::new(&chip, &Synthetic, EvaluationOptions::default()).unwrap();
+    let icm_model = Model::new(&icm, &Synthetic, EvaluationOptions::default()).unwrap();
+    let options = SolveOptions {
+        iterations: 40,
+        eval_every: 0,
+        ..Default::default()
+    };
+    let chip_solution = solve(&chip_tree, &chip_model, options, |_| {}).unwrap();
+    let icm_solution = solve(&icm_tree, &icm_model, options, |_| {}).unwrap();
+    for (z, node) in chip_tree.nodes.iter().enumerate() {
+        if let Some(actor) = node.actor {
+            for &c in &chip_model.support[actor] {
+                for (&a, &b) in chip_solution
+                    .average
+                    .row(&chip_tree, z, c)
+                    .iter()
+                    .zip(icm_solution.average.row(&icm_tree, z, c))
+                {
+                    assert!((a - b).abs() < 1e-8, "{z}/{c}: {a} != {b}");
+                }
+            }
+        }
     }
 }
 
@@ -857,6 +1021,45 @@ fn exported_pure_best_responses_attain_l0_values() {
     }
 }
 
+#[test]
+fn best_response_values_attain_the_evaluator_best_response() {
+    let game = game(&config(3, true, false));
+    let tree = Tree::build(&game).unwrap();
+    let mut document = random_profile(&tree, 73).export(&tree);
+    // A root that always folds leaves later decisions unreached; their best continuation still counts.
+    document.nodes[0].probabilities.iter_mut().for_each(|row| {
+        row.fill(0.0);
+        row[0] = 1.0;
+    });
+    let profile = Profile::from_json(&tree, &document).unwrap();
+    let model = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
+    let evaluation = evaluate(&tree, &profile, &model).unwrap();
+    let reach = super::eval::reaches(&tree, &profile, &model);
+    for (p, seat) in evaluation.seats.iter().enumerate() {
+        let best = best_response_values(&tree, &profile, &model, &reach, p, &[]).unwrap();
+        let followed = profile_values(&tree, &profile, &model, &reach, p, &[]).unwrap();
+        let aggregate = |v: &[f64; 169]| {
+            model.support[p]
+                .iter()
+                .map(|&c| Classes::get().n(c) as f64 * model.weights[p][c] * v[c])
+                .sum::<f64>()
+                / model.normalizers[p]
+        };
+        close(aggregate(&best[0]), seat.best_response);
+        close(aggregate(&followed[0]), seat.value);
+        for (z, node) in tree.nodes.iter().enumerate() {
+            if node.actor == Some(p) {
+                for &c in &model.support[p] {
+                    assert!(best[z][c] >= followed[z][c] - 1e-9 * (1.0 + followed[z][c].abs()));
+                }
+            }
+        }
+    }
+}
+
+/// A value per seat and per count of seats left at the terminal.
+type BySeatAndCount = Vec<Vec<f64>>;
+
 /// Independent physical reference: recursively walk every public path, keep
 /// each seat's own profile/BR factors separately, and invoke card-based game
 /// settlement at every leaf. No prepared awards, arena pruning, rank reuse,
@@ -867,7 +1070,7 @@ fn real_deal_reference(
     responses: &[Vec<u8>],
     game: &HoldemGame<FeatureHashAbstraction>,
     world: &crate::SampledWorld,
-) -> (Vec<f64>, Vec<Vec<f64>>, Vec<f64>) {
+) -> (Vec<f64>, BySeatAndCount, Vec<f64>, BySeatAndCount) {
     struct Reference<'a> {
         tree: &'a Tree,
         profile: &'a Profile,
@@ -876,6 +1079,7 @@ fn real_deal_reference(
         world: &'a crate::SampledWorld,
         values: Vec<f64>,
         by_count: Vec<Vec<f64>>,
+        folded: Vec<Vec<f64>>,
         best: Vec<f64>,
     }
     impl Reference<'_> {
@@ -890,6 +1094,9 @@ fn real_deal_reference(
                     let value = reach * payoff[i];
                     self.values[i] += value;
                     self.by_count[i][t.active.len()] += value;
+                    if !t.active.contains(&i) {
+                        self.folded[i][t.active.len()] += value;
+                    }
                     self.best[i] += beta[i]
                         * pi.iter()
                             .enumerate()
@@ -924,10 +1131,16 @@ fn real_deal_reference(
         world,
         values: vec![0.0; tree.seats],
         by_count: vec![vec![0.0; tree.seats + 1]; tree.seats],
+        folded: vec![vec![0.0; tree.seats + 1]; tree.seats],
         best: vec![0.0; tree.seats],
     };
     reference.visit(0, &vec![1.0; tree.seats], &vec![1.0; tree.seats]);
-    (reference.values, reference.by_count, reference.best)
+    (
+        reference.values,
+        reference.by_count,
+        reference.best,
+        reference.folded,
+    )
 }
 
 fn random_responses(tree: &Tree, rng: &mut ChaCha8Rng) -> Vec<Vec<u8>> {
@@ -954,9 +1167,15 @@ fn physical_deal_values_match_independent_recursive_settlement() {
     let strict = |a: f64, b: f64| {
         assert!((a - b).abs() <= 1e-12 * (1.0 + b.abs()), "{a} != {b}");
     };
-    for players in [3, 4] {
-        let game = game(&config(players, players == 4, false));
+    for (game, zero_sum) in [
+        (game(&config(3, false, false)), true),
+        (game(&config(4, true, false)), false),
+        // Tournament prizes: showdowns of four and five seats, and folded seats whose
+        // utility depends on the showdown.
+        (icm_five(), false),
+    ] {
         let tree = Tree::build(&game).unwrap();
+        let players = tree.seats;
         let profile = random_profile(&tree, 97);
         let mut rng = ChaCha8Rng::seed_from_u64(104);
         let mut responses = vec![
@@ -996,19 +1215,25 @@ fn physical_deal_values_match_independent_recursive_settlement() {
             // Dense random profile on all 200 worlds; also exercise zero-reach
             // subtree pruning and off-profile BR paths on the first 20.
             for profile in std::iter::once(&profile).chain((d < 20).then_some(&pure)) {
-                scratch.deal(&tree, profile, &responses, &prepared, &world);
+                scratch
+                    .deal(&tree, profile, &responses, &game, &prepared, &world)
+                    .unwrap();
                 for (set, responses) in responses.iter().enumerate() {
-                    let (v, k, b) = real_deal_reference(&tree, profile, responses, &game, &world);
+                    let (v, k, b, f) =
+                        real_deal_reference(&tree, profile, responses, &game, &world);
                     for i in 0..players {
                         strict(scratch.values[i], v[i]);
                         strict(scratch.best[set][i], b[i]);
                         for (active, &expected) in k[i].iter().enumerate() {
                             strict(scratch.by_count[i][active], expected);
                         }
+                        for (active, &expected) in f[i].iter().enumerate() {
+                            strict(scratch.folded[i][active], expected);
+                        }
                         strict(scratch.by_count[i].iter().sum(), scratch.values[i]);
                     }
                 }
-                if players == 3 {
+                if zero_sum {
                     strict(scratch.values[..players].iter().sum(), 0.0);
                 }
             }
@@ -1185,6 +1410,10 @@ fn physical_estimates_match_direct_sample_statistics_and_seed_stream() {
             check(
                 &actual.seats[i].value_by_active_count[k],
                 samples.iter().map(|s| s.1[i][k]).collect(),
+            );
+            check(
+                &actual.seats[i].folded_value_by_active_count[k],
+                samples.iter().map(|s| s.3[i][k]).collect(),
             );
         }
     }
@@ -1898,7 +2127,7 @@ fn mwsol_paged_import_without_running_solver() {
 }
 
 #[test]
-fn rejects_icm_postflop_and_zero_deal_and_warns_on_suits() {
+fn accepts_icm_and_rejects_postflop_and_zero_deal_and_warns_on_suits() {
     let prepared =
         crate::prepare::prepare(&config(2, false, false), Path::new("unit.toml")).unwrap();
     let valid_game = game(&config(2, false, false));
@@ -1922,13 +2151,25 @@ fn rejects_icm_postflop_and_zero_deal_and_warns_on_suits() {
         FeatureHashAbstraction::default(),
     )
     .unwrap();
+    let icm_tree = Tree::build(&icm_game).unwrap();
+    let chip_tree = Tree::build(&valid_game).unwrap();
+    let icm_model = Model::new(&icm_game, &Synthetic, EvaluationOptions::default()).unwrap();
+    let profile = Profile::uniform(&icm_tree);
     assert!(
-        Tree::build(&icm_game)
-            .err()
+        evaluate(&icm_tree, &profile, &icm_model)
             .unwrap()
-            .to_string()
-            .contains("ICM is handled in S4-1b")
+            .nash_conv
+            .is_finite()
     );
+    for (icm_node, chip_node) in icm_tree.nodes.iter().zip(&chip_tree.nodes) {
+        if let (Some(icm), Some(chip)) = (&icm_node.terminal, &chip_node.terminal) {
+            for (a, b) in icm.payoffs.iter().zip(&chip.payoffs) {
+                for (a, b) in a.iter().zip(b) {
+                    assert!((a - b / 5.0).abs() < 1e-12);
+                }
+            }
+        }
+    }
     let raw =
         config(2, false, true).replace("flop, turn, river when players >= 2 { checkdown }", "");
     assert!(
@@ -1962,8 +2203,170 @@ fn rejects_icm_postflop_and_zero_deal_and_warns_on_suits() {
 }
 
 #[test]
+fn icm_folded_showdowns_match_independent_ordering_contractions() {
+    use super::eval::reaches;
+    use super::leaves::{K4Plan, leaf_values};
+
+    let prepared =
+        crate::prepare::prepare(&config(4, false, false), Path::new("unit.toml")).unwrap();
+    let game = HoldemGame::new(
+        &prepared.lowered.game,
+        &economics::UtilityConfig::TournamentIcm {
+            outside_field: Vec::new(),
+            payouts: vec![0.55, 0.3, 0.15, 0.0],
+        },
+        &prepared.lowered.rake,
+        FeatureHashAbstraction::default(),
+    )
+    .unwrap();
+    let tree = Tree::build(&game).unwrap();
+    let model = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
+    let profile = random_profile(&tree, 17);
+    let reach = reaches(&tree, &profile, &model);
+    let values = leaf_values(&tree, &model, &reach, &[0, 1, 2, 3], K4Plan::model(&model)).unwrap();
+    let catalog = Classes::get();
+    let mut found = [false; 4];
+    let mut sidepot = false;
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let Some(t) = &node.terminal else { continue };
+        let k = t.active.len();
+        if !(2..=3).contains(&k) {
+            continue;
+        }
+        if k == 3 {
+            for winner in 0..3 {
+                let mut first = [2, 2, 2];
+                first[winner] = 3;
+                let losers: Vec<_> = (0..3).filter(|&i| i != winner).collect();
+                first[losers[1]] = 1;
+                let mut second = first;
+                second.swap(losers[0], losers[1]);
+                let a = Ordering3::from_ranks(first[0], first[1], first[2]).index();
+                let b = Ordering3::from_ranks(second[0], second[1], second[2]).index();
+                sidepot |= t.payoffs[a]
+                    .iter()
+                    .zip(&t.payoffs[b])
+                    .any(|(x, y)| (x - y).abs() > 1e-12);
+            }
+        }
+        for hero in (0..4).filter(|p| !t.active.contains(p)) {
+            found[k] |= t
+                .payoffs
+                .iter()
+                .any(|u| (u[hero] - t.payoffs[0][hero]).abs() > 1e-12);
+            let mut normalized: Option<f64> = None;
+            for &c in &model.support[hero] {
+                let mass: f64 = (0..4)
+                    .filter(|&p| p != hero)
+                    .map(|p| reach[z].mass(p, c))
+                    .product();
+                let normalizer: f64 = t
+                    .active
+                    .iter()
+                    .map(|&p| {
+                        reach[z]
+                            .rho(&model, p)
+                            .iter()
+                            .map(|&(d, r)| catalog.n(d) as f64 * r)
+                            .sum::<f64>()
+                    })
+                    .product();
+                let mut expected = 0.0;
+                for (a, ra) in reach[z].rho(&model, t.active[0]) {
+                    for (b, rb) in reach[z].rho(&model, t.active[1]) {
+                        let weight = ra * rb * catalog.n(a) as f64 * catalog.n(b) as f64;
+                        if k == 2 {
+                            let probs = Synthetic.t2(a, b).unwrap();
+                            expected += weight
+                                * (0..3).map(|o| probs[o] * t.payoffs[o][hero]).sum::<f64>()
+                                / f64::from(catalog.k(a, b));
+                        } else {
+                            for (d, rd) in reach[z].rho(&model, t.active[2]) {
+                                let probs = Synthetic.p3(a, b, d).unwrap();
+                                expected += weight
+                                    * rd
+                                    * catalog.n(d) as f64
+                                    * (0..13).map(|o| probs[o] * t.payoffs[o][hero]).sum::<f64>();
+                            }
+                        }
+                    }
+                }
+                let actual = values.values[hero][z][c];
+                if mass > 0.0 {
+                    let value = actual / mass;
+                    if let Some(first) = normalized {
+                        assert!((value - first).abs() < 1e-10);
+                    } else {
+                        normalized = Some(value);
+                    }
+                }
+                assert!(
+                    (actual - mass * expected / normalizer).abs() < 1e-9 * (1.0 + actual.abs())
+                );
+            }
+        }
+    }
+    assert!(
+        found[2] && found[3],
+        "expected order-dependent folded values"
+    );
+    assert!(sidepot, "expected an ordering-sensitive side pot");
+}
+
+#[test]
+fn icm_four_way_samples_include_folded_hero() {
+    use super::eval::reaches;
+    use super::leaves::{K4Plan, k4_reference, leaf_values};
+
+    let game = icm_five();
+    let tree = Tree::build(&game).unwrap();
+    let model = Model::new(
+        &game,
+        &Synthetic,
+        EvaluationOptions {
+            k4_samples: 16,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let profile = random_profile(&tree, 42);
+    let reach = reaches(&tree, &profile, &model);
+    let plan = K4Plan::model(&model);
+    let values = leaf_values(&tree, &model, &reach, &[0, 1, 2, 3, 4], plan).unwrap();
+    let mut found = false;
+    for sample in k4_reference(&tree, &model, &reach, plan).unwrap() {
+        let terminal = tree.nodes[sample.node].terminal.as_ref().unwrap();
+        if !terminal.active.contains(&sample.hero) {
+            found = true;
+            close(
+                sample.value,
+                values.values[sample.hero][sample.node][sample.class],
+            );
+            let mass: f64 = (0..tree.seats)
+                .filter(|&j| j != sample.hero)
+                .map(|j| reach[sample.node].mass(j, sample.class))
+                .product();
+            if mass > 0.0 {
+                for &other in &model.support[sample.hero] {
+                    let other_mass: f64 = (0..tree.seats)
+                        .filter(|&j| j != sample.hero)
+                        .map(|j| reach[sample.node].mass(j, other))
+                        .product();
+                    if other_mass > 0.0 {
+                        let other_value = values.values[sample.hero][sample.node][other];
+                        assert!((sample.value / mass - other_value / other_mass).abs() < 1e-10);
+                    }
+                }
+            }
+        }
+    }
+    assert!(found, "expected a folded seat at a four-way showdown");
+}
+
+#[test]
 fn sampler_three_way_matches_fixed_table_within_five_standard_errors() {
-    struct RealThree(crate::trunk::tables::ThreeWayTable);
+    use crate::trunk::tables::{OpponentDeal, ThreeWayTable};
+    struct RealThree(ThreeWayTable);
     impl Tables for RealThree {
         fn t2(&self, c: usize, d: usize) -> Result<[f64; 3]> {
             Synthetic.t2(c, d)
@@ -1971,52 +2374,69 @@ fn sampler_three_way_matches_fixed_table_within_five_standard_errors() {
         fn p3(&self, c: usize, d: usize, e: usize) -> Result<[f64; 13]> {
             Ok(self.0.p3(c, d, e)?.map(f64::from))
         }
+        fn disjoint(&self) -> bool {
+            self.0.deal() == OpponentDeal::Disjoint
+        }
     }
     let game = game(&config(3, false, true));
     let tree = Tree::build(&game).unwrap();
     let profile = random_profile(&tree, 91);
     let classes = [0, 1, 14, 28];
-    let tables =
-        RealThree(crate::trunk::tables::ThreeWayTable::build_subset(&classes, 65536, 14).unwrap());
-    let table = evaluate(
-        &tree,
-        &profile,
-        &Model::new(&game, &tables, EvaluationOptions::default()).unwrap(),
-    )
-    .unwrap();
-    let sampled: Vec<_> = (0..8)
-        .map(|seed| {
-            evaluate(
-                &tree,
-                &profile,
-                &Model::new(
-                    &game,
-                    &tables,
-                    EvaluationOptions {
-                        k4_samples: 4096,
-                        seed,
-                        sample_three_way: true,
-                        ..Default::default()
-                    },
+    // The model's deals, and those where the two opponents share no card: the table counts
+    // them with `Classes::k3`, the sampler drops the others.
+    for deal in [OpponentDeal::Independent, OpponentDeal::Disjoint] {
+        let disjoint = deal == OpponentDeal::Disjoint;
+        let options = EvaluationOptions {
+            fold_cards: disjoint,
+            disjoint_hands: disjoint,
+            ..Default::default()
+        };
+        let tables =
+            RealThree(ThreeWayTable::build_subset_dealt(&classes, 65536, 14, deal).unwrap());
+        let table = evaluate(
+            &tree,
+            &profile,
+            &Model::new(&game, &tables, options).unwrap(),
+        )
+        .unwrap();
+        let sampled: Vec<_> = (0..8)
+            .map(|seed| {
+                evaluate(
+                    &tree,
+                    &profile,
+                    &Model::new(
+                        &game,
+                        &tables,
+                        EvaluationOptions {
+                            k4_samples: 4096,
+                            seed,
+                            sample_three_way: true,
+                            ..options
+                        },
+                    )
+                    .unwrap(),
                 )
-                .unwrap(),
-            )
-            .unwrap()
-        })
-        .collect();
-    for p in 0..3 {
-        for best in [false, true] {
-            let get = |e: &Evaluation| {
-                if best {
-                    e.seats[p].best_response
-                } else {
-                    e.seats[p].value
-                }
-            };
-            let mean = sampled.iter().map(get).sum::<f64>() / sampled.len() as f64;
-            let variance = sampled.iter().map(|e| (get(e) - mean).powi(2)).sum::<f64>() / 7.0;
-            let se = (variance / 8.0 + 36.0 / 65536.0).sqrt();
-            assert!((mean - get(&table)).abs() <= 5.0 * se);
+                .unwrap()
+            })
+            .collect();
+        for p in 0..3 {
+            for best in [false, true] {
+                let get = |e: &Evaluation| {
+                    if best {
+                        e.seats[p].best_response
+                    } else {
+                        e.seats[p].value
+                    }
+                };
+                let mean = sampled.iter().map(get).sum::<f64>() / sampled.len() as f64;
+                let variance = sampled.iter().map(|e| (get(e) - mean).powi(2)).sum::<f64>() / 7.0;
+                let se = (variance / 8.0 + 36.0 / 65536.0).sqrt();
+                assert!(
+                    (mean - get(&table)).abs() <= 5.0 * se,
+                    "{deal:?} seat {p}: {mean} {} {se}",
+                    get(&table)
+                );
+            }
         }
     }
 }
@@ -2467,4 +2887,1028 @@ fn three_way_correction_statistics_b3() {
             terms as f64 / corrected.max(1) as f64
         );
     }
+}
+
+/// The chance that two seats took their lines to `node` given the hero's class, by the class
+/// of the second seat, over physical deals of all three hands; and the weight of all deals.
+fn dealt_lines(
+    model: &Model<'_>,
+    reach: &[Reach],
+    node: usize,
+    c: usize,
+    seats: [usize; 2],
+) -> ([f64; 169], f64) {
+    use crate::trunk::classes::class;
+    let catalog = Classes::get();
+    let dead = catalog.combo_mask(catalog.representative(c));
+    let mut lines = [0.0; 169];
+    let mut total = 0.0;
+    for a in 0..1326 {
+        let wa = model.weights[seats[0]][class(a)];
+        if wa == 0.0 || catalog.combo_mask(a) & dead != 0 {
+            continue;
+        }
+        for b in 0..1326 {
+            let wb = model.weights[seats[1]][class(b)];
+            if wb == 0.0 || catalog.combo_mask(b) & (dead | catalog.combo_mask(a)) != 0 {
+                continue;
+            }
+            total += wa * wb;
+            lines[class(b)] +=
+                wa * reach[node].pi(seats[0], class(a)) * wb * reach[node].pi(seats[1], class(b));
+        }
+    }
+    (lines, total)
+}
+
+/// Three seats that all decide (equal stacks), with every hand or with the same partial range.
+fn fold_cards_config(partial: bool) -> String {
+    let raw =
+        config(3, false, false).replace("BTN = 3\nSB = 2\nBB = 1", "BTN = 10\nSB = 10\nBB = 10");
+    let ranges = raw.find("[ranges]").unwrap();
+    let tree = raw.find("[tree]").unwrap();
+    let range = "'22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo'";
+    let ranges_block = if partial {
+        format!("[ranges]\nBTN = {range}\nSB = {range}\nBB = {range}\n")
+    } else {
+        String::new()
+    };
+    format!("{}{ranges_block}{}", &raw[..ranges], &raw[tree..])
+}
+
+/// Seats mostly fold their weak hands, so a fold leaves strong cards behind.
+fn folding_profile(tree: &Tree) -> Profile {
+    let catalog = Classes::get();
+    let mut profile = random_profile(tree, 5);
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let Some(fold) = node.labels.iter().position(|label| label == "fold") else {
+            continue;
+        };
+        for c in 0..169 {
+            let name = catalog.name(c).into_bytes();
+            let fold_share = if name[0] == name[1] || b"AK".contains(&name[0]) {
+                0.1
+            } else {
+                0.9
+            };
+            let row = profile.row_mut(tree, z, c);
+            let rest = 1.0 - row[fold];
+            for (a, x) in row.iter_mut().enumerate() {
+                *x = if a == fold {
+                    fold_share
+                } else {
+                    *x / rest * (1.0 - fold_share)
+                };
+            }
+        }
+    }
+    profile
+}
+
+/// The distance of [model, fold_cards] to the physical deals of three seats, summed over
+/// the classes `heroes`: the winner of an uncontested pot, a folded seat over all terminals
+/// below its fold, and a showdown of two by opponent class.
+fn fold_cards_errors(partial: bool, heroes: [&str; 3]) -> [[f64; 2]; 3] {
+    use super::eval::reaches;
+    let catalog = Classes::get();
+    let game = game(&fold_cards_config(partial));
+    let tree = Tree::build(&game).unwrap();
+    let profile = folding_profile(&tree);
+    let heroes: Vec<usize> = heroes
+        .iter()
+        .map(|name| (0..169).find(|&c| catalog.name(c) == *name).unwrap())
+        .collect();
+    let plain = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
+    let model = Model::new(
+        &game,
+        &Synthetic,
+        EvaluationOptions {
+            fold_cards: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let base = reaches(&tree, &profile, &plain);
+    let reach = reaches(&tree, &profile, &model);
+    // The model's count of a seat's range next to the hero's class.
+    let count = |seat: usize, c: usize| -> f64 {
+        (0..169)
+            .map(|d| f64::from(catalog.k(c, d)) * plain.weights[seat][d])
+            .sum()
+    };
+    let below = |ancestor: usize, mut z: usize| {
+        while z != ancestor {
+            match tree.nodes[z].parent {
+                Some((parent, _)) => z = parent,
+                None => return false,
+            }
+        }
+        true
+    };
+    // [model, fold_cards] distance to the physical deals: the winner of an uncontested pot,
+    // a folded seat over all terminals below its fold, and a showdown of two by opponent class.
+    let mut errors = [[0.0; 2]; 3];
+    for (z, node) in tree.nodes.iter().enumerate() {
+        if let Some((parent, action)) = node.parent
+            && tree.nodes[parent].labels[action] == "fold"
+        {
+            let p = tree.nodes[parent].actor.unwrap();
+            let others: Vec<usize> = (0..3).filter(|&j| j != p).collect();
+            for &c in &heroes {
+                let (lines, total) = dealt_lines(&plain, &base, z, c, [others[0], others[1]]);
+                let dealt = lines.iter().sum::<f64>() / total;
+                let scale = count(others[0], c) * count(others[1], c);
+                for (view, error) in [&base, &reach].into_iter().zip(&mut errors[1]) {
+                    let sum: f64 = (0..tree.nodes.len())
+                        .filter(|&end| tree.nodes[end].terminal.is_some() && below(z, end))
+                        .map(|end| view[end].others(3, p, c))
+                        .sum();
+                    *error += (sum / scale - dealt).abs();
+                }
+            }
+        }
+        let Some(t) = &node.terminal else { continue };
+        if t.active.len() == 1 {
+            let p = t.active[0];
+            let others: Vec<usize> = (0..3).filter(|&j| j != p).collect();
+            for &c in &heroes {
+                let (lines, total) = dealt_lines(&plain, &base, z, c, [others[0], others[1]]);
+                let dealt = lines.iter().sum::<f64>() / total;
+                let scale = count(others[0], c) * count(others[1], c);
+                for (view, error) in [&base, &reach].into_iter().zip(&mut errors[0]) {
+                    *error += (view[z].others(3, p, c) / scale - dealt).abs();
+                }
+            }
+        } else if t.active.len() == 2 {
+            let folded = (0..3).find(|j| !t.active.contains(j)).unwrap();
+            // The other seat left, as either hero sees it.
+            for &other in &t.active {
+                for &c in &heroes {
+                    let (lines, total) = dealt_lines(&plain, &base, z, c, [folded, other]);
+                    let scale = count(folded, c) * count(other, c);
+                    for ((view, m), error) in [(&base, &plain), (&reach, &model)]
+                        .into_iter()
+                        .zip(&mut errors[2])
+                    {
+                        let p = t.active[usize::from(t.active[0] == other)];
+                        if !partial {
+                            // One fold is exact for the hero's own cards.
+                            close(
+                                view[z].folded(3, &t.active, p, c),
+                                base[z].folded(3, &t.active, p, c),
+                            );
+                        }
+                        for (d, dealt) in lines.iter().enumerate() {
+                            let joint = view[z].folded(3, &t.active, p, c)
+                                * f64::from(catalog.k(c, d))
+                                * view[z].range(m, other, d);
+                            *error += (joint / scale - dealt / total).abs();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    errors
+}
+
+#[test]
+fn fold_cards_move_the_reach_towards_physical_deals() {
+    let errors = fold_cards_errors(false, ["AA", "KQs", "72o"]);
+    println!("fold_cards errors [model, fold_cards]: {errors:?}");
+    for [before, after] in errors {
+        assert!(before > 1e-3, "{errors:?}");
+        assert!(after <= 0.15 * before, "{errors:?}");
+    }
+}
+
+#[test]
+fn fold_cards_count_partial_ranges_as_deals() {
+    let errors = fold_cards_errors(true, ["AA", "KQs", "T9s"]);
+    println!("fold_cards errors on partial ranges [model, fold_cards]: {errors:?}");
+    for [before, after] in errors {
+        assert!(before > 1e-3, "{errors:?}");
+        assert!(after <= 0.15 * before, "{errors:?}");
+    }
+}
+
+/// Four seats and three folds of partial ranges, against the physical deals of all four
+/// hands.
+#[test]
+fn fold_cards_count_three_folds_of_partial_ranges() {
+    use super::eval::reaches;
+    use crate::trunk::classes::class;
+    let catalog = Classes::get();
+    let range = "'22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo'";
+    let raw = config(4, false, false).replace(
+        "BTN = 3\nSB = 2\nBB = 1\nCO = 3",
+        "BTN = 10\nSB = 10\nBB = 10\nCO = 10",
+    );
+    let (ranges, tree_at) = (raw.find("[ranges]").unwrap(), raw.find("[tree]").unwrap());
+    let raw = format!(
+        "{}[ranges]\nBTN = {range}\nSB = {range}\nBB = {range}\nCO = {range}\n{}",
+        &raw[..ranges],
+        &raw[tree_at..]
+    );
+    let game = game(&raw);
+    let tree = Tree::build(&game).unwrap();
+    let mut profile = random_profile(&tree, 5);
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let Some(fold) = node.labels.iter().position(|label| label == "fold") else {
+            continue;
+        };
+        for c in 0..169 {
+            let name = catalog.name(c).into_bytes();
+            let fold_share = if name[0] == name[1] || b"AK".contains(&name[0]) {
+                0.1
+            } else {
+                0.9
+            };
+            let row = profile.row_mut(&tree, z, c);
+            let rest = 1.0 - row[fold];
+            for (a, x) in row.iter_mut().enumerate() {
+                *x = if a == fold {
+                    fold_share
+                } else {
+                    *x / rest * (1.0 - fold_share)
+                };
+            }
+        }
+    }
+    let plain = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
+    let model = Model::new(
+        &game,
+        &Synthetic,
+        EvaluationOptions {
+            fold_cards: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let base = reaches(&tree, &profile, &plain);
+    let reach = reaches(&tree, &profile, &model);
+    let heroes: Vec<usize> = ["AA", "KQs", "T9s"]
+        .iter()
+        .map(|name| (0..169).find(|&c| catalog.name(c) == *name).unwrap())
+        .collect();
+    // Over the uncontested pots: the winner's dealt chance of the three folds, and the
+    // [model, fold_cards] distance to it.
+    let (mut chance, mut errors) = (0.0, [0.0; 2]);
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let Some(t) = &node.terminal else { continue };
+        if t.active.len() != 1 {
+            continue;
+        }
+        for (&p, &c) in t
+            .active
+            .iter()
+            .flat_map(|p| heroes.iter().map(move |c| (p, c)))
+        {
+            let others: Vec<usize> = (0..4).filter(|&j| j != p).collect();
+            {
+                let dead = catalog.combo_mask(catalog.representative(c));
+                let hands: Vec<Vec<(u64, f64, f64)>> = others
+                    .iter()
+                    .map(|&j| {
+                        (0..1326)
+                            .filter(|&v| {
+                                plain.weights[j][class(v)] > 0.0
+                                    && catalog.combo_mask(v) & dead == 0
+                            })
+                            .map(|v| {
+                                let w = plain.weights[j][class(v)];
+                                (catalog.combo_mask(v), w, w * base[z].pi(j, class(v)))
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let (mut lines, mut total) = (0.0, 0.0);
+                for &(ma, wa, la) in &hands[0] {
+                    for &(mb, wb, lb) in &hands[1] {
+                        if ma & mb != 0 {
+                            continue;
+                        }
+                        let (mut w, mut l) = (0.0, 0.0);
+                        for &(mc, wc, lc) in &hands[2] {
+                            if mc & (ma | mb) == 0 {
+                                w += wc;
+                                l += lc;
+                            }
+                        }
+                        total += wa * wb * w;
+                        lines += la * lb * l;
+                    }
+                }
+                let scale: f64 = others
+                    .iter()
+                    .map(|&j| {
+                        (0..169)
+                            .map(|d| f64::from(catalog.k(c, d)) * plain.weights[j][d])
+                            .sum::<f64>()
+                    })
+                    .product();
+                let dealt = lines / total;
+                chance += dealt;
+                for (view, error) in [&base, &reach].into_iter().zip(&mut errors) {
+                    *error += (view[z].others(4, p, c) / scale - dealt).abs();
+                }
+            }
+        }
+    }
+    let [before, after] = errors.map(|error| error / chance);
+    println!("four seats, three folds [model, fold_cards]: {before:.5} {after:.5}");
+    assert!(before > 0.05 && after <= 0.2 * before, "{before} {after}");
+}
+
+#[test]
+fn fold_cards_leave_heads_up_unchanged_and_solve_three_players() {
+    let options = EvaluationOptions {
+        fold_cards: true,
+        ..Default::default()
+    };
+    let heads_up = game(&config(2, false, false));
+    let tree = Tree::build(&heads_up).unwrap();
+    let profile = random_profile(&tree, 3);
+    let plain = Model::new(&heads_up, &Synthetic, EvaluationOptions::default()).unwrap();
+    let model = Model::new(&heads_up, &Synthetic, options).unwrap();
+    let before = evaluate(&tree, &profile, &plain).unwrap();
+    let after = evaluate(&tree, &profile, &model).unwrap();
+    for (a, b) in before.seats.iter().zip(&after.seats) {
+        close(a.value, b.value);
+        close(a.best_response, b.best_response);
+    }
+
+    // Partial ranges: the solver converges in the model with the factors.
+    let three = game(&fold_cards_config(true));
+    let tree = Tree::build(&three).unwrap();
+    let model = Model::new(&three, &Synthetic, options).unwrap();
+    let solution = solve(
+        &tree,
+        &model,
+        SolveOptions {
+            iterations: 200,
+            eval_every: 100,
+            ..Default::default()
+        },
+        |_| {},
+    )
+    .unwrap();
+    let checkpoints: Vec<_> = solution.checkpoints.iter().map(|c| c.nash_conv).collect();
+    println!("fold_cards three-player NashConv: {checkpoints:?}");
+    assert!(checkpoints[2] <= 0.1 * checkpoints[0], "{checkpoints:?}");
+    // Two seats with prizes: no seat has folded where another still decides. Prizes take
+    // the factors with `disjoint_hands` only.
+    let prepared =
+        crate::prepare::prepare(&config(2, false, false), Path::new("unit.toml")).unwrap();
+    let prizes = HoldemGame::new(
+        &prepared.lowered.game,
+        &economics::UtilityConfig::TournamentIcm {
+            outside_field: Vec::new(),
+            payouts: vec![0.65, 0.35],
+        },
+        &prepared.lowered.rake,
+        FeatureHashAbstraction::default(),
+    )
+    .unwrap();
+    let tree = Tree::build(&prizes).unwrap();
+    let profile = random_profile(&tree, 3);
+    let plain = Model::new(&prizes, &Synthetic, EvaluationOptions::default()).unwrap();
+    assert!(Model::new(&prizes, &Synthetic, options).is_err());
+    let disjoint = Disjoint(Synthetic);
+    let model = Model::new(&prizes, &disjoint, DISJOINT_HANDS).unwrap();
+    let before = evaluate(&tree, &profile, &plain).unwrap();
+    let after = evaluate(&tree, &profile, &model).unwrap();
+    for (a, b) in before.seats.iter().zip(&after.seats) {
+        close(a.value, b.value);
+        close(a.best_response, b.best_response);
+    }
+}
+
+/// Three seats with tournament prizes that all decide, with every hand or with the same
+/// partial range. The stacks differ, so a folded seat's prize depends on which of the other
+/// two wins.
+fn prizes_three(partial: bool) -> HoldemGame<FeatureHashAbstraction> {
+    let raw = fold_cards_config(partial)
+        .replace("BTN = 10\nSB = 10\nBB = 10", "BTN = 14\nSB = 6\nBB = 10");
+    let prepared = crate::prepare::prepare(&raw, Path::new("unit.toml")).unwrap();
+    HoldemGame::new(
+        &prepared.lowered.game,
+        &economics::UtilityConfig::TournamentIcm {
+            outside_field: Vec::new(),
+            payouts: vec![0.5, 0.3, 0.2],
+        },
+        &prepared.lowered.rake,
+        FeatureHashAbstraction::default(),
+    )
+    .unwrap()
+}
+
+/// `folding_profile` where a raise is called with pairs only: the seats left at a showdown
+/// do not hold the same range.
+fn calling_profile(tree: &Tree) -> Profile {
+    let catalog = Classes::get();
+    let mut profile = folding_profile(tree);
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let position = |action: &str| {
+            node.labels
+                .iter()
+                .position(|label| label.starts_with(action))
+        };
+        let (Some(fold), Some(call)) = (position("fold"), position("call")) else {
+            continue;
+        };
+        assert_eq!(node.labels.len(), 2);
+        for c in 0..169 {
+            let name = catalog.name(c).into_bytes();
+            if name[0] != name[1] {
+                let row = profile.row_mut(tree, z, c);
+                row[fold] = 0.95;
+                row[call] = 0.05;
+            }
+        }
+    }
+    profile
+}
+
+#[test]
+fn fold_cards_with_prizes_keep_the_prize_pool_constant() {
+    for partial in [false, true] {
+        let game = prizes_three(partial);
+        let tree = Tree::build(&game).unwrap();
+        let profile = calling_profile(&tree);
+        // The prizes paid do not depend on the cards: over physical deals the seats' values
+        // sum to zero over the terminals with one seat left, and over those with two.
+        let sums = |tables: &dyn Tables, options| {
+            let model = Model::new(&game, tables, options).unwrap();
+            let evaluation = evaluate(&tree, &profile, &model).unwrap();
+            [1, 2].map(|k| {
+                evaluation
+                    .seats
+                    .iter()
+                    .map(|seat| seat.value_by_active_count[k])
+                    .sum::<f64>()
+            })
+        };
+        let plain = sums(&Synthetic, EvaluationOptions::default());
+        let disjoint_hands = sums(&Disjoint(Synthetic), DISJOINT_HANDS);
+        println!(
+            "fold_cards with prizes, sums of the seats' values [model, disjoint_hands], partial {partial}: {plain:?} {disjoint_hands:?}"
+        );
+        // The factors of partial ranges are rougher, as in the chip trees.
+        let bound = if partial { 0.25 } else { 0.1 };
+        for k in 0..2 {
+            assert!(plain[k].abs() > 1e-6, "{plain:?}");
+            assert!(disjoint_hands[k].abs() <= bound * plain[k].abs(), "{k}");
+        }
+    }
+}
+
+#[test]
+fn fold_cards_with_prizes_solve_three_players() {
+    let game = prizes_three(true);
+    let tree = Tree::build(&game).unwrap();
+    let tables = Disjoint(Synthetic);
+    let model = Model::new(&game, &tables, DISJOINT_HANDS).unwrap();
+    let solution = solve(
+        &tree,
+        &model,
+        SolveOptions {
+            iterations: 200,
+            eval_every: 100,
+            ..Default::default()
+        },
+        |_| {},
+    )
+    .unwrap();
+    let checkpoints: Vec<_> = solution.checkpoints.iter().map(|c| c.nash_conv).collect();
+    println!("fold_cards with prizes, three-player NashConv: {checkpoints:?}");
+    assert!(checkpoints[2] <= 0.1 * checkpoints[0], "{checkpoints:?}");
+}
+
+/// `Disjoint(Synthetic)` with a made-up table of how the outcomes of two hands move with
+/// the ranks on the board: the higher class gains with the high ranks.
+struct Tilted;
+
+impl Tables for Tilted {
+    fn t2(&self, c: usize, d: usize) -> Result<[f64; 3]> {
+        Synthetic.t2(c, d)
+    }
+    fn p3(&self, c: usize, d: usize, e: usize) -> Result<[f64; 13]> {
+        Synthetic.p3(c, d, e)
+    }
+    fn disjoint(&self) -> bool {
+        true
+    }
+    fn board_ranks(&self, c: usize, d: usize) -> Result<Option<[[f64; 3]; 13]>> {
+        let k = f64::from(Classes::get().k(c, d));
+        Ok(Some(std::array::from_fn(|rank| {
+            let moved = 3.0 * k * (rank as f64 - 6.0) / 6.0 * (d as f64 - c as f64) / 169.0;
+            [moved, 0.0, -moved]
+        })))
+    }
+}
+
+#[test]
+fn board_cards_with_prizes_move_the_showdown_of_a_folded_seat_too() {
+    let game = prizes_three(false);
+    let tree = Tree::build(&game).unwrap();
+    let profile = calling_profile(&tree);
+    // The two seats left and the folded seat see the same showdown: the three values still
+    // sum to zero over the terminals with two seats left.
+    let sum = |board_cards| {
+        let options = EvaluationOptions {
+            board_cards,
+            ..DISJOINT_HANDS
+        };
+        let model = Model::new(&game, &Tilted, options).unwrap();
+        let evaluation = evaluate(&tree, &profile, &model).unwrap();
+        let seats = &evaluation.seats;
+        (
+            seats
+                .iter()
+                .map(|seat| seat.value_by_active_count[2])
+                .sum::<f64>(),
+            seats[1].value_by_active_count[2],
+        )
+    };
+    let (plain, (tilted, moved)) = (sum(false), sum(true));
+    println!("board_cards with prizes, sum of the seats' values: {plain:?} {tilted:?} {moved}");
+    // The first seat's fold moves the board of the other two seats' showdown.
+    assert!((moved - plain.1).abs() > 1e-6, "{plain:?} {moved}");
+    assert!(tilted.abs() <= 2.0 * plain.0.abs(), "{plain:?} {tilted}");
+}
+
+/// [model, disjoint_hands] distance of a folded seat's value at a showdown of two to that
+/// over physical deals of all three hands, with the table's outcomes by class.
+fn folded_seat_errors(profile: impl Fn(&Tree) -> Profile) -> [f64; 2] {
+    use super::eval::reaches;
+    use super::leaves::{K4Plan, leaf_values};
+    use crate::trunk::classes::class;
+    let catalog = Classes::get();
+    let game = prizes_three(false);
+    let tree = Tree::build(&game).unwrap();
+    let profile = profile(&tree);
+    let heroes =
+        ["AA", "KQs", "72o"].map(|name| (0..169).find(|&c| catalog.name(c) == name).unwrap());
+    let disjoint = Disjoint(Synthetic);
+    let models = [
+        Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap(),
+        Model::new(&game, &disjoint, DISJOINT_HANDS).unwrap(),
+    ];
+    let views = models.each_ref().map(|m| {
+        let reach = reaches(&tree, &profile, m);
+        leaf_values(&tree, m, &reach, &[0, 1, 2], K4Plan::model(m)).unwrap()
+    });
+    let reach = reaches(&tree, &profile, &models[0]);
+    let mut errors = [0.0; 2];
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let Some(t) = node.terminal.as_ref().filter(|t| t.active.len() == 2) else {
+            continue;
+        };
+        let p = (0..3).find(|j| !t.active.contains(j)).unwrap();
+        let prizes: Vec<f64> = (0..169 * 169)
+            .map(|i| {
+                let outcomes = Synthetic.t2(i / 169, i % 169).unwrap();
+                (0..3).map(|o| outcomes[o] * t.payoffs[o][p]).sum::<f64>()
+                    / f64::from(catalog.k(i / 169, i % 169))
+            })
+            .collect();
+        for c in heroes {
+            let dead = catalog.combo_mask(catalog.representative(c));
+            let (mut dealt, mut total) = (0.0, 0.0);
+            for a in (0..1326).filter(|&a| catalog.combo_mask(a) & dead == 0) {
+                let first = reach[z].pi(t.active[0], class(a));
+                let dead = dead | catalog.combo_mask(a);
+                for b in (0..1326).filter(|&b| catalog.combo_mask(b) & dead == 0) {
+                    total += 1.0;
+                    dealt += first
+                        * reach[z].pi(t.active[1], class(b))
+                        * prizes[class(a) * 169 + class(b)];
+                }
+            }
+            // The model deals each of the two seats next to the hero's cards alone.
+            let count: f64 = (0..169).map(|d| f64::from(catalog.k(c, d))).sum();
+            for (values, error) in views.iter().zip(&mut errors) {
+                *error += (values.values[p][z][c] / (count * count) - dealt / total).abs();
+            }
+        }
+    }
+    errors
+}
+
+#[test]
+fn fold_cards_with_prizes_move_a_folded_seat_towards_physical_deals() {
+    // Where the two seats left hold the same range, the made-up table gives a folded seat the
+    // same prize next to any cards: only the reach is compared, and `disjoint_hands` counts
+    // the two seats' deals next to the folded seat's cards exactly.
+    let same = folded_seat_errors(folding_profile);
+    // A caller with fewer hands than the raiser: the showdown of the two is not dealt next
+    // to the folded seat's cards, which is what is left.
+    let other = folded_seat_errors(calling_profile);
+    println!(
+        "fold_cards with prizes, a folded seat's value [model, disjoint_hands]: {same:?} {other:?}"
+    );
+    assert!(same[0] > 1e-5 && other[0] > 1e-5, "{same:?} {other:?}");
+    assert!(same[1] <= 1e-9 * same[0], "{same:?}");
+    assert!(other[1] <= 0.6 * other[0], "{other:?}");
+}
+
+#[test]
+fn disjoint_hands_with_prizes_value_a_folded_seat_over_the_deals_kept() {
+    use super::eval::reaches;
+    use super::leaves::{K4Plan, leaf_values};
+    // The winner takes all: a seat's prize is its share of the chips, so a folded seat's
+    // value does not depend on the showdown of the seats left.
+    let game = icm_five_paying(vec![1.0, 0.0, 0.0, 0.0, 0.0]);
+    let tree = Tree::build(&game).unwrap();
+    let tables = Disjoint(Synthetic);
+    let model = Model::new(
+        &game,
+        &tables,
+        EvaluationOptions {
+            k4_samples: 64,
+            ..DISJOINT_HANDS
+        },
+    )
+    .unwrap();
+    let profile = random_profile(&tree, 42);
+    let reach = reaches(&tree, &profile, &model);
+    let values = leaf_values(
+        &tree,
+        &model,
+        &reach,
+        &[0, 1, 2, 3, 4],
+        K4Plan::model(&model),
+    )
+    .unwrap();
+    let mut checked = 0;
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let Some(t) = node.terminal.as_ref().filter(|t| t.active.len() == 4) else {
+            continue;
+        };
+        let p = (0..5).find(|j| !t.active.contains(j)).unwrap();
+        for &c in &model.support[p] {
+            let others = reach[z].others(5, p, c);
+            if others > 0.0 {
+                close(values.values[p][z][c], others * t.payoffs[0][p]);
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0, "expected a folded seat at a four-way showdown");
+}
+
+#[test]
+fn fold_cards_value_a_seat_left_without_a_class_as_zero() {
+    use super::eval::reaches;
+    use super::leaves::{K4Plan, leaf_values};
+    let game = game(&config(4, false, false));
+    let tree = Tree::build(&game).unwrap();
+    let model = Model::new(
+        &game,
+        &Synthetic,
+        EvaluationOptions {
+            k4_samples: 16,
+            fold_cards: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut reach = reaches(&tree, &random_profile(&tree, 7), &model);
+    // As in a solver iteration: the factors are of its start, and a seat updated since
+    // holds only classes they exclude.
+    for node in &mut reach {
+        if let Some(cards) = &mut node.cards {
+            cards.range = [0.0; 169];
+        }
+    }
+    let heroes: Vec<_> = (0..tree.seats).collect();
+    let values = leaf_values(&tree, &model, &reach, &heroes, K4Plan::model(&model)).unwrap();
+    let mut four_way = 0;
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let Some(t) = &node.terminal else { continue };
+        if t.active.len() == 4 {
+            four_way += 1;
+            for p in 0..4 {
+                assert!(values.values[p][z].iter().all(|&v| v == 0.0), "{z}/{p}");
+            }
+        }
+    }
+    assert!(four_way > 0);
+}
+
+/// Tables whose three-way entries count as dealing the two opponents disjoint hands.
+struct Disjoint<T>(T);
+
+impl<T: Tables> Tables for Disjoint<T> {
+    fn t2(&self, c: usize, d: usize) -> Result<[f64; 3]> {
+        self.0.t2(c, d)
+    }
+    fn p3(&self, c: usize, d: usize, e: usize) -> Result<[f64; 13]> {
+        self.0.p3(c, d, e)
+    }
+    fn disjoint(&self) -> bool {
+        true
+    }
+}
+
+const DISJOINT_HANDS: EvaluationOptions = EvaluationOptions {
+    k4_samples: 4096,
+    seed: 0,
+    top_infosets: 20,
+    fold_cards: true,
+    disjoint_hands: true,
+    board_cards: false,
+    sample_three_way: false,
+};
+
+#[test]
+fn disjoint_hands_need_fold_cards_and_matching_tables() {
+    let game = game(&config(3, false, true));
+    let fold_cards = EvaluationOptions {
+        fold_cards: true,
+        ..Default::default()
+    };
+    assert!(Model::new(&game, &Disjoint(Synthetic), DISJOINT_HANDS).is_ok());
+    assert!(Model::new(&game, &Synthetic, DISJOINT_HANDS).is_err());
+    assert!(Model::new(&game, &Disjoint(Synthetic), fold_cards).is_err());
+    assert!(
+        Model::new(
+            &game,
+            &Disjoint(Synthetic),
+            EvaluationOptions {
+                fold_cards: false,
+                ..DISJOINT_HANDS
+            }
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn disjoint_hands_deal_two_opponents_exactly() {
+    use super::eval::reaches;
+    use super::leaves::{K4Plan, leaf_values};
+    use crate::trunk::classes::class;
+    let catalog = Classes::get();
+    let fold_cards = EvaluationOptions {
+        fold_cards: true,
+        ..Default::default()
+    };
+    // Ranges that share most of their cards, every hand, and the same partial range.
+    let mut moved: f64 = 0.0;
+    for raw in [
+        config(3, false, true),
+        fold_cards_config(false),
+        fold_cards_config(true),
+    ] {
+        let game = game(&raw);
+        let tree = Tree::build(&game).unwrap();
+        let profile = random_profile(&tree, 23);
+        let tables = Disjoint(Synthetic);
+        let model = Model::new(&game, &tables, DISJOINT_HANDS).unwrap();
+        let independent = Model::new(&game, &Synthetic, fold_cards).unwrap();
+        let reach = reaches(&tree, &profile, &model);
+        let base = reaches(&tree, &profile, &independent);
+        let heroes: Vec<_> = (0..3).collect();
+        let values = leaf_values(&tree, &model, &reach, &heroes, K4Plan::model(&model)).unwrap();
+        let mut terminals = 0;
+        for (z, node) in tree.nodes.iter().enumerate() {
+            let Some(t) = &node.terminal else { continue };
+            if t.active.len() != 3 {
+                continue;
+            }
+            terminals += 1;
+            for p in 0..3 {
+                let others: Vec<usize> = (0..3).filter(|&j| j != p).collect();
+                // The hero's payoff by the order of its hand and the two opponents'.
+                let ordered = Ordering3::ALL.map(|o| {
+                    let r = o.ranks();
+                    let ranks = SeatVec::try_new(
+                        (0..3)
+                            .map(|j| {
+                                Some(if j == p {
+                                    r[0]
+                                } else if j == others[0] {
+                                    r[1]
+                                } else {
+                                    r[2]
+                                })
+                            })
+                            .collect(),
+                    )
+                    .unwrap();
+                    game.l0_ranked_utilities(&t.state, &ranks).unwrap()[p]
+                });
+                let support = &model.support[p];
+                for c in [
+                    support[0],
+                    support[support.len() / 2],
+                    support[support.len() - 1],
+                ] {
+                    // The same by the classes of the two opponents.
+                    let payoff: Vec<f64> = (0..169 * 169)
+                        .map(|i| {
+                            let (d, e) = (i / 169, i % 169);
+                            if model.weights[others[0]][d] == 0.0
+                                || model.weights[others[1]][e] == 0.0
+                            {
+                                return 0.0;
+                            }
+                            let p3 = Synthetic.p3(c, d, e).unwrap();
+                            p3.iter().zip(ordered).map(|(share, u)| share * u).sum()
+                        })
+                        .collect();
+                    // Every deal of two hands next to the hero's that share no card.
+                    let dead = catalog.combo_mask(catalog.representative(c));
+                    let (mut deals, mut mass, mut value) = (0.0, 0.0, 0.0);
+                    for a in 0..1326 {
+                        let wa = model.weights[others[0]][class(a)];
+                        if wa == 0.0 || catalog.combo_mask(a) & dead != 0 {
+                            continue;
+                        }
+                        let ra = wa * reach[z].pi(others[0], class(a));
+                        for b in 0..1326 {
+                            let wb = model.weights[others[1]][class(b)];
+                            if wb == 0.0
+                                || catalog.combo_mask(b) & (dead | catalog.combo_mask(a)) != 0
+                            {
+                                continue;
+                            }
+                            let rb = wb * reach[z].pi(others[1], class(b));
+                            deals += wa * wb;
+                            mass += ra * rb;
+                            value += ra * rb * payoff[class(a) * 169 + class(b)];
+                        }
+                    }
+                    // The model counts each opponent's hands on its own.
+                    let model_deals: f64 = others
+                        .iter()
+                        .map(|&j| {
+                            (0..169)
+                                .map(|d| f64::from(catalog.k(c, d)) * model.weights[j][d])
+                                .sum::<f64>()
+                        })
+                        .product();
+                    if deals == 0.0 {
+                        assert_eq!(values.values[p][z][c], 0.0);
+                        assert_eq!(reach[z].others(3, p, c), 0.0);
+                        continue;
+                    }
+                    close(values.values[p][z][c], value * model_deals / deals);
+                    close(reach[z].others(3, p, c), mass * model_deals / deals);
+                    moved = moved
+                        .max((base[z].others(3, p, c) / (mass * model_deals / deals) - 1.0).abs());
+                }
+            }
+        }
+        assert!(terminals > 0);
+    }
+    // The model without the option is not exact: ranges that share cards are far off.
+    println!("disjoint_hands: the model's three-way reach is off by up to {moved}");
+    assert!(moved > 0.05, "{moved}");
+}
+
+#[test]
+fn disjoint_hands_sample_only_deals_that_share_no_card() {
+    use super::eval::reaches;
+    use super::leaves::{K4Plan, leaf_values};
+    use crate::trunk::classes::class;
+    use nlh::{Card, rank_of};
+    let catalog = Classes::get();
+    let game = game(&config(4, false, true));
+    let tree = Tree::build(&game).unwrap();
+    let profile = random_profile(&tree, 61);
+    let tables = Disjoint(Synthetic);
+    let heroes: Vec<_> = (0..4).collect();
+    let (z, t) = tree
+        .nodes
+        .iter()
+        .enumerate()
+        .find_map(|(z, node)| {
+            node.terminal
+                .as_ref()
+                .filter(|t| t.active.len() == 4)
+                .map(|t| (z, t))
+        })
+        .unwrap();
+    let sampled: Vec<_> = (0..8)
+        .map(|seed| {
+            let model = Model::new(
+                &game,
+                &tables,
+                EvaluationOptions {
+                    seed,
+                    ..DISJOINT_HANDS
+                },
+            )
+            .unwrap();
+            let reach = reaches(&tree, &profile, &model);
+            let values =
+                leaf_values(&tree, &model, &reach, &heroes, K4Plan::model(&model)).unwrap();
+            values.values.iter().map(|v| v[z]).collect::<Vec<_>>()
+        })
+        .collect();
+    let model = Model::new(&game, &tables, DISJOINT_HANDS).unwrap();
+    let reach = reaches(&tree, &profile, &model);
+    let mut rng = ChaCha8Rng::seed_from_u64(5);
+    let mut checked = 0;
+    let mut scales: Vec<f64> = Vec::new();
+    for p in 0..4 {
+        let others: Vec<usize> = (0..4).filter(|&j| j != p).collect();
+        for &c in &model.support[p] {
+            let hero = catalog.representative(c);
+            let dead = catalog.combo_mask(hero);
+            let hands: Vec<Vec<usize>> = others
+                .iter()
+                .map(|&j| {
+                    (0..1326)
+                        .filter(|&v| {
+                            model.weights[j][class(v)] > 0.0 && catalog.combo_mask(v) & dead == 0
+                        })
+                        .collect()
+                })
+                .collect();
+            // Every deal of three hands next to the hero's that share no card, on a few
+            // boards each; four batches give the error of the boards.
+            let mut batches = [0.0; 4];
+            let (mut deals, mut model_deals) = (0.0, 1.0);
+            for (hands, &j) in hands.iter().zip(&others) {
+                model_deals *= hands
+                    .iter()
+                    .map(|&v| model.weights[j][class(v)])
+                    .sum::<f64>();
+            }
+            for &a in &hands[0] {
+                for &b in &hands[1] {
+                    for &d in &hands[2] {
+                        let masks = [a, b, d].map(|v| catalog.combo_mask(v));
+                        if masks[0] & masks[1] != 0 || (masks[0] | masks[1]) & masks[2] != 0 {
+                            continue;
+                        }
+                        let combos = [a, b, d];
+                        deals += (0..3)
+                            .map(|i| model.weights[others[i]][class(combos[i])])
+                            .product::<f64>();
+                        let weight: f64 = (0..3)
+                            .map(|i| reach[z].range(&model, others[i], class(combos[i])))
+                            .product();
+                        for batch in &mut batches {
+                            for _ in 0..2 {
+                                let mut used = dead | masks[0] | masks[1] | masks[2];
+                                let board: [Card; 5] = std::array::from_fn(|_| {
+                                    loop {
+                                        let i = rng.gen_range(0..52_u8);
+                                        if used & (1 << i) == 0 {
+                                            used |= 1 << i;
+                                            break Card::from_index(i);
+                                        }
+                                    }
+                                });
+                                let ranks: Vec<u16> = t
+                                    .active
+                                    .iter()
+                                    .map(|&j| {
+                                        let v = match others.iter().position(|&o| o == j) {
+                                            Some(i) => combos[i],
+                                            None => hero,
+                                        };
+                                        rank_of(board.into_iter().chain(catalog.cards(v))).0
+                                    })
+                                    .collect();
+                                *batch += weight * t.ranked(&game, &ranks).unwrap()[p] / 2.0;
+                            }
+                        }
+                    }
+                }
+            }
+            let statistics = |values: &[f64]| {
+                let n = values.len() as f64;
+                let mean = values.iter().sum::<f64>() / n;
+                let variance = values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1.0);
+                (mean, variance / n)
+            };
+            let scale = model.joint_scale(c, &others);
+            let values: Vec<f64> = sampled.iter().map(|seed| seed[p][c]).collect();
+            if deals == 0.0 {
+                assert!(values.iter().all(|&v| v == 0.0));
+                continue;
+            }
+            // The scale of these narrow ranges is an estimate of the count.
+            let counted = model_deals / deals;
+            assert!((scale / counted - 1.0).abs() < 0.03, "{scale} {counted}");
+            scales.push(scale / counted);
+            let (mean, variance) = statistics(&values);
+            let (expected, board_variance) = statistics(&batches);
+            let se = (variance + scale * scale * board_variance).sqrt();
+            assert!(
+                (mean - scale * expected).abs() <= 5.0 * se,
+                "seat {p} class {c}: {mean} {} {se}",
+                scale * expected
+            );
+            checked += 1;
+        }
+    }
+    println!("disjoint_hands: scale of three narrow ranges over the count: {scales:?}");
+    assert!(checked >= 6);
 }

@@ -4,11 +4,91 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum StreetProvider {
+    #[default]
+    Joint,
+    #[cfg(test)]
+    Checkdown,
+}
+
+impl StreetProvider {
+    pub(super) fn identity(self) -> &'static [u8] {
+        match self {
+            Self::Joint => b"joint.v1",
+            #[cfg(test)]
+            Self::Checkdown => b"checkdown.v1",
+        }
+    }
+
+    #[cfg(test)]
+    fn boundary(
+        self,
+        tree: &Subtree,
+        z: usize,
+        entered: BettingState,
+    ) -> Result<Option<StreetBoundary>> {
+        match self {
+            Self::Joint => Ok(None),
+            Self::Checkdown => {
+                let mut terminal = z;
+                while tree.nodes[terminal].actor.is_some() {
+                    let node = &tree.nodes[terminal];
+                    let check = node.labels.iter().position(|a| a == "check").ok_or_else(|| {
+                        anyhow::anyhow!(
+                            "{:?} checkdown boundary at node {z} requires a check at {:?} node {terminal}",
+                            entered.street, node.street
+                        )
+                    })?;
+                    terminal = node.children[check];
+                }
+                Ok(Some(StreetBoundary {
+                    entered,
+                    terminal,
+                    values: super::pass::checkdown_boundary_values,
+                }))
+            }
+        }
+    }
+}
+
+pub(super) struct StreetBoundary {
+    entered: BettingState,
+    pub(super) terminal: usize,
+    values: super::pass::StreetValues,
+}
+
+impl StreetBoundary {
+    pub(super) fn value(
+        &self,
+        tree: &Subtree,
+        board: &super::Board,
+        reach: (Option<&[f64]>, &[f64]),
+        seats: [usize; 2],
+        values: &mut [f64],
+        best: Option<&mut [f64]>,
+    ) {
+        let public = &board.cards[..self.entered.street.index() + 1];
+        (self.values)(
+            tree,
+            self,
+            (&self.entered, public, board),
+            reach,
+            seats,
+            values,
+            best,
+        );
+    }
+}
+
 pub struct Subtree {
     pub active: [usize; 2],
     /// Effective remaining stack divided by the pot before flop betting.
     pub flop_spr: f64,
     pub nodes: Vec<Node>,
+    pub(super) street_providers: [StreetProvider; 2],
+    // Empty for Joint. Otherwise indexed by the decision being entered.
+    boundaries: Vec<Option<Box<StreetBoundary>>>,
 }
 
 pub struct Node {
@@ -22,10 +102,30 @@ pub struct Node {
 }
 
 impl Subtree {
+    #[inline]
+    pub(super) fn boundary(&self, child: usize) -> Option<&StreetBoundary> {
+        self.boundaries.get(child).and_then(Option::as_deref)
+    }
+
+    pub(super) fn plays_street(&self, street: Street) -> bool {
+        let [turn, river] = self.street_providers;
+        (street < Street::Turn || turn == StreetProvider::Joint)
+            && (street < Street::River || river == StreetProvider::Joint)
+    }
+
     pub(crate) fn build(
         game: &HoldemGame<FeatureHashAbstraction>,
         root: BettingState,
         active: [usize; 2],
+    ) -> Result<Self> {
+        Self::build_with_streets(game, root, active, [StreetProvider::Joint; 2])
+    }
+
+    pub(super) fn build_with_streets(
+        game: &HoldemGame<FeatureHashAbstraction>,
+        root: BettingState,
+        active: [usize; 2],
+        street_providers: [StreetProvider; 2],
     ) -> Result<Self> {
         let mut tree = Self {
             active,
@@ -36,23 +136,29 @@ impl Subtree {
                 .unwrap() as f64
                 / root.pot_size().raw() as f64,
             nodes: Vec::new(),
+            street_providers,
+            boundaries: Vec::new(),
         };
         tree.visit(game, root, None)?;
-        let reference = tree
-            .nodes
-            .iter()
-            .find(|n| n.actor.is_none())
-            .unwrap()
-            .payoffs[0]
-            .clone();
-        for node in &tree.nodes {
-            for u in &node.payoffs {
-                for s in 0..game.num_players() {
-                    if !active.contains(&s) {
-                        ensure!(
-                            u[s].to_bits() == reference[s].to_bits(),
-                            "folded payoff changes in L1 subtree"
-                        );
+        if !tree.boundaries.is_empty() {
+            tree.boundaries.resize_with(tree.nodes.len(), || None);
+        }
+        if game.is_chip_ev() {
+            let reference = &tree
+                .nodes
+                .iter()
+                .find(|n| n.actor.is_none())
+                .unwrap()
+                .payoffs[0];
+            for node in &tree.nodes {
+                for u in &node.payoffs {
+                    for s in 0..game.num_players() {
+                        if !active.contains(&s) {
+                            ensure!(
+                                u[s].to_bits() == reference[s].to_bits(),
+                                "folded payoff changes in L1 subtree"
+                            );
+                        }
                     }
                 }
             }
@@ -124,6 +230,23 @@ impl Subtree {
                 Some((z, a)),
             )?;
             self.nodes[z].children.push(child);
+        }
+        #[cfg(test)]
+        if actor.is_some()
+            && let Some((p, _)) = parent
+            && self.nodes[p].street < state.street
+        {
+            let provider = match state.street {
+                Street::Turn => self.street_providers[0],
+                Street::River => self.street_providers[1],
+                _ => unreachable!("later postflop street"),
+            };
+            if let Some(boundary) = provider.boundary(self, z, state)? {
+                if self.boundaries.len() <= z {
+                    self.boundaries.resize_with(z + 1, || None);
+                }
+                self.boundaries[z] = Some(Box::new(boundary));
+            }
         }
         Ok(z)
     }

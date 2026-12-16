@@ -141,7 +141,7 @@ pub struct RunSummary {
     pub completion: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<String>,
-    /// Sweeps for the multiway engine, iterations for the heads-up one.
+    /// Solver iterations (sweeps for legacy multiway runs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1,0 +1,2522 @@
+{
+  "baseline": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "cases": {
+    "flop": {
+      "action_node_count": 8,
+      "board": [
+        "Ks",
+        "7h",
+        "2d",
+        "8h",
+        "4d"
+      ],
+      "change_river_policy_only": {
+        "compatible_opp_mass": 0.006140819385746487,
+        "conditional_br_bb": 0.2711019458417461,
+        "conditional_ev_bb": -50.37791923234346,
+        "conditional_gain_bb": 50.64902117818521,
+        "joint_weight_for_hero": 8.389521164890017e-05,
+        "own_weight": 0.013661892066656467,
+        "positive_compatible_opp_combos": 18,
+        "raw_cfbr_bb_times_weight": -0.1457148771733771,
+        "raw_cfv_bb_times_weight": -0.45674136829346124,
+        "terminal_probability_sum": 0.9999999790774968,
+        "total_opponent_mass": 0.037984807432981854,
+        "total_own_mass": 17.91249556020338
+      },
+      "change_trunk_reach_only": {
+        "compatible_opp_mass": 0.006135757445357078,
+        "conditional_br_bb": 0.2674576711765795,
+        "conditional_ev_bb": -50.42164228474195,
+        "conditional_gain_bb": 50.68909995591853,
+        "joint_weight_for_hero": 8.384632380613643e-05,
+        "own_weight": 0.013665195300310129,
+        "positive_compatible_opp_combos": 15,
+        "raw_cfbr_bb_times_weight": -0.1456171232913303,
+        "raw_cfv_bb_times_weight": -0.4566331457443066,
+        "terminal_probability_sum": 0.9999999971156124,
+        "total_opponent_mass": 0.03797472392840975,
+        "total_own_mass": 17.912563990255087
+      },
+      "chips_per_bb": 1000.0,
+      "hero_cards": [
+        "Ad",
+        "Kh"
+      ],
+      "history": "xx[8h]xx[4d]",
+      "node": 50090,
+      "offset_bb": 24.0,
+      "original_compatible_opp_matchup_mass_win_tie_loss": [
+        0.00015542379973027866,
+        5.435282388439869e-05,
+        0.005931042762131809
+      ],
+      "original_fixed": {
+        "compatible_opp_mass": 0.006140819385746487,
+        "conditional_br_bb": 0.27110441227769755,
+        "conditional_ev_bb": -50.377627717409595,
+        "conditional_gain_bb": 50.64873212968729,
+        "hand_decisions": [
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": -3.552713678800501e-15,
+                "if_action_then_follow_same_policy_bb": -3.552713678800501e-15,
+                "probability": 0.016501333564519882
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": -14.480262267305058,
+                "if_action_then_follow_same_policy_bb": -14.480262267305058,
+                "probability": 0.589644193649292
+              },
+              {
+                "action": "raise to 76",
+                "if_action_then_best_response_bb": -72.84497095157741,
+                "if_action_then_follow_same_policy_bb": -72.84497095157741,
+                "probability": 0.3938544690608978
+              }
+            ],
+            "history": "xx[8h]xx[4d]xr16.005",
+            "opponent_compatible_mass": 0.0030510082142448185,
+            "own_path_probability_after_entry": 0.7983725070953369
+          },
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": -1.4210854715202004e-14,
+                "if_action_then_follow_same_policy_bb": -1.4210854715202004e-14,
+                "probability": 0.22281856834888458
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": -70.48755272620676,
+                "if_action_then_follow_same_policy_bb": -70.48755272620676,
+                "probability": 0.7771814465522766
+              }
+            ],
+            "history": "xx[8h]xx[4d]xr76",
+            "opponent_compatible_mass": 0.003053677809025664,
+            "own_path_probability_after_entry": 0.7983725070953369
+          },
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": -16.00499999999999,
+                "if_action_then_follow_same_policy_bb": -16.00499999999999,
+                "probability": 0.02676038257777691
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": -73.52073327425832,
+                "if_action_then_follow_same_policy_bb": -73.52073327425832,
+                "probability": 0.9732396006584167
+              }
+            ],
+            "history": "xx[8h]xx[4d]r16.005r76",
+            "opponent_compatible_mass": 0.006034215268387685,
+            "own_path_probability_after_entry": 0.1998642235994339
+          },
+          {
+            "actions": [
+              {
+                "action": "check",
+                "if_action_then_best_response_bb": 0.27110441227769755,
+                "if_action_then_follow_same_policy_bb": -45.46708052523799,
+                "probability": 0.7983725070953369
+              },
+              {
+                "action": "bet 16.005",
+                "if_action_then_best_response_bb": -14.803396207078116,
+                "if_action_then_follow_same_policy_bb": -69.80823586471408,
+                "probability": 0.1998642235994339
+              },
+              {
+                "action": "bet 76",
+                "if_action_then_best_response_bb": -71.3417491298313,
+                "if_action_then_follow_same_policy_bb": -71.3417491298313,
+                "probability": 0.0017632385715842247
+              }
+            ],
+            "history": "xx[8h]xx[4d]",
+            "opponent_compatible_mass": 0.006140819385746487,
+            "own_path_probability_after_entry": 1.0
+          }
+        ],
+        "joint_weight_for_hero": 8.389521164890017e-05,
+        "leaf_details": [
+          {
+            "conditional_path_probability": 0.004697743199104582,
+            "contribution_to_ev_bb": 0.21644273655377316,
+            "history": "xx[8h]xx[4d]xx",
+            "mean_payoff_given_leaf_bb": 46.07376933567345
+          },
+          {
+            "conditional_path_probability": 0.006545482548781993,
+            "contribution_to_ev_bb": -2.97727215179697e-17,
+            "history": "xx[8h]xx[4d]xr16.005f",
+            "mean_payoff_given_leaf_bb": -3.552713678800501e-15
+          },
+          {
+            "conditional_path_probability": 0.23389053766057638,
+            "contribution_to_ev_bb": -3.3867963271661363,
+            "history": "xx[8h]xx[4d]xr16.005c",
+            "mean_payoff_given_leaf_bb": -14.480262267305058
+          },
+          {
+            "conditional_path_probability": 0.00198157953984073,
+            "contribution_to_ev_bb": 0.11989547005806338,
+            "history": "xx[8h]xx[4d]xr16.005r76f",
+            "mean_payoff_given_leaf_bb": 60.505
+          },
+          {
+            "conditional_path_probability": 0.15424625518474191,
+            "contribution_to_ev_bb": -11.500307206982278,
+            "history": "xx[8h]xx[4d]xr16.005r76c",
+            "mean_payoff_given_leaf_bb": -74.55809668253062
+          },
+          {
+            "conditional_path_probability": 0.08846140678586795,
+            "contribution_to_ev_bb": -1.2060689201655546e-15,
+            "history": "xx[8h]xx[4d]xr76f",
+            "mean_payoff_given_leaf_bb": -1.4210854715202004e-14
+          },
+          {
+            "conditional_path_probability": 0.3085495279829733,
+            "contribution_to_ev_bb": -21.748901122346044,
+            "history": "xx[8h]xx[4d]xr76c",
+            "mean_payoff_given_leaf_bb": -70.48755272620676
+          },
+          {
+            "conditional_path_probability": 0.0017298021481192028,
+            "contribution_to_ev_bb": 0.07970063397459226,
+            "history": "xx[8h]xx[4d]r16.005f",
+            "mean_payoff_given_leaf_bb": 46.075
+          },
+          {
+            "conditional_path_probability": 0.0017398296247076008,
+            "contribution_to_ev_bb": 0.10492573300138824,
+            "history": "xx[8h]xx[4d]r16.005c",
+            "mean_payoff_given_leaf_bb": 60.30805057651682
+          },
+          {
+            "conditional_path_probability": 0.005255594556873034,
+            "contribution_to_ev_bb": -0.08411579088275287,
+            "history": "xx[8h]xx[4d]r16.005r76f",
+            "mean_payoff_given_leaf_bb": -16.00499999999999
+          },
+          {
+            "conditional_path_probability": 0.1911389993355835,
+            "contribution_to_ev_bb": -14.052679388460074,
+            "history": "xx[8h]xx[4d]r16.005r76c",
+            "mean_payoff_given_leaf_bb": -73.52073327425832
+          },
+          {
+            "conditional_path_probability": 2.8070133556607286e-05,
+            "contribution_to_ev_bb": 0.0012933314036206805,
+            "history": "xx[8h]xx[4d]r76f",
+            "mean_payoff_given_leaf_bb": 46.075
+          },
+          {
+            "conditional_path_probability": 0.0017351683958755635,
+            "contribution_to_ev_bb": -0.12708585624527383,
+            "history": "xx[8h]xx[4d]r76c",
+            "mean_payoff_given_leaf_bb": -73.24122347280681
+          }
+        ],
+        "own_weight": 0.013661892066656467,
+        "positive_compatible_opp_combos": 18,
+        "raw_cfbr_bb_times_weight": -0.1457148620274394,
+        "raw_cfv_bb_times_weight": -0.45673957815290406,
+        "terminal_probability_sum": 0.9999999970966026,
+        "total_opponent_mass": 0.037984807432981854,
+        "total_own_mass": 17.91249556020338
+      },
+      "path_chance_weights": [
+        0.02222222276031971,
+        0.022727273404598236
+      ],
+      "policy_quantization_by_area": {
+        "river": {
+          "action_nodes": 8,
+          "changed_entries": 705,
+          "max_abs_probability_change": 1.2993812561035156e-05,
+          "positive_to_zero_entries": 128
+        },
+        "trunk_path": {
+          "action_nodes": 4,
+          "changed_entries": 583,
+          "max_abs_probability_change": 1.817941665649414e-05,
+          "positive_to_zero_entries": 188
+        }
+      },
+      "pot_bb": 48.5,
+      "reloaded_fixed": {
+        "compatible_opp_mass": 0.006135757445357078,
+        "conditional_br_bb": 0.26745526452420876,
+        "conditional_ev_bb": -50.42193411561655,
+        "conditional_gain_bb": 50.68938938014076,
+        "hand_decisions": [
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": 0.0,
+                "if_action_then_follow_same_policy_bb": 0.0,
+                "probability": 0.016495253890752792
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": -14.498400029337638,
+                "if_action_then_follow_same_policy_bb": -14.498400029337638,
+                "probability": 0.5896481275558472
+              },
+              {
+                "action": "raise to 76",
+                "if_action_then_best_response_bb": -72.88365899998209,
+                "if_action_then_follow_same_policy_bb": -72.88365899998209,
+                "probability": 0.39385661482810974
+              }
+            ],
+            "history": "xx[8h]xx[4d]xr16.005",
+            "opponent_compatible_mass": 0.003049272794078534,
+            "own_path_probability_after_entry": 0.7983672618865967
+          },
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": 0.0,
+                "if_action_then_follow_same_policy_bb": 0.0,
+                "probability": 0.2228122353553772
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": -70.54532558971822,
+                "if_action_then_follow_same_policy_bb": -70.54532558971822,
+                "probability": 0.7771877646446228
+              }
+            ],
+            "history": "xx[8h]xx[4d]xr76",
+            "opponent_compatible_mass": 0.0030508675900048836,
+            "own_path_probability_after_entry": 0.7983672618865967
+          },
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": -16.004999999999995,
+                "if_action_then_follow_same_policy_bb": -16.004999999999995,
+                "probability": 0.02676432393491268
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": -73.55760351207556,
+                "if_action_then_follow_same_policy_bb": -73.55760351207556,
+                "probability": 0.9732356667518616
+              }
+            ],
+            "history": "xx[8h]xx[4d]r16.005r76",
+            "opponent_compatible_mass": 0.0060302179200602294,
+            "own_path_probability_after_entry": 0.19986267387866974
+          },
+          {
+            "actions": [
+              {
+                "action": "check",
+                "if_action_then_best_response_bb": 0.26745526452420876,
+                "if_action_then_follow_same_policy_bb": -45.50838379713987,
+                "probability": 0.7983672618865967
+              },
+              {
+                "action": "bet 16.005",
+                "if_action_then_best_response_bb": -14.814899337918057,
+                "if_action_then_follow_same_policy_bb": -69.86369373067058,
+                "probability": 0.19986267387866974
+              },
+              {
+                "action": "bet 76",
+                "if_action_then_best_response_bb": -71.40272100906012,
+                "if_action_then_follow_same_policy_bb": -71.40272100906012,
+                "probability": 0.0017700465396046638
+              }
+            ],
+            "history": "xx[8h]xx[4d]",
+            "opponent_compatible_mass": 0.006135757445357078,
+            "own_path_probability_after_entry": 1.0
+          }
+        ],
+        "joint_weight_for_hero": 8.384632380613643e-05,
+        "leaf_details": [
+          {
+            "conditional_path_probability": 0.004634390465500783,
+            "contribution_to_ev_bb": 0.21352752767646857,
+            "history": "xx[8h]xx[4d]xx",
+            "mean_payoff_given_leaf_bb": 46.074565634036446
+          },
+          {
+            "conditional_path_probability": 0.00654470115039544,
+            "contribution_to_ev_bb": 0.0,
+            "history": "xx[8h]xx[4d]xr16.005f",
+            "mean_payoff_given_leaf_bb": 0.0
+          },
+          {
+            "conditional_path_probability": 0.23395037168276978,
+            "contribution_to_ev_bb": -3.3919060756690214,
+            "history": "xx[8h]xx[4d]xr16.005c",
+            "mean_payoff_given_leaf_bb": -14.498400029337638
+          },
+          {
+            "conditional_path_probability": 0.0019614809339818023,
+            "contribution_to_ev_bb": 0.11867940391056893,
+            "history": "xx[8h]xx[4d]xr16.005r76f",
+            "mean_payoff_given_leaf_bb": 60.50499999999999
+          },
+          {
+            "conditional_path_probability": 0.15430612532933785,
+            "contribution_to_ev_bb": -11.50803433121348,
+            "history": "xx[8h]xx[4d]xr16.005r76c",
+            "mean_payoff_given_leaf_bb": -74.57924503419234
+          },
+          {
+            "conditional_path_probability": 0.08844981559702608,
+            "contribution_to_ev_bb": 0.0,
+            "history": "xx[8h]xx[4d]xr76f",
+            "mean_payoff_given_leaf_bb": 0.0
+          },
+          {
+            "conditional_path_probability": 0.3085203752722138,
+            "contribution_to_ev_bb": -21.76467032464037,
+            "history": "xx[8h]xx[4d]xr76c",
+            "mean_payoff_given_leaf_bb": -70.54532558971822
+          },
+          {
+            "conditional_path_probability": 0.0017198658296732428,
+            "contribution_to_ev_bb": 0.07924281810219468,
+            "history": "xx[8h]xx[4d]r16.005f",
+            "mean_payoff_given_leaf_bb": 46.07500000000001
+          },
+          {
+            "conditional_path_probability": 0.0017179187102548785,
+            "contribution_to_ev_bb": 0.10359214319637784,
+            "history": "xx[8h]xx[4d]r16.005c",
+            "mean_payoff_given_leaf_bb": 60.30095753541705
+          },
+          {
+            "conditional_path_probability": 0.005257179368714769,
+            "contribution_to_ev_bb": -0.08414115579627987,
+            "history": "xx[8h]xx[4d]r16.005r76f",
+            "mean_payoff_given_leaf_bb": -16.004999999999995
+          },
+          {
+            "conditional_path_probability": 0.1911677081994614,
+            "contribution_to_ev_bb": -14.06183848404814,
+            "history": "xx[8h]xx[4d]r16.005r76c",
+            "mean_payoff_given_leaf_bb": -73.55760351207556
+          },
+          {
+            "conditional_path_probability": 2.8029470697883186e-05,
+            "contribution_to_ev_bb": 0.001291457862404968,
+            "history": "xx[8h]xx[4d]r76f",
+            "mean_payoff_given_leaf_bb": 46.075
+          },
+          {
+            "conditional_path_probability": 0.0017420170692381152,
+            "contribution_to_ev_bb": -0.12767759709489704,
+            "history": "xx[8h]xx[4d]r76c",
+            "mean_payoff_given_leaf_bb": -73.29296557968736
+          }
+        ],
+        "own_weight": 0.013665195300310129,
+        "positive_compatible_opp_combos": 15,
+        "raw_cfbr_bb_times_weight": -0.1456171380579655,
+        "raw_cfv_bb_times_weight": -0.4566349363477682,
+        "terminal_probability_sum": 0.9999999790792657,
+        "total_opponent_mass": 0.03797472392840975,
+        "total_own_mass": 17.912563990255087
+      },
+      "resolved": [
+        {
+          "iterations": 100,
+          "provider_hand_value_bb": -0.0001850128173828125,
+          "resolver_root_nash_conv_bb": 1.1338507057701008e-06,
+          "same_policy_audit": {
+            "compatible_opp_mass": 0.006135757445357078,
+            "conditional_br_bb": -6.660598046437372e-07,
+            "conditional_ev_bb": -0.00018396783200103073,
+            "conditional_gain_bb": 0.000183301772196387,
+            "hand_decisions": [
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 1.0658141036401503e-14,
+                    "if_action_then_follow_same_policy_bb": 1.0658141036401503e-14,
+                    "probability": 0.9999972581863403
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -15.430990964887378,
+                    "if_action_then_follow_same_policy_bb": -15.430990964887378,
+                    "probability": 1.7611496332392562e-06
+                  },
+                  {
+                    "action": "raise to 76",
+                    "if_action_then_best_response_bb": -74.97582105307461,
+                    "if_action_then_follow_same_policy_bb": -74.97582105307461,
+                    "probability": 9.54308575273899e-07
+                  }
+                ],
+                "history": "xx[8h]xx[4d]xr16.005",
+                "opponent_compatible_mass": 0.004370078469863082,
+                "own_path_probability_after_entry": 0.9999987483024597
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 0.0,
+                    "if_action_then_follow_same_policy_bb": 0.0,
+                    "probability": 0.9999945163726807
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -59.57425807475043,
+                    "if_action_then_follow_same_policy_bb": -59.57425807475043,
+                    "probability": 5.454291112982901e-06
+                  }
+                ],
+                "history": "xx[8h]xx[4d]xr76",
+                "opponent_compatible_mass": 0.001765310034437842,
+                "own_path_probability_after_entry": 0.9999987483024597
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -16.004999999999995,
+                    "if_action_then_follow_same_policy_bb": -16.004999999999995,
+                    "probability": 0.9999359250068665
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -67.03076909528897,
+                    "if_action_then_follow_same_policy_bb": -67.03076909528897,
+                    "probability": 6.40462531009689e-05
+                  }
+                ],
+                "history": "xx[8h]xx[4d]r16.005r76",
+                "opponent_compatible_mass": 0.00312199839864608,
+                "own_path_probability_after_entry": 1.2692014479398495e-06
+              },
+              {
+                "actions": [
+                  {
+                    "action": "check",
+                    "if_action_then_best_response_bb": -6.660598046437372e-07,
+                    "if_action_then_follow_same_policy_bb": -0.00016381566878820308,
+                    "probability": 0.9999987483024597
+                  },
+                  {
+                    "action": "bet 16.005",
+                    "if_action_then_best_response_bb": -15.533057124278017,
+                    "if_action_then_follow_same_policy_bb": -15.534719368990139,
+                    "probability": 1.2692014479398495e-06
+                  },
+                  {
+                    "action": "bet 76",
+                    "if_action_then_best_response_bb": -71.87051328117451,
+                    "if_action_then_follow_same_policy_bb": -71.87051328117451,
+                    "probability": 1.625751477885018e-10
+                  }
+                ],
+                "history": "xx[8h]xx[4d]",
+                "opponent_compatible_mass": 0.006135757445357078,
+                "own_path_probability_after_entry": 1.0
+              }
+            ],
+            "joint_weight_for_hero": 8.384632380613643e-05,
+            "leaf_details": [
+              {
+                "conditional_path_probability": 6.015750083148068e-05,
+                "contribution_to_ev_bb": 3.743001137573332e-09,
+                "history": "xx[8h]xx[4d]xx",
+                "mean_payoff_given_leaf_bb": 6.222002386735426e-05
+              },
+              {
+                "conditional_path_probability": 0.7122284504951523,
+                "contribution_to_ev_bb": 6.785339468036979e-15,
+                "history": "xx[8h]xx[4d]xr16.005f",
+                "mean_payoff_given_leaf_bb": 1.0658141036401503e-14
+              },
+              {
+                "conditional_path_probability": 1.254344313550474e-06,
+                "contribution_to_ev_bb": -1.9355775769255224e-05,
+                "history": "xx[8h]xx[4d]xr16.005c",
+                "mean_payoff_given_leaf_bb": -15.430990964887378
+              },
+              {
+                "conditional_path_probability": 5.098706841347011e-09,
+                "contribution_to_ev_bb": 3.084972574357009e-07,
+                "history": "xx[8h]xx[4d]xr16.005r76f",
+                "mean_payoff_given_leaf_bb": 60.505
+              },
+              {
+                "conditional_path_probability": 6.745888735065427e-07,
+                "contribution_to_ev_bb": -5.1268631761516695e-05,
+                "history": "xx[8h]xx[4d]xr16.005r76c",
+                "mean_payoff_given_leaf_bb": -75.99981822264587
+              },
+              {
+                "conditional_path_probability": 0.28770663772721305,
+                "contribution_to_ev_bb": 0.0,
+                "history": "xx[8h]xx[4d]xr76f",
+                "mean_payoff_given_leaf_bb": 0.0
+              },
+              {
+                "conditional_path_probability": 1.5692443624529857e-06,
+                "contribution_to_ev_bb": -9.34865686311214e-05,
+                "history": "xx[8h]xx[4d]xr76c",
+                "mean_payoff_given_leaf_bb": -59.57425807475043
+              },
+              {
+                "conditional_path_probability": 2.0634057960883993e-16,
+                "contribution_to_ev_bb": 9.5071422054773e-15,
+                "history": "xx[8h]xx[4d]r16.005f",
+                "mean_payoff_given_leaf_bb": 46.075
+              },
+              {
+                "conditional_path_probability": 6.234058926308556e-07,
+                "contribution_to_ev_bb": -9.378620726021484e-06,
+                "history": "xx[8h]xx[4d]r16.005c",
+                "mean_payoff_given_leaf_bb": -15.044164382923078
+              },
+              {
+                "conditional_path_probability": 6.457541761851571e-07,
+                "contribution_to_ev_bb": -1.033529558984344e-05,
+                "history": "xx[8h]xx[4d]r16.005r76f",
+                "mean_payoff_given_leaf_bb": -16.004999999999995
+              },
+              {
+                "conditional_path_probability": 4.136078560101562e-11,
+                "contribution_to_ev_bb": -2.772445269221431e-09,
+                "history": "xx[8h]xx[4d]r16.005r76c",
+                "mean_payoff_given_leaf_bb": -67.03076909528897
+              },
+              {
+                "conditional_path_probability": 3.5962642506783425e-12,
+                "contribution_to_ev_bb": 1.6569787535000462e-10,
+                "history": "xx[8h]xx[4d]r76f",
+                "mean_payoff_given_leaf_bb": 46.074999999999996
+              },
+              {
+                "conditional_path_probability": 1.5897888357723536e-10,
+                "contribution_to_ev_bb": -1.1850057192726543e-08,
+                "history": "xx[8h]xx[4d]r76c",
+                "mean_payoff_given_leaf_bb": -74.5385608835876
+              }
+            ],
+            "own_weight": 0.013665195300310129,
+            "positive_compatible_opp_combos": 15,
+            "raw_cfbr_bb_times_weight": -0.14725818277535127,
+            "raw_cfv_bb_times_weight": -0.1472593074705648,
+            "terminal_probability_sum": 1.0000000183634579,
+            "total_opponent_mass": 0.03797472392840975,
+            "total_own_mass": 17.912563990255087
+          }
+        },
+        {
+          "iterations": 500,
+          "provider_hand_value_bb": -1.9073486328125e-06,
+          "resolver_root_nash_conv_bb": 1.477981221853497e-07,
+          "same_policy_audit": {
+            "compatible_opp_mass": 0.006135757445357078,
+            "conditional_br_bb": -4.6775247497521377e-07,
+            "conditional_ev_bb": -5.65057259649393e-07,
+            "conditional_gain_bb": 9.730478467417925e-08,
+            "hand_decisions": [
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -1.0658141036401503e-14,
+                    "if_action_then_follow_same_policy_bb": -1.0658141036401503e-14,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -15.429391495375569,
+                    "if_action_then_follow_same_policy_bb": -15.429391495375569,
+                    "probability": 5.748724274390327e-10
+                  },
+                  {
+                    "action": "raise to 76",
+                    "if_action_then_best_response_bb": -74.97203848004648,
+                    "if_action_then_follow_same_policy_bb": -74.97203848004648,
+                    "probability": 3.115039892698235e-10
+                  }
+                ],
+                "history": "xx[8h]xx[4d]xr16.005",
+                "opponent_compatible_mass": 0.004370420527341142,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -3.552713678800501e-15,
+                    "if_action_then_follow_same_policy_bb": -3.552713678800501e-15,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -59.58496363206031,
+                    "if_action_then_follow_same_policy_bb": -59.58496363206031,
+                    "probability": 1.780383618310566e-09
+                  }
+                ],
+                "history": "xx[8h]xx[4d]xr76",
+                "opponent_compatible_mass": 0.0017653369171150065,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -16.005000000000003,
+                    "if_action_then_follow_same_policy_bb": -16.005000000000003,
+                    "probability": 0.9999359250068665
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -67.03076199058543,
+                    "if_action_then_follow_same_policy_bb": -67.03076199058543,
+                    "probability": 6.404617306543514e-05
+                  }
+                ],
+                "history": "xx[8h]xx[4d]r16.005r76",
+                "opponent_compatible_mass": 0.003121996650684456,
+                "own_path_probability_after_entry": 4.142920728700261e-10
+              },
+              {
+                "actions": [
+                  {
+                    "action": "check",
+                    "if_action_then_best_response_bb": -4.6775247497521377e-07,
+                    "if_action_then_follow_same_policy_bb": -5.486732526094329e-07,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "bet 16.005",
+                    "if_action_then_best_response_bb": -15.533057547424455,
+                    "if_action_then_follow_same_policy_bb": -15.534719787267278,
+                    "probability": 4.142920728700261e-10
+                  },
+                  {
+                    "action": "bet 76",
+                    "if_action_then_best_response_bb": -71.87051328687203,
+                    "if_action_then_follow_same_policy_bb": -71.87051328687203,
+                    "probability": 5.306763058501862e-14
+                  }
+                ],
+                "history": "xx[8h]xx[4d]",
+                "opponent_compatible_mass": 0.006135757445357078,
+                "own_path_probability_after_entry": 1.0
+              }
+            ],
+            "joint_weight_for_hero": 8.384632380613643e-05,
+            "leaf_details": [
+              {
+                "conditional_path_probability": 1.9636569696163198e-08,
+                "contribution_to_ev_bb": 1.2217873618292218e-12,
+                "history": "xx[8h]xx[4d]xx",
+                "mean_payoff_given_leaf_bb": 6.221999976574466e-05
+              },
+              {
+                "conditional_path_probability": 0.7122870430036694,
+                "contribution_to_ev_bb": -9.047155420601424e-15,
+                "history": "xx[8h]xx[4d]xr16.005f",
+                "mean_payoff_given_leaf_bb": -1.0658141036401503e-14
+              },
+              {
+                "conditional_path_probability": 4.0947418144489013e-10,
+                "contribution_to_ev_bb": -6.317937452761659e-09,
+                "history": "xx[8h]xx[4d]xr16.005c",
+                "mean_payoff_given_leaf_bb": -15.429391495375569
+              },
+              {
+                "conditional_path_probability": 1.6656054349635912e-12,
+                "contribution_to_ev_bb": 1.007774568424721e-10,
+                "history": "xx[8h]xx[4d]xr16.005r76f",
+                "mean_payoff_given_leaf_bb": 60.50500000000001
+              },
+              {
+                "conditional_path_probability": 2.2021464997005685e-10,
+                "contribution_to_ev_bb": -1.673559250261738e-08,
+                "history": "xx[8h]xx[4d]xr16.005r76c",
+                "mean_payoff_given_leaf_bb": -75.99672639805283
+              },
+              {
+                "conditional_path_probability": 0.28771295684949794,
+                "contribution_to_ev_bb": -1.130894427575178e-15,
+                "history": "xx[8h]xx[4d]xr76f",
+                "mean_payoff_given_leaf_bb": -3.552713678800501e-15
+              },
+              {
+                "conditional_path_probability": 5.122394351505408e-10,
+                "contribution_to_ev_bb": -3.052176811435209e-08,
+                "history": "xx[8h]xx[4d]xr76c",
+                "mean_payoff_given_leaf_bb": -59.58496363206031
+              },
+              {
+                "conditional_path_probability": 2.198553316566053e-23,
+                "contribution_to_ev_bb": 1.0129834406078086e-21,
+                "history": "xx[8h]xx[4d]r16.005f",
+                "mean_payoff_given_leaf_bb": 46.07499999999999
+              },
+              {
+                "conditional_path_probability": 2.0349194348777993e-10,
+                "contribution_to_ev_bb": -3.0613665348792748e-09,
+                "history": "xx[8h]xx[4d]r16.005c",
+                "mean_payoff_given_leaf_bb": -15.044165790588735
+              },
+              {
+                "conditional_path_probability": 2.1078662245764202e-10,
+                "contribution_to_ev_bb": -3.373639892434562e-09,
+                "history": "xx[8h]xx[4d]r16.005r76f",
+                "mean_payoff_given_leaf_bb": -16.005000000000003
+              },
+              {
+                "conditional_path_probability": 1.3500941574539365e-14,
+                "contribution_to_ev_bb": -9.049784013317479e-13,
+                "history": "xx[8h]xx[4d]r16.005r76c",
+                "mean_payoff_given_leaf_bb": -67.03076199058543
+              },
+              {
+                "conditional_path_probability": 1.1738892646672117e-15,
+                "contribution_to_ev_bb": 5.4086947869541775e-14,
+                "history": "xx[8h]xx[4d]r76f",
+                "mean_payoff_given_leaf_bb": 46.075
+              },
+              {
+                "conditional_path_probability": 5.1893741320355614e-14,
+                "contribution_to_ev_bb": -3.8680847969328375e-12,
+                "history": "xx[8h]xx[4d]r76c",
+                "mean_payoff_given_leaf_bb": -74.53856088451961
+              }
+            ],
+            "own_weight": 0.013665195300310129,
+            "positive_compatible_opp_combos": 15,
+            "raw_cfbr_bb_times_weight": -0.1472581815585856,
+            "raw_cfv_bb_times_weight": -0.14725818215562417,
+            "terminal_probability_sum": 1.000000021047676,
+            "total_opponent_mass": 0.03797472392840975,
+            "total_own_mass": 17.912563990255087
+          }
+        },
+        {
+          "iterations": 2000,
+          "provider_hand_value_bb": 1.9073486328125e-06,
+          "resolver_root_nash_conv_bb": -5.495483179629446e-09,
+          "same_policy_audit": {
+            "compatible_opp_mass": 0.006135757445357078,
+            "conditional_br_bb": 6.827742140558257e-07,
+            "conditional_ev_bb": 6.826787775082721e-07,
+            "conditional_gain_bb": 9.543654755361786e-11,
+            "hand_decisions": [
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -3.552713678800501e-15,
+                    "if_action_then_follow_same_policy_bb": -3.552713678800501e-15,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -15.417431203335951,
+                    "if_action_then_follow_same_policy_bb": -15.417431203335951,
+                    "probability": 5.635037792287023e-13
+                  },
+                  {
+                    "action": "raise to 76",
+                    "if_action_then_best_response_bb": -74.94739639963936,
+                    "if_action_then_follow_same_policy_bb": -74.94739639963936,
+                    "probability": 3.053437765219297e-13
+                  }
+                ],
+                "history": "xx[8h]xx[4d]xr16.005",
+                "opponent_compatible_mass": 0.004368941496519916,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 1.0658141036401503e-14,
+                    "if_action_then_follow_same_policy_bb": 1.0658141036401503e-14,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -59.67342310554223,
+                    "if_action_then_follow_same_policy_bb": -59.67342310554223,
+                    "probability": 1.7451733417758741e-12
+                  }
+                ],
+                "history": "xx[8h]xx[4d]xr76",
+                "opponent_compatible_mass": 0.0017668157741633531,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -16.005000000000003,
+                    "if_action_then_follow_same_policy_bb": -16.005000000000003,
+                    "probability": 0.9999359250068665
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -67.03077041508843,
+                    "if_action_then_follow_same_policy_bb": -67.03077041508843,
+                    "probability": 6.404612213373184e-05
+                  }
+                ],
+                "history": "xx[8h]xx[4d]r16.005r76",
+                "opponent_compatible_mass": 0.0031219965422844376,
+                "own_path_probability_after_entry": 4.0609971440307147e-13
+              },
+              {
+                "actions": [
+                  {
+                    "action": "check",
+                    "if_action_then_best_response_bb": 6.827742140558257e-07,
+                    "if_action_then_follow_same_policy_bb": 6.826948357741003e-07,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "bet 16.005",
+                    "if_action_then_best_response_bb": -15.533055830024253,
+                    "if_action_then_follow_same_policy_bb": -15.534718067724832,
+                    "probability": 4.0609971440307147e-13
+                  },
+                  {
+                    "action": "bet 76",
+                    "if_action_then_best_response_bb": -71.87051328687389,
+                    "if_action_then_follow_same_policy_bb": -71.87051328687389,
+                    "probability": 5.2018192497573006e-17
+                  }
+                ],
+                "history": "xx[8h]xx[4d]",
+                "opponent_compatible_mass": 0.006135757445357078,
+                "own_path_probability_after_entry": 1.0
+              }
+            ],
+            "joint_weight_for_hero": 8.384632380613643e-05,
+            "leaf_details": [
+              {
+                "conditional_path_probability": 1.9248253410946538e-11,
+                "contribution_to_ev_bb": 1.1976287052563115e-15,
+                "history": "xx[8h]xx[4d]xx",
+                "mean_payoff_given_leaf_bb": 6.222012354584194e-05
+              },
+              {
+                "conditional_path_probability": 0.7120459919460945,
+                "contribution_to_ev_bb": -4.523577710300712e-15,
+                "history": "xx[8h]xx[4d]xr16.005f",
+                "mean_payoff_given_leaf_bb": -3.552713678800501e-15
+              },
+              {
+                "conditional_path_probability": 4.0124060744627443e-13,
+                "contribution_to_ev_bb": -6.1860994612876636e-12,
+                "history": "xx[8h]xx[4d]xr16.005c",
+                "mean_payoff_given_leaf_bb": -15.417431203335951
+              },
+              {
+                "conditional_path_probability": 1.654131451891043e-15,
+                "contribution_to_ev_bb": 1.0008322349666758e-13,
+                "history": "xx[8h]xx[4d]xr16.005r76f",
+                "mean_payoff_given_leaf_bb": 60.505
+              },
+              {
+                "conditional_path_probability": 2.15764680786237e-13,
+                "contribution_to_ev_bb": -1.6395057129046017e-11,
+                "history": "xx[8h]xx[4d]xr16.005r76c",
+                "mean_payoff_given_leaf_bb": -75.98582432167836
+              },
+              {
+                "conditional_path_probability": 0.28795397958573166,
+                "contribution_to_ev_bb": 3.3926832827255337e-15,
+                "history": "xx[8h]xx[4d]xr76f",
+                "mean_payoff_given_leaf_bb": 1.0658141036401503e-14
+              },
+              {
+                "conditional_path_probability": 5.025296088312932e-13,
+                "contribution_to_ev_bb": -2.998766197085239e-11,
+                "history": "xx[8h]xx[4d]xr76c",
+                "mean_payoff_given_leaf_bb": -59.67342310554223
+              },
+              {
+                "conditional_path_probability": 2.1124362000116078e-29,
+                "contribution_to_ev_bb": 9.733049791553484e-28,
+                "history": "xx[8h]xx[4d]r16.005f",
+                "mean_payoff_given_leaf_bb": 46.075
+              },
+              {
+                "conditional_path_probability": 1.9946802840879927e-13,
+                "contribution_to_ev_bb": -3.0008294124535938e-12,
+                "history": "xx[8h]xx[4d]r16.005c",
+                "mean_payoff_given_leaf_bb": -15.044162397311872
+              },
+              {
+                "conditional_path_probability": 2.0661844581015743e-13,
+                "contribution_to_ev_bb": -3.30692822519157e-12,
+                "history": "xx[8h]xx[4d]r16.005r76f",
+                "mean_payoff_given_leaf_bb": -16.005000000000003
+              },
+              {
+                "conditional_path_probability": 1.3233958181218789e-17,
+                "contribution_to_ev_bb": -8.870824125281579e-16,
+                "history": "xx[8h]xx[4d]r16.005r76c",
+                "mean_payoff_given_leaf_bb": -67.03077041508843
+              },
+              {
+                "conditional_path_probability": 1.1506750361173676e-18,
+                "contribution_to_ev_bb": 5.3017352289107724e-17,
+                "history": "xx[8h]xx[4d]r76f",
+                "mean_payoff_given_leaf_bb": 46.075
+              },
+              {
+                "conditional_path_probability": 5.0867517461455644e-17,
+                "contribution_to_ev_bb": -3.791591547345091e-15,
+                "history": "xx[8h]xx[4d]r76c",
+                "mean_payoff_given_leaf_bb": -74.53856088451991
+              }
+            ],
+            "own_weight": 0.013665195300310129,
+            "positive_compatible_opp_combos": 15,
+            "raw_cfbr_bb_times_weight": -0.1472581744992329,
+            "raw_cfv_bb_times_weight": -0.14725817449981848,
+            "terminal_probability_sum": 0.9999999715526017,
+            "total_opponent_mass": 0.03797472392840975,
+            "total_own_mass": 17.912563990255087
+          }
+        },
+        {
+          "iterations": 8000,
+          "provider_hand_value_bb": -1.9073486328125e-06,
+          "resolver_root_nash_conv_bb": -4.530008368419658e-09,
+          "same_policy_audit": {
+            "compatible_opp_mass": 0.006135757445357078,
+            "conditional_br_bb": -7.050098851379971e-07,
+            "conditional_ev_bb": -7.050099739558391e-07,
+            "conditional_gain_bb": 8.881784197001252e-14,
+            "hand_decisions": [
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 0.0,
+                    "if_action_then_follow_same_policy_bb": 0.0,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -15.373250842779662,
+                    "if_action_then_follow_same_policy_bb": -15.373250842779662,
+                    "probability": 5.508387604892724e-16
+                  },
+                  {
+                    "action": "raise to 76",
+                    "if_action_then_best_response_bb": -74.85664093583382,
+                    "if_action_then_follow_same_policy_bb": -74.85664093583382,
+                    "probability": 2.9848077867592057e-16
+                  }
+                ],
+                "history": "xx[8h]xx[4d]xr16.005",
+                "opponent_compatible_mass": 0.004402776822039971,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 7.105427357601002e-15,
+                    "if_action_then_follow_same_policy_bb": 7.105427357601002e-15,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -59.672398341552224,
+                    "if_action_then_follow_same_policy_bb": -59.672398341552224,
+                    "probability": 1.7059508255497626e-15
+                  }
+                ],
+                "history": "xx[8h]xx[4d]xr76",
+                "opponent_compatible_mass": 0.0017329808035573932,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -16.004999999999995,
+                    "if_action_then_follow_same_policy_bb": -16.004999999999995,
+                    "probability": 0.9999359250068665
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": -67.03073121242632,
+                    "if_action_then_follow_same_policy_bb": -67.03073121242632,
+                    "probability": 6.404607847798616e-05
+                  }
+                ],
+                "history": "xx[8h]xx[4d]r16.005r76",
+                "opponent_compatible_mass": 0.0031219972918233377,
+                "own_path_probability_after_entry": 3.969737697826506e-16
+              },
+              {
+                "actions": [
+                  {
+                    "action": "check",
+                    "if_action_then_best_response_bb": -7.050098851379971e-07,
+                    "if_action_then_follow_same_policy_bb": -7.050099597449844e-07,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "bet 16.005",
+                    "if_action_then_best_response_bb": -15.533064023411612,
+                    "if_action_then_follow_same_policy_bb": -15.53472625821167,
+                    "probability": 3.969737697826506e-16
+                  },
+                  {
+                    "action": "bet 76",
+                    "if_action_then_best_response_bb": -71.87051328687389,
+                    "if_action_then_follow_same_policy_bb": -71.87051328687389,
+                    "probability": 5.084908315619047e-20
+                  }
+                ],
+                "history": "xx[8h]xx[4d]",
+                "opponent_compatible_mass": 0.006135757445357078,
+                "own_path_probability_after_entry": 1.0
+              }
+            ],
+            "joint_weight_for_hero": 8.384632380613643e-05,
+            "leaf_details": [
+              {
+                "conditional_path_probability": 1.8814886709461324e-14,
+                "contribution_to_ev_bb": 1.1706536920566727e-18,
+                "history": "xx[8h]xx[4d]xx",
+                "mean_payoff_given_leaf_bb": 6.221954509300076e-05
+              },
+              {
+                "conditional_path_probability": 0.7175604415998466,
+                "contribution_to_ev_bb": 0.0,
+                "history": "xx[8h]xx[4d]xr16.005f",
+                "mean_payoff_given_leaf_bb": 0.0
+              },
+              {
+                "conditional_path_probability": 3.9526010422699443e-16,
+                "contribution_to_ev_bb": -6.076432730424818e-15,
+                "history": "xx[8h]xx[4d]xr16.005c",
+                "mean_payoff_given_leaf_bb": -15.373250842779662
+              },
+              {
+                "conditional_path_probability": 1.710557588836805e-18,
+                "contribution_to_ev_bb": 1.0349728691257091e-16,
+                "history": "xx[8h]xx[4d]xr16.005r76f",
+                "mean_payoff_given_leaf_bb": 60.505
+              },
+              {
+                "conditional_path_probability": 2.124674417669228e-16,
+                "contribution_to_ev_bb": -1.6136142881041916e-14,
+                "history": "xx[8h]xx[4d]xr16.005r76c",
+                "mean_payoff_given_leaf_bb": -75.94642617640824
+              },
+              {
+                "conditional_path_probability": 0.28243958777554645,
+                "contribution_to_ev_bb": 2.261788855150356e-15,
+                "history": "xx[8h]xx[4d]xr76f",
+                "mean_payoff_given_leaf_bb": 7.105427357601002e-15
+              },
+              {
+                "conditional_path_probability": 4.818280479336281e-16,
+                "contribution_to_ev_bb": -2.875183520842798e-14,
+                "history": "xx[8h]xx[4d]xr76c",
+                "mean_payoff_given_leaf_bb": -59.672398341552224
+              },
+              {
+                "conditional_path_probability": 2.0184552779292674e-35,
+                "contribution_to_ev_bb": 9.300032693059098e-34,
+                "history": "xx[8h]xx[4d]r16.005f",
+                "mean_payoff_given_leaf_bb": 46.074999999999996
+              },
+              {
+                "conditional_path_probability": 1.9498549911512233e-16,
+                "contribution_to_ev_bb": -2.933396718982767e-15,
+                "history": "xx[8h]xx[4d]r16.005c",
+                "mean_payoff_given_leaf_bb": -15.044178835323784
+              },
+              {
+                "conditional_path_probability": 2.019753280363269e-16,
+                "contribution_to_ev_bb": -3.2326151252214113e-15,
+                "history": "xx[8h]xx[4d]r16.005r76f",
+                "mean_payoff_given_leaf_bb": -16.004999999999995
+              },
+              {
+                "conditional_path_probability": 1.2936556619808175e-20,
+                "contribution_to_ev_bb": -8.671468495966961e-19,
+                "history": "xx[8h]xx[4d]r16.005r76c",
+                "mean_payoff_given_leaf_bb": -67.03073121242632
+              },
+              {
+                "conditional_path_probability": 1.1248136043945437e-21,
+                "contribution_to_ev_bb": 5.1825786822478596e-20,
+                "history": "xx[8h]xx[4d]r76f",
+                "mean_payoff_given_leaf_bb": 46.075
+              },
+              {
+                "conditional_path_probability": 4.972426955179593e-20,
+                "contribution_to_ev_bb": -3.706375493424821e-18,
+                "history": "xx[8h]xx[4d]r76c",
+                "mean_payoff_given_leaf_bb": -74.53856088451991
+              }
+            ],
+            "own_weight": 0.013665195300310129,
+            "positive_compatible_opp_combos": 15,
+            "raw_cfbr_bb_times_weight": -0.14725818301433952,
+            "raw_cfv_bb_times_weight": -0.14725818301434007,
+            "terminal_probability_sum": 1.0000000293754132,
+            "total_opponent_mass": 0.03797472392840975,
+            "total_own_mass": 17.912563990255087
+          }
+        }
+      ],
+      "root_compatible_normalizer": 1047.0,
+      "root_restored": {
+        "br_bb": [
+          5.024501680303096,
+          40.605893795447
+        ],
+        "ev_bb": [
+          4.97791730981843,
+          40.55921002582015
+        ],
+        "gain_bb": [
+          0.04658437048466624,
+          0.04668376962685272
+        ],
+        "half_nash_conv_pct_pot": 0.09615272176445254,
+        "iterations": 106,
+        "nash_conv_bb": 0.09326814011151896
+      },
+      "root_weight_for_this_hero_at_selected_entry": 4.046926581027249e-11,
+      "seat_support": [
+        41,
+        32
+      ],
+      "stock_f64_terminal_kernel_f32_tree": {
+        "compatible_opp_mass_direct": 0.006140819335371361,
+        "conditional_ev_before_save_bb": -50.37762451171875,
+        "hero_own_reach": 0.013661892153322697,
+        "hero_raw_cfv_bb_times_weight": -0.45673954486846924,
+        "inferred_quantized_ev_bb": -50.37762451171875,
+        "node_peak_abs_bb": 50.37762451171875,
+        "value_quantization_step_bb": 0.0015374500071629882
+      },
+      "stored_hand_value_bb": -50.37762451171875,
+      "terminal_count": 13,
+      "root_run_json_full": {
+        "iterations": 106,
+        "evP0": 4.97791730981843,
+        "evP1": 40.55921002582015,
+        "explP0": 0.04658437048466624,
+        "explP1": 0.04668376962685272,
+        "nashConv": 0.09326814011151896
+      },
+      "root_run_json_missing": {
+        "iterations": 106,
+        "evP0": 4.97791730981843,
+        "evP1": 40.55921002582015,
+        "explP0": 0.04658437048466624,
+        "explP1": 0.04668376962685272,
+        "nashConv": 0.09326814011151896
+      },
+      "cli_rows": {
+        "full": {
+          "history": "xx[8h]xx[4d]",
+          "seat": "oop",
+          "combo": "AdKh",
+          "weight": 0.013665196,
+          "ev": -50.377625
+        },
+        "500": {
+          "history": "xx[8h]xx[4d]",
+          "seat": "oop",
+          "combo": "AdKh",
+          "weight": 0.013665196,
+          "ev": -1.9073486e-06
+        },
+        "2000": {
+          "history": "xx[8h]xx[4d]",
+          "seat": "oop",
+          "combo": "AdKh",
+          "weight": 0.013665196,
+          "ev": 1.9073486e-06
+        }
+      },
+      "prior_minus_current_cli_ev_bb": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "turn": {
+      "action_node_count": 8,
+      "board": [
+        "Ks",
+        "7h",
+        "2d",
+        "3c",
+        "3h"
+      ],
+      "change_river_policy_only": {
+        "compatible_opp_mass": 426.8747124671936,
+        "conditional_br_bb": 13.006605800771828,
+        "conditional_ev_bb": 10.719240359781514,
+        "conditional_gain_bb": 2.287365440990314,
+        "joint_weight_for_hero": 0.0055565874217900655,
+        "own_weight": 1.3016904631513171e-05,
+        "positive_compatible_opp_combos": 429,
+        "raw_cfbr_bb_times_weight": 4485.004330210622,
+        "raw_cfv_bb_times_weight": 3508.5858652804864,
+        "terminal_probability_sum": 1.000000002060989,
+        "total_opponent_mass": 457.4329627752304,
+        "total_own_mass": 226.4749655117205
+      },
+      "change_trunk_reach_only": {
+        "compatible_opp_mass": 426.87527161836624,
+        "conditional_br_bb": 13.006712584319372,
+        "conditional_ev_bb": 10.719340527511829,
+        "conditional_gain_bb": 2.287372056807543,
+        "joint_weight_for_hero": 0.006513699115266294,
+        "own_weight": 1.5259021893143654e-05,
+        "positive_compatible_opp_combos": 429,
+        "raw_cfbr_bb_times_weight": 4485.055788247439,
+        "raw_cfv_bb_times_weight": 3508.6332202054573,
+        "terminal_probability_sum": 0.9999999950705802,
+        "total_opponent_mass": 457.433552980423,
+        "total_own_mass": 226.4750666259788
+      },
+      "chips_per_bb": 1000.0,
+      "hero_cards": [
+        "Kd",
+        "3d"
+      ],
+      "history": "xx[3h]",
+      "node": 11,
+      "offset_bb": 2.5,
+      "original_compatible_opp_matchup_mass_win_tie_loss": [
+        423.9056452512741,
+        0.0,
+        2.9690672159194946
+      ],
+      "original_fixed": {
+        "compatible_opp_mass": 426.8747124671936,
+        "conditional_br_bb": 13.006706897892819,
+        "conditional_ev_bb": 10.719340452467,
+        "conditional_gain_bb": 2.2873664454258194,
+        "hand_decisions": [
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": -4.125000000000002,
+                "if_action_then_follow_same_policy_bb": -4.125000000000002,
+                "probability": 5.455306677504268e-07
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": 92.68748003473812,
+                "if_action_then_follow_same_policy_bb": 92.68748003473812,
+                "probability": 0.999999463558197
+              }
+            ],
+            "history": "xx[3h]xr4.125r97.5",
+            "opponent_compatible_mass": 20.98442604695111,
+            "own_path_probability_after_entry": 0.2533636689186096
+          },
+          {
+            "actions": [
+              {
+                "action": "check",
+                "if_action_then_best_response_bb": 5.210625270370764,
+                "if_action_then_follow_same_policy_bb": 5.210625270370764,
+                "probability": 2.7643531552712375e-07
+              },
+              {
+                "action": "bet 4.125",
+                "if_action_then_best_response_bb": 13.746819100587876,
+                "if_action_then_follow_same_policy_bb": 13.746814647816697,
+                "probability": 0.2533636689186096
+              },
+              {
+                "action": "bet 97.5",
+                "if_action_then_best_response_bb": 8.40975233151848,
+                "if_action_then_follow_same_policy_bb": 8.40975233151848,
+                "probability": 0.7466360330581665
+              }
+            ],
+            "history": "xx[3h]x",
+            "opponent_compatible_mass": 245.03262638727847,
+            "own_path_probability_after_entry": 1.0
+          },
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": -8.881784197001252e-16,
+                "if_action_then_follow_same_policy_bb": -8.881784197001252e-16,
+                "probability": 2.764351734185766e-07
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": 7.568184140623905,
+                "if_action_then_follow_same_policy_bb": 7.568184140623905,
+                "probability": 2.764351734185766e-07
+              },
+              {
+                "action": "raise to 97.5",
+                "if_action_then_best_response_bb": 10.209895319062676,
+                "if_action_then_follow_same_policy_bb": 10.209895319062676,
+                "probability": 0.999999463558197
+              }
+            ],
+            "history": "xx[3h]r2.75",
+            "opponent_compatible_mass": 178.04813002110654,
+            "own_path_probability_after_entry": 1.0
+          },
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": 4.440892098500626e-15,
+                "if_action_then_follow_same_policy_bb": 4.440892098500626e-15,
+                "probability": 8.462300193912142e-09
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": 96.45927474199614,
+                "if_action_then_follow_same_policy_bb": 96.45927474199614,
+                "probability": 1.0
+              }
+            ],
+            "history": "xx[3h]r97.5",
+            "opponent_compatible_mass": 3.7939566908821365,
+            "own_path_probability_after_entry": 1.0
+          }
+        ],
+        "joint_weight_for_hero": 0.0055565874217900655,
+        "leaf_details": [
+          {
+            "conditional_path_probability": 1.5867810720929695e-07,
+            "contribution_to_ev_bb": 8.268121552793639e-07,
+            "history": "xx[3h]xx",
+            "mean_payoff_given_leaf_bb": 5.210625270370764
+          },
+          {
+            "conditional_path_probability": 0.0925732312144772,
+            "contribution_to_ev_bb": 0.48369513309564327,
+            "history": "xx[3h]xr4.125f",
+            "mean_payoff_given_leaf_bb": 5.224999999999998
+          },
+          {
+            "conditional_path_probability": 0.04040647548362554,
+            "contribution_to_ev_bb": 0.36115307787264456,
+            "history": "xx[3h]xr4.125c",
+            "mean_payoff_given_leaf_bb": 8.937999999999985
+          },
+          {
+            "conditional_path_probability": 6.794541820685383e-09,
+            "contribution_to_ev_bb": -2.8027485010327217e-08,
+            "history": "xx[3h]xr4.125r97.5f",
+            "mean_payoff_given_leaf_bb": -4.125000000000002
+          },
+          {
+            "conditional_path_probability": 0.012454915144967674,
+            "contribution_to_ev_bb": 1.1544146988335486,
+            "history": "xx[3h]xr4.125r97.5c",
+            "mean_payoff_given_leaf_bb": 92.68748003473812
+          },
+          {
+            "conditional_path_probability": 0.4115545206091217,
+            "contribution_to_ev_bb": 2.15037237018266,
+            "history": "xx[3h]xr97.5f",
+            "mean_payoff_given_leaf_bb": 5.224999999999998
+          },
+          {
+            "conditional_path_probability": 0.01702600274454659,
+            "contribution_to_ev_bb": 1.453883691702399,
+            "history": "xx[3h]xr97.5c",
+            "mean_payoff_given_leaf_bb": 85.39195685071039
+          },
+          {
+            "conditional_path_probability": 1.1530026085351788e-07,
+            "contribution_to_ev_bb": -1.1043184258683307e-22,
+            "history": "xx[3h]r2.75f",
+            "mean_payoff_given_leaf_bb": -8.881784197001252e-16
+          },
+          {
+            "conditional_path_probability": 1.1530026085351788e-07,
+            "contribution_to_ev_bb": 8.726136056013931e-07,
+            "history": "xx[3h]r2.75c",
+            "mean_payoff_given_leaf_bb": 7.568184140623905
+          },
+          {
+            "conditional_path_probability": 0.39430696697421186,
+            "contribution_to_ev_bb": 3.036163645701433,
+            "history": "xx[3h]r2.75r97.5f",
+            "mean_payoff_given_leaf_bb": 7.7000000000000055
+          },
+          {
+            "conditional_path_probability": 0.022789734490291112,
+            "contribution_to_ev_bb": 1.2223500141769734,
+            "history": "xx[3h]r2.75r97.5c",
+            "mean_payoff_given_leaf_bb": 53.63599188475492
+          },
+          {
+            "conditional_path_probability": 7.521082768146772e-11,
+            "contribution_to_ev_bb": 3.169280809741626e-25,
+            "history": "xx[3h]r97.5f",
+            "mean_payoff_given_leaf_bb": 4.440892098500626e-15
+          },
+          {
+            "conditional_path_probability": 0.00888775226097215,
+            "contribution_to_ev_bb": 0.8573061371799101,
+            "history": "xx[3h]r97.5c",
+            "mean_payoff_given_leaf_bb": 96.45927474199614
+          }
+        ],
+        "own_weight": 1.3016904631513171e-05,
+        "positive_compatible_opp_combos": 429,
+        "raw_cfbr_bb_times_weight": 4485.047486015077,
+        "raw_cfv_bb_times_weight": 3508.6285923168234,
+        "terminal_probability_sum": 0.9999999950705954,
+        "total_opponent_mass": 457.4329627752304,
+        "total_own_mass": 226.4749655117205
+      },
+      "path_chance_weights": [
+        0.022727273404598236
+      ],
+      "policy_quantization_by_area": {
+        "river": {
+          "action_nodes": 8,
+          "changed_entries": 8164,
+          "max_abs_probability_change": 1.4841556549072266e-05,
+          "positive_to_zero_entries": 1996
+        },
+        "trunk_path": {
+          "action_nodes": 2,
+          "changed_entries": 2694,
+          "max_abs_probability_change": 1.4185905456542969e-05,
+          "positive_to_zero_entries": 653
+        }
+      },
+      "pot_bb": 5.5,
+      "reloaded_fixed": {
+        "compatible_opp_mass": 426.87527161836624,
+        "conditional_br_bb": 13.006611486970275,
+        "conditional_ev_bb": 10.71924043448389,
+        "conditional_gain_bb": 2.2873710524863853,
+        "hand_decisions": [
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": -4.124999999999998,
+                "if_action_then_follow_same_policy_bb": -4.124999999999998,
+                "probability": 0.0
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": 92.68742371975566,
+                "if_action_then_follow_same_policy_bb": 92.68742371975566,
+                "probability": 1.0
+              }
+            ],
+            "history": "xx[3h]xr4.125r97.5",
+            "opponent_compatible_mass": 20.98426629612601,
+            "own_path_probability_after_entry": 0.2533608078956604
+          },
+          {
+            "actions": [
+              {
+                "action": "check",
+                "if_action_then_best_response_bb": 5.210625276076975,
+                "if_action_then_follow_same_policy_bb": 5.210625276076975,
+                "probability": 0.0
+              },
+              {
+                "action": "bet 4.125",
+                "if_action_then_best_response_bb": 13.746745973945293,
+                "if_action_then_follow_same_policy_bb": 13.746745973945293,
+                "probability": 0.2533608078956604
+              },
+              {
+                "action": "bet 97.5",
+                "if_action_then_best_response_bb": 8.409684815375911,
+                "if_action_then_follow_same_policy_bb": 8.409684815375911,
+                "probability": 0.7466391921043396
+              }
+            ],
+            "history": "xx[3h]x",
+            "opponent_compatible_mass": 245.03304422261215,
+            "own_path_probability_after_entry": 1.0
+          },
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": 4.440892098500626e-16,
+                "if_action_then_follow_same_policy_bb": 4.440892098500626e-16,
+                "probability": 0.0
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": 7.568184901550332,
+                "if_action_then_follow_same_policy_bb": 7.568184901550332,
+                "probability": 0.0
+              },
+              {
+                "action": "raise to 97.5",
+                "if_action_then_best_response_bb": 10.209822088838127,
+                "if_action_then_follow_same_policy_bb": 10.209822088838127,
+                "probability": 1.0
+              }
+            ],
+            "history": "xx[3h]r2.75",
+            "opponent_compatible_mass": 178.04838826587405,
+            "own_path_probability_after_entry": 1.0
+          },
+          {
+            "actions": [
+              {
+                "action": "fold",
+                "if_action_then_best_response_bb": -2.6645352591003757e-15,
+                "if_action_then_follow_same_policy_bb": -2.6645352591003757e-15,
+                "probability": 0.0
+              },
+              {
+                "action": "call",
+                "if_action_then_best_response_bb": 96.4593792175792,
+                "if_action_then_follow_same_policy_bb": 96.4593792175792,
+                "probability": 1.0
+              }
+            ],
+            "history": "xx[3h]r97.5",
+            "opponent_compatible_mass": 3.793839794696145,
+            "own_path_probability_after_entry": 1.0
+          }
+        ],
+        "joint_weight_for_hero": 0.006513699115266294,
+        "leaf_details": [
+          {
+            "conditional_path_probability": 0.0925722801362239,
+            "contribution_to_ev_bb": 0.48369016371177004,
+            "history": "xx[3h]xr4.125f",
+            "mean_payoff_given_leaf_bb": 5.225000000000001
+          },
+          {
+            "conditional_path_probability": 0.0404060935571282,
+            "contribution_to_ev_bb": 0.3611496642136117,
+            "history": "xx[3h]xr4.125c",
+            "mean_payoff_given_leaf_bb": 8.937999999999995
+          },
+          {
+            "conditional_path_probability": 0.012454670053217057,
+            "contribution_to_ev_bb": 1.1543912805122811,
+            "history": "xx[3h]xr4.125r97.5c",
+            "mean_payoff_given_leaf_bb": 92.68742371975566
+          },
+          {
+            "conditional_path_probability": 0.41155673538525295,
+            "contribution_to_ev_bb": 2.1503839423879474,
+            "history": "xx[3h]xr97.5f",
+            "mean_payoff_given_leaf_bb": 5.225000000000001
+          },
+          {
+            "conditional_path_probability": 0.017025771927578884,
+            "contribution_to_ev_bb": 1.4538598609038815,
+            "history": "xx[3h]xr97.5c",
+            "mean_payoff_given_leaf_bb": 85.39171481258207
+          },
+          {
+            "conditional_path_probability": 0.39430763424047577,
+            "contribution_to_ev_bb": 3.03616878365166,
+            "history": "xx[3h]r2.75r97.5f",
+            "mean_payoff_given_leaf_bb": 7.699999999999992
+          },
+          {
+            "conditional_path_probability": 0.02278934998349643,
+            "contribution_to_ev_bb": 1.222317216069047,
+            "history": "xx[3h]r2.75r97.5c",
+            "mean_payoff_given_leaf_bb": 53.63545765694167
+          },
+          {
+            "conditional_path_probability": 0.00888746677762094,
+            "contribution_to_ev_bb": 0.8572795281861749,
+            "history": "xx[3h]r97.5c",
+            "mean_payoff_given_leaf_bb": 96.4593792175792
+          }
+        ],
+        "own_weight": 1.5259021893143654e-05,
+        "positive_compatible_opp_combos": 429,
+        "raw_cfbr_bb_times_weight": 4485.012632289083,
+        "raw_cfv_bb_times_weight": 3508.5904929669687,
+        "terminal_probability_sum": 1.0000000020609943,
+        "total_opponent_mass": 457.433552980423,
+        "total_own_mass": 226.4750666259788
+      },
+      "resolved": [
+        {
+          "iterations": 100,
+          "provider_hand_value_bb": 17.054115295410156,
+          "resolver_root_nash_conv_bb": 0.11296206747172219,
+          "same_policy_audit": {
+            "compatible_opp_mass": 426.87527161836624,
+            "conditional_br_bb": 17.056089353799926,
+            "conditional_ev_bb": 17.05411629144922,
+            "conditional_gain_bb": 0.0019730623507072664,
+            "hand_decisions": [
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -4.125000000000007,
+                    "if_action_then_follow_same_policy_bb": -4.125000000000007,
+                    "probability": 3.987790542225866e-09
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 87.06929747269933,
+                    "if_action_then_follow_same_policy_bb": 87.06929747269933,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]xr4.125r97.5",
+                "opponent_compatible_mass": 14.234233688417705,
+                "own_path_probability_after_entry": 0.9988217353820801
+              },
+              {
+                "actions": [
+                  {
+                    "action": "check",
+                    "if_action_then_best_response_bb": 5.204682921230393,
+                    "if_action_then_follow_same_policy_bb": 5.204682921230393,
+                    "probability": 1.6257520329965303e-10
+                  },
+                  {
+                    "action": "bet 4.125",
+                    "if_action_then_best_response_bb": 11.554917525261324,
+                    "if_action_then_follow_same_policy_bb": 11.554917523569365,
+                    "probability": 0.9988217353820801
+                  },
+                  {
+                    "action": "bet 97.5",
+                    "if_action_then_best_response_bb": 8.338870112524205,
+                    "if_action_then_follow_same_policy_bb": 8.338870112524205,
+                    "probability": 0.0011782412184402347
+                  }
+                ],
+                "history": "xx[3h]x",
+                "opponent_compatible_mass": 222.26065231629903,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -8.881784197001252e-16,
+                    "if_action_then_follow_same_policy_bb": -8.881784197001252e-16,
+                    "probability": 1.625751755440774e-10
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 7.662248841526542,
+                    "if_action_then_follow_same_policy_bb": 7.662248841526542,
+                    "probability": 4.0643772791781885e-09
+                  },
+                  {
+                    "action": "raise to 97.5",
+                    "if_action_then_best_response_bb": 12.333598655002389,
+                    "if_action_then_follow_same_policy_bb": 12.333598655002389,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]r2.75",
+                "opponent_compatible_mass": 176.02655952198313,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 8.881784197001252e-16,
+                    "if_action_then_follow_same_policy_bb": 8.881784197001252e-16,
+                    "probability": 2.4386279107169173e-10
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 88.90349224065255,
+                    "if_action_then_follow_same_policy_bb": 88.90349224065255,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]r97.5",
+                "opponent_compatible_mass": 28.58805955354005,
+                "own_path_probability_after_entry": 1.0
+              }
+            ],
+            "joint_weight_for_hero": 0.006513699115266294,
+            "leaf_details": [
+              {
+                "conditional_path_probability": 8.464784244551014e-11,
+                "contribution_to_ev_bb": 4.405651798951478e-10,
+                "history": "xx[3h]xx",
+                "mean_payoff_given_leaf_bb": 5.204682921230393
+              },
+              {
+                "conditional_path_probability": 0.33430935577640325,
+                "contribution_to_ev_bb": 1.7467663839317076,
+                "history": "xx[3h]xr4.125f",
+                "mean_payoff_given_leaf_bb": 5.225000000000001
+              },
+              {
+                "conditional_path_probability": 0.15244010500095725,
+                "contribution_to_ev_bb": 1.362509658493637,
+                "history": "xx[3h]xr4.125c",
+                "mean_payoff_given_leaf_bb": 8.937999999967735
+              },
+              {
+                "conditional_path_probability": 1.3281692392528183e-10,
+                "contribution_to_ev_bb": -5.478698111917885e-10,
+                "history": "xx[3h]xr4.125r97.5f",
+                "mean_payoff_given_leaf_bb": -4.125000000000007
+              },
+              {
+                "conditional_path_probability": 0.03330589270397019,
+                "contribution_to_ev_bb": 2.8999206794357866,
+                "history": "xx[3h]xr4.125r97.5c",
+                "mean_payoff_given_leaf_bb": 87.06929747269933
+              },
+              {
+                "conditional_path_probability": 0.000588104059420701,
+                "contribution_to_ev_bb": 0.003072843710473162,
+                "history": "xx[3h]xr97.5f",
+                "mean_payoff_given_leaf_bb": 5.225
+              },
+              {
+                "conditional_path_probability": 2.536942863040398e-05,
+                "contribution_to_ev_bb": 0.002042832023232916,
+                "history": "xx[3h]xr97.5c",
+                "mean_payoff_given_leaf_bb": 80.52337531893346
+              },
+              {
+                "conditional_path_probability": 6.703960317544694e-11,
+                "contribution_to_ev_bb": -6.49463396986131e-26,
+                "history": "xx[3h]r2.75f",
+                "mean_payoff_given_leaf_bb": -8.881784197001252e-16
+              },
+              {
+                "conditional_path_probability": 1.6759892095428505e-09,
+                "contribution_to_ev_bb": 1.2841846379230692e-08,
+                "history": "xx[3h]r2.75c",
+                "mean_payoff_given_leaf_bb": 7.662248841526542
+              },
+              {
+                "conditional_path_probability": 0.38822663345581543,
+                "contribution_to_ev_bb": 2.9893450776097796,
+                "history": "xx[3h]r2.75r97.5f",
+                "mean_payoff_given_leaf_bb": 7.700000000000003
+              },
+              {
+                "conditional_path_probability": 0.02413400454026534,
+                "contribution_to_ev_bb": 2.096545536532583,
+                "history": "xx[3h]r2.75r97.5c",
+                "mean_payoff_given_leaf_bb": 86.87101773908645
+              },
+              {
+                "conditional_path_probability": 1.6331618291262172e-11,
+                "contribution_to_ev_bb": 1.6236586772642509e-26,
+                "history": "xx[3h]r97.5f",
+                "mean_payoff_given_leaf_bb": 8.881784197001252e-16
+              },
+              {
+                "conditional_path_probability": 0.06697052149485544,
+                "contribution_to_ev_bb": 5.953913238070335,
+                "history": "xx[3h]r97.5c",
+                "mean_payoff_given_leaf_bb": 88.90349224065255
+              }
+            ],
+            "own_weight": 1.5259021893143654e-05,
+            "positive_compatible_opp_combos": 429,
+            "raw_cfbr_bb_times_weight": 6213.634596604552,
+            "raw_cfv_bb_times_weight": 6212.792345077674,
+            "terminal_probability_sum": 0.9999999884371431,
+            "total_opponent_mass": 457.433552980423,
+            "total_own_mass": 226.4750666259788
+          }
+        },
+        {
+          "iterations": 500,
+          "provider_hand_value_bb": 13.78304386138916,
+          "resolver_root_nash_conv_bb": 0.013658723407188988,
+          "same_policy_audit": {
+            "compatible_opp_mass": 426.87527161836624,
+            "conditional_br_bb": 13.783044735140972,
+            "conditional_ev_bb": 13.783043991000595,
+            "conditional_gain_bb": 7.441403777619371e-07,
+            "hand_decisions": [
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -4.125000000000001,
+                    "if_action_then_follow_same_policy_bb": -4.125000000000001,
+                    "probability": 1.3001575727492054e-12
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 90.81615684063323,
+                    "if_action_then_follow_same_policy_bb": 90.81615684063323,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]xr4.125r97.5",
+                "opponent_compatible_mass": 20.299528937239977,
+                "own_path_probability_after_entry": 0.9999996423721313
+              },
+              {
+                "actions": [
+                  {
+                    "action": "check",
+                    "if_action_then_best_response_bb": 5.206281413527773,
+                    "if_action_then_follow_same_policy_bb": 5.206281413527773,
+                    "probability": 5.3067647525677566e-14
+                  },
+                  {
+                    "action": "bet 4.125",
+                    "if_action_then_best_response_bb": 13.528940252255712,
+                    "if_action_then_follow_same_policy_bb": 13.528940252254971,
+                    "probability": 0.9999996423721313
+                  },
+                  {
+                    "action": "bet 97.5",
+                    "if_action_then_best_response_bb": 9.255591424634389,
+                    "if_action_then_follow_same_policy_bb": 9.255591424634389,
+                    "probability": 3.8459987194983114e-07
+                  }
+                ],
+                "history": "xx[3h]x",
+                "opponent_compatible_mass": 235.9901887738818,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 1.3322676295501878e-15,
+                    "if_action_then_follow_same_policy_bb": 1.3322676295501878e-15,
+                    "probability": 5.30676678544683e-14
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 7.593796406560191,
+                    "if_action_then_follow_same_policy_bb": 7.593796406560191,
+                    "probability": 1.326690710415357e-12
+                  },
+                  {
+                    "action": "raise to 97.5",
+                    "if_action_then_best_response_bb": 10.940161899664377,
+                    "if_action_then_follow_same_policy_bb": 10.940161899664377,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]r2.75",
+                "opponent_compatible_mass": 183.46355916546744,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 6.661338147750939e-15,
+                    "if_action_then_follow_same_policy_bb": 6.661338147750939e-15,
+                    "probability": 7.960145943005509e-14
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 92.14047257236993,
+                    "if_action_then_follow_same_policy_bb": 92.14047257236993,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]r97.5",
+                "opponent_compatible_mass": 7.421524371231936,
+                "own_path_probability_after_entry": 1.0
+              }
+            ],
+            "joint_weight_for_hero": 0.006513699115266294,
+            "leaf_details": [
+              {
+                "conditional_path_probability": 2.933747862669975e-14,
+                "contribution_to_ev_bb": 1.5273916969395524e-13,
+                "history": "xx[3h]xx",
+                "mean_payoff_given_leaf_bb": 5.206281413527773
+              },
+              {
+                "conditional_path_probability": 0.36509487265416324,
+                "contribution_to_ev_bb": 1.9076207096180042,
+                "history": "xx[3h]xr4.125f",
+                "mean_payoff_given_leaf_bb": 5.225000000000003
+              },
+              {
+                "conditional_path_probability": 0.14018289090200567,
+                "contribution_to_ev_bb": 1.2529546788821255,
+                "history": "xx[3h]xr4.125c",
+                "mean_payoff_given_leaf_bb": 8.937999999999992
+              },
+              {
+                "conditional_path_probability": 6.182737344379419e-14,
+                "contribution_to_ev_bb": -2.550379154556511e-13,
+                "history": "xx[3h]xr4.125r97.5f",
+                "mean_payoff_given_leaf_bb": -4.125000000000001
+              },
+              {
+                "conditional_path_probability": 0.047553754052333176,
+                "contribution_to_ev_bb": 4.318649186377587,
+                "history": "xx[3h]xr4.125r97.5c",
+                "mean_payoff_given_leaf_bb": 90.81615684063323
+              },
+              {
+                "conditional_path_probability": 2.018842055785497e-07,
+                "contribution_to_ev_bb": 1.0548449741479215e-06,
+                "history": "xx[3h]xr97.5f",
+                "mean_payoff_given_leaf_bb": 5.224999999999997
+              },
+              {
+                "conditional_path_probability": 1.0734802219362897e-08,
+                "contribution_to_ev_bb": 9.130696860589256e-07,
+                "history": "xx[3h]xr97.5c",
+                "mean_payoff_given_leaf_bb": 85.05696401299097
+              },
+              {
+                "conditional_path_probability": 2.280755965151281e-14,
+                "contribution_to_ev_bb": 2.826631451741364e-29,
+                "history": "xx[3h]r2.75f",
+                "mean_payoff_given_leaf_bb": 1.3322676295501878e-15
+              },
+              {
+                "conditional_path_probability": 5.701885675452456e-13,
+                "contribution_to_ev_bb": 4.329895895286789e-12,
+                "history": "xx[3h]r2.75c",
+                "mean_payoff_given_leaf_bb": 7.593796406560191
+              },
+              {
+                "conditional_path_probability": 0.4051291858118965,
+                "contribution_to_ev_bb": 3.1194947307516045,
+                "history": "xx[3h]r2.75r97.5f",
+                "mean_payoff_given_leaf_bb": 7.700000000000004
+              },
+              {
+                "conditional_path_probability": 0.024653402452397295,
+                "contribution_to_ev_bb": 1.5823963677681805,
+                "history": "xx[3h]r2.75r97.5c",
+                "mean_payoff_given_leaf_bb": 64.18571922571721
+              },
+              {
+                "conditional_path_probability": 1.3839268995509707e-15,
+                "contribution_to_ev_bb": 9.27487951636272e-30,
+                "history": "xx[3h]r97.5f",
+                "mean_payoff_given_leaf_bb": 6.661338147750939e-15
+              },
+              {
+                "conditional_path_probability": 0.017385697567103172,
+                "contribution_to_ev_bb": 1.6019263898331886,
+                "history": "xx[3h]r97.5c",
+                "mean_payoff_given_leaf_bb": 92.14047257236993
+              }
+            ],
+            "own_weight": 1.5259021893143654e-05,
+            "positive_compatible_opp_combos": 429,
+            "raw_cfbr_bb_times_weight": 4816.45278599548,
+            "raw_cfv_bb_times_weight": 4816.452468340354,
+            "terminal_probability_sum": 1.0000000160595923,
+            "total_opponent_mass": 457.433552980423,
+            "total_own_mass": 226.4750666259788
+          }
+        },
+        {
+          "iterations": 2000,
+          "provider_hand_value_bb": 12.72178840637207,
+          "resolver_root_nash_conv_bb": 0.0010593065554781456,
+          "same_policy_audit": {
+            "compatible_opp_mass": 426.87527161836624,
+            "conditional_br_bb": 12.721788267196402,
+            "conditional_ev_bb": 12.721788268950029,
+            "conditional_gain_bb": -1.7536265772832849e-09,
+            "hand_decisions": [
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -4.125,
+                    "if_action_then_follow_same_policy_bb": -4.125,
+                    "probability": 1.2744553015594769e-15
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 98.47825362267851,
+                    "if_action_then_follow_same_policy_bb": 98.47825362267851,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]xr4.125r97.5",
+                "opponent_compatible_mass": 22.087564574366485,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "check",
+                    "if_action_then_best_response_bb": 5.223772291806906,
+                    "if_action_then_follow_same_policy_bb": 5.223772291806906,
+                    "probability": 5.2018175953960755e-17
+                  },
+                  {
+                    "action": "bet 4.125",
+                    "if_action_then_best_response_bb": 14.527866795246156,
+                    "if_action_then_follow_same_policy_bb": 14.527866795246156,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "bet 97.5",
+                    "if_action_then_best_response_bb": 10.45548677467643,
+                    "if_action_then_follow_same_policy_bb": 10.45548677467643,
+                    "probability": 3.769943524023489e-10
+                  }
+                ],
+                "history": "xx[3h]x",
+                "opponent_compatible_mass": 249.59498812073323,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -4.440892098500626e-16,
+                    "if_action_then_follow_same_policy_bb": -4.440892098500626e-16,
+                    "probability": 5.201750759202581e-17
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 7.5273156559811,
+                    "if_action_then_follow_same_policy_bb": 7.5273156559811,
+                    "probability": 1.300439731282397e-15
+                  },
+                  {
+                    "action": "raise to 97.5",
+                    "if_action_then_best_response_bb": 9.557550160139975,
+                    "if_action_then_follow_same_policy_bb": 9.557550160139975,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]r2.75",
+                "opponent_compatible_mass": 176.04573339551695,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 1.7763568394002505e-15,
+                    "if_action_then_follow_same_policy_bb": 1.7763568394002505e-15,
+                    "probability": 7.802762292732698e-17
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 98.79556787156268,
+                    "if_action_then_follow_same_policy_bb": 98.79556787156268,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]r97.5",
+                "opponent_compatible_mass": 1.2345508917787376,
+                "own_path_probability_after_entry": 1.0
+              }
+            ],
+            "joint_weight_for_hero": 0.006513699115266294,
+            "leaf_details": [
+              {
+                "conditional_path_probability": 3.041515138618405e-17,
+                "contribution_to_ev_bb": 1.5888182506226065e-16,
+                "history": "xx[3h]xx",
+                "mean_payoff_given_leaf_bb": 5.223772291806906
+              },
+              {
+                "conditional_path_probability": 0.3675254594281642,
+                "contribution_to_ev_bb": 1.9203205255121578,
+                "history": "xx[3h]xr4.125f",
+                "mean_payoff_given_leaf_bb": 5.225
+              },
+              {
+                "conditional_path_probability": 0.1654344917962452,
+                "contribution_to_ev_bb": 1.4786534876748392,
+                "history": "xx[3h]xr4.125c",
+                "mean_payoff_given_leaf_bb": 8.937999999999999
+              },
+              {
+                "conditional_path_probability": 6.594341636051688e-17,
+                "contribution_to_ev_bb": -2.7201659248713215e-16,
+                "history": "xx[3h]xr4.125r97.5f",
+                "mean_payoff_given_leaf_bb": -4.125
+              },
+              {
+                "conditional_path_probability": 0.05174243167243743,
+                "contribution_to_ev_bb": 5.095504309292407,
+                "history": "xx[3h]xr4.125r97.5c",
+                "mean_payoff_given_leaf_bb": 98.47825362267851
+              },
+              {
+                "conditional_path_probability": 2.0802607210990365e-10,
+                "contribution_to_ev_bb": 1.0869362267742466e-09,
+                "history": "xx[3h]xr97.5f",
+                "mean_payoff_given_leaf_bb": 5.225000000000001
+              },
+              {
+                "conditional_path_probability": 1.2403423758003282e-11,
+                "contribution_to_ev_bb": 1.2177614518001332e-09,
+                "history": "xx[3h]xr97.5c",
+                "mean_payoff_given_leaf_bb": 98.17946041022547
+              },
+              {
+                "conditional_path_probability": 2.1452309098925695e-17,
+                "contribution_to_ev_bb": -1.3853475095611822e-32,
+                "history": "xx[3h]r2.75f",
+                "mean_payoff_given_leaf_bb": -4.440892098500626e-16
+              },
+              {
+                "conditional_path_probability": 5.363085693915577e-16,
+                "contribution_to_ev_bb": 4.0369638908178974e-15,
+                "history": "xx[3h]r2.75c",
+                "mean_payoff_given_leaf_bb": 7.5273156559811
+              },
+              {
+                "conditional_path_probability": 0.389347536716682,
+                "contribution_to_ev_bb": 2.997976032718454,
+                "history": "xx[3h]r2.75r97.5f",
+                "mean_payoff_given_leaf_bb": 7.700000000000008
+              },
+              {
+                "conditional_path_probability": 0.02305801838766172,
+                "contribution_to_ev_bb": 0.9436107472296635,
+                "history": "xx[3h]r2.75r97.5c",
+                "mean_payoff_given_leaf_bb": 40.9233235642915
+              },
+              {
+                "conditional_path_probability": 2.256609315950876e-19,
+                "contribution_to_ev_bb": 4.058706104116292e-34,
+                "history": "xx[3h]r97.5f",
+                "mean_payoff_given_leaf_bb": 1.7763568394002505e-15
+              },
+              {
+                "conditional_path_probability": 0.002892064670549591,
+                "contribution_to_ev_bb": 0.2857231714482307,
+                "history": "xx[3h]r97.5c",
+                "mean_payoff_given_leaf_bb": 98.79556787156268
+              }
+            ],
+            "own_weight": 1.5259021893143654e-05,
+            "positive_compatible_opp_combos": 429,
+            "raw_cfbr_bb_times_weight": 4363.4286429848935,
+            "raw_cfv_bb_times_weight": 4363.428643733473,
+            "terminal_probability_sum": 1.0000000028921703,
+            "total_opponent_mass": 457.433552980423,
+            "total_own_mass": 226.4750666259788
+          }
+        },
+        {
+          "iterations": 8000,
+          "provider_hand_value_bb": 12.584603309631348,
+          "resolver_root_nash_conv_bb": 0.00011341850321638924,
+          "same_policy_audit": {
+            "compatible_opp_mass": 426.87527161836624,
+            "conditional_br_bb": 12.584602735765593,
+            "conditional_ev_bb": 12.584602735767348,
+            "conditional_gain_bb": -1.7550405573274475e-12,
+            "hand_decisions": [
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -4.124999999999996,
+                    "if_action_then_follow_same_policy_bb": -4.124999999999996,
+                    "probability": 1.2457773260894421e-18
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 98.99497477070861,
+                    "if_action_then_follow_same_policy_bb": 98.99497477070861,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]xr4.125r97.5",
+                "opponent_compatible_mass": 21.87282801551678,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "check",
+                    "if_action_then_best_response_bb": 5.224988345363455,
+                    "if_action_then_follow_same_policy_bb": 5.224988345363455,
+                    "probability": 5.0847632358944235e-20
+                  },
+                  {
+                    "action": "bet 4.125",
+                    "if_action_then_best_response_bb": 14.48802413632724,
+                    "if_action_then_follow_same_policy_bb": 14.48802413632724,
+                    "probability": 1.0
+                  },
+                  {
+                    "action": "bet 97.5",
+                    "if_action_then_best_response_bb": 10.60546026117775,
+                    "if_action_then_follow_same_policy_bb": 10.60546026117775,
+                    "probability": 3.6851091297397665e-13
+                  }
+                ],
+                "history": "xx[3h]x",
+                "opponent_compatible_mass": 250.7759163966791,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": 4.440892098500626e-16,
+                    "if_action_then_follow_same_policy_bb": 4.440892098500626e-16,
+                    "probability": 5.0847632358944235e-20
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 7.522944291113458,
+                    "if_action_then_follow_same_policy_bb": 7.522944291113458,
+                    "probability": 1.2711945183616653e-18
+                  },
+                  {
+                    "action": "raise to 97.5",
+                    "if_action_then_best_response_bb": 9.418254955638131,
+                    "if_action_then_follow_same_policy_bb": 9.418254955638131,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]r2.75",
+                "opponent_compatible_mass": 175.2034163374005,
+                "own_path_probability_after_entry": 1.0
+              },
+              {
+                "actions": [
+                  {
+                    "action": "fold",
+                    "if_action_then_best_response_bb": -4.884981308350689e-15,
+                    "if_action_then_follow_same_policy_bb": -4.884981308350689e-15,
+                    "probability": 7.627170057000924e-20
+                  },
+                  {
+                    "action": "call",
+                    "if_action_then_best_response_bb": 98.99972464555786,
+                    "if_action_then_follow_same_policy_bb": 98.99972464555786,
+                    "probability": 1.0
+                  }
+                ],
+                "history": "xx[3h]r97.5",
+                "opponent_compatible_mass": 0.8959392414526814,
+                "own_path_probability_after_entry": 1.0
+              }
+            ],
+            "joint_weight_for_hero": 0.006513699115266294,
+            "leaf_details": [
+              {
+                "conditional_path_probability": 2.9871399092931317e-20,
+                "contribution_to_ev_bb": 1.5607771212026658e-19,
+                "history": "xx[3h]xx",
+                "mean_payoff_given_leaf_bb": 5.224988345363455
+              },
+              {
+                "conditional_path_probability": 0.36466419618768636,
+                "contribution_to_ev_bb": 1.9053704250806616,
+                "history": "xx[3h]xr4.125f",
+                "mean_payoff_given_leaf_bb": 5.225000000000001
+              },
+              {
+                "conditional_path_probability": 0.1715652452625322,
+                "contribution_to_ev_bb": 1.5334501621565124,
+                "history": "xx[3h]xr4.125c",
+                "mean_payoff_given_leaf_bb": 8.937999999999999
+              },
+              {
+                "conditional_path_probability": 6.383286878127134e-20,
+                "contribution_to_ev_bb": -2.6331058372274397e-19,
+                "history": "xx[3h]xr4.125r97.5f",
+                "mean_payoff_given_leaf_bb": -4.124999999999996
+              },
+              {
+                "conditional_path_probability": 0.05123938880927135,
+                "contribution_to_ev_bb": 5.072442002440346,
+                "history": "xx[3h]xr4.125r97.5c",
+                "mean_payoff_given_leaf_bb": 98.99497477070861
+              },
+              {
+                "conditional_path_probability": 2.0406634905803558e-13,
+                "contribution_to_ev_bb": 1.0662466738282368e-12,
+                "history": "xx[3h]xr97.5f",
+                "mean_payoff_given_leaf_bb": 5.225000000000005
+              },
+              {
+                "conditional_path_probability": 1.2422325782660252e-14,
+                "contribution_to_ev_bb": 1.2297153647272208e-12,
+                "history": "xx[3h]xr97.5c",
+                "mean_payoff_given_leaf_bb": 98.99236151443745
+              },
+              {
+                "conditional_path_probability": 2.0869512699062352e-20,
+                "contribution_to_ev_bb": 1.3541910044599013e-35,
+                "history": "xx[3h]r2.75f",
+                "mean_payoff_given_leaf_bb": 4.440892098500626e-16
+              },
+              {
+                "conditional_path_probability": 5.217393399293776e-19,
+                "contribution_to_ev_bb": 3.925015988771015e-18,
+                "history": "xx[3h]r2.75c",
+                "mean_payoff_given_leaf_bb": 7.522944291113458
+              },
+              {
+                "conditional_path_probability": 0.3877413202914564,
+                "contribution_to_ev_bb": 2.985608166244216,
+                "history": "xx[3h]r2.75r97.5f",
+                "mean_payoff_given_leaf_bb": 7.700000000000005
+              },
+              {
+                "conditional_path_probability": 0.022691019375332917,
+                "contribution_to_ev_bb": 0.8799482485268282,
+                "history": "xx[3h]r2.75r97.5c",
+                "mean_payoff_given_leaf_bb": 38.77958208803115
+              },
+              {
+                "conditional_path_probability": 1.6008144321391522e-22,
+                "contribution_to_ev_bb": -7.93473913624531e-37,
+                "history": "xx[3h]r97.5f",
+                "mean_payoff_given_leaf_bb": -4.884981308350689e-15
+              },
+              {
+                "conditional_path_probability": 0.002098831440987442,
+                "contribution_to_ev_bb": 0.2077837347351962,
+                "history": "xx[3h]r97.5c",
+                "mean_payoff_given_leaf_bb": 98.99972464555786
+              }
+            ],
+            "own_weight": 1.5259021893143654e-05,
+            "positive_compatible_opp_combos": 429,
+            "raw_cfbr_bb_times_weight": 4304.867531993256,
+            "raw_cfv_bb_times_weight": 4304.867531994006,
+            "terminal_probability_sum": 1.0000000013674832,
+            "total_opponent_mass": 457.433552980423,
+            "total_own_mass": 226.4750666259788
+          }
+        }
+      ],
+      "root_compatible_normalizer": 182029.0,
+      "root_restored": {
+        "br_bb": [
+          1.8360009779758086,
+          3.1966134727504474
+        ],
+        "ev_bb": [
+          1.8305112058560138,
+          3.191204842004441
+        ],
+        "gain_bb": [
+          0.005489772119794956,
+          0.005408630746006171
+        ],
+        "half_nash_conv_pct_pot": 0.09907638968910115,
+        "iterations": 376,
+        "nash_conv_bb": 0.010898402865801127
+      },
+      "root_weight_for_this_hero_at_selected_entry": 6.937690232412112e-10,
+      "seat_support": [
+        469,
+        431
+      ],
+      "stock_f64_terminal_kernel_f32_tree": {
+        "compatible_opp_mass_direct": 426.8747124671936,
+        "conditional_ev_before_save_bb": 10.719339370727539,
+        "hero_own_reach": 1.3016904631513171e-05,
+        "hero_raw_cfv_bb_times_weight": 3508.62841796875,
+        "inferred_quantized_ev_bb": 10.71925163269043,
+        "node_peak_abs_bb": 15.413951873779297,
+        "value_quantization_step_bb": 0.000470410828711465
+      },
+      "stored_hand_value_bb": 10.71925163269043,
+      "terminal_count": 13,
+      "root_run_json_full": {
+        "iterations": 376,
+        "evP0": 1.8305112058560138,
+        "evP1": 3.191204842004441,
+        "explP0": 0.005489772119794956,
+        "explP1": 0.005408630746006171,
+        "nashConv": 0.010898402865801127
+      },
+      "root_run_json_missing": {
+        "iterations": 376,
+        "evP0": 1.8305112058560138,
+        "evP1": 3.191204842004441,
+        "explP0": 0.005489772119794956,
+        "explP1": 0.005408630746006171,
+        "nashConv": 0.010898402865801127
+      },
+      "cli_rows": {
+        "full": {
+          "history": "xx[3h]",
+          "seat": "ip",
+          "combo": "Kd3d",
+          "weight": 1.5259022e-05,
+          "ev": 10.719252
+        },
+        "500": {
+          "history": "xx[3h]",
+          "seat": "ip",
+          "combo": "Kd3d",
+          "weight": 1.5259022e-05,
+          "ev": 13.783044
+        },
+        "2000": {
+          "history": "xx[3h]",
+          "seat": "ip",
+          "combo": "Kd3d",
+          "weight": 1.5259022e-05,
+          "ev": 12.721788
+        }
+      },
+      "prior_minus_current_cli_ev_bb": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  }
+}

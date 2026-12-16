@@ -1,0 +1,80 @@
+# 6-max Tournament ICM Preflop Asymmetric Checkdown: the table of
+# experiments/p2-abstraction-2026-11/conditions/K6.toml (a six-seat final table with uneven stacks) with the Preflop
+# tree of examples/bench/6max_20bb_checkdown.toml, whose Postflop is checked down. The trunk model's only error on
+# this tree is in how the cards are dealt. Solved and scored with the examples trunk_solve and l0_real, which read
+# the table, the economics, the ranges and the tree only.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 6
+bb_ante = 1
+
+[table.stacks]
+UTG = 25
+HJ = 60
+CO = 15
+BTN = 40
+SB = 10
+BB = 20
+
+[economics]
+kind = "tournament"
+payouts = [40, 25, 15, 10, 6, 4]
+outside_field = []
+
+[ranges]
+BTN = "random"
+SB = "random"
+BB = "random"
+UTG = "random"
+HJ = "random"
+CO = "random"
+
+[tree]
+script = '''
+preflop, flop, turn, river {
+  add bet [a]
+  add raise [a]
+}
+preflop when unopened { replace raise [2.5x, a] remove call }
+preflop when aggressions >= 1 { replace raise [3x, a] }
+preflop when aggressions >= 3 { remove raise }
+flop, turn, river when players >= 2 { checkdown }
+'''
+
+[solver]
+kind = "range-vector"
+seed = 0
+opponent_exploration = 0.0
+batch_sweeps = 1
+
+[solver.discount]
+kind = "none"
+
+[solver.pruning]
+kind = "none"
+
+[solver.abstraction]
+kind = "ehs2-percentile"
+
+[solver.abstraction.buckets]
+flop = 32
+turn = 32
+river = 32
+
+[solver.stop]
+target = 1000000.0
+check_every_sweeps = 15000
+confirmations = 1000000
+evaluation_samples = 4096
+deviator_traversals = 20000
+max_sweeps = 30000
+
+[run]
+threads = 8
+memory = "48GiB"
+max_time = "15m"
+checkpoint_interval = "5m"
+
+[output]
+probability_encoding = "u16"

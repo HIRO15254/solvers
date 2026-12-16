@@ -170,6 +170,8 @@ SB = 'AA,KK,QQ'
 BB = 'AA,KK,QQ'
 [tree]
 script = 'preflop { replace raise [2x, 2.5x] } flop, turn, river { checkdown } preflop when aggressions >= 1 { remove raise }'
+[solver]
+kind = 'range-vector'
 [solver.abstraction.buckets]
 flop = 1
 turn = 1
@@ -349,7 +351,7 @@ fn browse_help_and_auto_color_on_pipe() {
 
 #[test]
 fn configured_class_profile_context_and_tree_validation() {
-    use mw_preflop::trunk::l0::{self, FlopLeaves, Profile, Tree};
+    use mw_preflop::trunk::l0::{self, FlopValues, Profile, Tree};
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("pushfold.toml");
     let raw = include_str!("../../../examples/bench/hu_pushfold_10bb.toml")
@@ -357,7 +359,7 @@ fn configured_class_profile_context_and_tree_validation() {
         .replace("BB = \"random\"", "BB = \"KK\"");
     std::fs::write(&config, &raw).unwrap();
     let game = l0::game_from_config(&raw, &config).unwrap();
-    let tree = Tree::build_with(&game, FlopLeaves::L1).unwrap();
+    let tree = Tree::build_with(&game, FlopValues::JOINT).unwrap();
     let mut document = Profile::uniform(&tree).export(&tree);
     let file = dir.path().join("profile.json");
     std::fs::write(&file, serde_json::to_vec(&document).unwrap()).unwrap();
@@ -371,7 +373,7 @@ fn configured_class_profile_context_and_tree_validation() {
     std::fs::write(&config4, &raw4).unwrap();
     let tree4 = Tree::build_with(
         &l0::game_from_config(&raw4, &config4).unwrap(),
-        FlopLeaves::L1,
+        FlopValues::JOINT,
     )
     .unwrap();
     let file4 = dir.path().join("profile4.json");

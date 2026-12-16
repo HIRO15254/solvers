@@ -1,0 +1,32 @@
+{
+  "turn-32": {
+    "samples": 122,
+    "maxActive": 1,
+    "maxSumRssKiB": 126156
+  },
+  "turn-16": {
+    "samples": 96,
+    "maxActive": 2,
+    "maxSumRssKiB": 187940
+  },
+  "turn-8": {
+    "samples": 92,
+    "maxActive": 4,
+    "maxSumRssKiB": 273132
+  },
+  "flop-32": {
+    "samples": 454,
+    "maxActive": 1,
+    "maxSumRssKiB": 280836
+  },
+  "flop-16": {
+    "samples": 314,
+    "maxActive": 2,
+    "maxSumRssKiB": 385868
+  },
+  "flop-8": {
+    "samples": 293,
+    "maxActive": 4,
+    "maxSumRssKiB": 574760
+  }
+}

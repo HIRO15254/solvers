@@ -1,0 +1,14 @@
+{
+  "configHash": "2cac3e0fe5c052109d8c044e16eab668afb77bc05e86922b9f215bbb2b02c274",
+  "configSchema": "solvers.nlh/v1",
+  "evP0": 4.97791730981843,
+  "evP1": 40.55921002582015,
+  "explP0": 0.04658437048466624,
+  "explP1": 0.04668376962685272,
+  "gameKind": "hu-postflop",
+  "iterations": 106,
+  "kind": "hu-postflop",
+  "nashConv": 0.09326814011151896,
+  "utilityUnit": "BB",
+  "wallSecs": 3.5927588
+}

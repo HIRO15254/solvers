@@ -1,0 +1,428 @@
+{
+  "baseline": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "priorTransferSource": "9857b07a827408ae7b2d112f16caafd679003ab2",
+  "binaries": {
+    "solver": "66b806fb7ae8ce9ede2853f969814b57ef1af85376a555279f82981fcc126c3f",
+    "planner": "eaf874affb5f49f54d7ff5df50d7dae2ae4572775d5d15b7b5699720990ec006",
+    "prior": "84f1993f549c6092703f5fe4e44c3c95ec840c43bd159a36bd769003e0e2758a",
+    "candidate": "07445d2c3499089696d7390a2ddd5254522b2a42812be0575d569362bc178736"
+  },
+  "driverSha256": "7cd5af1e537cc8a9bebfa74b55da9210045ad75b56c82e6e87144a124fc67078",
+  "threadsPerSolve": 32,
+  "threadsPerQuery": 1,
+  "roundsAfterOneWarmup": 5,
+  "cases": {
+    "rainbow-starting-street": {
+      "sourceSolutionSha256": "0315b5b493e7f8473229a21f44c808f024c1ad307016ec238c7ae01438460983",
+      "sourceConfigSha256": "095e47cb483319bed90ffd0a61acfee6320daa8c745d343c4cfd1ab77b298d76",
+      "memberConfigSha256": "128c5e2698862dba31e41e09664c3006726242719daa46dfd804bbee422a7739",
+      "pairs": [
+        {
+          "prior": {
+            "seconds": 1.9271741549999888,
+            "maxRssKiB": 384668
+          },
+          "candidate": {
+            "seconds": 0.046262990000002446,
+            "maxRssKiB": 50844
+          }
+        },
+        {
+          "candidate": {
+            "seconds": 0.044953837000008434,
+            "maxRssKiB": 50848
+          },
+          "prior": {
+            "seconds": 1.9119776480000041,
+            "maxRssKiB": 384812
+          }
+        },
+        {
+          "prior": {
+            "seconds": 1.93261056999998,
+            "maxRssKiB": 384656
+          },
+          "candidate": {
+            "seconds": 0.04586379500000248,
+            "maxRssKiB": 50808
+          }
+        },
+        {
+          "candidate": {
+            "seconds": 0.045481190000003835,
+            "maxRssKiB": 50592
+          },
+          "prior": {
+            "seconds": 1.9190704789999984,
+            "maxRssKiB": 385284
+          }
+        },
+        {
+          "prior": {
+            "seconds": 1.9154212420000079,
+            "maxRssKiB": 384748
+          },
+          "candidate": {
+            "seconds": 0.046173261999996384,
+            "maxRssKiB": 50776
+          }
+        }
+      ],
+      "answer": {
+        "requested_history": "x",
+        "literal_member_history": "x",
+        "requested_combo": "AdAh",
+        "source_board": [
+          "Ac",
+          "Kd",
+          "6h"
+        ],
+        "member_board": [
+          "As",
+          "Kh",
+          "6d"
+        ],
+        "source_history": "x",
+        "source_combo": [
+          "Ah",
+          "Ad"
+        ],
+        "seat": 1,
+        "actions": [
+          "check",
+          "bet 6.305",
+          "bet 18.43",
+          "bet 32.495",
+          "bet 76"
+        ],
+        "probabilities": [
+          0.0019531548023223877,
+          0.7598535418510437,
+          0.2377355545759201,
+          0.0004577706567943096,
+          0.0
+        ],
+        "source_iterations": 150,
+        "member_training_iterations": 0,
+        "source_representation": "full-sol-u16",
+        "source_to_member_at_node_cdhs": [
+          3,
+          2,
+          1,
+          0
+        ]
+      },
+      "medianPairedRatio": {
+        "seconds": 0.02373152445295948,
+        "maxRssKiB": 0.13208685162846803
+      }
+    },
+    "rainbow-after-two-deals": {
+      "sourceSolutionSha256": "0315b5b493e7f8473229a21f44c808f024c1ad307016ec238c7ae01438460983",
+      "sourceConfigSha256": "095e47cb483319bed90ffd0a61acfee6320daa8c745d343c4cfd1ab77b298d76",
+      "memberConfigSha256": "128c5e2698862dba31e41e09664c3006726242719daa46dfd804bbee422a7739",
+      "pairs": [
+        {
+          "prior": {
+            "seconds": 1.9345289760000242,
+            "maxRssKiB": 384740
+          },
+          "candidate": {
+            "seconds": 1.9289992150000046,
+            "maxRssKiB": 422148
+          }
+        },
+        {
+          "candidate": {
+            "seconds": 1.9242532829999845,
+            "maxRssKiB": 422088
+          },
+          "prior": {
+            "seconds": 1.9012299519999942,
+            "maxRssKiB": 384640
+          }
+        },
+        {
+          "prior": {
+            "seconds": 1.905799060999982,
+            "maxRssKiB": 384804
+          },
+          "candidate": {
+            "seconds": 1.9191269179999892,
+            "maxRssKiB": 422372
+          }
+        },
+        {
+          "candidate": {
+            "seconds": 1.9549285240000245,
+            "maxRssKiB": 422456
+          },
+          "prior": {
+            "seconds": 1.9313163959999997,
+            "maxRssKiB": 385036
+          }
+        },
+        {
+          "prior": {
+            "seconds": 1.913358076999998,
+            "maxRssKiB": 384812
+          },
+          "candidate": {
+            "seconds": 1.9211360590000197,
+            "maxRssKiB": 422304
+          }
+        }
+      ],
+      "answer": {
+        "requested_history": "xx[2s]xx[4d]",
+        "literal_member_history": "xx[2s]xx[4d]",
+        "requested_combo": "QcQd",
+        "source_board": [
+          "Ac",
+          "Kd",
+          "6h"
+        ],
+        "member_board": [
+          "As",
+          "Kh",
+          "6d"
+        ],
+        "source_history": "xx[2c]xx[4h]",
+        "source_combo": [
+          "Qs",
+          "Qh"
+        ],
+        "seat": 0,
+        "actions": [
+          "check",
+          "bet 16.005",
+          "bet 76"
+        ],
+        "probabilities": [
+          0.999969482421875,
+          1.5259021893143654e-05,
+          1.5259021893143654e-05
+        ],
+        "source_iterations": 150,
+        "member_training_iterations": 0,
+        "source_representation": "full-sol-u16",
+        "source_to_member_at_node_cdhs": [
+          3,
+          2,
+          1,
+          0
+        ]
+      },
+      "medianPairedRatio": {
+        "seconds": 1.0069933170147614,
+        "maxRssKiB": 1.0973585690515808
+      }
+    },
+    "monotone-starting-street": {
+      "sourceSolutionSha256": "3e309d92b464054084c9f5226de72b416ad4205fe9b77a4a782546fe84b93b26",
+      "sourceConfigSha256": "320eb86eda35d97a2d074302118e3271b5093170667c4c876b1e0b8ba70e0ba8",
+      "memberConfigSha256": "513f95a8df1fa76c88c330950e96bbc77f65b538b566e99a7b8328a88146dcb5",
+      "pairs": [
+        {
+          "prior": {
+            "seconds": 1.1729230229999814,
+            "maxRssKiB": 247980
+          },
+          "candidate": {
+            "seconds": 0.021133133999995835,
+            "maxRssKiB": 20396
+          }
+        },
+        {
+          "candidate": {
+            "seconds": 0.02182511699999168,
+            "maxRssKiB": 20388
+          },
+          "prior": {
+            "seconds": 1.1699168220000047,
+            "maxRssKiB": 247972
+          }
+        },
+        {
+          "prior": {
+            "seconds": 1.1761717390000115,
+            "maxRssKiB": 248208
+          },
+          "candidate": {
+            "seconds": 0.023712536999994427,
+            "maxRssKiB": 20512
+          }
+        },
+        {
+          "candidate": {
+            "seconds": 0.022724442999987104,
+            "maxRssKiB": 20408
+          },
+          "prior": {
+            "seconds": 1.148677881999987,
+            "maxRssKiB": 247992
+          }
+        },
+        {
+          "prior": {
+            "seconds": 1.1613452370000061,
+            "maxRssKiB": 247960
+          },
+          "candidate": {
+            "seconds": 0.02153900900000849,
+            "maxRssKiB": 20300
+          }
+        }
+      ],
+      "answer": {
+        "requested_history": "x",
+        "literal_member_history": "x",
+        "requested_combo": "AdAh",
+        "source_board": [
+          "Jc",
+          "6c",
+          "3c"
+        ],
+        "member_board": [
+          "Jh",
+          "6h",
+          "3h"
+        ],
+        "source_history": "x",
+        "source_combo": [
+          "Ah",
+          "Ac"
+        ],
+        "seat": 1,
+        "actions": [
+          "check",
+          "bet 6.305",
+          "bet 18.43",
+          "bet 32.495",
+          "bet 76"
+        ],
+        "probabilities": [
+          0.0154571533203125,
+          0.8556976318359375,
+          0.1231231689453125,
+          0.0057220458984375,
+          0.0
+        ],
+        "source_iterations": 150,
+        "member_training_iterations": 0,
+        "source_representation": "full-sol-u16",
+        "source_to_member_at_node_cdhs": [
+          2,
+          0,
+          1,
+          3
+        ]
+      },
+      "medianPairedRatio": {
+        "seconds": 0.018655272400204526,
+        "maxRssKiB": 0.08224856843293814
+      }
+    },
+    "monotone-after-two-deals": {
+      "sourceSolutionSha256": "3e309d92b464054084c9f5226de72b416ad4205fe9b77a4a782546fe84b93b26",
+      "sourceConfigSha256": "320eb86eda35d97a2d074302118e3271b5093170667c4c876b1e0b8ba70e0ba8",
+      "memberConfigSha256": "513f95a8df1fa76c88c330950e96bbc77f65b538b566e99a7b8328a88146dcb5",
+      "pairs": [
+        {
+          "prior": {
+            "seconds": 1.1771704500000055,
+            "maxRssKiB": 248124
+          },
+          "candidate": {
+            "seconds": 1.1572301270000196,
+            "maxRssKiB": 256280
+          }
+        },
+        {
+          "candidate": {
+            "seconds": 1.1882538769999655,
+            "maxRssKiB": 256196
+          },
+          "prior": {
+            "seconds": 1.174553082999978,
+            "maxRssKiB": 248400
+          }
+        },
+        {
+          "prior": {
+            "seconds": 1.1463166999999999,
+            "maxRssKiB": 248092
+          },
+          "candidate": {
+            "seconds": 1.1892413799999986,
+            "maxRssKiB": 256316
+          }
+        },
+        {
+          "candidate": {
+            "seconds": 1.1902217319999977,
+            "maxRssKiB": 256188
+          },
+          "prior": {
+            "seconds": 1.1688700800000333,
+            "maxRssKiB": 248056
+          }
+        },
+        {
+          "prior": {
+            "seconds": 1.189373379000017,
+            "maxRssKiB": 248080
+          },
+          "candidate": {
+            "seconds": 1.1972711429999663,
+            "maxRssKiB": 256320
+          }
+        }
+      ],
+      "answer": {
+        "requested_history": "xx[2s]xx[4d]",
+        "literal_member_history": "xx[2s]xx[4d]",
+        "requested_combo": "QcQd",
+        "source_board": [
+          "Jc",
+          "6c",
+          "3c"
+        ],
+        "member_board": [
+          "Jh",
+          "6h",
+          "3h"
+        ],
+        "source_history": "xx[2d]xx[4h]",
+        "source_combo": [
+          "Qs",
+          "Qh"
+        ],
+        "seat": 0,
+        "actions": [
+          "check",
+          "bet 16.005",
+          "bet 76"
+        ],
+        "probabilities": [
+          0.510833740234375,
+          0.486358642578125,
+          0.0028076171875
+        ],
+        "source_iterations": 150,
+        "member_training_iterations": 0,
+        "source_representation": "full-sol-u16",
+        "source_to_member_at_node_cdhs": [
+          2,
+          3,
+          1,
+          0
+        ]
+      },
+      "medianPairedRatio": {
+        "seconds": 1.0116646869335133,
+        "maxRssKiB": 1.0328706614434717
+      }
+    }
+  }
+}

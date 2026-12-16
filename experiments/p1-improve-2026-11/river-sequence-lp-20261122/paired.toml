@@ -1,0 +1,36 @@
+# Synthetic double-paired river: boat/quad value, showdown ties, and air.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 2
+stack = 19
+
+[economics]
+kind = "cash"
+
+[spot]
+line = "BTN r3, BB c / BB x, BTN x / BB x, BTN x"
+board = "Qd Qs 9c 9h 4d"
+
+[ranges]
+BB = "Qc9s:0.45,Qh9d,QcKh:0.7,QhTs,9d8d,9s8s:0.8,9d7d:0.65,4h4c,4h4s:0.55,KdKs,JdJs:0.65,Ac5c:0.8,Ad5d:0.7,Ah5h,As5s:0.9,AdKd:0.35,KdTd,KhJh:0.6,Td8d,Th8h:0.7,8d7d,8s7s:0.75,6d5d,6s5s:0.65,7c6c:0.5"
+BTN = "QcQh:0.7,9d9s:0.6,QhAd,QcKs,QhJs:0.6,QcTc:0.55,9dTd,9sTs:0.8,9d6d:0.5,4s4c:0.7,AcAd:0.8,AhAs,KcKh:0.75,TcTh:0.65,AcKd,AdKh:0.7,AhKs:0.8,AsKc,AhJh,AsJs:0.8,KdJd,KsJs:0.65,JdTd:0.6,8d7d,8h7h:0.8,6d5d:0.5,6h5h:0.6"
+
+[tree]
+script = '''river { replace bet [50%, 125%] replace raise [a] }'''
+
+[solver]
+storage = "f32"
+cfr_precision = "f32"
+iso_merging = false
+
+[solver.algorithm]
+schedule = "dcfr"
+
+[solver.stop]
+max_iterations = 40000
+check_every = 10
+
+[run]
+threads = 1
+memory = "512MiB"

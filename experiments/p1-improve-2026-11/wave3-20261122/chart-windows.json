@@ -1,0 +1,110 @@
+{
+  "method": "One measured helper process, one open full .sol, complete JSON through stdout capture. One warmup and five alternating rounds; OS cache not flushed; no solve, no member training.",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "threads": 1,
+  "auditSha256": "19323033ed946a0e3c0d43d2727a68cc3d2e66271cc15f85ca636626457d5ee7",
+  "helperSha256": "5838e6f92a9395a4bf879cd40604c671d776424e0e5d2ca52ba95c951c7cc2dd",
+  "driverSha256": "f2d3b90dd96ccb82dc62c589d366fa32500097b5c8d96d443a51a7eb61f84b5c",
+  "cases": {
+    "mono": {
+      "histories": [
+        "xx[2s]xx[4d]",
+        "xx[2c]xx[5d]",
+        "xx[5s]xx[4h]",
+        "xx[2h]xx[4s]"
+      ],
+      "liveComboCounts": [
+        43,
+        42,
+        42,
+        43
+      ],
+      "uniqueAnswers": 170,
+      "outputBytes": {
+        "fourCharts": 111564,
+        "oneChart": 28399,
+        "oneHand": 918
+      },
+      "seconds": {
+        "oneHand": [
+          0.028931999986525625,
+          0.02762879998772405,
+          0.03123240001150407,
+          0.028809100011130795,
+          0.027744099992560223
+        ],
+        "oneChart": [
+          0.031074700003955513,
+          0.02892089998931624,
+          0.030013800016604364,
+          0.030213899997761473,
+          0.03244599999743514
+        ],
+        "fourCharts": [
+          0.033662899979390204,
+          0.03511380002601072,
+          0.03330939999432303,
+          0.03424859998631291,
+          0.03394199998001568
+        ]
+      },
+      "medianSeconds": {
+        "oneHand": 0.028809100011130795,
+        "oneChart": 0.030213899997761473,
+        "fourCharts": 0.03394199998001568
+      },
+      "matchedAcrossArms": true,
+      "pairedFullChartVsOneHand": 1.0487623697403916
+    },
+    "rainbow": {
+      "histories": [
+        "xx[2s]xx[4c]",
+        "xx[4d]xx[2c]",
+        "xx[5s]xx[4h]",
+        "xx[2h]xx[4s]"
+      ],
+      "liveComboCounts": [
+        36,
+        36,
+        36,
+        36
+      ],
+      "uniqueAnswers": 144,
+      "outputBytes": {
+        "fourCharts": 93870,
+        "oneChart": 23722,
+        "oneHand": 925
+      },
+      "seconds": {
+        "oneHand": [
+          0.050718999991659075,
+          0.04987029999028891,
+          0.05034829999203794,
+          0.05078839999623597,
+          0.04702810000162572
+        ],
+        "oneChart": [
+          0.05223850000766106,
+          0.0513646999897901,
+          0.04977119999239221,
+          0.05109059999813326,
+          0.05319870001403615
+        ],
+        "fourCharts": [
+          0.05800059999455698,
+          0.05954129999736324,
+          0.05817939998814836,
+          0.05807430000277236,
+          0.058096099994145334
+        ]
+      },
+      "medianSeconds": {
+        "oneHand": 0.05034829999203794,
+        "oneChart": 0.0513646999897901,
+        "fourCharts": 0.058096099994145334
+      },
+      "matchedAcrossArms": true,
+      "pairedFullChartVsOneHand": 1.0299591872129157
+    }
+  }
+}

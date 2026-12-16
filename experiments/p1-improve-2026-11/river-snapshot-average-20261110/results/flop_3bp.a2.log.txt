@@ -1,0 +1,26 @@
+iter    20  avg  15.1241%  a2:15.7658
+iter    40  avg   5.0515%  a2:5.1866
+iter    60  avg   2.7980%  a2:2.8491
+iter    80  avg   1.4321%  a2:1.4764
+iter   100  avg   0.8475%  a2:0.8876
+iter   120  avg   0.8173%  a2:0.9156
+iter   140  avg   1.2104%  a2:1.2399
+iter   160  avg   1.0107%  a2:1.0275
+iter   180  avg   0.7322%  a2:0.7418
+iter   200  avg   0.5154%  a2:0.5231
+iter   220  avg   0.3975%  a2:0.4022
+iter   240  avg   0.3135%  a2:0.3166
+iter   260  avg   0.2564%  a2:0.2582
+iter   280  avg   0.2098%  a2:0.2112
+iter   300  avg   0.1736%  a2:0.1744
+iter   320  avg   0.1447%  a2:0.1453
+iter   340  avg   0.1214%  a2:0.1217
+iter   360  avg   0.1040%  a2:0.1044
+iter   380  avg   0.0897%  a2:0.0900
+iter   400  avg   0.0783%  a2:0.0787
+iter   420  avg   0.0691%  a2:0.0694
+iter   440  avg   0.0613%  a2:0.0616
+iter   460  avg   0.0545%  a2:0.0548
+iter   480  avg   0.0489%  a2:0.0492
+iter   500  avg   0.0442%  a2:0.0445
+{"config":"examples/hu-postflop/flop_3bp.toml","evalSecs":27.948167900000005,"iterations":500,"productSumCheck":[],"sampleSecs":37.711654300000006,"stepSecs":149.80139210000007,"wallSecs":216.8267832}

@@ -1,0 +1,4607 @@
+{
+  "protocolSha256": "e220b3622069afaf6fd01d5eca9cc68ce2d37154148c63447248a2e2bab194d9",
+  "driverSha256": "3be881430933850c7361943efb6afacb400a94e322e2e3f00bc4ec026367ed17",
+  "baseSourceSha256": "e8a0211908eddff31e30c288b925590a0009611b1a65415ae978245e31a4887c",
+  "auditSha256": "19323033ed946a0e3c0d43d2727a68cc3d2e66271cc15f85ca636626457d5ee7",
+  "binarySha256": "71895bee28ba2cd4e737a8cb36ad0541567f4ca193cca55ea004b73bc2fe892d",
+  "oneShotBinarySha256": "5838e6f92a9395a4bf879cd40604c671d776424e0e5d2ca52ba95c951c7cc2dd",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpuAffinity": [
+    2
+  ],
+  "requestedCpu2Available": true,
+  "rssSamplingMs": 1,
+  "cases": {
+    "mono": {
+      "memberSha256": "f340ffdd646a85de02944cd761147cb7b8698f493345bc6193fcd9d46b294114",
+      "solutionSha256": "06eebf5441568c30f4cc79e4079c5f63140083415c7a5c3cf17da48fe487e8eb",
+      "sourceConfigSha256": "dcaaec2401557be3907e98bcef1d5638124aaf005c78ce70c4f58b80fd4d69e3",
+      "pairs": [
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.030980000010458753,
+              0.03021739999530837,
+              0.029766399995423853,
+              0.030561299994587898
+            ],
+            "totalSeconds": 0.12170320001314394,
+            "lifetimeSeconds": 0.12170320001314394,
+            "peakRssBytes": 10493952
+          },
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.15621099999407306,
+              0.06459900000481866,
+              0.06862350000301376,
+              0.06442099998821504
+            ],
+            "totalSeconds": 0.3540240000002086,
+            "lifetimeSeconds": 0.3576848999946378,
+            "peakRssBytes": 20279296
+          }
+        },
+        {
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.1553585999936331,
+              0.06243810002342798,
+              0.063290699996287,
+              0.06378019999829121
+            ],
+            "totalSeconds": 0.3450287000159733,
+            "lifetimeSeconds": 0.34940460001234896,
+            "peakRssBytes": 20234240
+          },
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.030898500001057982,
+              0.029908299999078736,
+              0.029682799999136478,
+              0.02942159998929128
+            ],
+            "totalSeconds": 0.120054800005164,
+            "lifetimeSeconds": 0.120054800005164,
+            "peakRssBytes": 10063872
+          }
+        },
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.02970320000895299,
+              0.029285900003742427,
+              0.03011369999148883,
+              0.02992380000068806
+            ],
+            "totalSeconds": 0.11920320001081564,
+            "lifetimeSeconds": 0.11920320001081564,
+            "peakRssBytes": 10428416
+          },
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.18066519999410957,
+              0.06429310000385158,
+              0.0647086999961175,
+              0.06403660000069067
+            ],
+            "totalSeconds": 0.3739099999947939,
+            "lifetimeSeconds": 0.37744059998658486,
+            "peakRssBytes": 20291584
+          }
+        },
+        {
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.15302550001069903,
+              0.07267009999486618,
+              0.06534599998849444,
+              0.06634199997643009
+            ],
+            "totalSeconds": 0.3575511999952141,
+            "lifetimeSeconds": 0.3613375000131782,
+            "peakRssBytes": 20205568
+          },
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.0314174999948591,
+              0.03039229998830706,
+              0.03019670001231134,
+              0.030154000007314608
+            ],
+            "totalSeconds": 0.12232239998411387,
+            "lifetimeSeconds": 0.12232239998411387,
+            "peakRssBytes": 10092544
+          }
+        },
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.029616400017403066,
+              0.03017589999944903,
+              0.030035700008738786,
+              0.03013420000206679
+            ],
+            "totalSeconds": 0.12012860001414083,
+            "lifetimeSeconds": 0.12012860001414083,
+            "peakRssBytes": 10551296
+          },
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.510833740234375,
+                  0.486358642578125,
+                  0.0028076171875
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2d]xx[4h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  3,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2c]xx[5d]",
+                "member_board": [
+                  "Jh",
+                  "6h",
+                  "3h"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.6084840297698975,
+                  0.39118027687072754,
+                  0.0003356984816491604
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2c]xx[5d]",
+                "seat": 0,
+                "source_board": [
+                  "Jc",
+                  "6c",
+                  "3c"
+                ],
+                "source_combo": [
+                  "Qh",
+                  "Qd"
+                ],
+                "source_history": "xx[2d]xx[5h]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ],
+                "source_to_member_root_cdhs": [
+                  2,
+                  0,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.16636059997836128,
+              0.06268269999418408,
+              0.0636907999869436,
+              0.06293780001578853
+            ],
+            "totalSeconds": 0.3558370999817271,
+            "lifetimeSeconds": 0.3594499999890104,
+            "peakRssBytes": 20185088
+          }
+        }
+      ],
+      "medianTotalRatio": 2.9621347450968383,
+      "medianPeakRatio": 1.9402985074626866
+    },
+    "rainbow": {
+      "memberSha256": "c98b5873ddc0b616804a77463d5a5890d6c927f05181e0d1b81f1cc5644d57a9",
+      "solutionSha256": "26a08ce1c585acc4ceab68f42be2a37cc2dd4f01d2623309ad09c0d17046a555",
+      "sourceConfigSha256": "738c50b9eb99b875976e7d8d194b689d2e095c2eb31fa4271ed5f1634e3a0387",
+      "pairs": [
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.06271450000349432,
+              0.06277160000172444,
+              0.05841230001533404,
+              0.06188190000830218
+            ],
+            "totalSeconds": 0.24594320001779124,
+            "lifetimeSeconds": 0.24594320001779124,
+            "peakRssBytes": 53485568
+          },
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.25632700001006015,
+              0.10201629999210127,
+              0.0982957000087481,
+              0.09868120000464842
+            ],
+            "totalSeconds": 0.5554927999910433,
+            "lifetimeSeconds": 0.5604455999855418,
+            "peakRssBytes": 44490752
+          }
+        },
+        {
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.2574978999909945,
+              0.10382749998825602,
+              0.10152490000473335,
+              0.10172119998605922
+            ],
+            "totalSeconds": 0.5647265999868978,
+            "lifetimeSeconds": 0.5695231999852695,
+            "peakRssBytes": 44589056
+          },
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.0575319999770727,
+              0.05757070000981912,
+              0.05895179999060929,
+              0.055135500006144866
+            ],
+            "totalSeconds": 0.22938829998020083,
+            "lifetimeSeconds": 0.22938829998020083,
+            "peakRssBytes": 53481472
+          }
+        },
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.05611249999492429,
+              0.059733100002631545,
+              0.05460299999685958,
+              0.05437510000774637
+            ],
+            "totalSeconds": 0.22501110000303015,
+            "lifetimeSeconds": 0.22501110000303015,
+            "peakRssBytes": 43556864
+          },
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.2510084999958053,
+              0.09826900000916794,
+              0.0984720999840647,
+              0.10221449998789467
+            ],
+            "totalSeconds": 0.5501839999924414,
+            "lifetimeSeconds": 0.5548252000007778,
+            "peakRssBytes": 44544000
+          }
+        },
+        {
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.2508586999902036,
+              0.09895009998581372,
+              0.10155240001040511,
+              0.10181590000865981
+            ],
+            "totalSeconds": 0.5533516999857966,
+            "lifetimeSeconds": 0.5578873000049498,
+            "peakRssBytes": 44593152
+          },
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.05542659998172894,
+              0.05522519999067299,
+              0.06154740002239123,
+              0.05520710002747364
+            ],
+            "totalSeconds": 0.22760029998607934,
+            "lifetimeSeconds": 0.22760029998607934,
+            "peakRssBytes": 53387264
+          }
+        },
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.06689669998013414,
+              0.06664689999888651,
+              0.0766423000022769,
+              0.06137529999250546
+            ],
+            "totalSeconds": 0.2717726999835577,
+            "lifetimeSeconds": 0.2717726999835577,
+            "peakRssBytes": 51257344
+          },
+          "retained": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "answers": [
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              },
+              {
+                "actions": [
+                  "check",
+                  "bet 16.005",
+                  "bet 76"
+                ],
+                "literal_member_history": "xx[2s]xx[4c]",
+                "member_board": [
+                  "As",
+                  "Kh",
+                  "6d"
+                ],
+                "member_training_iterations": 0,
+                "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+                "probabilities": [
+                  0.999908447265625,
+                  6.103515625e-05,
+                  3.0517578125e-05
+                ],
+                "reference_literal_expanded_probabilities": null,
+                "requested_combo": "QcQd",
+                "requested_history": "xx[2s]xx[4c]",
+                "seat": 0,
+                "source_board": [
+                  "Ac",
+                  "Kd",
+                  "6h"
+                ],
+                "source_combo": [
+                  "Qs",
+                  "Qh"
+                ],
+                "source_history": "xx[2c]xx[4s]",
+                "source_iterations": 150,
+                "source_representation": "full-sol-u16",
+                "source_to_member_at_node_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ],
+                "source_to_member_root_cdhs": [
+                  3,
+                  2,
+                  1,
+                  0
+                ]
+              }
+            ],
+            "replySeconds": [
+              0.26804450000054203,
+              0.09887070002150722,
+              0.0995454000076279,
+              0.10012439999263734
+            ],
+            "totalSeconds": 0.5667665000073612,
+            "lifetimeSeconds": 0.5715527999855112,
+            "peakRssBytes": 44539904
+          }
+        }
+      ],
+      "medianTotalRatio": 2.4216265608969136,
+      "medianPeakRatio": 0.8343562989105416
+    }
+  },
+  "staleTests": {
+    "member": {
+      "returncode": 1,
+      "stderr": "Error: binding changed",
+      "noAnswer": true
+    },
+    "solutionReplacement": "OS refused replacement: [WinError 5] \u30a2\u30af\u30bb\u30b9\u304c\u62d2\u5426\u3055\u308c\u307e\u3057\u305f\u3002: 'C:\\\\Users\\\\PC_User\\\\solvers-wt\\\\p1-improve-2026-11\\\\runs\\\\p1-wave4-dialog\\\\replacement.sol' -> 'C:\\\\Users\\\\PC_User\\\\solvers-wt\\\\p1-improve-2026-11\\\\runs\\\\p1-wave4-dialog\\\\stale.sol'",
+    "replacement": {
+      "returncode": 1,
+      "stderr": "Error: binding changed",
+      "noAnswer": true
+    }
+  }
+}

@@ -1,0 +1,64 @@
+# Heads-up push/fold with tournament prizes and uneven stacks: the check of the scoring tool. With two seats the
+# trunk model deals the cards as the game does, so its values must agree with physical deals.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 2
+
+[table.stacks]
+BTN = 8.0
+BB = 12.0
+
+[economics]
+kind = "tournament"
+payouts = [65, 35]
+outside_field = []
+
+[ranges]
+BTN = "random"
+BB = "random"
+
+[tree]
+script = '''
+preflop {
+  when unopened { replace raise [a]  remove call }
+  when aggressions >= 1 { remove raise }
+}
+'''
+
+[solver]
+kind = "range-vector"
+seed = 0
+opponent_exploration = 0.0
+batch_sweeps = 1
+
+[solver.discount]
+kind = "none"
+
+[solver.pruning]
+kind = "none"
+
+[solver.abstraction]
+kind = "ehs2-percentile"
+
+[solver.abstraction.buckets]
+flop = 32
+turn = 32
+river = 32
+
+[solver.stop]
+target = 1000000.0
+check_every_sweeps = 15000
+confirmations = 1000000
+evaluation_samples = 4096
+deviator_traversals = 20000
+max_sweeps = 30000
+
+[run]
+threads = 8
+memory = "4GiB"
+max_time = "15m"
+checkpoint_interval = "5m"
+
+[output]
+probability_encoding = "u16"

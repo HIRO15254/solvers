@@ -1,0 +1,18 @@
+tree: nodes=9303 terminals=5820 rank_tables=48 storage=29.8 MiB (f32) / 14.9 MiB (i16) / 22.4 MiB (i16-f32avg)
+memory estimate: 316.4 MiB (f32) / 309.0 MiB (i16) / 316.4 MiB (i16-f32avg); resident 114.7 MiB (game 2.0 MiB, 8 threads x 8.2 MiB), checkpoint encoder 128.0 MiB
+storage: f32
+warning: unmatched Turn tree rule 1
+warning: freeze_upstream solve scope: whole-tree (fallback: root-target)
+iter=      25 expl_p0=7.358e-1 expl_p1=1.330e0 nash_conv=2.065e0
+iter=      50 expl_p0=2.173e-1 expl_p1=4.867e-1 nash_conv=7.040e-1
+iter=     100 expl_p0=5.425e-2 expl_p1=8.653e-2 nash_conv=1.408e-1
+iter=     150 expl_p0=2.346e-2 expl_p1=3.623e-2 nash_conv=5.970e-2
+iter=     200 expl_p0=1.365e-2 expl_p1=2.036e-2 nash_conv=3.402e-2
+iter=     250 expl_p0=9.528e-3 expl_p1=1.306e-2 nash_conv=2.259e-2
+iter=     300 expl_p0=6.882e-3 expl_p1=9.570e-3 nash_conv=1.645e-2
+iter=     350 expl_p0=5.226e-3 expl_p1=7.136e-3 nash_conv=1.236e-2
+iter=     369 expl_p0=4.732e-3 expl_p1=6.660e-3 nash_conv=1.139e-2
+iter=     376 expl_p0=4.519e-3 expl_p1=6.349e-3 nash_conv=1.087e-2
+done: iterations=376 wall=1.33s ev_p0=0.481344 ev_p1=4.014252 nash_conv=1.087e-2
+freeze_upstream scope=whole-tree roots=0 fallback=root-target
+sol: wrote target/n4-cli/r4.125\solution.sol (1.67 MiB, 3470 blocks, mode=Full)

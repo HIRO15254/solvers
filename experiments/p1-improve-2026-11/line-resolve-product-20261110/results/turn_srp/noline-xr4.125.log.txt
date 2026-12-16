@@ -1,0 +1,18 @@
+tree: nodes=9303 terminals=5820 rank_tables=48 storage=29.8 MiB (f32) / 14.9 MiB (i16) / 22.4 MiB (i16-f32avg)
+memory estimate: 446.0 MiB (f32) / 437.8 MiB (i16) / 441.9 MiB (i16-f32avg); resident 114.7 MiB (game 2.0 MiB, 8 threads x 8.2 MiB), checkpoint encoder 128.0 MiB
+storage: f32
+warning: unmatched Turn tree rule 1
+warning: freeze_upstream subtree memory estimate: 467714472 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=6.630e-1 expl_p1=3.963e-1 nash_conv=1.059e0
+iter=      50 expl_p0=1.608e-1 expl_p1=1.205e-1 nash_conv=2.813e-1
+iter=     100 expl_p0=4.000e-2 expl_p1=2.969e-2 nash_conv=6.969e-2
+iter=     150 expl_p0=1.823e-2 expl_p1=1.315e-2 nash_conv=3.137e-2
+iter=     200 expl_p0=9.614e-3 expl_p1=7.793e-3 nash_conv=1.741e-2
+iter=     241 expl_p0=6.331e-3 expl_p1=5.728e-3 nash_conv=1.206e-2
+iter=     251 expl_p0=5.921e-3 expl_p1=5.275e-3 nash_conv=1.120e-2
+iter=     254 expl_p0=5.729e-3 expl_p1=5.179e-3 nash_conv=1.091e-2
+done: iterations=254 wall=0.59s ev_p0=2.022702 ev_p1=2.784747 nash_conv=1.091e-2
+freeze_upstream scope=subtree roots=1 fallback=none
+sol: wrote runs/e3-line/turn_srp/noline-xr4.125\solution.sol (4.71 MiB, 3470 blocks, mode=Full)
+process_wall_secs=0.87

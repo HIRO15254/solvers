@@ -191,7 +191,7 @@ pub trait BucketSource: Sync {
     }
 
     fn count(&self, street: Street) -> usize;
-    fn row(&self, board: &[Card]) -> [u16; NUM_COMBOS];
+    fn row(&self, board: &[Card]) -> [u32; NUM_COMBOS];
     /// Relative buckets: `row` is then a strength table, and a pass buckets
     /// each combo by its percentile in the actor's reach at the node (ordered
     /// by showdown rank on the river) crossed with its `class`.
@@ -210,6 +210,10 @@ pub trait BucketSource: Sync {
     fn relative_average(&self) -> bool {
         false
     }
+    /// Reach source for relative bucket mapping.
+    fn relative_reach(&self) -> super::RelativeReach {
+        super::RelativeReach::Current
+    }
     /// Relative buckets only: the strength levels in the least significant
     /// part of `class` (before the hand and recall splits).
     fn levels(&self) -> usize {
@@ -221,13 +225,22 @@ pub trait BucketSource: Sync {
     fn opponent_levels(&self, _street: Street) -> bool {
         false
     }
+    /// Relative buckets only ([`super::Population`]): a flop or turn node
+    /// buckets every combo that shares no card with the cards dealt so far,
+    /// from both players' reach on those combos, so a combo's bucket there is
+    /// the same on every runout. Otherwise a pass buckets only the combos
+    /// live on its whole five-card board, and the cards still to come move
+    /// the reach percentiles and the opponent equities of a flop or turn node.
+    fn public_cards(&self) -> bool {
+        false
+    }
     /// Relative buckets only: classes per percentile bucket.
     fn classes(&self, _street: Street) -> usize {
         1
     }
     /// Relative buckets only: a live combo's class from the board and its
     /// strength bucket, among `classes / hand_classes`.
-    fn class(&self, _board: &[Card], _strength: u16) -> u16 {
+    fn class(&self, _board: &[Card], _strength: u32) -> u32 {
         0
     }
     /// Relative buckets only: splits of each `class` by the combo's own hand
@@ -236,7 +249,7 @@ pub trait BucketSource: Sync {
         1
     }
     /// Relative buckets only: a live combo's split from its `HandFeatures`.
-    fn hand_class(&self, _street: Street, _features: &HandFeatures) -> u16 {
+    fn hand_class(&self, _street: Street, _features: &HandFeatures) -> u32 {
         0
     }
     /// Relative buckets only: whether `hand_class` uses the potential, the
@@ -254,7 +267,7 @@ pub trait BucketSource: Sync {
     fn flop_recall_classes(&self, _street: Street) -> usize {
         1
     }
-    fn flop_recall_class(&self, _flop: &[Card], _hole: [Card; 2], _strength: u16) -> u16 {
+    fn flop_recall_class(&self, _flop: &[Card], _hole: [Card; 2], _strength: u32) -> u32 {
         0
     }
 }
@@ -452,8 +465,14 @@ impl BucketSource for Ehs2Abstraction {
     fn count(&self, street: Street) -> usize {
         self.num_buckets(street) as usize
     }
-    fn row(&self, board: &[Card]) -> [u16; NUM_COMBOS] {
-        self.bucket_row(board)
+    fn row(&self, board: &[Card]) -> [u32; NUM_COMBOS] {
+        self.bucket_row(board).map(|bucket| {
+            if bucket == u16::MAX {
+                u32::MAX
+            } else {
+                u32::from(bucket)
+            }
+        })
     }
 }
 
@@ -461,7 +480,7 @@ pub const Q: f64 = 1_712_304.0 / 2_598_960.0;
 
 pub struct Board {
     pub cards: [Card; 5],
-    pub buckets: [[u16; NUM_COMBOS]; 3],
+    pub buckets: [[u32; NUM_COMBOS]; 3],
     pub ranks: [u16; NUM_COMBOS],
     /// Live combos ordered by (rank, combo), independent of thread scheduling.
     pub sorted: Vec<usize>,
@@ -469,6 +488,9 @@ pub struct Board {
     /// Relative buckets only: per street, the bucket count and the live combos
     /// in ascending strength with the ranges of equal strength.
     pub(crate) relative: Option<[Strength; 3]>,
+    /// `BucketSource::public_cards` only: the combos live on the flop and on
+    /// the turn, ascending.
+    pub(crate) public: Option<[Vec<usize>; 2]>,
 }
 
 pub(crate) struct Strength {
@@ -478,7 +500,7 @@ pub(crate) struct Strength {
     pub prior: f64,
     pub prior_fraction: f64,
     /// The live combo's `BucketSource::class`, `[combo]`.
-    pub class: Vec<u16>,
+    pub class: Vec<u32>,
     pub order: Vec<usize>,
     pub groups: Vec<(usize, usize)>,
     pub low_spr: Option<LowSprStrength>,
@@ -510,7 +532,7 @@ pub(crate) struct LowSprStrength {
     pub max_spr: f64,
     pub count: usize,
     pub classes: usize,
-    pub class: Vec<u16>,
+    pub class: Vec<u32>,
 }
 
 impl Board {
@@ -528,7 +550,20 @@ impl Board {
         }
         sorted.sort_unstable_by_key(|&h| (ranks[h], h));
         let groups = equal_runs(&sorted, |h| ranks[h]);
-        let buckets: [[u16; NUM_COMBOS]; 3] = std::array::from_fn(|i| source.row(&cards[..i + 3]));
+        let buckets: [[u32; NUM_COMBOS]; 3] = std::array::from_fn(|i| source.row(&cards[..i + 3]));
+        let public = (source.relative() && source.public_cards()).then(|| {
+            [3, 4].map(|n| {
+                let seen = cards[..n].iter().fold(0_u64, |b, c| b | (1 << c.index()));
+                (0..NUM_COMBOS)
+                    .filter(|&h| catalog.combo_mask(h) & seen == 0)
+                    .collect::<Vec<_>>()
+            })
+        });
+        // The combos a street's nodes bucket.
+        let members: [&[usize]; 3] = std::array::from_fn(|s| match &public {
+            Some(live) if s < 2 => live[s].as_slice(),
+            _ => sorted.as_slice(),
+        });
         let relative = source.relative().then(|| {
             let prior = source.relative_prior();
             assert!(prior.is_finite() && prior >= 0.0, "invalid relative prior");
@@ -541,7 +576,7 @@ impl Board {
             // Default specifications do not allocate or classify recalled hands.
             let recall = (source.flop_recall_classes(Street::Turn) > 1).then(|| {
                 let mut recalled = [0; NUM_COMBOS];
-                for &h in &sorted {
+                for &h in members[0] {
                     recalled[h] =
                         source.flop_recall_class(&cards[..3], catalog.cards(h), buckets[0][h]);
                 }
@@ -552,15 +587,16 @@ impl Board {
                     if s == 2 {
                         u32::from(ranks[h])
                     } else {
-                        u32::from(buckets[s][h])
+                        buckets[s][h]
                     }
                 };
-                let mut order = sorted.clone();
+                let members = members[s];
+                let mut order = members.to_vec();
                 order.sort_unstable_by_key(|&h| (key(h), h));
                 let groups = equal_runs(&order, key);
                 let street = [Street::Flop, Street::Turn, Street::River][s];
                 let mut class = vec![0; NUM_COMBOS];
-                for &h in &sorted {
+                for &h in members {
                     class[h] = source.class(&cards[..s + 3], buckets[s][h]);
                 }
                 let hand = source.hand_classes(street);
@@ -613,7 +649,9 @@ impl Board {
                             .map(|&h| (rank_of(board.iter().copied().chain(catalog.cards(h))).0, h))
                             .collect(),
                         |h, made| {
-                            if catalog.combo_mask(h) & dead == 0 {
+                            if catalog.combo_mask(h) & if public.is_some() { seen } else { dead }
+                                == 0
+                            {
                                 let features = HandFeatures {
                                     made,
                                     draws: draws(board, catalog.cards(h)),
@@ -627,15 +665,15 @@ impl Board {
                                     },
                                 };
                                 class[h] =
-                                    class[h] * hand as u16 + source.hand_class(street, &features);
+                                    class[h] * hand as u32 + source.hand_class(street, &features);
                             }
                         },
                     );
                 }
                 let recalled_classes = source.flop_recall_classes(street);
                 if recalled_classes > 1 {
-                    for &h in &sorted {
-                        class[h] = class[h] * recalled_classes as u16 + recall.as_ref().unwrap()[h];
+                    for &h in members {
+                        class[h] = class[h] * recalled_classes as u32 + recall.as_ref().unwrap()[h];
                     }
                 }
                 // The finer spec changes only percentiles, levels and flop
@@ -648,9 +686,9 @@ impl Board {
                         finer.hand_classes(street) * finer.flop_recall_classes(street)
                     );
                     let mut finer_class = vec![0; NUM_COMBOS];
-                    for &h in &sorted {
-                        finer_class[h] = finer.class(&cards[..s + 3], buckets[s][h]) * hand as u16
-                            + class[h] % hand as u16;
+                    for &h in members {
+                        finer_class[h] = finer.class(&cards[..s + 3], buckets[s][h]) * hand as u32
+                            + class[h] % hand as u32;
                     }
                     LowSprStrength {
                         max_spr,
@@ -696,10 +734,10 @@ impl Board {
                     let showdown = (s < 2).then(|| {
                         let board = &cards[..s + 3];
                         let mut rank = [0; NUM_COMBOS];
-                        for &h in &sorted {
+                        for &h in members {
                             rank[h] = rank_of(board.iter().copied().chain(catalog.cards(h))).0;
                         }
-                        let mut order = sorted.clone();
+                        let mut order = members.to_vec();
                         order.sort_unstable_by_key(|&h| (rank[h], h));
                         let groups = equal_runs(&order, |h| rank[h]);
                         (order, groups)
@@ -732,6 +770,18 @@ impl Board {
             sorted,
             groups,
             relative,
+            public,
+        }
+    }
+
+    /// The combos whose reach a pass carries through the nodes of a street
+    /// (0 = flop) and whose buckets it computes there: those live on the
+    /// whole board, or with `BucketSource::public_cards` on the flop and turn
+    /// those live on the cards dealt so far.
+    pub(crate) fn tracked(&self, street: usize) -> &[usize] {
+        match &self.public {
+            Some(live) if street < 2 => &live[street],
+            _ => &self.sorted,
         }
     }
 }

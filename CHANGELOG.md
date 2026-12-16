@@ -25,7 +25,34 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 ## [Unreleased]
 
 ### Added
+- P2's `trunk` method uses L0 Preflop DCFR and L1 Postflop leaves. The
+  Preflop-only `.mwsol` stores final metrics; the phase-aware `.mwckpt`
+  stores the full state and resume configuration. Re-evaluation uses a run
+  directory or checkpoint; a bare solution reports stored metrics. Own leaf
+  groups use a first-pass profile and a fresh second pass.
+- Experimental P2 example flag `--l1-leaf-flop-groups
+  alloc:MEAN[:MIN:MAX]:PROFILE` allocates per-leaf flop groups by profile line
+  probability times flop pot, recording each leaf's allocation in solve metadata.
+- P2 trunk adds `[solver.leaves]`, optional unit-bearing stop targets, and the
+  `resume --max-iterations` override. See the input and CLI references for
+  defaults, resource requirements, and evaluation semantics.
+- Trunk resource validation reports the calibrated estimate even above the
+  configured limit; solve and resume still refuse admission. Canceled runs
+  omit stale final evaluations, and phase and iteration counts are explicit.
 
+
+- P1 `profile.freeze_upstream.line = true` (`solvers relock --freeze-upstream
+  --line`) re-solves the line below a lock that gives every hand one action,
+  on the assumption that the whole range arriving at the locked node takes
+  that action. Only the subtree below the action is iterated, also when the
+  locked node is the root. The run stops when the line's own exploitability
+  meets the target, with `%pot` measured against the pot at the line node.
+  The result is labelled as conditional in the solve output, in `run.json`
+  (`profile.conditional`, `profile.lines`), in `export <sol> summary`
+  (`conditional_lines`) and in `inspect --sol`. The key is off by default and
+  is written to the effective config only when set, so existing configs, their
+  hashes and their results are unchanged. Such a run cannot be resumed, and
+  the daemon and Web GUI do not offer the option.
 - P2 builds add `solvers browse`, an interactive stdin/stdout viewer for a
   saved P2 `.mwsol` (Preflop only) or an experimental `p2-class-profile`
   version 1 JSON, detected by content. It shows class strategies, the seat's
@@ -35,6 +62,60 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Changed
 
+- Preflop solver: `[solver.values]` selects how flop values are computed, and
+  `[solver.values.solve]` configures the three-player solve. Three-player
+  flops default to solving and refreshing values during the final pass;
+  `three_way = "checkdown"` uses checkdown values instead. Trunk `.mwckpt` v10
+  saves value tables for resume and re-evaluation. Trunk `.mwsol` v8 records the
+  providers; comparisons reject different provider combinations. Re-solve older
+  trunk artifacts from the current configuration.
+- P2 resolves the tree-script sizes `e` and `Ne` against the stack the
+  opponents can match (the `%effective` base: the actor's street all-in or the
+  largest street total a non-folded opponent can reach, whichever is smaller)
+  instead of the actor's own stack. A size that reaches that amount is the
+  actor's all-in, so a river `e` and `a` are one action. P1, whose tree already
+  uses the effective stack, is unchanged; P2 trees change only where the actor
+  covers every opponent left. Solutions and checkpoints of scripts that use
+  `e` or `Ne` there were built with the old sizes; re-solve them.
+
+- P2 trunk models card bunching from folded seats by default, for chip EV and
+  for ICM (`[solver] bunching`: default `true`). From each fold it estimates
+  the cards the folding seat holds, then adjusts the reach and ranges of the
+  later seats, deals the hands left in three-or-more-way pots without shared
+  cards, and shifts the board ranks of two-player preflop showdowns. With ICM
+  the prize value of a folded seat takes the same factors in its weight.
+  Postflop leaf boards are unchanged. It reads a T3 table of disjoint hands
+  and a table of T2 by board rank, both built into the cache on first use, and
+  counts them in the memory estimate. Chip EV iterations take longer: about 2%
+  on a 100bb six-player cash tree, about 90% on a 20bb tree without Postflop.
+  Set `bunching = false` to solve without this model.
+- Reduce allocation churn during trunk postflop training with a bounded pool of
+  chunk update buffers. In a shared-machine 8-thread K5 probe, sampled peak
+  private memory rose 3.8% while page faults fell 21.6% and kernel CPU 31.4%.
+- The P2 trunk memory estimate counts the training buffers its workers hold
+  at once: two per eight boards plus two strategy rows, sized like the
+  `threads` largest leaves. It replaces a flat per-slot term, grows with
+  `threads` and `boards`, and is reported as `trainingBufferSlots` by
+  `validate --resources`. Calibrated on 32-thread Linux and 4-16-thread
+  Windows solves, it no longer refuses a 16-thread 100bb six-player trunk on
+  a 32 GB machine.
+
+- P2 defaults to `solver.kind = "trunk"` when kind is omitted. To retain
+  the previous MCCFR behavior, explicitly set `kind = "range-vector"` or
+  `kind = "single-hand"`; these legacy methods retain `.mwsol` v5,
+  `.mwckpt` v7 and their existing resume flags until S4-5. Trunk uses
+  `--max-iterations` and a unit-bearing `--stop-target`; legacy sweep and
+  evaluation overrides do not apply to trunk.
+- Speed up tournament ICM preflop solves by sharing heads-up terminal outcome
+  calculations across folded seats without conditioning on their cards.
+- Heads-up postflop `report` ranks only the hands present in either root
+  range when computing OOP showdown equity. It still evaluates every legal
+  runout. This changes report generation, not CFR iterations, stopping
+  criteria, CSV columns, or the two-seat `range_equity` API.
+- An unprofiled heads-up postflop `report` records only the builder's root
+  action labels. It no longer retains descendant display metadata or builds
+  a viewer index. Profiled reports still build the index for their selectors;
+  the betting rules, solve and CSV output are unchanged.
 - P2 solution exports use shared P1 field names and BB units, with node
   selectors available through the CLI and daemon. Seat and actor names are
   table positions (such as `BTN`, `SB`, `BB`). The 169 class weights are
@@ -64,6 +145,20 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 - P2 public trees deeper than 512 are rejected as input errors (NLH003,
   exit 2), distinct from resource exhaustion. Unused-rule warning numbers
   count expanded rules separately per street.
+
+### Fixed
+
+- `solvers inspect` reads P2 trunk solutions that store final metrics: the
+  default `node` view and the `summary` view no longer fail with
+  `data did not match any variant of untagged enum InspectData`. Their seats
+  report `profile_ev` and `gain` as `export summary` does.
+- P2 trunk's L1 leaves bucket flop and turn hands among the combos that share
+  no card with the cards dealt so far. Before, a pass bucketed among the
+  combos live on its whole five-card board, so cards not yet dealt changed a
+  hand's flop and turn bucket. Trunk checkpoints written before this change
+  have another identity and are refused on resume; re-solve from the config.
+  The experimental example flag `--l1-relative-population board` reproduces
+  results recorded under the old rule.
 
 ## [0.2.1] - 2026-11-03
 

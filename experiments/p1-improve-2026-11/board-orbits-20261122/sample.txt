@@ -1,0 +1,16 @@
+Ks 7h 2d
+Kh 7d 2c
+2h Kc 7d
+Kd 7s 2h
+Qh 9h 4s
+Qd 9d 4c
+Qc 9c 4h
+Qs 9s 4d
+Ac 8d 8h
+Ad 8c 8s
+Ah 8s 8c
+As 8h 8d
+Js Ts 9s
+Jd Td 9d
+Jh Th 9h
+Jc Tc 9c

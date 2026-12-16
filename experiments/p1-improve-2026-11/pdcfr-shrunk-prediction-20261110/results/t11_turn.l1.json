@@ -1,0 +1,732 @@
+{
+  "algorithm": "pdcfr+ alpha 2.3 gamma 5 prediction weight 1",
+  "alpha": 2.3,
+  "bytesPerElement": 12,
+  "cfrPrecision": "f32",
+  "checkpoints": [
+    {
+      "iteration": 10,
+      "pctPot": 65.30275388061962
+    },
+    {
+      "iteration": 20,
+      "pctPot": 29.254155972398326
+    },
+    {
+      "iteration": 30,
+      "pctPot": 19.173660419456624
+    },
+    {
+      "iteration": 40,
+      "pctPot": 13.262770336857411
+    },
+    {
+      "iteration": 50,
+      "pctPot": 10.197267625252767
+    },
+    {
+      "iteration": 60,
+      "pctPot": 8.44462731523037
+    },
+    {
+      "iteration": 70,
+      "pctPot": 7.052835242325278
+    },
+    {
+      "iteration": 80,
+      "pctPot": 5.968252650886583
+    },
+    {
+      "iteration": 90,
+      "pctPot": 5.119051612029642
+    },
+    {
+      "iteration": 100,
+      "pctPot": 4.348643380291986
+    },
+    {
+      "iteration": 110,
+      "pctPot": 3.8118375719155098
+    },
+    {
+      "iteration": 120,
+      "pctPot": 3.411292222273866
+    },
+    {
+      "iteration": 130,
+      "pctPot": 3.0802753222164303
+    },
+    {
+      "iteration": 140,
+      "pctPot": 2.7735532499060636
+    },
+    {
+      "iteration": 150,
+      "pctPot": 2.532584966286536
+    },
+    {
+      "iteration": 160,
+      "pctPot": 2.330219084171509
+    },
+    {
+      "iteration": 170,
+      "pctPot": 2.1579186093244083
+    },
+    {
+      "iteration": 180,
+      "pctPot": 2.0058596275862697
+    },
+    {
+      "iteration": 190,
+      "pctPot": 1.88220822606723
+    },
+    {
+      "iteration": 200,
+      "pctPot": 1.775137466619732
+    },
+    {
+      "iteration": 210,
+      "pctPot": 1.6809153402590773
+    },
+    {
+      "iteration": 220,
+      "pctPot": 1.5862119037402935
+    },
+    {
+      "iteration": 230,
+      "pctPot": 1.5025626005999004
+    },
+    {
+      "iteration": 240,
+      "pctPot": 1.4300752986556409
+    },
+    {
+      "iteration": 250,
+      "pctPot": 1.3653412156049176
+    },
+    {
+      "iteration": 260,
+      "pctPot": 1.3013779884875782
+    },
+    {
+      "iteration": 270,
+      "pctPot": 1.2421020439229364
+    },
+    {
+      "iteration": 280,
+      "pctPot": 1.1868410788205623
+    },
+    {
+      "iteration": 290,
+      "pctPot": 1.1341861003497968
+    },
+    {
+      "iteration": 300,
+      "pctPot": 1.0843050669396725
+    },
+    {
+      "iteration": 310,
+      "pctPot": 1.0392558610820586
+    },
+    {
+      "iteration": 320,
+      "pctPot": 0.9996794348276029
+    },
+    {
+      "iteration": 330,
+      "pctPot": 0.9749587387716162
+    },
+    {
+      "iteration": 340,
+      "pctPot": 0.939013874521463
+    },
+    {
+      "iteration": 350,
+      "pctPot": 0.9068906816101113
+    },
+    {
+      "iteration": 360,
+      "pctPot": 0.8782193598865481
+    },
+    {
+      "iteration": 370,
+      "pctPot": 0.850390621739925
+    },
+    {
+      "iteration": 380,
+      "pctPot": 0.8234886393108422
+    },
+    {
+      "iteration": 390,
+      "pctPot": 0.7967279609923695
+    },
+    {
+      "iteration": 400,
+      "pctPot": 0.772751002272915
+    },
+    {
+      "iteration": 410,
+      "pctPot": 0.7522045233572735
+    },
+    {
+      "iteration": 420,
+      "pctPot": 0.7333218803663172
+    },
+    {
+      "iteration": 430,
+      "pctPot": 0.7122731017620509
+    },
+    {
+      "iteration": 440,
+      "pctPot": 0.6929837630431505
+    },
+    {
+      "iteration": 450,
+      "pctPot": 0.672773317089688
+    },
+    {
+      "iteration": 460,
+      "pctPot": 0.6538058788554271
+    },
+    {
+      "iteration": 470,
+      "pctPot": 0.632838033228723
+    },
+    {
+      "iteration": 480,
+      "pctPot": 0.613621615711444
+    },
+    {
+      "iteration": 490,
+      "pctPot": 0.5950064930567408
+    },
+    {
+      "iteration": 500,
+      "pctPot": 0.5778849649744642
+    },
+    {
+      "iteration": 510,
+      "pctPot": 0.5623335804636184
+    },
+    {
+      "iteration": 520,
+      "pctPot": 0.5481317671721523
+    },
+    {
+      "iteration": 530,
+      "pctPot": 0.5340424420017384
+    },
+    {
+      "iteration": 540,
+      "pctPot": 0.5200331890569454
+    },
+    {
+      "iteration": 550,
+      "pctPot": 0.5067095794560924
+    },
+    {
+      "iteration": 560,
+      "pctPot": 0.4942386540939925
+    },
+    {
+      "iteration": 570,
+      "pctPot": 0.4829723585683696
+    },
+    {
+      "iteration": 580,
+      "pctPot": 0.4720147078099827
+    },
+    {
+      "iteration": 590,
+      "pctPot": 0.4614133151069965
+    },
+    {
+      "iteration": 600,
+      "pctPot": 0.45167536533682734
+    },
+    {
+      "iteration": 610,
+      "pctPot": 0.44237195714873806
+    },
+    {
+      "iteration": 620,
+      "pctPot": 0.43325538187174545
+    },
+    {
+      "iteration": 630,
+      "pctPot": 0.4237875714102017
+    },
+    {
+      "iteration": 640,
+      "pctPot": 0.4154960875932993
+    },
+    {
+      "iteration": 650,
+      "pctPot": 0.40744393435774495
+    },
+    {
+      "iteration": 660,
+      "pctPot": 0.39951722486952884
+    },
+    {
+      "iteration": 670,
+      "pctPot": 0.3922280052593066
+    },
+    {
+      "iteration": 680,
+      "pctPot": 0.3851024770357824
+    },
+    {
+      "iteration": 690,
+      "pctPot": 0.37829629592440234
+    },
+    {
+      "iteration": 700,
+      "pctPot": 0.37151650756628196
+    },
+    {
+      "iteration": 710,
+      "pctPot": 0.3649581738272113
+    },
+    {
+      "iteration": 720,
+      "pctPot": 0.35837555926968984
+    },
+    {
+      "iteration": 730,
+      "pctPot": 0.3517141442392488
+    },
+    {
+      "iteration": 740,
+      "pctPot": 0.34410661276733645
+    },
+    {
+      "iteration": 750,
+      "pctPot": 0.3343827187370242
+    },
+    {
+      "iteration": 760,
+      "pctPot": 0.3245844161015628
+    },
+    {
+      "iteration": 770,
+      "pctPot": 0.31548150522367935
+    },
+    {
+      "iteration": 780,
+      "pctPot": 0.3069012847128329
+    },
+    {
+      "iteration": 790,
+      "pctPot": 0.2988621201208968
+    },
+    {
+      "iteration": 800,
+      "pctPot": 0.29143417054658144
+    },
+    {
+      "iteration": 810,
+      "pctPot": 0.2844592903966295
+    },
+    {
+      "iteration": 820,
+      "pctPot": 0.27787578294184084
+    },
+    {
+      "iteration": 830,
+      "pctPot": 0.2716662080273062
+    },
+    {
+      "iteration": 840,
+      "pctPot": 0.26570837566685507
+    },
+    {
+      "iteration": 850,
+      "pctPot": 0.2599967436545357
+    },
+    {
+      "iteration": 860,
+      "pctPot": 0.254526884871538
+    },
+    {
+      "iteration": 870,
+      "pctPot": 0.24939054883280024
+    },
+    {
+      "iteration": 880,
+      "pctPot": 0.24496212151818045
+    },
+    {
+      "iteration": 890,
+      "pctPot": 0.24076838412673982
+    },
+    {
+      "iteration": 900,
+      "pctPot": 0.23701638637841815
+    },
+    {
+      "iteration": 910,
+      "pctPot": 0.23324945136203967
+    },
+    {
+      "iteration": 920,
+      "pctPot": 0.22947747382508435
+    },
+    {
+      "iteration": 930,
+      "pctPot": 0.22569675038152004
+    },
+    {
+      "iteration": 940,
+      "pctPot": 0.22195738687619662
+    },
+    {
+      "iteration": 950,
+      "pctPot": 0.21827979450470647
+    },
+    {
+      "iteration": 960,
+      "pctPot": 0.21474261966626587
+    },
+    {
+      "iteration": 970,
+      "pctPot": 0.21138137651511343
+    },
+    {
+      "iteration": 980,
+      "pctPot": 0.20820195360563665
+    },
+    {
+      "iteration": 990,
+      "pctPot": 0.20516948365738585
+    },
+    {
+      "iteration": 1000,
+      "pctPot": 0.202280815959379
+    },
+    {
+      "iteration": 1010,
+      "pctPot": 0.1995362363807959
+    },
+    {
+      "iteration": 1020,
+      "pctPot": 0.19689835959507482
+    },
+    {
+      "iteration": 1030,
+      "pctPot": 0.19430348048524423
+    },
+    {
+      "iteration": 1040,
+      "pctPot": 0.19169004890361643
+    },
+    {
+      "iteration": 1050,
+      "pctPot": 0.1892993066981238
+    },
+    {
+      "iteration": 1060,
+      "pctPot": 0.18677280946071026
+    },
+    {
+      "iteration": 1070,
+      "pctPot": 0.18442784389473907
+    },
+    {
+      "iteration": 1080,
+      "pctPot": 0.18217383655811534
+    },
+    {
+      "iteration": 1090,
+      "pctPot": 0.18002489483929038
+    },
+    {
+      "iteration": 1100,
+      "pctPot": 0.17789577285533592
+    },
+    {
+      "iteration": 1110,
+      "pctPot": 0.17598084608650372
+    },
+    {
+      "iteration": 1120,
+      "pctPot": 0.17416513894721017
+    },
+    {
+      "iteration": 1130,
+      "pctPot": 0.17230076002343206
+    },
+    {
+      "iteration": 1140,
+      "pctPot": 0.17048308652032532
+    },
+    {
+      "iteration": 1150,
+      "pctPot": 0.16873175132217694
+    },
+    {
+      "iteration": 1160,
+      "pctPot": 0.1670320346735532
+    },
+    {
+      "iteration": 1170,
+      "pctPot": 0.16540209163821454
+    },
+    {
+      "iteration": 1180,
+      "pctPot": 0.16380712407590778
+    },
+    {
+      "iteration": 1190,
+      "pctPot": 0.16220576393964398
+    },
+    {
+      "iteration": 1200,
+      "pctPot": 0.16063222871735108
+    },
+    {
+      "iteration": 1210,
+      "pctPot": 0.1590104737414146
+    },
+    {
+      "iteration": 1220,
+      "pctPot": 0.15741424153849543
+    },
+    {
+      "iteration": 1230,
+      "pctPot": 0.1559303313935733
+    },
+    {
+      "iteration": 1240,
+      "pctPot": 0.15448982860770072
+    },
+    {
+      "iteration": 1250,
+      "pctPot": 0.1530882009043156
+    },
+    {
+      "iteration": 1260,
+      "pctPot": 0.15167299539586035
+    },
+    {
+      "iteration": 1270,
+      "pctPot": 0.15029409570455168
+    },
+    {
+      "iteration": 1280,
+      "pctPot": 0.14896728092308767
+    },
+    {
+      "iteration": 1290,
+      "pctPot": 0.14767220878322576
+    },
+    {
+      "iteration": 1300,
+      "pctPot": 0.14641106557259767
+    },
+    {
+      "iteration": 1310,
+      "pctPot": 0.14519213265034833
+    },
+    {
+      "iteration": 1320,
+      "pctPot": 0.1439875308015643
+    },
+    {
+      "iteration": 1330,
+      "pctPot": 0.14277801321924286
+    },
+    {
+      "iteration": 1340,
+      "pctPot": 0.14156139861079706
+    },
+    {
+      "iteration": 1350,
+      "pctPot": 0.14033610670458205
+    },
+    {
+      "iteration": 1360,
+      "pctPot": 0.13913062232963674
+    },
+    {
+      "iteration": 1370,
+      "pctPot": 0.13793756609134764
+    },
+    {
+      "iteration": 1380,
+      "pctPot": 0.13673756158410438
+    },
+    {
+      "iteration": 1390,
+      "pctPot": 0.13551117867438364
+    },
+    {
+      "iteration": 1400,
+      "pctPot": 0.13430414102421678
+    },
+    {
+      "iteration": 1410,
+      "pctPot": 0.1331194613961049
+    },
+    {
+      "iteration": 1420,
+      "pctPot": 0.1320088132954054
+    },
+    {
+      "iteration": 1430,
+      "pctPot": 0.1309322909695129
+    },
+    {
+      "iteration": 1440,
+      "pctPot": 0.1298894909370175
+    },
+    {
+      "iteration": 1450,
+      "pctPot": 0.1288764273241508
+    },
+    {
+      "iteration": 1460,
+      "pctPot": 0.12785729237963153
+    },
+    {
+      "iteration": 1470,
+      "pctPot": 0.12685037457579115
+    },
+    {
+      "iteration": 1480,
+      "pctPot": 0.12591877817809935
+    },
+    {
+      "iteration": 1490,
+      "pctPot": 0.12501714839150516
+    },
+    {
+      "iteration": 1500,
+      "pctPot": 0.12410407063477645
+    },
+    {
+      "iteration": 1510,
+      "pctPot": 0.1231314074205302
+    },
+    {
+      "iteration": 1520,
+      "pctPot": 0.12210757828593287
+    },
+    {
+      "iteration": 1530,
+      "pctPot": 0.12105936169962493
+    },
+    {
+      "iteration": 1540,
+      "pctPot": 0.12002916363456982
+    },
+    {
+      "iteration": 1550,
+      "pctPot": 0.11900748982931374
+    },
+    {
+      "iteration": 1560,
+      "pctPot": 0.11801045685994453
+    },
+    {
+      "iteration": 1570,
+      "pctPot": 0.11704449123460298
+    },
+    {
+      "iteration": 1580,
+      "pctPot": 0.1160983375082091
+    },
+    {
+      "iteration": 1590,
+      "pctPot": 0.11518350586980314
+    },
+    {
+      "iteration": 1600,
+      "pctPot": 0.11428458785522899
+    },
+    {
+      "iteration": 1610,
+      "pctPot": 0.11339561153121756
+    },
+    {
+      "iteration": 1620,
+      "pctPot": 0.11249229493511713
+    },
+    {
+      "iteration": 1630,
+      "pctPot": 0.11161589765728917
+    },
+    {
+      "iteration": 1640,
+      "pctPot": 0.11072743539041398
+    },
+    {
+      "iteration": 1650,
+      "pctPot": 0.10993319996497027
+    },
+    {
+      "iteration": 1660,
+      "pctPot": 0.10918431027805027
+    },
+    {
+      "iteration": 1670,
+      "pctPot": 0.10831572346676249
+    },
+    {
+      "iteration": 1680,
+      "pctPot": 0.10741715755520076
+    },
+    {
+      "iteration": 1690,
+      "pctPot": 0.10659368161992845
+    },
+    {
+      "iteration": 1700,
+      "pctPot": 0.10574816256441492
+    },
+    {
+      "iteration": 1710,
+      "pctPot": 0.10493385737193302
+    },
+    {
+      "iteration": 1720,
+      "pctPot": 0.10416688494511263
+    },
+    {
+      "iteration": 1730,
+      "pctPot": 0.10343039128803662
+    },
+    {
+      "iteration": 1740,
+      "pctPot": 0.1026815605369062
+    },
+    {
+      "iteration": 1750,
+      "pctPot": 0.10192673604982277
+    },
+    {
+      "iteration": 1760,
+      "pctPot": 0.10117360225805844
+    },
+    {
+      "iteration": 1770,
+      "pctPot": 0.10041703777421114
+    },
+    {
+      "iteration": 1780,
+      "pctPot": 0.09965717838412914
+    }
+  ],
+  "config": "experiments/p1-improve-2026-11/configs/t11_turn.toml",
+  "every": 10,
+  "gamma": 5.0,
+  "iterations": 1780,
+  "lambda": 1.0,
+  "potBb": 5.5,
+  "reached01": 1780,
+  "reached03": 790,
+  "stepSecs": 74.18832530000016,
+  "storageElements": 26007300,
+  "threads": 16,
+  "wallSecs": 78.9152349
+}

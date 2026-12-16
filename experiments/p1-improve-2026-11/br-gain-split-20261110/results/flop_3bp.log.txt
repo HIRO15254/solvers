@@ -1,0 +1,22 @@
+iter    20  avg  15.1241%
+iter    40  avg   5.0515%
+iter    60  avg   2.7980%
+iter    80  avg   1.4321%
+iter   100  avg   0.8475%
+iter   120  avg   0.8173%
+iter   140  avg   1.2104%
+iter   160  avg   1.0107%
+iter   180  avg   0.7322%
+iter   200  avg   0.5154%
+iter   220  avg   0.3975%
+iter   240  avg   0.3135%
+iter   260  avg   0.2564%
+  br split: parts 0.054929306 / 0.060467052 BB, reported 0.054929509 / 0.060467097 BB (0.8s)
+iter   280  avg   0.2098%
+iter   300  avg   0.1736%
+iter   320  avg   0.1447%
+iter   340  avg   0.1214%
+iter   360  avg   0.1040%
+iter   380  avg   0.0897%
+  br split: parts 0.021629038 / 0.018714540 BB, reported 0.021629082 / 0.018714473 BB (0.8s)
+{"config":"examples/hu-postflop/flop_3bp.toml","iterations":380,"reached01":380,"reached03":260,"stepSecs":112.94684049999992,"wallSecs":122.3931669}

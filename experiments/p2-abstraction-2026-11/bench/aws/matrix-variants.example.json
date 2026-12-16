@@ -1,0 +1,11 @@
+{
+  "variants": [
+    {"name": "s0", "threads": 4, "memory_gib_hint": 12, "train_flags": [], "diag_flags": []},
+    {"name": "sbe", "threads": 4, "memory_gib_hint": 12, "train_flags": ["--l1-relative-reach", "entry"], "diag_flags": ["--l1-relative-reach", "entry", "--l1-relative-entry-profile", "{PROFILE}"]},
+    {"name": "sbn", "depends_on": "s0", "threads": 4, "memory_gib_hint": 12, "train_flags": ["--l1-relative-reach", "reference", "--l1-relative-reference", "{REFERENCE}"], "diag_flags": ["--l1-relative-reach", "reference", "--l1-relative-reference", "{REFERENCE}", "--l1-relative-entry-profile", "{PROFILE}"]},
+    {"name": "boards128", "threads": 4, "memory_gib_hint": 12, "train_flags": ["--l1-boards", "128"], "diag_flags": []},
+    {"name": "iters8000", "threads": 4, "memory_gib_hint": 12, "train_flags": ["--iterations", "8000"], "diag_flags": []},
+    {"name": "groups196", "threads": 4, "memory_gib_hint": 12, "train_flags": ["--l1-leaf-flop-groups", "own:196:{PROFILE}"], "diag_flags": ["--l1-leaf-flop-groups", "own:196:{PROFILE}"]},
+    {"name": "relative32", "threads": 4, "memory_gib_hint": 12, "train_flags": ["--l1-relative", "32x4:{INPUT}/v2-f128-t128-r128.postcard"], "diag_flags": ["--l1-relative", "32x4:{INPUT}/v2-f128-t128-r128.postcard"]}
+  ]
+}

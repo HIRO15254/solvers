@@ -1,0 +1,812 @@
+{
+  "correction": "cards",
+  "deal_seed": 0,
+  "deals": 4194304,
+  "format": "p2-fold-cards-check",
+  "kinds": [
+    "uncontested",
+    "two_player_flop",
+    "two_player_showdown",
+    "multiway_all_in",
+    "multiway_flop"
+  ],
+  "opens": [
+    {
+      "all_fold": {
+        "corrected": 0.22441306806804912,
+        "model": 0.23361314049634152,
+        "real": 0.2696370860542921,
+        "stderr": 0.04377093481271933
+      },
+      "raise": 0,
+      "seat": 3
+    },
+    {
+      "all_fold": {
+        "corrected": 0.9066619347849161,
+        "model": 0.8726188831092727,
+        "real": 0.9610420258435157,
+        "stderr": 0.03315341002441438
+      },
+      "raise": 1,
+      "seat": 3
+    },
+    {
+      "all_fold": {
+        "corrected": 0.21967156827114018,
+        "model": 0.23217494989647947,
+        "real": 0.2165790517736236,
+        "stderr": 0.04752211257931117
+      },
+      "raise": 0,
+      "seat": 4
+    },
+    {
+      "all_fold": {
+        "corrected": 0.857075972850614,
+        "model": 0.8386833608649754,
+        "real": 0.9062553654537272,
+        "stderr": 0.03732335707361873
+      },
+      "raise": 1,
+      "seat": 4
+    },
+    {
+      "all_fold": {
+        "corrected": 0.20019278220216039,
+        "model": 0.20879218033398056,
+        "real": 0.15563728249831354,
+        "stderr": 0.04220688743491882
+      },
+      "raise": 0,
+      "seat": 5
+    },
+    {
+      "all_fold": {
+        "corrected": 0.8524586070777993,
+        "model": 0.8319589317494525,
+        "real": 0.9596706834262458,
+        "stderr": 0.04007277829419727
+      },
+      "raise": 1,
+      "seat": 5
+    },
+    {
+      "all_fold": {
+        "corrected": 0.09202161842404324,
+        "model": 0.10868251913134841,
+        "real": 0.3168539272013777,
+        "stderr": 0.04121335352037878
+      },
+      "raise": 0,
+      "seat": 0
+    },
+    {
+      "all_fold": {
+        "corrected": 0.8772403710786271,
+        "model": 0.8587876768151442,
+        "real": 0.9204032395711157,
+        "stderr": 0.039457602359772644
+      },
+      "raise": 1,
+      "seat": 0
+    },
+    {
+      "all_fold": {
+        "corrected": 4.6348998475360286e-7,
+        "model": 4.5529444739430986e-7,
+        "real": 4.603823103262024e-7,
+        "stderr": 5.560866923242855e-8
+      },
+      "raise": 0,
+      "seat": 1
+    },
+    {
+      "all_fold": {
+        "corrected": 0.8324926710656231,
+        "model": 0.8108428375331135,
+        "real": 0.7285119850654034,
+        "stderr": 0.046398431464807544
+      },
+      "raise": 1,
+      "seat": 1
+    }
+  ],
+  "order": "acting",
+  "seats": [
+    {
+      "kinds": [
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": 0.0698012102346286,
+            "model": 0.06670049793215312,
+            "real": 0.04543238576133176,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.4508197011560301,
+            "model": 0.4776539015134478,
+            "real": 0.4801923390762484,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.07029734999200939,
+            "model": 0.04901205852937553,
+            "real": 0.0034639348367013294,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -0.0013025636716291445,
+            "model": -0.0026442695073916156,
+            "real": -6.299867235671411e-9,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.4800525168862605,
+            "model": 0.5010113296570445,
+            "real": 0.4959953195477624,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -8.638764654735824e-7,
+            "model": -0.000010353671832238617,
+            "real": -1.0339336365525291e-11,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.01974193545940775,
+            "model": 0.02133476882950675,
+            "real": 0.023812341375988425,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        }
+      ],
+      "reach_distance": {
+        "corrected": 0.22757431215596974,
+        "model": 0.25841084921500407,
+        "noise": null
+      },
+      "reach_sum": {
+        "corrected": 0.9506141535016929,
+        "model": 0.9999999999999927
+      },
+      "seat": 0
+    },
+    {
+      "kinds": [
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -0.21900390778684262,
+            "model": -0.23713374974388637,
+            "real": -0.22314266878827713,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.4515325755767482,
+            "model": 0.4858196928365961,
+            "real": 0.4801923390762484,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.12352517558145447,
+            "model": 0.10263077518362979,
+            "real": 0.14913922792708548,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -0.13765455413542563,
+            "model": -0.1502953190887133,
+            "real": -0.13857036589859437,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.47795135962272267,
+            "model": 0.4938764334167557,
+            "real": 0.4959953195477624,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -0.0020763031664931524,
+            "model": -0.0026348919184923667,
+            "real": -0.00089669797636029,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.019216330098669496,
+            "model": 0.020303873746647876,
+            "real": 0.023812341375988425,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        }
+      ],
+      "reach_distance": {
+        "corrected": 0.23814585693230444,
+        "model": 0.28987596963355217,
+        "noise": null
+      },
+      "reach_sum": {
+        "corrected": 0.9487002652981336,
+        "model": 0.9999999999999951
+      },
+      "seat": 1
+    },
+    {
+      "kinds": [
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": 0.11012316729397649,
+            "model": 0.06378658620527601,
+            "real": 0.0940305469900609,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.4479087425862772,
+            "model": 0.45817545600502624,
+            "real": 0.4801923390762484,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        },
+        {
+          "duel": {
+            "corrected": -0.26209490209390796,
+            "model": -0.292368890745026,
+            "real": -0.3014432905521199,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -0.03552251830815083,
+            "model": -0.057585116553764144,
+            "real": -0.032097345730788436,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.46253381319705245,
+            "model": 0.5175677341249596,
+            "real": 0.4959953195477624,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -0.000052976219152024194,
+            "model": -0.0003364857932608564,
+            "real": -1.0688527675743595e-9,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.018300459027261146,
+            "model": 0.024256809870012927,
+            "real": 0.023812341375988425,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        }
+      ],
+      "reach_distance": {
+        "corrected": 0.24764838948693566,
+        "model": 0.2804675547331932,
+        "noise": null
+      },
+      "reach_sum": {
+        "corrected": 0.9287430148105824,
+        "model": 0.9999999999999938
+      },
+      "seat": 2
+    },
+    {
+      "kinds": [
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": 0.008091081422117194,
+            "model": -0.0010391771410019324,
+            "real": 0.031787311826955926,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.4471562838324311,
+            "model": 0.477253780846893,
+            "real": 0.4801923390762484,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.07417026927352555,
+            "model": 0.0662090893155432,
+            "real": 0.14265648097686587,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -0.0009243264279205126,
+            "model": -0.003430438722417681,
+            "real": -0.0009191324250738769,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.47934733788226785,
+            "model": 0.5019598770609217,
+            "real": 0.4959953195477624,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -5.825821254295331e-8,
+            "model": -0.00004613380529106261,
+            "real": -1.0541116301372281e-11,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.019716319354631747,
+            "model": 0.02078634209218387,
+            "real": 0.023812341375988425,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        }
+      ],
+      "reach_distance": {
+        "corrected": 0.24109774233296513,
+        "model": 0.3038928486500015,
+        "noise": null
+      },
+      "reach_sum": {
+        "corrected": 0.9462199410693266,
+        "model": 0.9999999999999911
+      },
+      "seat": 3
+    },
+    {
+      "kinds": [
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": 0.02352414263049067,
+            "model": 0.01626059288889569,
+            "real": 0.04766886405938518,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.4478991971535065,
+            "model": 0.476917143964092,
+            "real": 0.4801923390762484,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0724682905456732,
+            "model": 0.06198201402783302,
+            "real": 0.10693453384689192,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -0.0008757362445415549,
+            "model": -0.00309884979643872,
+            "real": -0.005638860674112868,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.4791148187659195,
+            "model": 0.502065401348335,
+            "real": 0.4959953195477624,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -6.168046617538687e-8,
+            "model": -0.000028259964188546375,
+            "real": -2.959505808324423e-10,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.01968603481705395,
+            "model": 0.021017454687570516,
+            "real": 0.023812341375988425,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        }
+      ],
+      "reach_distance": {
+        "corrected": 0.2415805549932824,
+        "model": 0.2960325304114757,
+        "noise": null
+      },
+      "reach_sum": {
+        "corrected": 0.9467000507364748,
+        "model": 0.9999999999999933
+      },
+      "seat": 4
+    },
+    {
+      "kinds": [
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": 0.023183888566285418,
+            "model": 0.01599522967413706,
+            "real": 0.004223560150543541,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.44795783235871517,
+            "model": 0.4766461627145088,
+            "real": 0.4801923390762484,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.08526573699370464,
+            "model": 0.07558072577554603,
+            "real": 0.07647483546480498,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -0.0007677173981183002,
+            "model": -0.002372987466464588,
+            "real": -1.1471793077183917e-8,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.4787974910788306,
+            "model": 0.5014470921200946,
+            "real": 0.4959953195477624,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": null
+          },
+          "fixed": {
+            "corrected": -3.095341228032738e-7,
+            "model": -0.000022603752429823377,
+            "real": -7.9857531899649e-12,
+            "stderr": null
+          },
+          "reach": {
+            "corrected": 0.020022736483826808,
+            "model": 0.02190674516539544,
+            "real": 0.023812341375988425,
+            "stderr": null
+          }
+        },
+        {
+          "duel": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "fixed": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          },
+          "reach": {
+            "corrected": 0.0,
+            "model": 0.0,
+            "real": 0.0,
+            "stderr": 0.0
+          }
+        }
+      ],
+      "reach_distance": {
+        "corrected": 0.2384110749369351,
+        "model": 0.28454007239802565,
+        "noise": null
+      },
+      "reach_sum": {
+        "corrected": 0.9467780599213655,
+        "model": 0.9999999999999942
+      },
+      "seat": 5
+    }
+  ],
+  "version": 1,
+  "walk": {
+    "reach": {
+      "corrected": 0.2634512978287922,
+      "model": 0.24060973882812875,
+      "real": 0.2883320430444956,
+      "stderr": null
+    },
+    "seat": 2
+  }
+}

@@ -1434,6 +1434,15 @@ pub fn try_build_postflop_game(
     build_checked(config, pipeline, true)
 }
 
+pub(crate) fn build_report_game(
+    config: &PostflopConfig,
+    pipeline: PayoffPipeline<'_>,
+) -> Result<PostflopGame, TreeBuildError> {
+    let mut config = config.clone();
+    config.track_node_info = false;
+    build_checked_mode(&config, pipeline, true, true)
+}
+
 /// Where one [`NodeAction`] leads from `state`. Carries the full state
 /// transition (`contrib`, `outstanding`, `raises_used`, `last_full_raise`,
 /// `street_aggressor`, `to_act`, `first_checked`) that used to be duplicated
@@ -1542,6 +1551,7 @@ struct Builder<'a> {
     /// Build the deals of the first chance node level in parallel (see
     /// [`Self::deal_chance`]); forked builders walk their subtree serially.
     parallel: bool,
+    root_info: bool,
 }
 
 /// Builds a postflop subgame through the payoff pipeline.
@@ -1557,6 +1567,15 @@ fn build_checked(
     config: &PostflopConfig,
     pipeline: PayoffPipeline<'_>,
     parallel: bool,
+) -> Result<PostflopGame, TreeBuildError> {
+    build_checked_mode(config, pipeline, parallel, false)
+}
+
+fn build_checked_mode(
+    config: &PostflopConfig,
+    pipeline: PayoffPipeline<'_>,
+    parallel: bool,
+    root_info: bool,
 ) -> Result<PostflopGame, TreeBuildError> {
     let board_len = config.board.len();
     assert!(
@@ -1596,6 +1615,7 @@ fn build_checked(
         }],
         hits: rule_hits_for(config),
         parallel,
+        root_info,
     };
     let root = builder.betting(LineState::root(config), "");
 
@@ -1780,7 +1800,7 @@ impl Builder<'_> {
     /// Same laziness as [`Self::extend_history`] for a node's per-action
     /// labels (only ever read back out of `node_info`, never off `history`).
     fn action_label(&self, make: impl FnOnce() -> String) -> String {
-        if self.config.track_node_info {
+        if self.config.track_node_info || (self.root_info && self.depth == 1) {
             make()
         } else {
             String::new()
@@ -1855,7 +1875,7 @@ impl Builder<'_> {
         history: String,
         actions: Vec<(String, TempNode)>,
     ) -> TempNode {
-        let tag = if self.config.track_node_info {
+        let tag = if self.config.track_node_info || (self.root_info && self.depth == 0) {
             let tag = self.node_info.len() as u32;
             self.node_info.push(PostflopNodeInfo {
                 history,
@@ -1991,6 +2011,7 @@ impl Builder<'_> {
             node_info: Vec::new(),
             hits: rule_hits_for(self.config),
             parallel: false,
+            root_info: false,
         }
     }
 
@@ -3532,6 +3553,7 @@ memory = "1GiB"
             freeze_upstream: Some(spot::FreezeIr {
                 solution: "base.sol".into(),
                 sha256: None,
+                line: false,
             }),
         };
         let mut estimate = MemoryEstimate {

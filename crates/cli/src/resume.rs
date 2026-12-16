@@ -9,8 +9,9 @@ pub fn run(
     threads: Option<usize>,
     memory: Option<&str>,
     max_time: Option<&str>,
+    max_iterations: Option<u64>,
     max_sweeps: Option<u64>,
-    stop_target: Option<f64>,
+    stop_target: Option<&str>,
     evaluation_samples: Option<u64>,
     evaluation_cadence: Option<u64>,
     checkpoint_interval: Option<&str>,
@@ -34,14 +35,17 @@ pub fn run(
         return Err(crate::product_support::artifact_error());
         #[cfg(feature = "p2")]
         {
-            let mut payload =
-                mw_preflop::checkpoint::MultiwayCheckpoint::load_unchecked(&checkpoint)
+            let raw = if mw_preflop::checkpoint::checkpoint_version(&checkpoint)? >= 8 {
+                let (metadata, _) = mw_preflop::checkpoint::TrunkCheckpoint::open(&checkpoint)
                     .with_context(|| format!("reading {}", checkpoint.display()))?;
-            let raw = payload.config_toml.take().ok_or_else(||
-            anyhow!("removed config family solvers.multiway-preflop/v1 checkpoint without an embedded config; re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"))?;
-            // Drop the first decoded state before the typed P2 resume reloads it
-            // and commits the dense arena, avoiding duplicate checkpoint memory.
-            drop(payload);
+                metadata.config_toml
+            } else {
+                let mut payload =
+                    mw_preflop::checkpoint::MultiwayCheckpoint::load_unchecked(&checkpoint)
+                        .with_context(|| format!("reading {}", checkpoint.display()))?;
+                payload.config_toml.take().ok_or_else(||
+                    anyhow!("removed config family solvers.multiway-preflop/v1 checkpoint without an embedded config; re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"))?
+            };
             crate::nlh_v1::require_artifact_config(&raw)?;
             return crate::nlh_v1::p2::resume(
                 &raw,
@@ -50,6 +54,7 @@ pub fn run(
                 threads,
                 memory,
                 max_time,
+                max_iterations,
                 max_sweeps,
                 stop_target,
                 evaluation_samples,
@@ -78,7 +83,8 @@ pub fn run(
     };
     drop(payload);
     crate::nlh_v1::require_artifact_config(&raw)?;
-    if max_sweeps.is_some()
+    if max_iterations.is_some()
+        || max_sweeps.is_some()
         || stop_target.is_some()
         || evaluation_samples.is_some()
         || evaluation_cadence.is_some()
@@ -199,7 +205,10 @@ mod tests {
 
     fn refused(path: &Path, family: &str) {
         let errors = [
-            run(path, None, None, None, None, None, None, None, None, None).unwrap_err(),
+            run(
+                path, None, None, None, None, None, None, None, None, None, None,
+            )
+            .unwrap_err(),
             crate::nlh_v1::require_current_artifact(path).unwrap_err(),
         ];
         for error in errors {

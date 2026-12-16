@@ -1,0 +1,19 @@
+iter    10  avg  14.5494%
+iter    20  avg   4.0307%
+iter    30  avg   1.6694%
+iter    40  avg   0.7458%
+iter    50  avg   0.4773%
+iter    60  avg   0.3457%
+iter    70  avg   0.2647%
+  threshold  0.5%:   0.2611% pot (3843461 entries zeroed)
+  threshold  1.0%:   0.2635% pot (4078875 entries zeroed)
+  threshold  2.0%:   0.2805% pot (4308203 entries zeroed)
+  threshold  5.0%:   0.4111% pot (4602064 entries zeroed)
+iter    80  avg   0.1904%
+iter    90  avg   0.1438%
+iter   100  avg   0.1110%
+iter   110  avg   0.0877%
+  threshold  0.5%:   0.0912% pot (3934839 entries zeroed)
+  threshold  1.0%:   0.1094% pot (4160121 entries zeroed)
+  threshold  2.0%:   0.1360% pot (4385482 entries zeroed)
+  threshold  5.0%:   0.2120% pot (4679046 entries zeroed)

@@ -1,0 +1,126 @@
+{
+ "bands": {
+  "3bet": {
+   "own-prod": {
+    "A": 0.0,
+    "kpi": 2.2716593454068317,
+    "seats": [
+     {
+      "diag": 1,
+      "ip_role": "raiser",
+      "ip": 0.0,
+      "oop": 0.0
+     },
+     {
+      "diag": 4,
+      "ip_role": "raiser",
+      "ip": 0.0,
+      "oop": 0.0
+     },
+     {
+      "diag": 8,
+      "ip_role": "caller",
+      "ip": 0.0,
+      "oop": 0.0
+     },
+     {
+      "diag": 11,
+      "ip_role": "raiser",
+      "ip": 0.0,
+      "oop": 0.0
+     }
+    ],
+    "reach": {
+     "0": [
+      0.0,
+      82
+     ],
+     "\u22645%": [
+      0.0,
+      57
+     ],
+     "5\u201350%": [
+      0.0,
+      69
+     ],
+     "50\u201395%": [
+      0.0,
+      11
+     ],
+     "\u226595%": [
+      0.0,
+      21
+     ]
+    }
+   }
+  },
+  "4bet": {
+   "own-prod": {
+    "A": 0.0,
+    "kpi": 2.680661030835723,
+    "seats": [
+     {
+      "diag": 1,
+      "ip_role": "raiser",
+      "ip": 0.0,
+      "oop": 0.0
+     },
+     {
+      "diag": 4,
+      "ip_role": "raiser",
+      "ip": 0.0,
+      "oop": 0.0
+     },
+     {
+      "diag": 8,
+      "ip_role": "raiser",
+      "ip": 0.0,
+      "oop": 0.0
+     },
+     {
+      "diag": 12,
+      "ip_role": "raiser",
+      "ip": 0.0,
+      "oop": 0.0
+     }
+    ],
+    "reach": {
+     "0": [
+      0.0,
+      70
+     ],
+     "\u22645%": [
+      0.0,
+      32
+     ],
+     "5\u201350%": [
+      0.0,
+      56
+     ],
+     "50\u201395%": [
+      0.0,
+      11
+     ],
+     "\u226595%": [
+      0.0,
+      16
+     ]
+    }
+   }
+  }
+ },
+ "all_bands": {
+  "A": {
+   "own-prod": {
+    "A": 0.0
+   }
+  },
+  "kpi": {
+   "own-prod": {
+    "A": 2.312880794353127
+   }
+  }
+ },
+ "units": "percent of hero whole-pot ICM prize-equity swing",
+ "p1_baseline": "hand start"
+}

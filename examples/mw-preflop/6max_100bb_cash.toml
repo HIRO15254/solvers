@@ -13,6 +13,7 @@ preflop {
   when aggressions >= 1 { replace raise [3x, a] }
 }
 flop, turn, river { checkdown }
+flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }
 preflop when aggressions >= 4 { remove raise }
 '''
 

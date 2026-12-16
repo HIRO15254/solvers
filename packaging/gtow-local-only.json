@@ -908,6 +908,14 @@
     {
       "path": "experiments/p2-method-2026-10/gtow-fixed/gtow_menus.py",
       "reason": "P1 leaf menus copied from GTO Wizard's postflop sizes (split out of p1_leaf.py)."
+    },
+    {
+      "path": "experiments/p2-abstraction-2026-11/sizing/",
+      "reason": "Sizing survey of the 2026-11 abstraction campaign: GTO Wizard study figures, captured GTOW solution-node menus and the per-depth menus derived from them."
+    },
+    {
+      "path": "experiments/p2-abstraction-2026-11/trees/",
+      "reason": "Condition trees of the 2026-11 abstraction campaign whose preflop and postflop menus derive from GTO Wizard observations, and the line selections and P1 leaf configs that carry those sizes."
     }
   ]
 }

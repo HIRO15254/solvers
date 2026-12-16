@@ -1,0 +1,37 @@
+# The bundled flop_4bp.toml's ranges and turn/river tree, started on the turn after the flop goes check-check.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 6
+stack = 100
+
+[economics]
+kind = "cash"
+
+[economics.rake]
+rate = 0.05
+cap = 4
+
+[spot]
+line = "BTN r2.5, BB r11, BTN r24, BB c / BB x, BTN x"
+board = "Ks 7h 2d 3c"
+
+[ranges]
+BTN = "KK+,AKs,A5s-A4s,KQs,AKo"
+BB = "QQ-TT,AKs-AQs,A5s,KQs,AKo"
+
+[tree]
+script = '''
+turn {
+  replace bet [33%, a]
+  replace raise [a]
+}
+river {
+  replace bet [a]
+  when spr > 1.5 { add bet [33%] }
+  replace raise [a]
+}
+'''
+
+[solver.stop]
+target = "0.1%pot"

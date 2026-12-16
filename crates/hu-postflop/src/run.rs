@@ -23,6 +23,12 @@ pub enum Observation {
         iteration: u64,
         frequencies: Vec<FrequencyMetric>,
     },
+    /// `freeze_upstream.line` only: every line's conditional exploitability at
+    /// the same evaluation boundary as Progress. The stop decision uses these.
+    LineProgress {
+        iteration: u64,
+        lines: Vec<crate::subtree::LineReport>,
+    },
     Checkpoint {
         iterations: u64,
     },
@@ -156,6 +162,15 @@ type QueryResult<S> = (
     (PerPlayer<f64>, PerPlayer<f64>),
     Option<ProfileReport>,
 );
+type Evaluation = (PerPlayer<f64>, PerPlayer<f64>);
+type ReportQueryResult<S> = (Solver<crate::PostflopEvaluator, S>, Vec<String>, Evaluation);
+type InternalQueryResult<S> = (
+    Solver<crate::PostflopEvaluator, S>,
+    Option<GameIndex>,
+    Vec<String>,
+    Evaluation,
+    Option<ProfileReport>,
+);
 
 pub(crate) fn query<S: Storage>(
     p: &Prepared,
@@ -163,13 +178,70 @@ pub(crate) fn query<S: Storage>(
     target_nash_conv: Option<f64>,
     cancel: &AtomicBool,
 ) -> Result<QueryResult<S>> {
+    let (solver, index, _, evaluation, report) =
+        query_inner(p, iterations, target_nash_conv, cancel, false)?;
+    Ok((solver, index.expect("indexed query"), evaluation, report))
+}
+
+pub(crate) fn query_report<S: Storage>(
+    p: &Prepared,
+    cancel: &AtomicBool,
+) -> Result<ReportQueryResult<S>> {
+    let (solver, _, labels, evaluation, _) = query_inner(p, None, None, cancel, true)?;
+    Ok((solver, labels, evaluation))
+}
+
+fn query_inner<S: Storage>(
+    p: &Prepared,
+    iterations: Option<u64>,
+    target_nash_conv: Option<f64>,
+    cancel: &AtomicBool,
+    report_only: bool,
+) -> Result<InternalQueryResult<S>> {
     crate::prepare::check_memory_limit(p)?;
     check_fallback_memory(p, "live query")?;
+    if line_requested(p) {
+        bail!("NLH003: profile: freeze_upstream.line is not supported by live queries and reports");
+    }
     let iterations = iterations.unwrap_or(p.settings.solver.stop.max_iterations);
     if iterations == 0 || target_nash_conv.is_some_and(|t| !t.is_finite() || t < 0.0) {
         bail!("NLH003: iterations must be positive and target_nash_conv finite and non-negative");
     }
-    let (game, index, resolved, base) = build_profiled_with_base(p)?;
+    let (game, index, resolved, base, labels) = if report_only && p.document.spot.profile.is_none()
+    {
+        let built = crate::postflop::build_report_game(&p.config, p.payoff.pipeline())
+            .map_err(|e| spot::SpotError::new(spot::Code::NLH003, "tree", e.to_string()))?;
+        let root = built.game.tree.node(0);
+        let labels = built.node_info[built.game.tree.tags[0] as usize]
+            .actions
+            .iter()
+            .map(|label| crate::index::display_label(label, p.config.scale))
+            .collect();
+        assert_eq!(
+            built.node_info[built.game.tree.tags[0] as usize]
+                .actions
+                .len(),
+            root.num_children as usize
+        );
+        drop(built.node_info);
+        trim_builder_heap();
+        (built.game, None, None, None, labels)
+    } else {
+        let (game, index, resolved, base) = build_profiled_with_base(p)?;
+        let labels = if report_only {
+            crate::index::TreeView {
+                tree: &game.tree,
+                index: &index,
+            }
+            .actions(0)
+            .into_iter()
+            .map(str::to_string)
+            .collect()
+        } else {
+            Vec::new()
+        };
+        (game, Some(index), resolved, base, labels)
+    };
     let mut solver = Solver::<_, S>::new(
         game,
         schedule(&p.settings.solver.algorithm),
@@ -182,13 +254,18 @@ pub(crate) fn query<S: Storage>(
         min_children: p.settings.solver.parallel.min_children,
     });
     let target = target_nash_conv.map(|t| t / 2.0).or(p.target);
-    let (subtree, _) = crate::subtree::prepare(
-        &mut solver,
-        &index,
-        controller.summary.as_ref(),
-        base.as_ref(),
-        target,
-    )?;
+    let subtree = if let Some(index) = &index {
+        crate::subtree::prepare(
+            &mut solver,
+            index,
+            controller.summary.as_ref(),
+            base.as_ref(),
+            target,
+        )?
+        .0
+    } else {
+        None
+    };
     let start = Instant::now();
     drop(base);
     let check_every = p.settings.solver.stop.check_every;
@@ -245,7 +322,7 @@ pub(crate) fn query<S: Storage>(
         (ev, expl)
     };
     let report = controller.report(&solver, p);
-    Ok((solver, index, evaluation, report))
+    Ok((solver, index, labels, evaluation, report))
 }
 
 /// Builds the game and its viewer index, releasing the builder's per-node
@@ -545,6 +622,16 @@ pub fn schedule(algorithm: &Algorithm) -> Box<dyn DiscountSchedule> {
     }
 }
 
+/// Whether the input asks for `freeze_upstream.line` (NL8).
+fn line_requested(p: &Prepared) -> bool {
+    p.document
+        .spot
+        .profile
+        .as_ref()
+        .and_then(|profile| profile.freeze_upstream.as_ref())
+        .is_some_and(|freeze| freeze.line)
+}
+
 fn drive<S: Storage>(
     request: RunRequest<'_>,
     observer: &mut Observer<'_>,
@@ -552,21 +639,44 @@ fn drive<S: Storage>(
 ) -> Result<RunSummary> {
     let p = request.prepared;
     crate::prepare::check_memory_limit(p)?;
+    if line_requested(p) && request.state.is_some() {
+        // The stop decision of a line solve is not in progress.jsonl, so a
+        // resumed run could not reproduce the evaluation schedule.
+        bail!(
+            "NLH003: profile: a freeze_upstream.line run cannot be resumed; solve the line again"
+        );
+    }
     diagnostics(Diagnostic::Memory(p.estimate.clone()));
     for warning in warnings(p) {
         diagnostics(Diagnostic::Warning(warning));
     }
-    let (game, index, resolved, base) = build_profiled_with_base(p)?;
+    let (game, index, mut resolved, base) = build_profiled_with_base(p)?;
+    let lines = resolved
+        .as_mut()
+        .map(|profile| std::mem::take(&mut profile.lines))
+        .unwrap_or_default();
     let selected = match (&base, &resolved) {
         (Some((base, map)), Some(profile)) => Some(crate::subtree::select_roots(
             &game.tree,
             &index,
             &profile.summary,
+            &lines,
             base,
             map,
         )),
         _ => None,
     };
+    if !lines.is_empty()
+        && let Some(Err(reason)) = &selected
+    {
+        // A line solve never falls back to the whole tree.
+        return Err(spot::SpotError::new(
+            spot::Code::NLH003,
+            "profile.freeze_upstream.line",
+            format!("the base solution must store every node outside the line ({reason})"),
+        )
+        .into());
+    }
     let stop = &p.settings.solver.stop;
     let saved_lambdas = request
         .state
@@ -625,9 +735,11 @@ fn drive<S: Storage>(
             &solver,
             &index,
             controller.summary.as_ref().unwrap(),
+            &lines,
             p.target,
         );
         check_base_error(&errors)?;
+        let subtree = subtree?;
         base.0.store.unpin_strategies();
         trim_builder_heap();
         if let Some(subtree) = subtree {
@@ -760,6 +872,20 @@ fn drive_ready<S: Storage>(
     } else {
         crate::checkpoint::CheckpointMode::WholeTree
     };
+    // NL8: a line solve stops on its lines. `%pot` is then relative to the pot
+    // at each line node; `bb` and `%prizes` stay absolute.
+    let line_solve = subtree.as_ref().is_some_and(|s| s.has_lines());
+    let line_target = p.target.map(|target| {
+        (
+            target,
+            stop.target
+                .as_deref()
+                .is_some_and(|text| text.ends_with("%pot")),
+        )
+    });
+    if line_solve {
+        history.clear();
+    }
     if let Some(scope) = &solve_scope {
         diagnostics(Diagnostic::Warning(format!(
             "freeze_upstream solve scope: {}{}",
@@ -834,9 +960,13 @@ fn drive_ready<S: Storage>(
         let mut target_reached = false;
         if solver.iteration() == next_check {
             controller.update(&mut solver)?;
-            let (ev, expl) = subtree
-                .as_ref()
-                .map_or_else(|| solver.evaluate(), |s| s.evaluate(&solver));
+            let (ev, expl, lines) = match &subtree {
+                Some(subtree) => subtree.evaluate_lines(&solver, line_target),
+                None => {
+                    let (ev, expl) = solver.evaluate();
+                    (ev, expl, Vec::new())
+                }
+            };
             if let Some(errors) = &base_errors {
                 check_base_error(errors)?;
             }
@@ -858,8 +988,26 @@ fn drive_ready<S: Storage>(
             if let Some(errors) = &base_errors {
                 check_base_error(errors)?;
             }
-            history.push((solver.iteration(), nash_conv / 2.0));
-            target_reached = p.target.is_some_and(|target| nash_conv / 2.0 <= target);
+            if line_solve {
+                // The schedule sees the worst line, scaled so that the
+                // whole-tree threshold is also its threshold.
+                let worst = lines
+                    .iter()
+                    .filter_map(crate::subtree::LineReport::ratio)
+                    .fold(0.0, f64::max);
+                history.push((solver.iteration(), worst * p.target.unwrap_or(1.0)));
+                target_reached = p.target.is_some()
+                    && lines
+                        .iter()
+                        .all(|line| line.target.is_some_and(|t| line.exploitability <= t));
+                observer(Observation::LineProgress {
+                    iteration: solver.iteration(),
+                    lines,
+                })?;
+            } else {
+                history.push((solver.iteration(), nash_conv / 2.0));
+                target_reached = p.target.is_some_and(|target| nash_conv / 2.0 <= target);
+            }
             next_check = next_evaluation(
                 &history,
                 p.target,
@@ -935,6 +1083,9 @@ fn drive_ready<S: Storage>(
         check_base_error(errors)?;
     }
     summary.solve_scope = solve_scope;
+    if let Some(subtree) = subtree.as_ref().filter(|s| s.has_lines()) {
+        summary.lines = subtree.evaluate_lines(&solver, line_target).2;
+    }
     if let Some(profile) = &summary.profile {
         summary.frequencies.clone_from(&profile.frequencies);
     }
@@ -1152,6 +1303,8 @@ pub struct RunSummary {
     pub frequencies: Vec<FrequencyMetric>,
     pub profile: Option<ProfileReport>,
     pub solve_scope: Option<crate::subtree::SolveScope>,
+    /// `freeze_upstream.line` only: the lines this result is conditional on.
+    pub lines: Vec<crate::subtree::LineReport>,
     /// The run stopped on request at a checkpoint boundary, not because it
     /// reached its budget or its convergence target.
     pub canceled: bool,
@@ -1184,6 +1337,7 @@ pub(crate) fn summary_from_evaluation<E: TerminalEvaluator, S: Storage>(
         nash_conv,
         frequencies: Vec::new(),
         solve_scope: None,
+        lines: Vec::new(),
         profile: None,
     }
 }
@@ -1231,6 +1385,7 @@ mod tests {
             targets,
             summary: ProfileSummary::default(),
             frozen_nodes: Vec::new(),
+            lines: Vec::new(),
         };
         let mut solver =
             Solver::<_, F32Storage>::new(toy.game, Box::<Dcfr>::default(), Some(100_000));

@@ -1,0 +1,3 @@
+loaded runs/e3-line/turn_srp/r4.125r11/solution.sol (mode=Full, iterations=172, nash_conv=1.066e-2)
+note: conditional result (freeze_upstream.line): assumes that every hand arriving at "r4.125" takes "raise to 11"
+> 

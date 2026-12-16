@@ -1,0 +1,232 @@
+{
+ "final-on": {
+  "boards": 1024,
+  "deals_per_board": 8192,
+  "seats": [
+   {
+    "seat": "BTN",
+    "physical": 4.989500919849182,
+    "physical_error": 0.04784441592703975,
+    "corrected": 0.0899721230284564,
+    "corrected_error": 0.049206201410743236
+   },
+   {
+    "seat": "SB",
+    "physical": -6.694351800589298,
+    "physical_error": 0.09625948760816874,
+    "corrected": -0.09225329900750893,
+    "corrected_error": 0.09706654798374743
+   },
+   {
+    "seat": "BB",
+    "physical": -12.65270880703571,
+    "physical_error": 0.08891503857020061,
+    "corrected": -0.042646781076694694,
+    "corrected_error": 0.08882166080969965
+   },
+   {
+    "seat": "UTG",
+    "physical": 4.986398172182717,
+    "physical_error": 0.03919434235263399,
+    "corrected": -0.003162496366364998,
+    "corrected_error": 0.03769116605440765
+   },
+   {
+    "seat": "HJ",
+    "physical": 3.9649219420321367,
+    "physical_error": 0.03353521518865084,
+    "corrected": 0.012083845683827057,
+    "corrected_error": 0.03235245496202733
+   },
+   {
+    "seat": "CO",
+    "physical": 5.406239573561556,
+    "physical_error": 0.04613993902910818,
+    "corrected": 0.024580774394936163,
+    "corrected_error": 0.043896398965737965
+   }
+  ],
+  "kinds": [
+   {
+    "kind": "uncontested",
+    "signed": 0.001125996031615088,
+    "absolute": 0.14084070110880906,
+    "error": 0.08876942666197055,
+    "beyond_three_errors": 0
+   },
+   {
+    "kind": "two_player_flop",
+    "signed": -0.0014185856526067703,
+    "absolute": 0.182156854033129,
+    "error": 0.1029673416673674,
+    "beyond_three_errors": 0
+   },
+   {
+    "kind": "two_player_showdown",
+    "signed": -0.013071562416280328,
+    "absolute": 0.07888189895921319,
+    "error": 0.3143329459437221,
+    "beyond_three_errors": 0
+   },
+   {
+    "kind": "multiway_all_in",
+    "signed": -0.002154195484225703,
+    "absolute": 0.020726643194822304,
+    "error": 0.047618694267028146,
+    "beyond_three_errors": 0
+   },
+   {
+    "kind": "multiway_flop",
+    "signed": 0.00409251417814914,
+    "absolute": 0.5048463318054294,
+    "error": 0.10780928135601728,
+    "beyond_three_errors": 5
+   }
+  ],
+  "corrected_absolute": 0.26469931955778825,
+  "corrected_error": 0.34903443018636326,
+  "nash_conv": 0.5687754036158261,
+  "held_nash_conv": 0.3889355412022583,
+  "responses": {
+   "model": {
+    "gain": 0.055665061235249495,
+    "error": 0.08704638201221086
+   },
+   "fitted": {
+    "gain": -6.540587759814724,
+    "error": 0.26156315774906735
+   },
+   "gated-z1": {
+    "gain": -0.8872236980997729,
+    "error": 0.1004068548591132
+   },
+   "gated-z2": {
+    "gain": 0.21833677471924928,
+    "error": 0.035353401176119924
+   },
+   "gated-z3": {
+    "gain": 0.29908027338044685,
+    "error": 0.012336312184754557
+   }
+  }
+ },
+ "final-off": {
+  "boards": 2048,
+  "deals_per_board": 8192,
+  "seats": [
+   {
+    "seat": "BTN",
+    "physical": 4.804519447554496,
+    "physical_error": 0.040575539877985664,
+    "corrected": 0.12970851131550803,
+    "corrected_error": 0.04084930318923858,
+    "plain": 0.6795516063543553
+   },
+   {
+    "seat": "SB",
+    "physical": -6.753449616340166,
+    "physical_error": 0.06769809284373682,
+    "corrected": -0.26150627616290123,
+    "corrected_error": 0.06817276797536448,
+    "plain": 0.5986369798501591
+   },
+   {
+    "seat": "BB",
+    "physical": -12.960235887211443,
+    "physical_error": 0.0649987392991724,
+    "corrected": 0.006631605704508764,
+    "corrected_error": 0.06484176368363259,
+    "plain": 0.6327849434855142
+   },
+   {
+    "seat": "UTG",
+    "physical": 5.224203380202582,
+    "physical_error": 0.027661886585433403,
+    "corrected": 0.01823088751364658,
+    "corrected_error": 0.026900772718388612,
+    "plain": 0.12730576122356316
+   },
+   {
+    "seat": "HJ",
+    "physical": 4.1071107714255595,
+    "physical_error": 0.023435207179626483,
+    "corrected": 0.013451827782402528,
+    "corrected_error": 0.022827742944965097,
+    "plain": 0.16797229526182184
+   },
+   {
+    "seat": "CO",
+    "physical": 5.577851904369507,
+    "physical_error": 0.032199520331942705,
+    "corrected": 0.07342698335666974,
+    "corrected_error": 0.03135094691252368,
+    "plain": 0.2931460823456151
+   }
+  ],
+  "kinds": [
+   {
+    "kind": "uncontested",
+    "signed": -0.003594660031992504,
+    "absolute": 0.06420179804309689,
+    "error": 0.0642563017353085,
+    "beyond_three_errors": 0
+   },
+   {
+    "kind": "two_player_flop",
+    "signed": -0.00310000045017393,
+    "absolute": 0.10826034210695702,
+    "error": 0.06976558937176137,
+    "beyond_three_errors": 0
+   },
+   {
+    "kind": "two_player_showdown",
+    "signed": -0.01256532999800418,
+    "absolute": 0.2564862659250079,
+    "error": 0.23837938877016407,
+    "beyond_three_errors": 0
+   },
+   {
+    "kind": "multiway_all_in",
+    "signed": -0.0014381812564226478,
+    "absolute": 0.04562087035246975,
+    "error": 0.03910412061636698,
+    "beyond_three_errors": 0
+   },
+   {
+    "kind": "multiway_flop",
+    "signed": 0.000641711246428818,
+    "absolute": 0.6322984931290409,
+    "error": 0.08244793509111244,
+    "beyond_three_errors": 6
+   }
+  ],
+  "corrected_absolute": 0.5029560918356368,
+  "corrected_error": 0.25494329742411304,
+  "plain_absolute": 2.499397668521029,
+  "plain_error": 0.25656898611789747,
+  "nash_conv": 1.1093138925705912,
+  "held_nash_conv": 0.9810038626221919,
+  "responses": {
+   "model": {
+    "gain": 0.9833422769882725,
+    "error": 0.07529425901598087
+   },
+   "fitted": {
+    "gain": -2.4208901453910787,
+    "error": 0.15952197804197887
+   },
+   "gated-z1": {
+    "gain": 0.12403677019710198,
+    "error": 0.08375449272593043
+   },
+   "gated-z2": {
+    "gain": 0.5909356411877021,
+    "error": 0.0397056339578024
+   },
+   "gated-z3": {
+    "gain": 0.44765868523457947,
+    "error": 0.01914846540473314
+   }
+  }
+ }
+}

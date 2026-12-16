@@ -1,8 +1,6 @@
-//! Per-leaf flop groups from each L1 leaf's own ranges
-//! (docs/plans/p2-method-redesign.jp.md P2D12): the stratified weighted
-//! k-medoids of the 1755 isomorphic flops that built the bundled groups
-//! ([`super::RECOMMENDED_FLOP_GROUPS`]), with each hand class's strength
-//! difference counted by its share of the two ranges at the leaf.
+//! Per-leaf nested flop groups from each L1 leaf's own ranges
+//! (docs/plans/p2-method-redesign.jp.md P2D12), weighted by the two ranges'
+//! hand-class proportions.
 use super::BucketSource;
 use super::refine::{FlopClass, FlopClusters, canonical_flop};
 use crate::trunk::classes::{Classes, class};
@@ -92,13 +90,9 @@ impl FlopFeatures {
         }
     }
 
-    /// `k` groups of the flops for a leaf whose ranges hold the hand classes
-    /// in the proportions `weights`. Every stratum gets one group plus its
-    /// share of the raw flops of the other `k` − 6 (largest remainders, ties
-    /// to the earlier stratum), and its groups are the clusters of weighted
-    /// k-medoids (raw flops as point weights) by the Euclidean distance of
-    /// the class strengths, class `c` scaled by `sqrt(weights[c])`. Each leaf
-    /// starts from the same seed, so equal weights give equal groups.
+    /// Below 25 groups, build a flat stratified weighted k-medoids partition.
+    /// At 25 and above, refine the flat 25-group partition by repeatedly
+    /// taking the split with the largest reduction in weighted medoid cost.
     pub fn groups(&self, weights: &[f64; 169], k: usize) -> Result<FlopClusters> {
         ensure!(
             (self.strata.len()..=self.classes.len()).contains(&k),
@@ -115,9 +109,8 @@ impl FlopFeatures {
             .map(|c| (c, weights[c].sqrt()))
             .collect();
         let mut rng = ChaCha8Rng::seed_from_u64(0);
-        let mut by_class = BTreeMap::new();
-        let mut next = 0;
-        for (members, k) in self.strata.iter().zip(self.shares(k)) {
+        let mut matrices = Vec::with_capacity(self.strata.len());
+        for members in &self.strata {
             let points: Vec<Vec<f64>> = members
                 .iter()
                 .map(|&i| {
@@ -142,41 +135,122 @@ impl FlopFeatures {
                 }
             }
             let weight: Vec<f64> = members.iter().map(|&i| self.raw[i]).collect();
-            let (_, assign) = (0..RESTARTS)
-                .map(|_| kmedoids(&distance, &weight, k, &mut rng))
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .unwrap();
-            for (&i, &j) in members.iter().zip(&assign) {
-                by_class.insert(self.classes[i], u16::try_from(next + j)?);
-            }
-            next += k;
+            matrices.push((distance, weight));
         }
-        FlopClusters::from_classes(&by_class)
-    }
-
-    /// Groups per stratum for `k` groups in all, at most the stratum's flops.
-    fn shares(&self, k: usize) -> Vec<usize> {
+        let base = k.min(25);
         let total: f64 = self.raw.iter().sum();
-        let extra = (k - self.strata.len()) as f64;
+        let extra = (base - self.strata.len()) as f64;
         let share: Vec<f64> = self
             .strata
             .iter()
-            .map(|m| 1.0 + extra * m.iter().map(|&i| self.raw[i]).sum::<f64>() / total)
+            .map(|members| 1.0 + extra * members.iter().map(|&i| self.raw[i]).sum::<f64>() / total)
             .collect();
-        let mut count: Vec<usize> = share.iter().map(|&s| s as usize).collect();
-        let mut order: Vec<usize> = (0..share.len()).collect();
+        let mut counts: Vec<usize> = share.iter().map(|&x| x as usize).collect();
+        let mut order: Vec<usize> = (0..counts.len()).collect();
         order.sort_by(|&a, &b| {
-            (share[b] - count[b] as f64).total_cmp(&(share[a] - count[a] as f64))
+            (share[b] - counts[b] as f64).total_cmp(&(share[a] - counts[a] as f64))
         });
-        let left = k.saturating_sub(count.iter().sum());
+        let left = base - counts.iter().sum::<usize>();
         for &s in order.iter().take(left) {
-            count[s] += 1;
+            counts[s] += 1;
         }
-        count
+        let mut initial = Vec::with_capacity(base);
+        for (s, (distance, weight)) in matrices.iter().enumerate() {
+            let count = counts[s].min(weight.len());
+            let (_, assign) = (0..RESTARTS)
+                .map(|_| kmedoids(distance, weight, count, &mut rng))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap();
+            let mut members = vec![Vec::new(); count];
+            for (i, group) in assign.into_iter().enumerate() {
+                members[group].push(i);
+            }
+            initial.extend(members.into_iter().map(|members| (s, members)));
+        }
+        let mut groups: Vec<Group> = initial
+            .into_iter()
+            .map(|(s, members)| Group::new(s, members, &matrices[s], &mut rng))
+            .collect();
+        while groups.len() < k {
+            let index = (0..groups.len())
+                .filter(|&i| groups[i].split.is_some())
+                .max_by(|&a, &b| {
+                    groups[a]
+                        .gain
+                        .total_cmp(&groups[b].gain)
+                        .then_with(|| b.cmp(&a))
+                })
+                .unwrap();
+            let stratum = groups[index].stratum;
+            let [left, right] = groups[index].split.take().unwrap();
+            groups[index] = Group::new(stratum, left, &matrices[stratum], &mut rng);
+            groups.push(Group::new(stratum, right, &matrices[stratum], &mut rng));
+        }
+        let mut by_class = BTreeMap::new();
+        for (id, group) in groups.iter().enumerate() {
+            for &i in &group.members {
+                let flop = self.strata[group.stratum][i];
+                by_class.insert(self.classes[flop], u16::try_from(id)?);
+            }
+        }
+        FlopClusters::from_classes(&by_class)
+    }
+}
+
+struct Group {
+    stratum: usize,
+    members: Vec<usize>,
+    split: Option<[Vec<usize>; 2]>,
+    gain: f64,
+}
+
+impl Group {
+    fn new(
+        stratum: usize,
+        members: Vec<usize>,
+        matrix: &(Vec<f64>, Vec<f64>),
+        rng: &mut ChaCha8Rng,
+    ) -> Self {
+        let (distance, weight) = matrix;
+        let n = weight.len();
+        let cost = members
             .iter()
-            .zip(&self.strata)
-            .map(|(&c, m)| c.min(m.len()))
-            .collect()
+            .map(|&medoid| {
+                members
+                    .iter()
+                    .map(|&i| distance[i * n + medoid] * weight[i])
+                    .sum::<f64>()
+            })
+            .min_by(f64::total_cmp)
+            .unwrap();
+        let (split, gain) = if members.len() > 1 {
+            let size = members.len();
+            let mut sub_distance = vec![0.0; size * size];
+            for (i, &a) in members.iter().enumerate() {
+                for (j, &b) in members.iter().enumerate() {
+                    sub_distance[i * size + j] = distance[a * n + b];
+                }
+            }
+            let sub_weight: Vec<f64> = members.iter().map(|&i| weight[i]).collect();
+            let (split_cost, assign) = (0..RESTARTS)
+                .map(|_| kmedoids(&sub_distance, &sub_weight, 2, rng))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap();
+            let mut children = [Vec::new(), Vec::new()];
+            for (&member, &child) in members.iter().zip(&assign) {
+                children[child].push(member);
+            }
+            let gain = cost - split_cost * sub_weight.iter().sum::<f64>();
+            (Some(children), gain)
+        } else {
+            (None, 0.0)
+        };
+        Self {
+            stratum,
+            members,
+            split,
+            gain,
+        }
     }
 }
 
@@ -272,7 +346,7 @@ pub fn leaf_weights(
         .iter()
         .enumerate()
         .filter_map(|(z, n)| {
-            let subtree = n.terminal.as_ref()?.l1.as_ref()?;
+            let subtree = n.terminal.as_ref()?.joint()?;
             let mut weights = [0.0; 169];
             let mut seats = 0.0;
             for &seat in &subtree.active {

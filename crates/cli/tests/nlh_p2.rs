@@ -115,10 +115,17 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
             "this spot is solved by P2",
         ),
     ] {
-        let (root_keys, sections) = if extra.starts_with('[') {
-            ("", extra)
+        let (root_keys, sections) = if extra.starts_with("[solver]\n") {
+            (
+                "",
+                extra.replacen("[solver]\n", "[solver]\nkind = 'range-vector'\n", 1),
+            )
+        } else if extra.starts_with('[') {
+            ("", format!("[solver]\nkind = 'range-vector'\n{extra}"))
+        } else if extra.starts_with("solver =") {
+            (extra, String::new())
         } else {
-            (extra, "")
+            (extra, "[solver]\nkind = 'range-vector'\n".to_owned())
         };
         std::fs::write(&input, format!("schema = 'solvers.nlh/v1'\n{root_keys}\n[table]\nplayers = 3\nstack = 2\n{sections}\n")).unwrap();
         let error = cli(&["validate", text(&input)]);
@@ -126,7 +133,7 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
         assert!(!error.status.success());
         assert!(stderr.contains(code) && stderr.contains(key), "{stderr}");
     }
-    std::fs::write(&input, "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2\n[tree]\nscript = 'preflop when players == 9 { add raise [a] }'\n").unwrap();
+    std::fs::write(&input, "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2\n[tree]\nscript = 'preflop when players == 9 { add raise [a] }'\n[solver]\nkind = 'range-vector'\n").unwrap();
     let plain = json(&["validate", text(&input), "--format", "json"]);
     assert_eq!(plain["ruleHitStatus"], "not-checked");
     assert_eq!(
@@ -166,7 +173,7 @@ fn p2_rounding_warning_reaches_both_validation_formats_once() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("input.toml");
     let effective = dir.path().join("effective.toml");
-    std::fs::write(&input, "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2.0004\n[tree]\nscript = 'preflop when players == 9 { add raise [a] }'\n").unwrap();
+    std::fs::write(&input, "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2.0004\n[tree]\nscript = 'preflop when players == 9 { add raise [a] }'\n[solver]\nkind = 'range-vector'\n").unwrap();
     for resources in [false, true] {
         let mut args = vec![
             "validate",
@@ -294,6 +301,11 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
         "1",
     ]);
     assert_eq!(evaluated["samples"], 8);
+    for command in ["evaluate", "inspect"] {
+        let rejected = cli(&[command, text(&sol), "--eval-boards", "2"]);
+        assert_eq!(rejected.status.code(), Some(2));
+        assert!(rejected.stdout.is_empty());
+    }
     let ev = json(&[
         "inspect",
         text(&sol),

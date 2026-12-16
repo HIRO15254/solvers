@@ -1,0 +1,39 @@
+# Synthetic paired turn; folded SB's 0.5 BB remains in pots, including ties.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 3
+stack = 15
+
+[economics]
+kind = "cash"
+
+[spot]
+line = "BTN r3, BB c / BB x, BTN x"
+board = "Tc 8s 4c 8d"
+
+[ranges]
+BTN = "AA,QQ,TT,T9s,98s,A8s,AcKc,AcJc,KcJc,Jc9c,76s:0.45,AhKd:0.55"
+BB = "JJ:0.55,TT:0.4,44,T9s,JTs,87s,98s,76s,AcQc,KcQc,QcJc,6c5c,AdQh:0.4"
+
+[tree]
+script = '''
+turn { replace bet [50%, 85%] replace raise [a] }
+river { replace bet [45%, a] replace raise [a] }
+'''
+
+[solver]
+storage = "f32"
+cfr_precision = "f32"
+iso_merging = false
+
+[solver.algorithm]
+schedule = "dcfr"
+
+[solver.stop]
+target = "0.02%pot"
+max_iterations = 650
+
+[run]
+threads = 2
+memory = "512MiB"

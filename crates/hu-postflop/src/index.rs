@@ -88,7 +88,7 @@ impl<'a> Labels<'a> {
 }
 
 /// Builder labels name chip amounts; displays use the table's canonical spelling.
-fn display_label(raw: &str, scale: nlh::ChipScale) -> String {
+pub(crate) fn display_label(raw: &str, scale: nlh::ChipScale) -> String {
     for prefix in ["bet ", "raise to "] {
         if let Some(amount) = raw.strip_prefix(prefix) {
             return format!(

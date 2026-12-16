@@ -1,0 +1,26 @@
+tree: nodes=9303 terminals=5820 rank_tables=48 storage=29.8 MiB (f32) / 14.9 MiB (i16) / 22.4 MiB (i16-f32avg)
+memory estimate: 436.1 MiB (f32) / 432.8 MiB (i16) / 434.5 MiB (i16-f32avg); resident 114.7 MiB (game 2.0 MiB, 8 threads x 8.2 MiB), checkpoint encoder 128.0 MiB
+storage: f32
+warning: unmatched Turn tree rule 1
+warning: freeze_upstream subtree memory estimate: 453840112 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=1.075e-2 expl_p1=7.185e-3 nash_conv=1.793e-2
+iter=      25 line={"parent":"r2.75","action":"raise to 8.25","node":"r2.75r8.25","pot_bb":16.5,"reach":0.004970445949665852,"exploitability":0.7535624748913625,"target":0.0165}
+iter=      50 expl_p0=6.644e-3 expl_p1=5.898e-3 nash_conv=1.254e-2
+iter=      50 line={"parent":"r2.75","action":"raise to 8.25","node":"r2.75r8.25","pot_bb":16.5,"reach":0.004970445949665852,"exploitability":0.21123212028778093,"target":0.0165}
+iter=     100 expl_p0=5.693e-3 expl_p1=5.237e-3 nash_conv=1.093e-2
+iter=     100 line={"parent":"r2.75","action":"raise to 8.25","node":"r2.75r8.25","pot_bb":16.5,"reach":0.004970445949665852,"exploitability":0.04906970643764045,"target":0.0165}
+iter=     150 expl_p0=5.537e-3 expl_p1=5.127e-3 nash_conv=1.066e-2
+iter=     150 line={"parent":"r2.75","action":"raise to 8.25","node":"r2.75r8.25","pot_bb":16.5,"reach":0.004970445949665852,"exploitability":0.022229989632699263,"target":0.0165}
+iter=     170 expl_p0=5.511e-3 expl_p1=5.111e-3 nash_conv=1.062e-2
+iter=     170 line={"parent":"r2.75","action":"raise to 8.25","node":"r2.75r8.25","pot_bb":16.5,"reach":0.004970445949665852,"exploitability":0.018108894971307632,"target":0.0165}
+iter=     178 expl_p0=5.509e-3 expl_p1=5.110e-3 nash_conv=1.062e-2
+iter=     178 line={"parent":"r2.75","action":"raise to 8.25","node":"r2.75r8.25","pot_bb":16.5,"reach":0.004970445949665852,"exploitability":0.017751048992180003,"target":0.0165}
+iter=     205 expl_p0=5.486e-3 expl_p1=5.094e-3 nash_conv=1.058e-2
+iter=     205 line={"parent":"r2.75","action":"raise to 8.25","node":"r2.75r8.25","pot_bb":16.5,"reach":0.004970445949665852,"exploitability":0.013858455458096651,"target":0.0165}
+done: iterations=205 wall=0.14s ev_p0=1.833937 ev_p1=3.184746 nash_conv=1.058e-2
+freeze_upstream scope=subtree roots=1 fallback=none
+line: parent="r2.75" action="raise to 8.25" node="r2.75r8.25" pot=16.5bb reach=4.970e-3 exploitability=1.386e-2 target=1.650e-2
+note: conditional result: below "r2.75r8.25" this solution assumes that every hand arriving at "r2.75" takes "raise to 8.25"
+sol: wrote runs/e3-line/turn_srp/r2.75r8.25\solution.sol (6.42 MiB, 3470 blocks, mode=Full)
+process_wall_secs=0.42

@@ -225,6 +225,9 @@ pub struct FrequencyIr {
 pub struct FreezeIr {
     pub solution: String,
     pub sha256: Option<String>,
+    /// Re-solve only the lines below complete single-action locks, stopping on
+    /// each line's own exploitability (NL8). Off unless the input asks for it.
+    pub line: bool,
 }
 
 /// Validated game context passed to a product, at a preflop or postflop street root.

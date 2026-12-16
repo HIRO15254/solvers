@@ -110,8 +110,52 @@ fn freeze_is_parsed_and_hashed() {
     )
     .unwrap();
     let freeze = profile(&result).freeze_upstream.unwrap();
-    assert_eq!(freeze.solution, path.to_str().unwrap());
-    assert_eq!(freeze.sha256.unwrap().len(), 64);
+    let recorded = Path::new(&freeze.solution);
+    assert!(recorded.is_absolute());
+    assert_eq!(
+        recorded.canonicalize().unwrap(),
+        path.canonicalize().unwrap()
+    );
+    assert_eq!(
+        freeze.sha256.as_deref(),
+        Some("8270f2824111e04d9278c01a92b388147d9d02e0b50d946d25d00db375ff1282")
+    );
+}
+
+#[test]
+fn line_is_an_option_of_freeze() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("source.sol");
+    std::fs::write(&path, b"solution").unwrap();
+    let result = relock_config(
+        BASE,
+        &RelockEdits {
+            freeze_upstream: Some(path.clone()),
+            line: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(profile(&result).freeze_upstream.unwrap().line);
+    let error = relock_config(
+        BASE,
+        &RelockEdits {
+            line: true,
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert_eq!(error.key.as_deref(), Some("profile.freeze_upstream.line"));
+    // A later relock without the option drops it with the replaced freeze.
+    let again = relock_config(
+        &result,
+        &RelockEdits {
+            freeze_upstream: Some(path),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(!profile(&again).freeze_upstream.unwrap().line);
 }
 
 #[test]

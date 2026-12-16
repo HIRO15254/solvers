@@ -1,14 +1,88 @@
-# NLH Multiway Preflop Solver（P2）暫定計算・成果物 規範仕様
+# NLH Multiway Preflop Solver（P2）計算・成果物 規範仕様
 
-**計算方式と品質保証は暫定である（[製品定義D5](products.jp.md)）。**
-本書は移植した暫定方式のrunを解釈するための規範である。研究の決定によって互換性無しで置き換えうる。
 入力は[共通Input規範](nlh-input-v1.jp.md)、コマンドとflagは[CLI reference](cli-reference.jp.md)を参照する。
+既定の方式は`trunk`である。[旧方式](#旧方式の規範)は削除の予定で、明示した`range-vector` / `single-hand`にだけ適用する。
+決定の経緯は[P2方式の再設計計画](plans/p2-method-redesign.jp.md)、設定と部品の棚卸しは[棚卸し](research/2026-12-17-p2-surface-inventory.jp.md)にある。
+
+## trunk方式
+
+### 対象
+
+2〜9人のNLH Preflop rootを解き、Preflopの平均戦略を169 hand classで保存する。cash chip EVとtournament ICMに対応する。Postflopを独立したmultiway開始spotとして解いたり、3人以上のPostflop戦略を出力したりするものではない。
+
+### 計算の決まり
+
+次は製品の決まりであり、設定keyを持たない（括弧内のkeyは、受け付ける値が1つだけである）。
+
+| 項目 | 決まり |
+|---|---|
+| Preflopの木 | L0 DCFRで解く。係数はalpha 1.5、beta 1.0、gamma 2.0 |
+| 2人でFlopに進んだ地点 | 続きの戦略をPreflopと一緒に学習する（`two_way = "joint"`）。賭けられない場合はそのままshowdownとする |
+| 4人以上でFlopに進んだ地点 | 誰もそれ以上賭けないときの値を使う（`four_plus = "checkdown"`） |
+| TurnとRiverの境界 | 続きをたどる（`joint`） |
+| 一緒に学習する地点の手の組 | flop・turnの地点では、順位bucketと相手のreachに対するequityを、その地点までに配られたcardと重ならないcomboの中で数える。手の組は、まだ配られていないcardに依らない。強さの表（EHS²）は各street 128である |
+| 内部の標本 | 4人以上のshowdownは学習256（最小16）・評価2048、3人の順位表（T3）は4096。学習のboardは等間隔に、評価のboardは無作為に取る |
+
+手の組の決め方はabstraction identityに入る。trunkの成果物は`.mwsol` v8と`.mwckpt` v10である。下表の旧版は明示errorで拒否するため、現行configから再solveする。
+
+### 設定
+
+設定key、既定（推奨値）、受け付ける値は[入力規範](nlh-input-v1.jp.md#p2multiway-preflop)に従う。計算に関わる設定は次の4組である。
+
+| 組 | 決めること |
+|---|---|
+| `solver.bunching` | foldした席のcardをmodelに入れるか（[下](#foldした席のcardbunching)） |
+| `solver.stop` | iterationの予算、評価の間隔、停止目標 |
+| `solver.leaves` | 一緒に学習する地点の手のまとめ方、board数、passの数 |
+| `solver.values` | 3人でFlopに進んだ地点の値の出し方 |
+
+3人でFlopに進んだ地点は、既定の`three_way = "solve"`では、最後のpassで小さい3人のPostflopの木を解き、手ごとの値の表を更新する。それ以外のpass、`"checkdown"`を指定した場合、表に値がない手では、誰もそれ以上賭けないときの値を使う。3人の木は`[tree] script`で決まる。表は最後のpassのiteration 1と、`refresh_until`以下で`refresh_every`の倍数のiterationで更新し、それ以降は固定する。
+
+`leaf_groups = "own"`では第一passを`none`で解いてclass profileをrun directoryに保存し、それを基に第二passを最初から解く。checkpointはpassを識別し、resumeは保存されたpassから続ける。T2/T3とEHS²はcacheから読み、必要なら構築する。cache pathはconfigに書かない。
+
+### 評価と品質の意味
+
+主指標は境界の値を固定したPreflop逸脱のseat別利得`g_i`と`NashConv = Σ g_i`で、held/auxiliaryは補助指標である。一緒に学習する地点ではPostflop平均戦略を、解き直す地点では保存した値の表を固定する。値の出し方が異なる解は比較できない。停止目標を指定した場合は評価境界の`NashConv / 2`を目標と比較する。
+
+- `NashConv`は、同じ入力と設定の中で、解がどこまで収束したかの目安である。精度の証拠ではない。
+- 一般和ではこれを零和exploitabilityと呼ばず、prize utilityをchip potの%に換算しない。
+- 抽象化・有限tree・samplingの誤差はこの測定に含まれず、Nash/GTO保証ではない。
+- 3人の表の値には、標本による揺れと、更新時点からのrangeのずれが残る。製品の既定設定での精度と所要時間は未測定である。
+- pairの過小プレイは既知の品質上の注意点であり、hand splitを使っても品質認定を意味しない。
+
+### foldした席のcard（bunching）
+
+`solver.bunching`（既定`true`）は、foldした席のcardによるbunchingを、chip EVでもICMでもモデルに入れる。
+
+- 各foldで、その席がその線を取ったときに持っていそうなcardを見積もり、山から抜く。これにより、各terminalに至る確率、手に残った席のrangeとreach、2人のPreflop showdown（all-in）で来るboardのrankの出やすさを、その分だけ動かす。
+- 3人以上が残る終わりでは、残った席の手を互いにcardを共有しない配りで数える。
+- 1枚ずつの近似で、実際の配りとの一致を保証しない。一緒に学習する地点のPostflopで配るboardは、foldした席のcardで動かさない。
+- ICMでは、foldした席も賞金価値を持つ。その席の価値の重みを、その席自身のcardとfoldした席のcardを除いた山から、ほかの全席がそのterminalに至る確率で数える。賞金そのものは、残った席の結果からterminalごとに一度求め（一緒に学習する地点では、配ったboardの上での残った2席の手の平均）、その席自身のcardで結果を条件付けない。2人のPreflop showdownのboardのrankの動きは、foldした席の賞金にも同じく入る。
+- `bunching = false`ではfoldした席のcardを扱わず、foldした席の価値の重みにも、foldした席のcardと残った席同士のcardの重なりを入れない。
+- どちらでも、賞金単位のEV・`evaluate`・NashConvには、速度のために受け入れた近似誤差が残る。
+- 設定の違いはT3（手が重ならない配りの表）・T2をboardのrankで分けた表と識別情報に入る。再開と再評価には、checkpointに保存した`bunching`の設定を使う。
+
+### 成果物と再開
+
+| 成果物 | 中身 | 古い版 |
+|---|---|---|
+| `.mwsol` v8 | Preflopのみの戦略・木、最終評価、各境界の値の出し方 | v6・v7は読み込めない |
+| `.mwckpt` v10 | Postflop戦略の累積と3人の値の表、埋込みconfig、passと識別情報 | v8・v9は読み込めず、再開できない |
+
+run directoryまたはcheckpointでの再評価では、Postflop平均と保存済みの表を復元し、3人の木を解き直さない。裸の`.mwsol`は保存済み最終指標を表示し、再評価が必要なoptionにはrun directoryまたはcheckpointを案内して明示errorとする。solutionはcheckpointの代わりに再開stateを復元しない。
+
+### 資源
+
+`memory = "auto"`は物理RAMの80%を上限とし、木、state、tables、EHS²、第一pass、workerが同時に持つ学習bufferの見積りが収まらない場合はsolve前にexit 75となる。3人の解き直しが使う分は、この見積りに入っていない。推奨設定の研究測定（3人は`checkdown`）は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境や木によって変わる。これらは性能保証ではない。
+
+## 旧方式の規範
+
+旧方式（External-Sampling MCCFR）は削除の予定である（[配布計画](plans/release-preflop.jp.md)の手順5）。削除までは、`solver.kind`に`range-vector`または`single-hand`を明示した入力にだけ、第1〜5節を適用する。旧方式は`.mwsol` v5 / `.mwckpt` v7を使用する。第6節と第7節には、trunkの成果物にも当てはまる文（run directory、`export`、`browse`、単位）と、旧方式だけの文が混ざっている。
 
 ## 1. 契約の境界
 
 対象は2〜9人のNLH Preflop rootである。2人PreflopもP2が扱う。
-Postflopはterminal utilityを求めるために走査する。multiway Postflopを独立の開始spotにはしない。
-正式profileはreach加重のLinear average strategyである。current strategyやlive snapshotを正式解としない。
+以下の旧方式はPostflopをterminal utilityのために走査し、reach加重のLinear average strategyを正式profileとする。
 card abstractionはEHS² percentile、recallはcurrent-street固定である。
 3人以上の結果はregret最小化の近似であり、Nash/GTO保証は無い。
 抽象化、有限betting tree、samplingの誤差は停止評価のCIだけでは測れない。

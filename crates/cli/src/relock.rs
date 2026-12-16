@@ -28,6 +28,7 @@ pub struct Args {
     pub replace: bool,
     pub clear_profile: bool,
     pub freeze_upstream: bool,
+    pub line: bool,
 }
 
 pub fn run(args: Args) -> Result<()> {
@@ -132,6 +133,7 @@ pub fn run(args: Args) -> Result<()> {
         replace: args.replace,
         clear_profile: args.clear_profile,
         freeze_upstream: args.freeze_upstream.then_some(solution),
+        line: args.line,
     };
     let config = spot::relock_config(&source, &edits)?;
     if args.print_config {

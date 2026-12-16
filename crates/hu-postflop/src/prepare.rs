@@ -171,11 +171,11 @@ pub fn prepare(raw: &str, path: &Path) -> Result<Prepared> {
             .saturating_add(estimate.freeze_bytes(&config, profile));
     }
     let physical = if document.spot.run.memory_bytes.is_none() {
-        input::physical_memory_bytes().context("querying physical RAM")?
+        runfiles::physical_memory_bytes().context("querying physical RAM")?
     } else {
         0
     };
-    let limit = input::resolve_memory_limit(document.spot.run.memory_bytes, physical);
+    let limit = runfiles::resolve_memory_limit(document.spot.run.memory_bytes, physical);
     let subtree_spans = proven_subtree_spans(&document, &config, target);
     let fallback_estimate = subtree_spans.as_ref().map(|_| estimate.clone());
     let choice = settings.solver.storage;

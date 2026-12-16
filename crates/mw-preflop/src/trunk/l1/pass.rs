@@ -1,6 +1,7 @@
 use super::{
     Board, BucketSource, Subtree,
     cards::{Q, Strength},
+    tree::StreetBoundary,
 };
 use crate::trunk::scratch::Reused;
 use crate::trunk::{
@@ -25,7 +26,7 @@ pub(crate) fn scratch() -> Reused<Scratch> {
     Reused::take(&SCRATCH)
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct LeafStrategy {
     pub terminal: usize,
     /// The leaf's card mapping (`BucketSource::leaf_variant`; 0 = the source's).
@@ -35,11 +36,52 @@ pub struct LeafStrategy {
     pub sums: Vec<f64>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Strategies {
     pub leaves: Vec<LeafStrategy>,
     pub nodes: usize,
     pub slots: usize,
+}
+
+/// The sizes of a full `Strategies` layout (`Strategies::layout`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Layout {
+    /// Postflop decision nodes over all leaves.
+    pub decisions: usize,
+    pub slots: usize,
+    /// Each leaf's slots, in trunk terminal order.
+    pub leaf_slots: Vec<usize>,
+}
+
+impl Layout {
+    pub fn leaves(&self) -> usize {
+        self.leaf_slots.len()
+    }
+
+    /// The summed slots of the `n` largest leaves.
+    pub fn largest_leaves(&self, n: usize) -> usize {
+        let mut slots = self.leaf_slots.clone();
+        slots.sort_unstable_by(|a, b| b.cmp(a));
+        slots.iter().take(n).sum()
+    }
+
+    /// The f64 slots of the training buffers `threads` workers hold at once
+    /// with `boards` boards per leaf. A worker trains one leaf at a time: it
+    /// keeps two update buffers per chunk of boards until the leaf's chunks
+    /// are reduced in board order, and pools its profile rows, all sized like
+    /// that leaf. The bound assumes the workers train the largest leaves.
+    pub fn training_buffer_slots(&self, threads: usize, boards: usize) -> usize {
+        let buffers = 2 * boards.div_ceil(CHUNK) + LEAF_POOL;
+        buffers.saturating_mul(self.largest_leaves(threads))
+    }
+}
+
+fn leaf_layout(leaf: &LeafStrategy) -> [u8; 32] {
+    let mut hash = blake3::Hasher::new();
+    for offset in &leaf.offsets {
+        hash.update(&(*offset as u64).to_le_bytes());
+    }
+    *hash.finalize().as_bytes()
 }
 
 impl Strategies {
@@ -59,7 +101,7 @@ impl Strategies {
             .iter()
             .enumerate()
             .filter_map(|(terminal, n)| {
-                let t = n.terminal.as_ref()?.l1.as_ref()?;
+                let t = n.terminal.as_ref()?.joint()?;
                 let variant = source.leaf_variant(terminal);
                 let source: &dyn BucketSource = if variant > 0 {
                     &source.variants()[variant - 1]
@@ -101,14 +143,11 @@ impl Strategies {
         }
     }
 
-    /// The leaf count, postflop decisions and slots of `new`'s full layout,
-    /// without allocating it.
-    pub fn layout(tree: &Tree, source: &dyn BucketSource) -> (usize, usize, usize) {
-        let mut leaves = 0;
-        let mut nodes = 0;
-        let mut slots = 0;
+    /// The sizes of `new`'s full layout, without allocating it.
+    pub fn layout(tree: &Tree, source: &dyn BucketSource) -> Layout {
+        let mut layout = Layout::default();
         for (terminal, n) in tree.nodes.iter().enumerate() {
-            let Some(t) = n.terminal.as_ref().and_then(|t| t.l1.as_ref()) else {
+            let Some(t) = n.terminal.as_ref().and_then(|t| t.joint()) else {
                 continue;
             };
             let variant = source.leaf_variant(terminal);
@@ -120,13 +159,15 @@ impl Strategies {
                         if t.flop_spr <= max_spr { finer } else { source }
                     })
                 };
-            leaves += 1;
+            let mut leaf_slots = 0;
             for n in t.nodes.iter().filter(|n| n.actor.is_some()) {
-                nodes += 1;
-                slots += source.count(n.street) * n.children.len();
+                layout.decisions += 1;
+                leaf_slots += source.count(n.street) * n.children.len();
             }
+            layout.slots += leaf_slots;
+            layout.leaf_slots.push(leaf_slots);
         }
-        (leaves, nodes, slots)
+        layout
     }
 
     /// Save only the average accumulators, with a checksum over the header and payload.
@@ -138,13 +179,14 @@ impl Strategies {
             hash.update(bytes);
             Ok(())
         };
-        write(b"P2L1AVG1")?;
+        write(b"P2L1AVG2")?;
         write(&tree.game_fingerprint)?;
         write(&(self.leaves.len() as u64).to_le_bytes())?;
         write(&(self.slots as u64).to_le_bytes())?;
         for leaf in &self.leaves {
             write(&(leaf.terminal as u64).to_le_bytes())?;
             write(&(leaf.sums.len() as u64).to_le_bytes())?;
+            write(&leaf_layout(leaf))?;
         }
         for leaf in &self.leaves {
             for value in &leaf.sums {
@@ -198,7 +240,7 @@ impl Strategies {
         let mut input = BufReader::new(input);
         let mut hash = blake3::Hasher::new();
         ensure!(
-            &read::<8>(&mut input, &mut hash)? == b"P2L1AVG1",
+            &read::<8>(&mut input, &mut hash)? == b"P2L1AVG2",
             "wrong L1 average magic"
         );
         ensure!(
@@ -221,6 +263,11 @@ impl Strategies {
                 "L1 average leaf {i} terminal mismatch"
             );
             let length = u64::from_le_bytes(read(&mut input, &mut hash)?);
+            let layout = read::<32>(&mut input, &mut hash)?;
+            ensure!(
+                only.is_some_and(|z| z != leaf.terminal) || layout == leaf_layout(leaf),
+                "L1 average leaf {i} layout mismatch"
+            );
             ensure!(
                 only.is_some_and(|z| z != leaf.terminal) || length == leaf.sums.len() as u64,
                 "L1 average leaf {i} sums length mismatch"
@@ -286,11 +333,11 @@ impl Strategies {
             out.write_all(written)?;
             Ok(())
         };
-        let mut header = vec![0; 56 + 16 * self.leaves.len()];
+        let mut header = vec![0; 56 + 48 * self.leaves.len()];
         input
             .read_exact(&mut header)
             .context("truncated L1 average or read error")?;
-        ensure!(&header[..8] == b"P2L1AVG1", "wrong L1 average magic");
+        ensure!(&header[..8] == b"P2L1AVG2", "wrong L1 average magic");
         let old: [u8; 32] = header[8..40].try_into().unwrap();
         let word = |at: usize| u64::from_le_bytes(header[at..at + 8].try_into().unwrap());
         ensure!(
@@ -300,12 +347,16 @@ impl Strategies {
         ensure!(word(48) == self.slots as u64, "L1 average slots mismatch");
         for (i, leaf) in self.leaves.iter().enumerate() {
             ensure!(
-                word(56 + 16 * i) == leaf.terminal as u64,
+                word(56 + 48 * i) == leaf.terminal as u64,
                 "L1 average leaf {i} terminal mismatch"
             );
             ensure!(
-                word(64 + 16 * i) == leaf.sums.len() as u64,
+                word(64 + 48 * i) == leaf.sums.len() as u64,
                 "L1 average leaf {i} sums length mismatch"
+            );
+            ensure!(
+                header[72 + 48 * i..104 + 48 * i] == leaf_layout(leaf),
+                "L1 average leaf {i} layout mismatch"
             );
         }
         let mut stamped = header.clone();
@@ -349,7 +400,7 @@ impl LeafStrategy {
         rows.resize(self.regrets.len(), 0.0);
         rows.fill(0.0);
         for (z, n) in tree.nodes.iter().enumerate() {
-            if n.actor.is_none() {
+            if n.actor.is_none() || !tree.plays_street(n.street) {
                 continue;
             }
             let start = self.offsets[z];
@@ -379,7 +430,7 @@ impl LeafStrategy {
 pub(crate) const CHUNK: usize = 8;
 
 /// Values a worker's pool keeps of the buffers sized like a leaf's strategy.
-pub(crate) const LEAF_POOL: usize = 4;
+pub(crate) const LEAF_POOL: usize = 2;
 
 /// Per-depth slabs, grown to the deepest leaf tree and reused across boards and
 /// leaves and jobs via a thread-local pool. A pass walks the tree depth first,
@@ -404,7 +455,7 @@ pub(crate) struct Scratch {
     totals: Vec<Mass>,
     fresh: Vec<bool>,
     /// Relative buckets per depth, `[depth][combo]`, for the node being visited.
-    mapped: Vec<u16>,
+    mapped: Vec<u32>,
     /// The hero's own reach and live combo count per bucket, `[bucket][2]`,
     /// at the node whose updates are being written.
     bucket_reach: Vec<f64>,
@@ -414,7 +465,7 @@ pub(crate) struct Scratch {
 /// actor's reach-weighted strength distribution (with no reach, by position),
 /// crossed with the combo's class.
 #[cfg(test)]
-pub(crate) fn relative_buckets(strength: &Strength, reach: &[f64], out: &mut [u16]) {
+pub(crate) fn relative_buckets(strength: &Strength, reach: &[f64], out: &mut [u32]) {
     relative_leaf_buckets(strength, f64::INFINITY, 0, reach, None, out);
 }
 
@@ -428,7 +479,7 @@ pub(crate) fn relative_leaf_buckets(
     variant: usize,
     reach: &[f64],
     opponent: Option<&[f64]>,
-    out: &mut [u16],
+    out: &mut [u32],
 ) {
     percentile_buckets(strength, spr, variant, reach, out);
     if let Some(levels) = &strength.opponent {
@@ -447,7 +498,7 @@ fn equity_levels(
     levels: &super::cards::OpponentLevels,
     variant: usize,
     opponent: &[f64],
-    out: &mut [u16],
+    out: &mut [u32],
 ) {
     let catalog = Classes::get();
     let base = levels.levels;
@@ -476,7 +527,7 @@ fn equity_levels(
             // `disjoint` removes the combo's own weight twice; add it back
             // where the sum holds it.
             let met = all.disjoint(catalog, h) + opponent[h];
-            let old = usize::from(strength.class[h]) / levels.stride % base;
+            let old = strength.class[h] as usize / levels.stride % base;
             let level = if met > 0.0 {
                 let tied = tie.disjoint(catalog, h) + opponent[h];
                 let equity = (below.disjoint(catalog, h) + 0.5 * tied) / met;
@@ -484,11 +535,10 @@ fn equity_levels(
             } else {
                 old * n / base
             };
-            // A variant's bucket holds the base level until here, so the
-            // intermediate may leave the u16 range; the result does not.
+            // A variant's intermediate may leave the u32 range; the result does not.
             out[h] = out[h]
-                .wrapping_add((level * levels.stride) as u16)
-                .wrapping_sub((old * levels.stride) as u16);
+                .wrapping_add((level * levels.stride) as u32)
+                .wrapping_sub((old * levels.stride) as u32);
         }
         below.absorb(&tie);
     }
@@ -499,7 +549,7 @@ fn percentile_buckets(
     spr: f64,
     variant: usize,
     reach: &[f64],
-    out: &mut [u16],
+    out: &mut [u32],
 ) {
     let (n, classes, class, shift) = if variant > 0 {
         let (count, classes, shift) = strength.variants[variant - 1];
@@ -530,7 +580,7 @@ fn percentile_buckets(
             let x = (below + 0.5 * group) / total;
             let bucket = ((x * count) as usize).min(n - 1) * classes;
             for &h in &strength.order[start..end] {
-                out[h] = (bucket + usize::from(class[h])).wrapping_add_signed(shift) as u16;
+                out[h] = (bucket + class[h] as usize).wrapping_add_signed(shift) as u32;
             }
             below += group;
         }
@@ -548,7 +598,7 @@ fn percentile_buckets(
         };
         let bucket = ((x * count) as usize).min(n - 1) * classes;
         for &h in &strength.order[start..end] {
-            out[h] = (bucket + usize::from(class[h])).wrapping_add_signed(shift) as u16;
+            out[h] = (bucket + class[h] as usize).wrapping_add_signed(shift) as u32;
         }
         below += group;
     }
@@ -558,6 +608,7 @@ fn percentile_buckets(
 struct Walk<'p, 'a> {
     pass: &'p Pass<'a>,
     local: usize,
+    payoff_seat: usize,
     /// The most actions at any node of the tree: the stride of a depth's values.
     width: usize,
 }
@@ -664,6 +715,56 @@ fn settle(
     }
 }
 
+/// Evaluates an entered decision on one sampled board. `cards` contains the
+/// betting state, the public cards *before* the next card is dealt, and the
+/// sampled runout. Reaches are (hero, opponent), in combo index order, and
+/// include entries and action probabilities before the boundary. Only combos
+/// in `board.tracked(entered.street.index() - 2)` have valid reaches. Informed
+/// best response supplies no hero reach because it chooses hero actions
+/// bottom-up. `seats` contains the active hero and the seat whose utility is
+/// being measured (normally the same).
+///
+/// For each hero combo write the sum of continuation utility (chips or prize
+/// utility) times the reach of each compatible opponent combo, excluding
+/// collisions with the hero or sampled board. The continuation utility
+/// averages over actions strictly below the boundary. Write zero for hero
+/// combos colliding with the sampled board. Do not multiply by the hero
+/// reach, divide by opponent mass or board probability, or apply folded-seat
+/// weights or combo/class scaling. If `best` is present, also write values in
+/// the same units for the hero's best response knowing the sampled runout.
+pub(super) type StreetValues = fn(
+    tree: &Subtree,
+    boundary: &StreetBoundary,
+    cards: (&crate::BettingState, &[nlh::Card], &Board),
+    reach: (Option<&[f64]>, &[f64]),
+    seats: [usize; 2],
+    values: &mut [f64],
+    best: Option<&mut [f64]>,
+);
+
+#[cfg(test)]
+pub(super) fn checkdown_boundary_values(
+    tree: &Subtree,
+    boundary: &StreetBoundary,
+    (_, _, board): (&crate::BettingState, &[nlh::Card], &Board),
+    (_, opponent): (Option<&[f64]>, &[f64]),
+    [hero, payoff_seat]: [usize; 2],
+    values: &mut [f64],
+    best: Option<&mut [f64]>,
+) {
+    terminal_values(
+        board,
+        opponent,
+        &tree.nodes[boundary.terminal].payoffs,
+        payoff_seat,
+        usize::from(tree.active[0] != hero),
+        values,
+    );
+    if let Some(best) = best {
+        best.copy_from_slice(values);
+    }
+}
+
 pub(crate) struct Pass<'a> {
     pub tree: &'a Subtree,
     pub storage: &'a LeafStrategy,
@@ -686,10 +787,16 @@ pub(crate) struct Pass<'a> {
 pub(crate) struct Mapping<'a> {
     pub opponent: &'a [f64; NUM_COMBOS],
     pub own: &'a [f64; NUM_COMBOS],
-    pub rows: &'a [f64],
+    pub rows: Option<&'a [f64]>,
+    pub normalize: bool,
 }
 
 impl Scratch {
+    #[cfg(test)]
+    pub(crate) fn mapped(&self) -> &[u32] {
+        &self.mapped
+    }
+
     /// Class values of the leaf's checkdown line on one board: the control
     /// variate whose mean over all boards is the exact L0 (T2) value.
     pub(crate) fn checkdown(
@@ -716,9 +823,20 @@ impl Scratch {
         // Specialize once at the root, keeping mapping branches and slab work
         // out of the default traversal's hot loops.
         if pass.mapping.is_some() {
-            self.run::<true>(pass, updates);
+            self.run::<true>(pass, updates, pass.hero);
         } else {
-            self.run::<false>(pass, updates);
+            self.run::<false>(pass, updates, pass.hero);
+        }
+    }
+
+    /// Evaluate another seat's utility while retaining the active hero's
+    /// strategy and relative bucket mapping.
+    #[cfg(test)]
+    pub(crate) fn pass_for_payoff(&mut self, pass: &Pass<'_>, payoff_seat: usize) {
+        if pass.mapping.is_some() {
+            self.run::<true>(pass, None, payoff_seat);
+        } else {
+            self.run::<false>(pass, None, payoff_seat);
         }
     }
 
@@ -726,10 +844,12 @@ impl Scratch {
         &mut self,
         pass: &Pass<'_>,
         mut updates: Option<(&mut [f64], &mut [f64], f64)>,
+        payoff_seat: usize,
     ) {
         let walk = Walk {
             pass,
             local: usize::from(pass.tree.active[0] != pass.hero),
+            payoff_seat,
             width: pass
                 .tree
                 .nodes
@@ -740,8 +860,10 @@ impl Scratch {
                 .max(1),
         };
         // Roots are copied, child reaches and values are written before
-        // recursion/reduction, and Mass reads only board.sorted. Blocked
-        // root values are cleared below; other blocked slab entries are unused.
+        // recursion/reduction, and Mass reads only board.sorted. A node's
+        // reaches are written for the combos its street tracks
+        // (`Board::tracked`), which include those of every later street.
+        // Blocked root values are cleared below; other slab entries are unused.
         self.grow::<MAPPING>(&walk, 0);
         self.opponent[..NUM_COMBOS].copy_from_slice(pass.opponent);
         self.own[..NUM_COMBOS].copy_from_slice(pass.own);
@@ -769,6 +891,8 @@ impl Scratch {
         if self.opponent.len() < reach {
             self.opponent.resize(reach, 0.0);
             self.own.resize(reach, 0.0);
+        }
+        if self.fresh.len() <= depth {
             self.totals.resize(depth + 1, Mass::default());
             self.fresh.resize(depth + 1, false);
         }
@@ -808,7 +932,6 @@ impl Scratch {
             storage,
             rows,
             board,
-            hero,
             scale,
             auxiliary,
             ref mapping,
@@ -831,7 +954,7 @@ impl Scratch {
                 &self.totals[d],
                 slab,
                 &n.payoffs,
-                hero,
+                walk.payoff_seat,
                 local,
                 &mut self.values[out..out + NUM_COMBOS],
             );
@@ -845,12 +968,18 @@ impl Scratch {
         let mine = n.actor == Some(local);
         let k = n.children.len();
         let street = n.street.index() - 1;
+        let tracked = board.tracked(street);
         let at = depth * NUM_COMBOS;
         let relative = if let Some(strength) = &board.relative {
             let (own_slab, opponent_slab) = if MAPPING {
                 (&self.map_own, &self.map_opponent)
             } else {
                 (&self.own, &self.opponent)
+            };
+            let (own, opponent) = if MAPPING && mapping.as_ref().unwrap().rows.is_none() {
+                (0, 0)
+            } else {
+                (own, opponent)
             };
             // The actor's and the opponent's reach at the node.
             let (reach, other) = if mine {
@@ -891,33 +1020,52 @@ impl Scratch {
             } else {
                 &buckets[..]
             };
-            for &h in &board.sorted {
+            for &h in tracked {
                 slab[next + h] = slab[from + h] * rows[offset + map[h] as usize * k + a];
             }
-            if MAPPING {
-                let mapping = mapping.as_ref().unwrap();
+            if MAPPING && let Some(mapping_rows) = mapping.as_ref().unwrap().rows {
                 let (slab, from) = if mine {
                     (&mut self.map_own, own)
                 } else {
                     (&mut self.map_opponent, opponent)
                 };
-                for &h in &board.sorted {
+                for &h in tracked {
                     slab[next + h] =
-                        slab[from + h] * mapping.rows[offset + map[h] as usize * k + a];
+                        slab[from + h] * mapping_rows[offset + map[h] as usize * k + a];
+                }
+                if mapping.as_ref().unwrap().normalize {
+                    let entry: f64 = tracked.iter().map(|&h| slab[h]).sum();
+                    let total: f64 = tracked.iter().map(|&h| slab[next + h]).sum();
+                    if total > 0.0 {
+                        let factor = entry / total;
+                        for &h in tracked {
+                            slab[next + h] *= factor;
+                        }
+                    }
                 }
             }
             if !mine {
                 self.fresh[depth + 1] = false;
             }
             let reach = if mine { [opponent, next] } else { [next, own] };
-            self.visit::<MAPPING>(
-                walk,
-                updates,
-                child,
-                depth + 1,
-                reach,
-                children + a * NUM_COMBOS,
-            );
+            let out = children + a * NUM_COMBOS;
+            if let Some(boundary) = tree.boundary(child) {
+                let [opponent, own] = reach;
+                let range = out..out + NUM_COMBOS;
+                boundary.value(
+                    tree,
+                    board,
+                    (
+                        Some(&self.own[own..own + NUM_COMBOS]),
+                        &self.opponent[opponent..opponent + NUM_COMBOS],
+                    ),
+                    [walk.pass.hero, walk.payoff_seat],
+                    &mut self.values[range.clone()],
+                    auxiliary.then(|| &mut self.best[range]),
+                );
+            } else {
+                self.visit::<MAPPING>(walk, updates, child, depth + 1, reach, out);
+            }
         }
         let map = if relative {
             &self.mapped[at..at + NUM_COMBOS]
@@ -1011,17 +1159,8 @@ pub(crate) fn inputs(
 ) -> (Reused<Combos>, Reused<Combos>, Reused<Combos>) {
     let active = &tree.nodes[terminal].terminal.as_ref().unwrap().active;
     let opponent = *active.iter().find(|&&s| s != hero).unwrap();
-    let rho = |seat: usize, h: usize| {
-        let c = class(h);
-        model.weights[seat][c] * reach.pi(seat, c)
-    };
-    let folded: [f64; 169] = std::array::from_fn(|c| {
-        (0..tree.seats)
-            .filter(|s| !active.contains(s))
-            .map(|s| reach.mass(s, c))
-            .product::<f64>()
-            / Q
-    });
+    let rho = |seat: usize, h: usize| reach.range(model, seat, class(h));
+    let folded: [f64; 169] = std::array::from_fn(|c| reach.folded(tree.seats, active, hero, c) / Q);
     let mut opponent_input = Reused::take_with(&INPUTS, || Box::new([0.0; NUM_COMBOS]));
     let mut own = Reused::take_with(&INPUTS, || Box::new([0.0; NUM_COMBOS]));
     let mut scale = Reused::take_with(&INPUTS, || Box::new([0.0; NUM_COMBOS]));
@@ -1035,6 +1174,327 @@ pub(crate) fn inputs(
         scale[h] = folded[class(h)];
     }
     (opponent_input, own, scale)
+}
+
+/// What `folded_expectations` sums over the hands of the two seats left on one board.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct FoldedSums {
+    /// Per seat, its payoff times the mass of the hands.
+    pub(crate) payoffs: [f64; crate::types::MAX_SEATS],
+    /// The mass of the hands.
+    pub(crate) mass: f64,
+}
+
+impl FoldedSums {
+    /// Adds `other` as one of `boards` boards.
+    pub(crate) fn add(&mut self, other: &Self, boards: f64) {
+        for (sum, value) in self.payoffs.iter_mut().zip(other.payoffs) {
+            *sum += value / boards;
+        }
+        self.mass += other.mass / boards;
+    }
+}
+
+/// Joint active-hand expectation for every seat, before folded reach scaling.
+/// Both active reaches follow the strategy to each terminal, so the three
+/// disjoint-hand outcome masses can be shared by all folded seats.
+pub(crate) fn folded_expectations(
+    tree: &Tree,
+    model: &Model<'_>,
+    reach: &Reach,
+    storage: &LeafStrategy,
+    rows: &[f64],
+    board: &Board,
+    scratch: &mut Scratch,
+) -> FoldedSums {
+    let subtree = tree.nodes[storage.terminal]
+        .terminal
+        .as_ref()
+        .unwrap()
+        .joint()
+        .unwrap();
+    let (opponent, own, scale) = inputs(tree, model, reach, storage.terminal, subtree.active[0]);
+    let pass = Pass {
+        tree: subtree,
+        storage,
+        rows,
+        board,
+        hero: subtree.active[0],
+        opponent: &opponent,
+        own: &own,
+        scale: &scale,
+        auxiliary: false,
+        mapping: None,
+        own_reach_regret: false,
+    };
+    let walk = Walk {
+        pass: &pass,
+        local: 0,
+        payoff_seat: subtree.active[0],
+        width: 1,
+    };
+    scratch.grow::<false>(&walk, 0);
+    scratch.opponent[..NUM_COMBOS].copy_from_slice(&opponent[..]);
+    scratch.own[..NUM_COMBOS].copy_from_slice(&own[..]);
+    scratch.fresh[0] = false;
+    let mut result = FoldedSums::default();
+    scratch.folded_visit(&walk, 0, 0, [0, 0], &mut result);
+    for value in &mut result.payoffs {
+        *value /= Q;
+    }
+    result.mass /= Q;
+    result
+}
+
+impl Scratch {
+    fn folded_visit(
+        &mut self,
+        walk: &Walk<'_, '_>,
+        z: usize,
+        depth: usize,
+        [opponent, own]: [usize; 2],
+        result: &mut FoldedSums,
+    ) {
+        let pass = walk.pass;
+        let node = &pass.tree.nodes[z];
+        let board = pass.board;
+        if node.actor.is_none() {
+            self.folded_terminal(board, [opponent, own], &node.payoffs, result);
+            return;
+        }
+        self.grow::<false>(walk, depth + 1);
+        let mine = node.actor == Some(0);
+        let street = node.street.index() - 1;
+        let at = depth * NUM_COMBOS;
+        let relative = if let Some(strength) = &board.relative {
+            let (actor, other) = if mine {
+                (
+                    &self.own[own..own + NUM_COMBOS],
+                    &self.opponent[opponent..opponent + NUM_COMBOS],
+                )
+            } else {
+                (
+                    &self.opponent[opponent..opponent + NUM_COMBOS],
+                    &self.own[own..own + NUM_COMBOS],
+                )
+            };
+            relative_leaf_buckets(
+                &strength[street],
+                pass.tree.flop_spr,
+                pass.storage.variant,
+                actor,
+                Some(other),
+                &mut self.mapped[at..at + NUM_COMBOS],
+            );
+            true
+        } else {
+            false
+        };
+        let next = (depth + 1) * NUM_COMBOS;
+        let k = node.children.len();
+        let offset = pass.storage.offsets[z];
+        for (a, &child) in node.children.iter().enumerate() {
+            let map = if relative {
+                &self.mapped[at..at + NUM_COMBOS]
+            } else {
+                &board.buckets[street][..]
+            };
+            let (slab, from) = if mine {
+                (&mut self.own, own)
+            } else {
+                (&mut self.opponent, opponent)
+            };
+            for &h in board.tracked(street) {
+                slab[next + h] = slab[from + h] * pass.rows[offset + map[h] as usize * k + a];
+            }
+            if !mine {
+                self.fresh[depth + 1] = false;
+            }
+            let reach = if mine { [opponent, next] } else { [next, own] };
+            if let Some(boundary) = pass.tree.boundary(child) {
+                self.folded_terminal(
+                    board,
+                    reach,
+                    &pass.tree.nodes[boundary.terminal].payoffs,
+                    result,
+                );
+            } else {
+                self.folded_visit(walk, child, depth + 1, reach, result);
+            }
+        }
+    }
+
+    fn folded_terminal(
+        &mut self,
+        board: &Board,
+        [opponent, own]: [usize; 2],
+        payoffs: &[Vec<f64>],
+        result: &mut FoldedSums,
+    ) {
+        let catalog = Classes::get();
+        let slab = &self.opponent[opponent..opponent + NUM_COMBOS];
+        let d = opponent / NUM_COMBOS;
+        if !self.fresh[d] {
+            self.totals[d] = Mass::of(board, catalog, slab);
+            self.fresh[d] = true;
+        }
+        let total = &self.totals[d];
+        let mut outcomes = [0.0; 3];
+        if payoffs.len() == 1 {
+            for &h in &board.sorted {
+                outcomes[0] += self.own[own + h] * (total.disjoint(catalog, h) + slab[h]);
+            }
+        } else {
+            let mut lower = Mass::default();
+            for &(start, end) in &board.groups {
+                let mut equal = Mass::default();
+                for &h in &board.sorted[start..end] {
+                    equal.add(catalog, h, slab[h]);
+                }
+                for &h in &board.sorted[start..end] {
+                    let w = lower.disjoint(catalog, h);
+                    let t = equal.disjoint(catalog, h) + slab[h];
+                    let l = total.disjoint(catalog, h) + slab[h] - w - t;
+                    let weight = self.own[own + h];
+                    outcomes[0] += weight * w;
+                    outcomes[1] += weight * t;
+                    outcomes[2] += weight * l;
+                }
+                lower.absorb(&equal);
+            }
+        }
+        for (outcome, payoff) in outcomes.iter().zip(payoffs) {
+            result.mass += outcome;
+            for (value, utility) in result.payoffs.iter_mut().zip(payoff) {
+                *value += outcome * utility;
+            }
+        }
+    }
+}
+
+pub(crate) fn folded_class_values(
+    tree: &Tree,
+    model: &Model<'_>,
+    reach: &Reach,
+    terminal: usize,
+    hero: usize,
+    expected: f64,
+) -> [f64; 169] {
+    let active = &tree.nodes[terminal].terminal.as_ref().unwrap().active;
+    std::array::from_fn(|c| {
+        if model.weights[hero][c] == 0.0 {
+            return 0.0;
+        }
+        expected
+            * (0..tree.seats)
+                .filter(|&s| s != hero && !active.contains(&s))
+                .map(|s| reach.mass(s, c))
+                .product::<f64>()
+    })
+}
+
+/// A folded seat's class values at a leaf, from the sums over its boards.
+pub(crate) fn folded_seat_values(
+    tree: &Tree,
+    model: &Model<'_>,
+    reach: &Reach,
+    terminal: usize,
+    hero: usize,
+    sums: &FoldedSums,
+) -> [f64; 169] {
+    if reach.cards.is_none() {
+        return folded_class_values(tree, model, reach, terminal, hero, sums.payoffs[hero]);
+    }
+    // With `fold_cards` the reach holds the folded seat's factors for every other seat, the
+    // two left among them (`fold_cards::folded_seat`), as at a showdown without a flop
+    // (`l0::leaves::dealt_folded_values`): the payoff is the mean over the hands of the two.
+    let payoff = if sums.mass > 0.0 {
+        sums.payoffs[hero] / sums.mass
+    } else {
+        0.0
+    };
+    std::array::from_fn(|c| {
+        if model.weights[hero][c] == 0.0 {
+            return 0.0;
+        }
+        payoff * reach.others(tree.seats, hero, c)
+    })
+}
+
+pub(crate) fn folded_values_all(
+    tree: &Tree,
+    model: &Model<'_>,
+    reach: &Reach,
+    storage: &LeafStrategy,
+    rows: &[f64],
+    board: &Board,
+    scratch: &mut Scratch,
+) -> Vec<[f64; 169]> {
+    let sums = folded_expectations(tree, model, reach, storage, rows, board, scratch);
+    let active = &tree.nodes[storage.terminal]
+        .terminal
+        .as_ref()
+        .unwrap()
+        .active;
+    (0..tree.seats)
+        .map(|s| {
+            if active.contains(&s) {
+                [0.0; 169]
+            } else {
+                folded_seat_values(tree, model, reach, storage.terminal, s, &sums)
+            }
+        })
+        .collect()
+}
+
+/// Folded-seat expectation: the folded hero's cards block neither the board
+/// nor the active hands. Active hands still block each other.
+#[allow(clippy::too_many_arguments)]
+#[cfg(test)]
+pub(crate) fn folded_values(
+    tree: &Tree,
+    model: &Model<'_>,
+    reach: &Reach,
+    storage: &LeafStrategy,
+    rows: &[f64],
+    board: &Board,
+    hero: usize,
+    scratch: &mut Scratch,
+) -> [f64; 169] {
+    let z = storage.terminal;
+    let subtree = tree.nodes[z].terminal.as_ref().unwrap().joint().unwrap();
+    let active = subtree.active[0];
+    let (opponent, own, scale) = inputs(tree, model, reach, z, active);
+    let pass = Pass {
+        tree: subtree,
+        storage,
+        rows,
+        board,
+        hero: active,
+        opponent: &opponent,
+        own: &own,
+        scale: &scale,
+        auxiliary: false,
+        mapping: None,
+        own_reach_regret: false,
+    };
+    scratch.pass_for_payoff(&pass, hero);
+    let expected = board
+        .sorted
+        .iter()
+        .map(|&h| own[h] * scratch.values[h])
+        .sum::<f64>()
+        / Q;
+    std::array::from_fn(|c| {
+        if model.weights[hero][c] == 0.0 {
+            return 0.0;
+        }
+        expected
+            * (0..tree.seats)
+                .filter(|&s| s != hero && !subtree.active.contains(&s))
+                .map(|s| reach.mass(s, c))
+                .product::<f64>()
+    })
 }
 
 /// The hero's best response to the saved opponent strategy on one flop's
@@ -1116,7 +1576,7 @@ impl Informed<'_> {
         let k = n.children.len();
         let street = n.street.index() - 1;
         let offset = self.storage.offsets[z];
-        let maps: Vec<Vec<u16>> = if mine {
+        let maps: Vec<Vec<u32>> = if mine {
             Vec::new()
         } else {
             group
@@ -1158,13 +1618,32 @@ impl Informed<'_> {
                         .zip(&maps)
                         .map(|((&b, slab), map)| {
                             let mut next = vec![0.0; NUM_COMBOS];
-                            for &h in &self.boards[b].sorted {
+                            for &h in self.boards[b].tracked(street) {
                                 next[h] = slab[h] * self.rows[offset + map[h] as usize * k + a];
                             }
                             next
                         })
                         .collect()
                 };
+                if let Some(boundary) = self.tree.boundary(child) {
+                    let mut values = vec![0.0; NUM_COMBOS];
+                    let mut out = vec![0.0; NUM_COMBOS];
+                    for (&b, slab) in group.iter().zip(&child_reach) {
+                        let board = &self.boards[b];
+                        boundary.value(
+                            self.tree,
+                            board,
+                            (None, slab),
+                            [self.hero; 2],
+                            &mut values,
+                            None,
+                        );
+                        for &h in &board.sorted {
+                            out[h] += values[h];
+                        }
+                    }
+                    return out;
+                }
                 let seen = self.seen(child);
                 let mut parts: Vec<(Vec<usize>, Vec<Vec<f64>>)> = Vec::new();
                 for (i, &b) in group.iter().enumerate() {
@@ -1227,7 +1706,7 @@ pub(crate) fn discount(
     discount: &Discounts,
 ) {
     for (z, n) in tree.nodes.iter().enumerate() {
-        if n.actor.map(|i| tree.active[i]) != Some(hero) {
+        if n.actor.map(|i| tree.active[i]) != Some(hero) || !tree.plays_street(n.street) {
             continue;
         }
         let start = storage.offsets[z];

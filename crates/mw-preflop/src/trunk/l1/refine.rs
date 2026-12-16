@@ -107,7 +107,7 @@ impl BucketSource for Refined<'_> {
         self.base.count(street) * recall * self.refinement.textures(street)
     }
 
-    fn row(&self, board: &[Card]) -> [u16; NUM_COMBOS] {
+    fn row(&self, board: &[Card]) -> [u32; NUM_COMBOS] {
         let street = match board.len() {
             3 => Street::Flop,
             4 => Street::Turn,
@@ -125,21 +125,36 @@ impl BucketSource for Refined<'_> {
                 Street::Turn
             });
             for (b, &p) in row.iter_mut().zip(&before) {
-                if *b != u16::MAX {
-                    let coarse = usize::from(p) * recall / m;
-                    *b = (coarse * n + usize::from(*b)) as u16;
+                if *b != u32::MAX {
+                    let coarse = p as usize * recall / m;
+                    *b = (coarse * n + *b as usize) as u32;
                 }
             }
         }
         let texture = self.refinement.texture_of(board);
         if texture > 0 {
             let width = n * if street == Street::Flop { 1 } else { recall };
-            for b in row.iter_mut().filter(|b| **b != u16::MAX) {
-                *b = (texture * width + usize::from(*b)) as u16;
+            for b in row.iter_mut().filter(|b| **b != u32::MAX) {
+                *b = (texture * width + *b as usize) as u32;
             }
         }
         row
     }
+}
+
+/// The combos a flop or turn node of a [`Relative`] source buckets, by reach
+/// percentile and by equity against the opponent's reach.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Population {
+    /// Those sharing no card with the cards dealt so far (P2D15): a combo's
+    /// bucket at a flop or turn node is the same on every runout.
+    #[default]
+    Public,
+    /// Those live on the pass's whole five-card board, so the cards still to
+    /// come move a flop or turn node's buckets. The rule before P2D15
+    /// (2026-11-28), kept to reproduce results recorded under it.
+    Board,
 }
 
 /// Buckets by percentile within the actor's own reach at each node, ordered by
@@ -174,6 +189,8 @@ pub struct Relative<'a> {
     /// showdown equity on the board so far against the opponent's reach at
     /// the node (`BucketSource::opponent_levels`).
     pub opponent_levels: [bool; 3],
+    /// The combos a flop or turn node buckets (`BucketSource::public_cards`).
+    pub population: Population,
 }
 
 /// Parses `none` or a comma list of `flop`, `turn` and `river` into
@@ -528,6 +545,8 @@ pub enum RelativeReach {
     #[default]
     Current,
     Average,
+    Entry,
+    Reference,
 }
 
 impl BucketSource for Relative<'_> {
@@ -591,6 +610,10 @@ impl BucketSource for Relative<'_> {
             hash.update(b"relative-opponent-levels");
             hash.update(&self.opponent_levels.map(u8::from));
         }
+        if self.population == Population::Public {
+            // States written before P2D15 are those of `Population::Board`.
+            hash.update(b"relative-public-cards");
+        }
         *hash.finalize().as_bytes()
     }
 
@@ -598,12 +621,16 @@ impl BucketSource for Relative<'_> {
         self.counts[street.index() - 1] * self.classes(street)
     }
 
-    fn row(&self, board: &[Card]) -> [u16; NUM_COMBOS] {
+    fn row(&self, board: &[Card]) -> [u32; NUM_COMBOS] {
         self.strength.row(board)
     }
 
     fn relative(&self) -> bool {
         true
+    }
+
+    fn public_cards(&self) -> bool {
+        self.population == Population::Public
     }
 
     fn relative_prior(&self) -> f64 {
@@ -616,6 +643,10 @@ impl BucketSource for Relative<'_> {
 
     fn relative_average(&self) -> bool {
         self.reach == RelativeReach::Average
+    }
+
+    fn relative_reach(&self) -> RelativeReach {
+        self.reach
     }
 
     fn levels(&self) -> usize {
@@ -639,10 +670,10 @@ impl BucketSource for Relative<'_> {
         self.hand.classes(street)
     }
 
-    fn hand_class(&self, street: Street, f: &HandFeatures) -> u16 {
+    fn hand_class(&self, street: Street, f: &HandFeatures) -> u32 {
         let level = |p: f64, n: usize| ((p * n as f64) as usize).min(n - 1);
         if self.hand.category > 0 {
-            return (f.category * self.hand.category + level(f.within, self.hand.category)) as u16;
+            return (f.category * self.hand.category + level(f.within, self.hand.category)) as u32;
         }
         let draws = match self.hand.draw_levels(street) {
             (1, 1) => 0,
@@ -665,7 +696,7 @@ impl BucketSource for Relative<'_> {
         };
         let class = level(f.made, self.hand.made) * self.hand.draw_classes(street) + draws;
         let class = class * self.hand.potential + level(f.potential, self.hand.potential);
-        (class * self.hand.pair_classes() + usize::from(self.hand.pairs && f.pocket_pair)) as u16
+        (class * self.hand.pair_classes() + usize::from(self.hand.pairs && f.pocket_pair)) as u32
     }
 
     fn hand_potential(&self, street: Street) -> bool {
@@ -683,22 +714,22 @@ impl BucketSource for Relative<'_> {
         }
     }
 
-    fn flop_recall_class(&self, flop: &[Card], hole: [Card; 2], strength: u16) -> u16 {
+    fn flop_recall_class(&self, flop: &[Card], hole: [Card; 2], strength: u32) -> u32 {
         // Reuse Refined's coarse bucket scaling, but keep the original flop
         // rather than replacing it with the turn when classifying the river.
-        let level = usize::from(strength) * usize::from(self.refinement.recall)
+        let level = strength as usize * usize::from(self.refinement.recall)
             / self.strength.count(Street::Flop);
         let draw_classes = if self.hand.flop_draws { 2 } else { 1 };
         let draw = usize::from(self.hand.flop_draws && super::cards::draws(flop, hole) != 0);
-        (level * draw_classes + draw) as u16
+        (level * draw_classes + draw) as u32
     }
 
-    fn class(&self, board: &[Card], strength: u16) -> u16 {
+    fn class(&self, board: &[Card], strength: u32) -> u32 {
         let street = [Street::Flop, Street::Turn, Street::River][board.len() - 3];
-        let level = usize::from(strength) * self.levels / self.strength.count(street);
+        let level = strength as usize * self.levels / self.strength.count(street);
         let group = self.flops.map_or(0, |f| f.group(board));
         let texture = group * self.refinement.textures(street) + self.refinement.texture_of(board);
         let texture = texture * self.runout.classes(street) + self.runout.class_of(board);
-        (texture * self.levels + level) as u16
+        (texture * self.levels + level) as u32
     }
 }

@@ -1,0 +1,9 @@
+schema = "solvers.nlh/v1"
+
+[table]
+players = 6
+stack = 25
+bb_ante = 1
+
+[economics]
+kind = "cash"

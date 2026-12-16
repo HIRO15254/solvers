@@ -1,0 +1,19 @@
+tree: nodes=565064 terminals=352520 rank_tables=1176 storage=119.8 MiB (f32) / 61.5 MiB (i16) / 90.7 MiB (i16-f32avg)
+memory estimate: 619.9 MiB (f32) / 574.6 MiB (i16) / 603.7 MiB (i16-f32avg); resident 268.1 MiB (game 47.4 MiB, 16 threads x 1.8 MiB), checkpoint encoder 232.0 MiB
+storage: f32
+warning: freeze_upstream subtree memory estimate: 888852375 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=1.016e0 expl_p1=8.611e-1 nash_conv=1.877e0
+iter=      25 line={"parent":"","action":"check","node":"x","pot_bb":48.5,"reach":1.0,"exploitability":0.93872498429835,"target":0.0485}
+iter=      50 expl_p0=1.437e-1 expl_p1=1.612e-1 nash_conv=3.049e-1
+iter=      50 line={"parent":"","action":"check","node":"x","pot_bb":48.5,"reach":1.0,"exploitability":0.1524264785143572,"target":0.0485}
+iter=      72 expl_p0=5.964e-2 expl_p1=5.725e-2 nash_conv=1.169e-1
+iter=      72 line={"parent":"","action":"check","node":"x","pot_bb":48.5,"reach":1.0,"exploitability":0.05844668422068722,"target":0.0485}
+iter=      77 expl_p0=5.087e-2 expl_p1=4.476e-2 nash_conv=9.563e-2
+iter=      77 line={"parent":"","action":"check","node":"x","pot_bb":48.5,"reach":1.0,"exploitability":0.04781642524879359,"target":0.0485}
+done: iterations=77 wall=1.61s ev_p0=4.743818 ev_p1=40.828637 nash_conv=9.563e-2
+freeze_upstream scope=subtree roots=1 fallback=none
+line: parent="root" action="check" node="x" pot=48.5bb reach=1.000e0 exploitability=4.782e-2 target=4.850e-2
+note: conditional result: below "x" this solution assumes that every hand arriving at "root" takes "check"
+sol: wrote runs/e3-line/flop_4bp/x\solution.sol (15.62 MiB, 209736 blocks, mode=Full)
+process_wall_secs=2.76

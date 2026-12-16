@@ -10,6 +10,8 @@ pub struct RelockEdits {
     pub replace: bool,
     pub clear_profile: bool,
     pub freeze_upstream: Option<PathBuf>,
+    /// Set `profile.freeze_upstream.line`; requires `freeze_upstream`.
+    pub line: bool,
 }
 
 fn invalid(key: &str, message: impl Into<String>) -> SpotError {
@@ -98,6 +100,12 @@ pub fn relock_config(source_config_toml: &str, edits: &RelockEdits) -> Result<St
             }
         }
     }
+    if edits.line && edits.freeze_upstream.is_none() {
+        return Err(invalid(
+            "profile.freeze_upstream.line",
+            "line requires freeze_upstream",
+        ));
+    }
     if let Some(path) = &edits.freeze_upstream {
         let path = path.to_str().ok_or_else(|| {
             invalid(
@@ -113,6 +121,9 @@ pub fn relock_config(source_config_toml: &str, edits: &RelockEdits) -> Result<St
             .ok_or_else(|| invalid("profile", "expected table"))?;
         let mut freeze = toml_edit::InlineTable::new();
         freeze.insert("solution", Value::from(path));
+        if edits.line {
+            freeze.insert("line", Value::from(true));
+        }
         profile.insert("freeze_upstream", Item::Value(Value::InlineTable(freeze)));
     }
     let result = config.to_string();

@@ -39,11 +39,34 @@ pub struct State {
     pub(super) regression: Vec<Moments>,
     pub(super) timings: Timings,
     pub(super) checkpoints: Vec<Checkpoint>,
+    pub(super) flop_tables: Option<Vec<Option<crate::trunk::l0::three::ThreeTable>>>,
 }
 
 impl State {
     pub fn iteration(&self) -> u64 {
         self.iteration
+    }
+
+    /// Reconstruct the same average profile used at a solve checkpoint.
+    pub fn average(&self, tree: &Tree, model: &Model<'_>) -> Profile {
+        if self.iteration == 0 {
+            self.profile.clone()
+        } else {
+            crate::trunk::l0::solve::average_profile(tree, &self.sums, model)
+        }
+    }
+
+    /// Install the frozen flop tables without running the provider.
+    pub(crate) fn restore_flop_tables(&mut self, tree: &Tree) -> Result<()> {
+        if let Some(tables) = self.flop_tables.take() {
+            tree.solve_values().unwrap().set_tables(tables)?;
+        }
+        Ok(())
+    }
+
+    /// Borrow the saved postflop strategy accumulators.
+    pub fn postflop(&self) -> &Strategies {
+        &self.postflop
     }
 }
 
@@ -72,9 +95,19 @@ pub(super) fn identity(
 ) -> Result<[u8; 32]> {
     // Stop bounds may be extended without changing the iteration sequence.
     options.trunk.iterations = 0;
+    options.trunk.target_nash_conv = None;
     options.max_seconds = None;
     options.stop_file = None;
     let mut hash = blake3::Hasher::new();
+    use super::tree::StreetProvider::Joint;
+    hash.update(b"flop-values.v1;turn=");
+    hash.update(Joint.identity());
+    hash.update(b";river=");
+    hash.update(Joint.identity());
+    hash.update(&serde_json::to_vec(&tree.flop_values())?);
+    if let Some(solve) = tree.solve_values() {
+        hash.update(&serde_json::to_vec(solve.options())?);
+    }
     hash.update(&tree.game_fingerprint);
     hash.update(&serde_json::to_vec(&options)?);
     if let Some(subset) = options.l1_flop_subset {
@@ -97,6 +130,28 @@ pub(super) fn identity(
         }
     }
     hash.update(&source.state_identity());
+    if matches!(
+        source.relative_reach(),
+        super::RelativeReach::Entry | super::RelativeReach::Reference
+    ) {
+        hash.update(&[match source.relative_reach() {
+            super::RelativeReach::Entry => 1,
+            super::RelativeReach::Reference => 2,
+            _ => unreachable!(),
+        }]);
+        if let Some(profile) = options.l1_relative_entry_profile {
+            for value in profile.rows.iter().flatten() {
+                hash.update(&value.to_le_bytes());
+            }
+        }
+        if let Some(reference) = options.l1_relative_reference {
+            for leaf in &reference.leaves {
+                for value in &leaf.sums {
+                    hash.update(&value.to_le_bytes());
+                }
+            }
+        }
+    }
     hash.update(&model.tables().state_identity());
     let m = model.evaluation_options();
     hash.update(&postcard::to_allocvec(&(
@@ -106,6 +161,15 @@ pub(super) fn identity(
     ))?);
     #[cfg(test)]
     hash.update(&[u8::from(m.sample_three_way)]);
+    if m.fold_cards {
+        hash.update(b"fold_cards");
+    }
+    if m.disjoint_hands {
+        hash.update(b"disjoint_hands");
+    }
+    if m.board_cards {
+        hash.update(b"board_cards");
+    }
     for w in model.weights() {
         for x in w {
             hash.update(&x.to_le_bytes());
@@ -135,6 +199,19 @@ pub(super) fn identity(
             &l.offsets,
             l.sums.len(),
         ))?);
+        let subtree = tree.nodes[l.terminal]
+            .terminal
+            .as_ref()
+            .unwrap()
+            .joint()
+            .unwrap();
+        let [turn, river] = subtree.street_providers;
+        if [turn, river] != [Joint; 2] {
+            hash.update(b";street-providers.v1;turn=");
+            hash.update(turn.identity());
+            hash.update(b";river=");
+            hash.update(river.identity());
+        }
     }
     Ok(*hash.finalize().as_bytes())
 }
@@ -186,6 +263,11 @@ impl StateRef<'_> {
                 put(&x.to_le_bytes())?;
             }
         }
+        if let Some(solve) = self.tree.solve_values() {
+            let cache = solve.encode_state()?;
+            put(&(cache.len() as u64).to_le_bytes())?;
+            put(&cache)?;
+        }
         let metadata = postcard::to_allocvec(&(
             &self.timings.trunk,
             [
@@ -201,6 +283,21 @@ impl StateRef<'_> {
         out.flush()?;
         Ok(())
     }
+}
+
+/// Read the fixed state header for admission checks. Full state authentication
+/// remains the responsibility of `read_state` before the state is used.
+pub fn peek_iteration(input: &mut impl Read) -> Result<u64> {
+    let mut header = [0u8; 84];
+    input
+        .read_exact(&mut header)
+        .context("truncated L1 state header")?;
+    ensure!(&header[..8] == b"P2L1STA1", "wrong L1 state magic");
+    ensure!(
+        u32::from_le_bytes(header[8..12].try_into()?) == 1,
+        "unsupported L1 state version"
+    );
+    Ok(u64::from_le_bytes(header[76..84].try_into()?))
 }
 
 /// Decode and validate into private storage; no running state is modified on
@@ -274,6 +371,7 @@ pub fn read_state(
         let mut r = Reach {
             pi: vec![0.0; tree.seats * 169],
             mass: vec![0.0; tree.seats * 169],
+            cards: None,
         };
         for x in r.pi.iter_mut().chain(&mut r.mass) {
             *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
@@ -298,6 +396,18 @@ pub fn read_state(
             *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
         }
     }
+    let flop_tables = if let Some(solve) = tree.solve_values() {
+        let len = u64::from_le_bytes(get(&mut input, &mut hash)?);
+        ensure!(len <= 64 * 1024 * 1024, "invalid leaf3 state cache length");
+        let mut bytes = vec![0; len as usize];
+        input
+            .read_exact(&mut bytes)
+            .context("truncated leaf3 state cache")?;
+        hash.update(&bytes);
+        Some(solve.decode_state(&bytes)?)
+    } else {
+        None
+    };
     let len = u64::from_le_bytes(get(&mut input, &mut hash)?);
     // Read in bounded chunks so a corrupt length cannot cause a giant allocation.
     let mut metadata = Vec::new();
@@ -354,6 +464,7 @@ pub fn read_state(
         regression,
         timings,
         checkpoints,
+        flop_tables,
     })
 }
 

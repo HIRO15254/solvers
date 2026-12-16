@@ -1,0 +1,41 @@
+# Six-max asymmetric-stack tournament ICM benchmark; use --leaf-model l1.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 6
+bb_ante = 1
+
+[table.stacks]
+UTG = 60
+HJ = 40
+CO = 25
+BTN = 20
+SB = 15
+BB = 10
+
+[economics]
+kind = "tournament"
+payouts = [40, 25, 15, 10, 6, 4]
+
+[tree]
+script = '''
+preflop when unopened { replace raise [2.5x] remove call }
+preflop when !unopened { remove raise }
+flop, turn, river when unopened { replace bet [50%] }
+flop, turn, river when !unopened { remove raise }
+'''
+
+[solver]
+kind = "range-vector"
+
+[solver.abstraction]
+kind = "ehs2-percentile"
+
+[solver.abstraction.buckets]
+flop = 32
+turn = 32
+river = 32
+
+[run]
+threads = 8
+memory = "4GiB"

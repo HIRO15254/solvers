@@ -2,7 +2,7 @@
 use anyhow::{Context, Result, bail};
 use mw_preflop::trunk::{
     classes::Classes,
-    tables::{DEFAULT_T3_SAMPLES, HuShowdownTable, ThreeWayTable},
+    tables::{DEFAULT_T3_SAMPLES, HuShowdownTable, OpponentDeal, ThreeWayTable},
 };
 use std::{
     io::{BufWriter, Write},
@@ -14,13 +14,14 @@ fn main() -> Result<()> {
     let mut dir = PathBuf::from(".cache/p2-trunk");
     let mut samples = DEFAULT_T3_SAMPLES;
     let mut seed = 0;
+    let mut deal = OpponentDeal::Independent;
     let mut export_t2 = None;
     let mut export_classes = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--help" {
             println!(
-                "trunk_tables [--dir PATH] [--t3-samples N] [--seed U64] [--export-t2 CSV] [--export-classes CSV]"
+                "trunk_tables [--dir PATH] [--t3-samples N] [--seed U64] [--t3-deal independent|disjoint (disjoint: the two opponents share no card, for --disjoint-hands)] [--export-t2 CSV] [--export-classes CSV]"
             );
             return Ok(());
         }
@@ -31,6 +32,13 @@ fn main() -> Result<()> {
             "--dir" => dir = value.into(),
             "--t3-samples" => samples = value.parse()?,
             "--seed" => seed = value.parse()?,
+            "--t3-deal" => {
+                deal = match value.as_str() {
+                    "independent" => OpponentDeal::Independent,
+                    "disjoint" => OpponentDeal::Disjoint,
+                    _ => bail!("--t3-deal must be independent or disjoint"),
+                }
+            }
             "--export-t2" => export_t2 = Some(PathBuf::from(value)),
             "--export-classes" => export_classes = Some(PathBuf::from(value)),
             _ => bail!("unknown argument {arg}"),
@@ -88,7 +96,7 @@ fn main() -> Result<()> {
         file.flush()?;
     }
     let start = Instant::now();
-    let t3 = ThreeWayTable::load_or_build(&dir, samples, seed)?;
+    let t3 = ThreeWayTable::load_or_build_dealt(&dir, samples, seed, deal)?;
     println!(
         "T3 build/load: {:.3}s; payload {} bytes; BLAKE3 {}",
         start.elapsed().as_secs_f64(),

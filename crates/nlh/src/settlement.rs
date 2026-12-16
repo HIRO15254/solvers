@@ -440,6 +440,7 @@ mod tests {
             big_blind: MwChips(1_000),
             street: Street::River,
             street_active_players: [non_folded; 4],
+            flop_players: non_folded,
             to_act: None,
             bet_to_match: MwChips::ZERO,
             last_full_raise: MwChips(1_000),

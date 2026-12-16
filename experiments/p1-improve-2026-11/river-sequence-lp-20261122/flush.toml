@@ -1,0 +1,36 @@
+# Synthetic flush-completing river. Both players have value and bluff candidates.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 2
+stack = 16
+
+[economics]
+kind = "cash"
+
+[spot]
+line = "BTN r2.5, BB c / BB x, BTN x / BB x, BTN x"
+board = "Qs Jh 8h 3c 2h"
+
+[ranges]
+BB = "Ah9h,Kh9h,9h7h,7h6h,Tc9c,Td9d:0.7,Ts9s:0.65,QhQc,8s8d:0.65,JcJs:0.75,3h3s,2c2s,KdQd,KcQc:0.7,QcJc,QdTd:0.65,JcTc:0.8,9s9d,6c5c:0.7,6s5s:0.55,As4s:0.35,Ad4d:0.25,Th6h:0.5"
+BTN = "AhKh,AhTh,KhTh,Th9h,9h6h:0.55,Tc9c:0.8,Td9d,QcQd,JsJd,8c8h,8c8s:0.75,AcAd,AhAs:0.55,KcKd:0.7,AcQc,AdQd,KcQc,KdQd:0.65,QcTc:0.6,AsJs,QhTh:0.7,7c6c:0.4,7s6s:0.6,5c5d:0.35,Ad5d:0.4,As5s:0.5"
+
+[tree]
+script = '''river { replace bet [40%, 100%] replace raise [a] }'''
+
+[solver]
+storage = "f32"
+cfr_precision = "f32"
+iso_merging = false
+
+[solver.algorithm]
+schedule = "dcfr"
+
+[solver.stop]
+max_iterations = 40000
+check_every = 10
+
+[run]
+threads = 1
+memory = "512MiB"

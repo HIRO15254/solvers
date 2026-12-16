@@ -82,7 +82,8 @@ pub fn error_exit_code(error: &anyhow::Error) -> i32 {
     }
     #[cfg(feature = "p2")]
     if error.chain().any(|cause| {
-        cause.is::<mw_preflop::prepare::ResourceLimitError>()
+        cause.is::<mw_preflop::trunk_run::ResourceLimit>()
+            || cause.is::<mw_preflop::prepare::ResourceLimitError>()
             || matches!(
                 cause.downcast_ref::<mw_preflop::TreeError>(),
                 Some(
@@ -371,6 +372,12 @@ enum Command {
         /// Freeze upstream actions to the source solution.
         #[arg(long)]
         freeze_upstream: bool,
+        /// Re-solve only the line below a lock that gives every hand one action:
+        /// stop on that line's exploitability, with %pot relative to the pot at
+        /// the line node. The result assumes every hand arriving at the locked
+        /// node takes the locked action.
+        #[arg(long, requires = "freeze_upstream")]
+        line: bool,
     },
     /// Solve the game described by a TOML config file.
     Solve {
@@ -386,7 +393,7 @@ enum Command {
         #[cfg_attr(
             feature = "p2",
             arg(
-                help = "Override memory (heads-up postflop auto: 80% physical RAM; preflop auto: 6GiB)."
+                help = "Override memory (auto: 80% physical RAM; preflop range-vector/single-hand auto: 6GiB)."
             )
         )]
         #[arg(long)]
@@ -419,14 +426,18 @@ enum Command {
         /// Override the cumulative solve-time limit.
         #[arg(long)]
         max_time: Option<String>,
+        /// Override the trunk iteration ceiling.
+        #[cfg(feature = "p2")]
+        #[arg(long)]
+        max_iterations: Option<u64>,
         /// Override the total sweep ceiling.
         #[cfg(feature = "p2")]
         #[arg(long)]
         max_sweeps: Option<u64>,
-        /// Override the measured-deviation stop target.
+        /// Override the P2 stop target (unit string for trunk, number for legacy).
         #[cfg(feature = "p2")]
         #[arg(long)]
-        stop_target: Option<f64>,
+        stop_target: Option<String>,
         /// Override samples per stopping evaluation.
         #[cfg(feature = "p2")]
         #[arg(long)]
@@ -479,14 +490,18 @@ enum Command {
         actor: Option<String>,
         #[cfg(feature = "p2")]
         /// Samples for on-demand EV/CI evaluation.
-        #[arg(long, default_value_t = 4096)]
-        samples: u64,
+        #[arg(long)]
+        samples: Option<u64>,
         #[cfg(feature = "p2")]
-        #[arg(long, default_value_t = 1)]
-        seed: u64,
+        /// Number of evaluation boards for trunk EV.
+        #[arg(long)]
+        eval_boards: Option<usize>,
         #[cfg(feature = "p2")]
-        #[arg(long = "br-traversals", default_value_t = 20_000)]
-        br_traversals: u64,
+        #[arg(long)]
+        seed: Option<u64>,
+        #[cfg(feature = "p2")]
+        #[arg(long = "br-traversals")]
+        br_traversals: Option<u64>,
         /// Overrides the config's iteration limit (live solve only).
         #[arg(long)]
         iterations: Option<u64>,
@@ -507,15 +522,18 @@ enum Command {
         river_target: Option<f64>,
     },
     #[cfg(feature = "p2")]
-    /// Re-evaluate a formal `.mwsol` average profile with trained deviations.
+    /// Re-evaluate a saved preflop average profile.
     Evaluate {
         solution: std::path::PathBuf,
-        #[arg(long, default_value_t = 4096)]
-        samples: u64,
-        #[arg(long, default_value_t = 1)]
-        seed: u64,
-        #[arg(long = "br-traversals", default_value_t = 20_000)]
-        br_traversals: u64,
+        #[arg(long)]
+        samples: Option<u64>,
+        /// Number of evaluation boards for trunk.
+        #[arg(long)]
+        eval_boards: Option<usize>,
+        #[arg(long)]
+        seed: Option<u64>,
+        #[arg(long = "br-traversals")]
+        br_traversals: Option<u64>,
     },
     /// Export a JSON/CSV view, or a heads-up postflop lock TOML fragment, from an artifact.
     Export {
@@ -717,6 +735,7 @@ pub fn main_impl() -> Result<()> {
             replace,
             clear_profile,
             freeze_upstream,
+            line,
         } => relock::run(relock::Args {
             source,
             out,
@@ -730,6 +749,7 @@ pub fn main_impl() -> Result<()> {
             replace,
             clear_profile,
             freeze_upstream,
+            line,
         }),
         Command::Solve {
             config,
@@ -751,6 +771,8 @@ pub fn main_impl() -> Result<()> {
             memory,
             max_time,
             #[cfg(feature = "p2")]
+            max_iterations,
+            #[cfg(feature = "p2")]
             max_sweeps,
             #[cfg(feature = "p2")]
             stop_target,
@@ -768,6 +790,16 @@ pub fn main_impl() -> Result<()> {
             {
                 #[cfg(feature = "p2")]
                 {
+                    max_iterations
+                }
+                #[cfg(not(feature = "p2"))]
+                {
+                    None
+                }
+            },
+            {
+                #[cfg(feature = "p2")]
+                {
                     max_sweeps
                 }
                 #[cfg(not(feature = "p2"))]
@@ -778,7 +810,7 @@ pub fn main_impl() -> Result<()> {
             {
                 #[cfg(feature = "p2")]
                 {
-                    stop_target
+                    stop_target.as_deref()
                 }
                 #[cfg(not(feature = "p2"))]
                 {
@@ -825,6 +857,8 @@ pub fn main_impl() -> Result<()> {
             #[cfg(feature = "p2")]
             samples,
             #[cfg(feature = "p2")]
+            eval_boards,
+            #[cfg(feature = "p2")]
             seed,
             #[cfg(feature = "p2")]
             br_traversals,
@@ -839,7 +873,8 @@ pub fn main_impl() -> Result<()> {
             }
             match (config, sol) {
                 (Some(config), None)
-                    if config.extension().is_some_and(|value| value == "mwsol") =>
+                    if config.is_dir()
+                        || config.extension().is_some_and(|value| value == "mwsol") =>
                 {
                     #[cfg(feature = "p2")]
                     {
@@ -851,6 +886,7 @@ pub fn main_impl() -> Result<()> {
                             samples,
                             seed,
                             br_traversals,
+                            eval_boards,
                         )
                     }
                     #[cfg(not(feature = "p2"))]
@@ -868,11 +904,12 @@ pub fn main_impl() -> Result<()> {
         Command::Evaluate {
             solution,
             samples,
+            eval_boards,
             seed,
             br_traversals,
         } => {
             nlh_v1::require_current_artifact(&solution)?;
-            multiway_artifact::evaluate(&solution, samples, seed, br_traversals)
+            multiway_artifact::evaluate(&solution, samples, seed, br_traversals, eval_boards)
         }
         Command::Export {
             solution,

@@ -268,6 +268,55 @@ pub struct Summary {
     /// Normalized profile input from the solution's embedded configuration.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile_config: Option<Box<toml::Value>>,
+    /// Present for `freeze_upstream.line` solutions only: strategies and
+    /// values below each line are conditional on every hand arriving at
+    /// `parent` taking `action`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conditional_lines: Option<Vec<ConditionalLine>>,
+}
+
+/// One line of a `freeze_upstream.line` solution (NL8).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ConditionalLine {
+    /// History of the locked node.
+    pub parent: String,
+    /// The locked action as written in the lock; absent for a per-combo lock.
+    pub action: Option<String>,
+}
+
+/// The lines a `freeze_upstream.line` solution is conditional on, from its
+/// normalized `[profile]` table and resolved profile. `None` for every other
+/// solution. A line solve admits no other profile entry than its line locks.
+pub fn conditional_lines(
+    profile_config: &toml::Value,
+    profile: &crate::run::ProfileReport,
+) -> Option<Vec<ConditionalLine>> {
+    let config = profile_config.get("profile").unwrap_or(profile_config);
+    if config.get("freeze_upstream")?.get("line")?.as_bool() != Some(true) {
+        return None;
+    }
+    let locks = config.get("lock").and_then(toml::Value::as_array);
+    Some(
+        profile
+            .summary
+            .resolved_nodes
+            .iter()
+            .filter(|node| matches!(node.kind, crate::profile::ResolvedNodeKind::Lock))
+            .map(|node| ConditionalLine {
+                parent: node.history.clone(),
+                action: node
+                    .entry
+                    .and_then(|entry| locks?.get(entry)?.get("strategy")?.as_table())
+                    .and_then(|strategy| {
+                        strategy.iter().find_map(|(action, probability)| {
+                            let one = probability.as_float() == Some(1.0)
+                                || probability.as_integer() == Some(1);
+                            one.then(|| action.clone())
+                        })
+                    }),
+            })
+            .collect(),
+    )
 }
 
 fn summary(metadata: &SolMetadata, profile: Option<&crate::run::ProfileReport>) -> Result<Summary> {
@@ -308,6 +357,10 @@ fn summary(metadata: &SolMetadata, profile: Option<&crate::run::ProfileReport>) 
         },
         nodes: metadata.tree_nodes as usize,
         stored_nodes: metadata.stored_nodes as usize,
+        conditional_lines: profile_config
+            .as_deref()
+            .zip(profile)
+            .and_then(|(config, profile)| conditional_lines(config, profile)),
         profile: profile.cloned().map(Box::new),
         profile_config,
     })

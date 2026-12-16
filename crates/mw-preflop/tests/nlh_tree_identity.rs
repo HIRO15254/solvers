@@ -14,14 +14,16 @@ fn lowered(raw: &str) -> mw_preflop::input::Lowered {
 }
 
 /// Hash integer public states and their ordered action menus; no private-card
-/// sampling or floating-point solver output is included. Cache keys compare
-/// complete states, so a hash collision cannot skip a differing suffix.
+/// sampling or floating-point solver output is included. These legacy fixtures
+/// do not use the `flop_players` selector, so omit it from their state digest.
 fn walk(
-    state: BettingState,
+    mut state: BettingState,
     betting: &BettingConfig,
     cache: &mut HashMap<Vec<u8>, (u64, [u8; 32])>,
 ) -> (u64, [u8; 32]) {
+    let flop_players = std::mem::take(&mut state.flop_players);
     let key = postcard::to_stdvec(&state).unwrap();
+    state.flop_players = flop_players;
     if let Some(identity) = cache.get(&key) {
         return *identity;
     }

@@ -1,0 +1,57 @@
+{
+  "configHash": "f567e6d752c14ce5c5490a173e576c659910129ed495dc4bc53b919cb519323a",
+  "configSchema": "solvers.nlh/v1",
+  "evP0": -4.890602862368112,
+  "evP1": 49.390606735360656,
+  "explP0": 0.02037485554430063,
+  "explP1": 0.10934307240483321,
+  "gameKind": "hu-postflop",
+  "iterations": 89,
+  "kind": "hu-postflop",
+  "nashConv": 0.12971792794913384,
+  "profile": {
+    "conditional": true,
+    "fallback_reason": null,
+    "frequencies": [],
+    "frozen_nodes": [],
+    "general_sum": false,
+    "lines": [
+      {
+        "action": "bet 18.43",
+        "exploitability": 0.06485896397456692,
+        "node": "r18.43",
+        "parent": "",
+        "pot_bb": 66.93,
+        "reach": 1.0,
+        "target": 0.06693
+      }
+    ],
+    "solve_scope": "subtree",
+    "subtree_roots": 1,
+    "summary": {
+      "iso_restricted": false,
+      "matched_hands": 41,
+      "matched_nodes": 1,
+      "resolved_nodes": [
+        {
+          "confidence": 1.0,
+          "entry": 0,
+          "history": "",
+          "kind": "lock",
+          "node": 0,
+          "partial": false
+        }
+      ],
+      "selectors": [
+        {
+          "kind": "lock",
+          "matched_hands": 41,
+          "matched_nodes": 1,
+          "node": "root"
+        }
+      ]
+    }
+  },
+  "utilityUnit": "BB",
+  "wallSecs": 0.552737
+}

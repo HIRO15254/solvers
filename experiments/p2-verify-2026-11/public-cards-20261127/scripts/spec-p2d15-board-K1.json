@@ -1,0 +1,19 @@
+{
+ "lines": [
+  "4bet:5"
+ ],
+ "variants": [
+  {
+   "name": "s0",
+   "threads": 4,
+   "train_flags": [
+    "--l1-relative-population",
+    "board"
+   ],
+   "diag_flags": [
+    "--l1-relative-population",
+    "board"
+   ]
+  }
+ ]
+}

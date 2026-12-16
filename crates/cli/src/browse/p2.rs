@@ -203,12 +203,31 @@ fn command(solution: &Solution, current: &mut usize, line: &str, color: bool) ->
         }
         "ev" => {
             if let Some(sweeps) = solution.sweeps {
+                let counter = if solution.is_trunk {
+                    "iterations"
+                } else {
+                    "sweeps"
+                };
                 println!(
-                    "saved artifact: sweeps={sweeps}; stop={}",
+                    "saved artifact: {counter}={sweeps}; stop={}",
                     solution.stop_status.as_deref().unwrap_or("unknown")
                 );
             }
-            if solution.ev.is_empty() {
+            if let Some(evaluation) = &solution.trunk_evaluation {
+                println!(
+                    "saved root summary ({}; not per-node EV)",
+                    solution.ev_unit.unwrap_or("unknown units")
+                );
+                for e in &evaluation.seats {
+                    println!(
+                        "{}: profile EV {}; gain {}",
+                        seat(solution, e.seat),
+                        e.value,
+                        e.gain
+                    );
+                }
+                println!("NashConv: {}", evaluation.nash_conv);
+            } else if solution.ev.is_empty() {
                 println!("EV: not available");
             } else {
                 println!(

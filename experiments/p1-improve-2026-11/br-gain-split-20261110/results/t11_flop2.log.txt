@@ -1,0 +1,25 @@
+iter    10  avg  36.2894%
+iter    20  avg  11.4855%
+iter    30  avg   4.9766%
+iter    40  avg   2.9026%
+iter    50  avg   1.8296%
+iter    60  avg   1.2504%
+iter    70  avg   0.8841%
+iter    80  avg   0.6647%
+iter    90  avg   0.5183%
+iter   100  avg   0.4449%
+iter   110  avg   0.3942%
+iter   120  avg   0.3510%
+iter   130  avg   0.3092%
+iter   140  avg   0.2656%
+  br split: parts 0.076866974 / 0.042639356 BB, reported 0.076866880 / 0.042639304 BB (0.2s)
+iter   150  avg   0.2238%
+iter   160  avg   0.1967%
+iter   170  avg   0.1701%
+iter   180  avg   0.1506%
+iter   190  avg   0.1340%
+iter   200  avg   0.1192%
+iter   210  avg   0.1072%
+iter   220  avg   0.0967%
+  br split: parts 0.026657145 / 0.016845221 BB, reported 0.026657093 / 0.016845263 BB (0.1s)
+{"config":"experiments/p1-improve-2026-11/configs/t11_flop2.toml","iterations":220,"reached01":220,"reached03":140,"stepSecs":11.322968099999997,"wallSecs":13.0804211}

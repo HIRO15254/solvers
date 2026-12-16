@@ -1,6 +1,6 @@
 # 製品定義: NLH HU Postflop Solver / NLH Multiway Preflop Solver
 
-更新: **2026-10-28**。本書は製品の目的・範囲・品質・到達段階の正本である。
+更新: **2026-12-10**。本書は製品の目的・範囲・品質・到達段階の正本である。
 
 2026-10-04の利用者決定により、旧ロードマップ（全variant対応・ML高速近似・Nodelock/相手profile、R0〜R7）を
 破棄し、本リポジトリを**共通のInput形式を共有する2製品**として再構築する。旧状態はgit tag
@@ -19,10 +19,11 @@
 | D2 | 既存コードは2製品を前提とした新構成へ再構築する。検証済みの部品だけをレビューして移植し、それ以外はmainから削除する。旧状態はgit tagで残す |
 | D3 | 共通Inputは、卓構成（人数・position・stack・blind/ante）、経済条件（rake/ICM）、range、ベット木の文法、単位（BB）を共有するゲーム記述とする。P1の開始局面はPreflop lineとboardで指定し、pot・stack・aggressorを導出する。P2の解からP1の入力を生成する製品間連携を持つ |
 | D4 | 旧目標のうち **ICM（トーナメント）** と **GUI/daemon** を引き継ぐ。Nodelock、相手profile、ML高速近似、他variant、Multiway Postflop、PKOは対象外（Nodelockと相手profileはD8でP1に限り対象へ戻した） |
-| D5 | **P2の計算方式と出力品質の保証は未決定**とし、網羅的な調査と実験で決める |
+| D5 | P2はPreflop trunkとPostflop leaf modelを用いる。品質の保証は別途検証し、方式の選択を全spotの品質認定と混同しない（[再設計計画](plans/p2-method-redesign.jp.md)） |
 | D6 | 共通Inputの細部（停止目標・木の既定、lineの表記、straddle、旧configの変換、P1のメモリ上限）は[Input規範](nlh-input-v1.jp.md)付録Aの決定に従う |
 | D7 | （2026-10-13）最初の配布はP1だけをOSS（MIT OR Apache-2.0）としてGitHub Releaseで公開する。対象はWindows・Linux・macOSのビルド済みbinary（`solvers`・`solversd`・Web GUI）で、installerは作らない。P2とderiveは配布物に含めない。リポジトリからP2を削除するものではない。手順は[配布計画](plans/release-v0.1.jp.md) |
 | D8 | （2026-10-28）P1に限り **Nodelock** と **相手profile** を対象へ戻す。combo単位・hand category単位のlock（全体・部分・ソフト）、action価値へのincentive、集計頻度の目標を提供する。配布v0.1.0には含めず、後の配布（配布v0.2.0）で含める。決定と段階は[P1 Nodelock・相手profile計画](plans/p1-nodelock.jp.md) |
+| D9 | （2026-12-10）P2とderiveを配布に含める。範囲は広く取り、2〜9人の卓、3人以上が残るflopの扱いの直し（[P2方式の再設計計画](plans/p2-method-redesign.jp.md)のP2D2の改訂）、旧方式の削除を済ませてから出す。D7の「P2とderiveは配布物に含めない」は、この配布には当てはめない。v0.1.0・v0.2.0の範囲は変えない。決定と手順は[P2を含む配布の計画](plans/release-preflop.jp.md) |
 
 対象外とした項目は、新しい利用者決定なしに設計・実装へ戻さない。
 
@@ -31,7 +32,7 @@
 ```mermaid
 flowchart LR
     I["共通Input solvers.nlh/v1<br/>table / economics / spot / ranges / tree"] --> R{"spotから製品を決定"}
-    R -->|"Preflop root"| P2["P2: Multiway Preflop<br/>近似解（方式は調査で決定）"]
+    R -->|"Preflop root"| P2["P2: Multiway Preflop<br/>trunkとleaf modelによる近似解"]
     R -->|"line + board、2人が残る"| P1["P1: HU Postflop<br/>厳密vector CFR"]
     P2 -->|"derive: line + boardのrangeを生成"| I
     P1 --> A["run directory・成果物"]
@@ -105,33 +106,23 @@ chipEVでは全seatの和が `開始pot − E[rake]` になる。P2のPreflop ro
 
 **目的**: 2〜9人のNLH卓について、Postflopを内部で近似しながらPreflop戦略を計算する。cashとtournament ICMを扱う。
 
-**計算方式と出力品質の保証は未決定（D5）。** 既存研究・既存solverの方式と品質指標の網羅的な調査と、
-比較実験によって決める（S4）。それまでは旧実装を**暫定方式**とし、S1では計算結果を変えずに移植する。
-下表の「計算」と品質節の停止判定は暫定方式の説明であり、製品の確定仕様ではない。
-2026-10-06に、Preflopの全分岐を決定的に辿るtrunk、差し替え可能なleaf model、モデル内の厳密なseat別最適応答利得を
-候補の方式とし、利用者決定（P2D1〜P2D8）と段階を[P2方式の再設計計画](plans/p2-method-redesign.jp.md)に置いた。
-D5はS4-1の実験結果を見て確定させる。
+既定方式はPreflop trunkとPostflop leaf modelである。旧External-Sampling MCCFRは明示指定で併存する。方式の詳細と品質上の制約は[P2規範](mw-preflop.jp.md)を参照する。
 
 | 項目 | 内容 |
 |---|---|
-| 計算（暫定） | External-Sampling MCCFR（range-vector）。Preflopは169 class、PostflopはEHS² percentile bucketとcurrent-street recall。public treeとpolicy arenaを開始前に全列挙・確保する |
+| 計算 | L0 Preflop DCFRとL1 heads-up Postflop leaf。Preflopは169 class、leafはcard abstractionを使う |
 | 経済 | cash chipEV（rakeあり/なし、side pot）、tournament ICM（卓＋卓外field、最大10,000人） |
-| 入力 | 共通Input。spotはPreflop root（v1）。rangeは省略時random。`[solver]`は暫定方式の設定 |
+| 入力 | 共通Input。spotはPreflop root（v1）。rangeは省略時random。`[solver]`で方式とleafを設定 |
 | 出力 | Preflopの全nodeの平均戦略（169 class）、停止評価のmetrics、export、P1へのderive |
 | 対象外 | Postflop戦略の提供（P1へderiveする）、Multiway Postflop、ML近似 |
 
 ### 品質
 
-何を測り、何を保証し、いつ止めるかは調査と実験で決める（D5）。候補の主指標は、leaf modelを含むモデルの中の
-seat別最適応答利得`g_i`と`NashConv = Σ g_i`であり、S4-1で妥当性を確かめる（P2D1）。暫定方式の性質は次のとおり。
+主指標はPostflop平均戦略を固定したPreflop逸脱のseat別利得`g_i`と`NashConv = Σ g_i`である。停止目標は`NashConv / 2`に適用するが、一般和では零和exploitabilityと呼ばない。held/auxiliary指標は補助である。
 
-- 3人以上の結果はregret最小化による近似であり、Nash/GTO保証をしない。2人でもcard abstractionを含むため、
-  元ゲームの厳密解とは扱わない。
-- 停止判定は、学習用と分離した評価乱数でtrained deviatorのseat別利得を評価し、95% CI上限がtarget以下と
-  なる確認を連続で満たすこと。これは有限のdeviator候補に対する近似であり、exploitabilityの上界ではない。
-- 既知の未解決事項（旧品質判断から引き継ぐ）: 弱いdeviatorで得た小さな利得を収束の証拠にできない。
-  `.mwsol`のPreflop-only規範とwriterの出力範囲が一致していない。全Preflopの戦略品質は認定されていない。
-- 正当性の根拠: 小ゲームでの厳密BR、GTO Wizard Preflop参照との比較（既存の参照test）。
+- 3人以上の結果は近似でありNash/GTO保証はない。2人でもcard abstractionを含むため元ゲームの厳密解とは扱わない。
+- 抽象化、有限tree、samplingの誤差は停止指標だけでは評価できず、pairの過小プレイも品質上の注意点である。
+- 全Preflopの戦略品質は認定されていない。既存の小ゲーム・外部参照との比較を全spotへの保証とみなさない。
 
 ## 6. 到達段階
 
@@ -145,8 +136,9 @@ seat別最適応答利得`g_i`と`NashConv = Σ g_i`であり、S4-1で妥当性
 | **S6 P1 Nodelock・相手profile** | lock・incentive・頻度目標をP1の厳密vector CFRに加え、入力・成果物・GUIで使える（D8）。段階N0〜N6と完了条件は[P1 Nodelock・相手profile計画](plans/p1-nodelock.jp.md) |
 | **配布v0.1.0** | P1（CLI・daemon・Web GUI）を、P2とderiveを含まない3 OS向け配布物として、ライセンス表記・利用者文書・受入証拠とともにGitHub Releaseで公開する（D7）。条件と手順は[配布計画](plans/release-v0.1.jp.md) |
 | **配布v0.2.0** | v0.1.0の後の変更（S6を含む）を、v0.1.0と同じ形態・範囲の配布物としてGitHub Releaseで公開する（D7・D8）。条件と手順は[v0.2.0の配布計画](plans/release-v0.2.jp.md) |
+| **配布（P2を含む）** | P2を、P1と同じ形態の配布物に加えてGitHub Releaseで公開する（D9）。9人までの卓を解け、3人以上が残るflopの扱いを直し、旧方式を削除してある。範囲・条件・手順は[P2を含む配布の計画](plans/release-preflop.jp.md) |
 
 S3〜S6はS1の完了後、互いに独立に進められる。ただしS4の調査のうちコードに依存しない部分（既存研究・既存solverの
-調査）はS1と並行してよい。配布v0.1.0はP1の範囲のS5（Web GUI）に依存し、S4・S6には依存しない。配布v0.2.0はS6に依存する。
+調査）はS1と並行してよい。配布v0.1.0はP1の範囲のS5（Web GUI）に依存し、S4・S6には依存しない。配布v0.2.0はS6に依存する。配布（P2を含む）はS4に依存する。
 順序・担当・状態はLinearで管理し、本書へ転記しない。
 目標・利用者決定・段階別の到達条件を変えるときは本書と再構築計画を同じ変更で更新する。

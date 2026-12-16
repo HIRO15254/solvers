@@ -10,9 +10,7 @@ use spot::{Code, PostflopPlayer, Product, ProductSections, Spot, SpotError, Tree
 mod payoff;
 mod resources;
 pub use payoff::{NlhPayoff, NlhRake, NlhUtility};
-pub use resources::{
-    MemoryLimitError, check_memory_limit, physical_memory_bytes, resolve_memory_limit,
-};
+pub use resources::{MemoryLimitError, check_memory_limit};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -742,6 +740,7 @@ impl VarSource<TreeVar> for NlhContext<'_> {
                     Raises => P::Raises,
                     Unopened => P::Unopened,
                     Players => P::Players,
+                    FlopPlayers => P::FlopPlayers,
                     InPosition => P::InPosition,
                     Spr => P::Spr,
                     Pot => P::Pot,

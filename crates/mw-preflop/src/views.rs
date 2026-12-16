@@ -36,16 +36,30 @@ pub struct InspectSummary {
     pub public_history_edges: usize,
     pub typed_action_entries: usize,
     pub seats: Vec<InspectSeatResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trunk: Option<serde_json::Value>,
 }
 
 /// Saved summary metrics labeled with the table position.
+///
+/// Trunk artifacts store the evaluated profile value and best-response gain
+/// (the same fields as `export summary`); sampled artifacts store held-out
+/// estimates and training diagnostics.
 #[derive(Clone, Debug, serde::Deserialize, Serialize)]
-pub struct InspectSeatResult {
-    pub seat: String,
-    pub profile_ev: Option<crate::metrics::Estimate>,
-    pub average_positive_regret: f64,
-    pub strategy_drift_l1: f64,
-    pub deviation_gain_lower_bound: Option<crate::metrics::Estimate>,
+#[serde(untagged)]
+pub enum InspectSeatResult {
+    Trunk {
+        seat: String,
+        profile_ev: f64,
+        gain: f64,
+    },
+    Sampled {
+        seat: String,
+        profile_ev: Option<crate::metrics::Estimate>,
+        average_positive_regret: f64,
+        strategy_drift_l1: f64,
+        deviation_gain_lower_bound: Option<crate::metrics::Estimate>,
+    },
 }
 
 /// One action in an inspected public history.
@@ -170,6 +184,23 @@ fn position_at(positions: &[String], seat: usize) -> Result<&str> {
         .get(seat)
         .map(String::as_str)
         .ok_or_else(|| anyhow!("seat index {seat} is outside the table"))
+}
+
+/// Render stored trunk metrics with table position names instead of indices.
+pub fn trunk_evaluation_json(
+    evaluation: &crate::mwsol::TrunkEvaluation,
+    positions: &[String],
+) -> Result<serde_json::Value> {
+    let mut value = serde_json::to_value(evaluation)?;
+    for (entry, seat) in value["seats"]
+        .as_array_mut()
+        .expect("evaluation seats")
+        .iter_mut()
+        .zip(&evaluation.seats)
+    {
+        entry["seat"] = serde_json::json!(position_at(positions, seat.seat)?);
+    }
+    Ok(value)
 }
 
 fn inspect_ranges(
@@ -658,19 +689,27 @@ pub fn inspect(
     if let Some(seat) = actor {
         position_at(&positions, seat as usize)?;
     }
-    let summary_seats = metadata
-        .seats
-        .iter()
-        .map(|seat| {
-            Ok(serde_json::json!({
-                "seat": position_at(&positions, seat.seat as usize)?,
-                "profile_ev": seat.profile_ev,
-                "average_positive_regret": seat.average_positive_regret,
-                "strategy_drift_l1": seat.strategy_drift_l1,
-                "deviation_gain_lower_bound": seat.deviation_gain_lower_bound,
-            }))
-        })
-        .collect::<Result<Vec<_>>>()?;
+    let summary_seats = if let Some(evaluation) =
+        metadata.trunk.as_ref().and_then(|t| t.evaluation.as_ref())
+    {
+        evaluation.seats.iter().map(|seat| {
+            Ok(serde_json::json!({"seat": position_at(&positions, seat.seat)?, "profile_ev": seat.value, "gain": seat.gain}))
+        }).collect::<Result<Vec<_>>>()?
+    } else {
+        metadata
+            .seats
+            .iter()
+            .map(|seat| {
+                Ok(serde_json::json!({
+                    "seat": position_at(&positions, seat.seat as usize)?,
+                    "profile_ev": seat.profile_ev,
+                    "average_positive_regret": seat.average_positive_regret,
+                    "strategy_drift_l1": seat.strategy_drift_l1,
+                    "deviation_gain_lower_bound": seat.deviation_gain_lower_bound,
+                }))
+            })
+            .collect::<Result<Vec<_>>>()?
+    };
     let path = metadata
         .resolve_history(history)
         .map(|path| {
@@ -704,20 +743,33 @@ pub fn inspect(
         .iter()
         .filter(|node| node.actor.is_some() && stored_histories.contains(&node.history))
         .count();
+    let trunk_evaluation = metadata
+        .trunk
+        .as_ref()
+        .and_then(|trunk| trunk.evaluation.as_ref())
+        .map(|evaluation| trunk_evaluation_json(evaluation, &positions))
+        .transpose()?;
     let summary = serde_json::json!({
         "format_version": format_version,
         "schema_version": metadata.schema_version,
-        "iterations": metadata.sweeps,
-        "wall_secs": null,
+        "iterations": metadata.trunk.as_ref().map_or(metadata.sweeps, |trunk| trunk.iterations),
+        "wall_secs": metadata.trunk.as_ref().map(|trunk| trunk.wall_secs),
         "pot": metadata.public_states.iter().find(|node| node.history == [0; 16]).map(|node| node.pot_chips as f64 / metadata.bb_chips as f64),
         "effective_stack": null,
         "nodes": metadata.public_states.len(),
         "stored_nodes": stored_nodes,
-        "profile_type": "approximate-average",
+        "profile_type": if metadata.trunk.is_some() { "trunk-average" } else { "approximate-average" },
         "visited_infosets": strategies.len(),
         "public_history_edges": metadata.histories.len(),
         "typed_action_entries": metadata.public_states.iter().map(|state| state.legal_actions.len()).sum::<usize>(),
         "seats": summary_seats,
+        "trunk": metadata.trunk.as_ref().map(|trunk| serde_json::json!({
+            "pass1_iterations": trunk.pass1_iterations,
+            "evaluation": trunk_evaluation,
+            "evaluation_boards": trunk.evaluation_boards,
+            "evaluation_seed": trunk.evaluation_seed,
+            "value_providers": trunk.value_providers,
+        })),
     });
     // Children follow `legal_actions` order, as in the postflop views.
     let mut child_edges = metadata
@@ -882,6 +934,7 @@ pub struct Comparison {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ComparisonBasis {
+    ClassInfoset,
     BucketInfoset,
     SharedRealCardSample,
 }
@@ -906,6 +959,7 @@ impl ComparisonBasis {
 
     fn label(self) -> &'static str {
         match self {
+            Self::ClassInfoset => "class-infoset",
             Self::BucketInfoset => "bucket-infoset",
             Self::SharedRealCardSample => "shared-real-card-sample",
         }
@@ -1105,14 +1159,27 @@ pub fn compare(
         .into_iter()
         .map(|block| (block.key, block))
         .collect();
-    let basis = ComparisonBasis::for_artifacts(
-        left_meta.abstraction_fingerprint,
-        right_meta.abstraction_fingerprint,
-        left_recall,
-        right_recall,
-    );
+    let basis = match (&left_meta.trunk, &right_meta.trunk) {
+        (Some(left), Some(right)) => {
+            if left.value_providers != right.value_providers {
+                bail!("cannot compare trunk solutions with different value providers");
+            }
+            ComparisonBasis::ClassInfoset
+        }
+        (Some(_), None) | (None, Some(_)) => {
+            bail!("cannot compare trunk class profiles with legacy abstractions");
+        }
+        (None, None) => ComparisonBasis::for_artifacts(
+            left_meta.abstraction_fingerprint,
+            right_meta.abstraction_fingerprint,
+            left_recall,
+            right_recall,
+        ),
+    };
     let (shared, only_left, only_right, mean, maximum) = match basis {
-        ComparisonBasis::BucketInfoset => compare_same_abstraction(&left, &right)?,
+        ComparisonBasis::BucketInfoset | ComparisonBasis::ClassInfoset => {
+            compare_same_abstraction(&left, &right)?
+        }
         ComparisonBasis::SharedRealCardSample => {
             compare_shared_real_cards(&left_meta, &right_meta, &left, &right, cache_root, on_ready)?
         }
@@ -1276,6 +1343,9 @@ pub fn evaluate(
     on_ready: &mut dyn FnMut(session::AbstractionReady),
 ) -> Result<crate::ProfileEvaluation> {
     let (metadata, blocks) = read_solution(path)?;
+    if metadata.trunk.is_some() {
+        bail!("trunk re-evaluation requires the run directory or checkpoint.mwckpt");
+    }
     evaluate_prepared(
         || build_solution_session(&metadata.config_toml, cache_root, on_ready),
         &metadata,
@@ -1398,6 +1468,9 @@ fn inspect_ev(
     on_ready: &mut dyn FnMut(session::AbstractionReady),
 ) -> Result<InspectData> {
     let (metadata, blocks) = read_solution(path)?;
+    if metadata.trunk.is_some() {
+        bail!("trunk re-evaluation requires the run directory or checkpoint.mwckpt");
+    }
     let history = parse_history(&metadata, requested_history)?;
     let cache_path = path.with_extension("mwsol.inspect-cache.json");
     let fingerprint = runfiles::config_hash_hex(&metadata.config_fingerprint);
@@ -1567,6 +1640,133 @@ pub(crate) mod tests {
                 );
                 assert!(message.contains("docs/nlh-input-v1.jp.md"), "{message}");
             }
+        }
+    }
+
+    #[test]
+    fn trunk_artifact_with_stored_evaluation_reports_node_and_summary() {
+        use crate::mwsol::{MwsolStorage, TrunkEvaluation, TrunkSolutionMetadata};
+        use crate::trunk::l0::{FlopValues, Profile, Tree, game_from_config};
+        use crate::trunk::l1::SeatEvaluation;
+
+        let game = game_from_config(SMOKE, Path::new("smoke.toml")).unwrap();
+        let tree = Tree::build_with(&game, FlopValues::CHECKDOWN).unwrap();
+        let solution = session::make_trunk_solution(
+            SMOKE,
+            &game,
+            &tree,
+            &Profile::uniform(&tree),
+            session::TrunkSolutionIdentity {
+                algorithm_fingerprint: [1; 32],
+                abstraction_fingerprint: [2; 32],
+                configuration_fingerprint: [3; 32],
+                stop_status: "max-iterations".into(),
+            },
+            42,
+        )
+        .unwrap();
+        let stored = [(0.25, 0.125), (-0.5, 0.25), (0.25, 0.0625)];
+        let seats = stored
+            .iter()
+            .enumerate()
+            .map(|(seat, &(value, gain))| SeatEvaluation {
+                seat,
+                value,
+                value_a: value,
+                value_b: value,
+                best_response: value + gain,
+                gain,
+                held_a_to_b: 0.0,
+                held_b_to_a: 0.0,
+                held_gain: 0.0,
+                auxiliary_best_response: 0.0,
+                auxiliary_gain: 0.0,
+                auxiliary_held_a_to_b: 0.0,
+                auxiliary_held_b_to_a: 0.0,
+                auxiliary_held_gain: 0.0,
+                l1_reach_share: 0.0,
+                telescoping_residual: 0.0,
+                auxiliary_telescoping_residual: 0.0,
+            })
+            .collect();
+        let metadata = TrunkSolutionMetadata {
+            iterations: 42,
+            pass1_iterations: 10,
+            evaluation: Some(TrunkEvaluation {
+                nash_conv: 0.4375,
+                held_nash_conv: 0.0,
+                auxiliary_nash_conv: 0.0,
+                auxiliary_held_nash_conv: 0.0,
+                seats,
+                seconds: 1.0,
+            }),
+            wall_secs: 1.0,
+            evaluation_boards: 8,
+            evaluation_seed: 9,
+            card_spec: "test".into(),
+            leaf_groups: "none".into(),
+            pass1_profile_hash: None,
+            flop_groups_id: "none".into(),
+            ehs2_hash: None,
+            source_identity: [4; 32],
+            t2_hash: [5; 32],
+            t3_hash: [6; 32],
+            t3_samples: 4096,
+            t3_seed: 0,
+            k4_samples: 256,
+            k4_min_samples: 16,
+            eval_seed: 9,
+            alpha: 1.5,
+            beta: 1.0,
+            gamma: 2.0,
+            eval_every: 10,
+            value_providers: Default::default(),
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("solution.mwsol");
+        crate::mwsol::write_trunk_mwsol_with(&path, &solution, &metadata, MwsolStorage::F32)
+            .unwrap();
+        let reader = crate::mwsol::MwSolReader::open(&path).unwrap();
+        let positions = seat_positions(reader.metadata()).unwrap();
+        let expected: Vec<_> = positions
+            .iter()
+            .map(String::as_str)
+            .zip(stored)
+            .map(|(position, (value, gain))| (position, value, gain))
+            .collect();
+        for view in [InspectView::Node, InspectView::Summary] {
+            let data = inspect(
+                &path,
+                InspectRequest {
+                    history: "root",
+                    view,
+                    actor: None,
+                    samples: 2,
+                    seed: 1,
+                    br_traversals: 0,
+                },
+                None,
+                &mut |_| panic!("reading stored trunk metrics must not build a session"),
+            )
+            .unwrap();
+            let summary = match data {
+                InspectData::Node { summary, .. } | InspectData::Summary(summary) => summary,
+                other => panic!("unexpected {view:?} result: {other:?}"),
+            };
+            assert_eq!(summary.iterations, 42);
+            let reported: Vec<_> = summary
+                .seats
+                .iter()
+                .map(|seat| match seat {
+                    InspectSeatResult::Trunk {
+                        seat,
+                        profile_ev,
+                        gain,
+                    } => (seat.as_str(), *profile_ev, *gain),
+                    other => panic!("trunk seat reported as {other:?}"),
+                })
+                .collect();
+            assert_eq!(reported, expected, "{view:?}");
         }
     }
 }

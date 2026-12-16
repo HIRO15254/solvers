@@ -126,7 +126,7 @@ EHS² の名前は format version と bucket 数を含み、異なる設定を�
 pid/nonce を含む一時ファイルを書いて rename する。同じ内容を並列に構築することの抑止と、
 ファイルを壊さず保存することは別問題であり、前者の lock/coalescing は実装済みとは扱わない。
 
-現行はbucket idを保存する単層cacheを使う。P1はmachine cacheを使わない。
+P2 trunkは同じcache rootの`p2-trunk/`にもT2/T3 tablesを置く（既定のbunchingでは、手が重ならない配りのT3とboard rank別のT2も置く）。P1はmachine cacheを使わない。
 
 ### R10. remote へ送る config は self-contained
 
@@ -172,6 +172,7 @@ queued の場合は manifest の状態と、`manifest.json` / `run.toml` / `stdo
 ├── run.json             # 結果サマリ
 ├── checkpoint.mwckpt    # Multiway の再開用 state
 ├── solution.mwsol       # Multiway の閲覧用 artifact
+├── pass1.profile.json   # trunk own leaf groupsの第一pass profile
 ├── checkpoint.ckpt      # HU系の再開用 state (Multiwayとは別形式)
 ├── solution.sol         # HU postflop の戦略・値
 └── stdout.log           # daemon が起動した child の stdout/stderr
@@ -344,6 +345,7 @@ ResultsのRange詳細は選択席の`decision.ev`行を使い、手番でない�
 
 P1のprofileはSetupでlock・incentive・frequencyを追加・編集・削除し、同じInput文書に保存する。
 hand selector、action label、confidenceや目標の妥当性はCLIの検証に委ねる。
+`freeze_upstream.line`（線の解き直し、NL8）はCLIだけで指定できる。daemonは`freeze_upstream`を自分で組み立て、relockには`--freeze-upstream`だけを渡すため、APIとWeb GUIからは指定できない。
 `freeze_upstream.solution`のhost pathはdaemonのself-contained境界で拒否する。SetupではCLI用TOMLの
 pathとは別にdaemon管理runを基準として選べる。検証・solveにはpathではなくrun IDを送る。
 Resultsはsolutionに記録されたprofileを表示し、lock対象と上流固定を通常の戦略表示と区別する。
@@ -396,8 +398,7 @@ TOMLはissueのkey pathを持つheader・keyの行（`tree.script`は文字列�
 
 ## 9. 研究経路と test 基盤の扱い
 
-P2の本番solverとtoy testはcurrent-street recall/dense arenaを使う。
-full recallの構築・復元は明示errorで拒否する。旧identityのcodec読込みと本番受入を区別する。
+P2の旧MCCFR方式とtoy testはcurrent-street recall/dense arenaを使う。trunkのL0/L1は別の経路である。旧方式のfull recallの構築・復元は明示errorで拒否する。
 P1は独立の凍結`cfr-ref` oracleと差分試験を持つ。unit testは計算の所有crateに置き、
 CLI integration testは公開入力・run lifecycle・表示を、daemon testはHTTP/process境界を検証する。
 regression pinとtest層は[architecture.md §7](architecture.md#7-正当性検証)を参照する。

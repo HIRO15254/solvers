@@ -45,6 +45,7 @@ impl NlhTreeRule {
                 Raises,
                 Unopened,
                 Players,
+                FlopPlayers,
                 Position,
                 InPosition,
                 Spr,
@@ -149,6 +150,7 @@ impl VarSource<spot::TreeVar> for NlhContext<'_> {
             PreflopParticipant => Value::Bool(state.preflop_participants.contains(actor)),
             OpenColdCalls => Value::Number(f64::from(state.preflop_open_cold_calls)),
             Players => Value::Number(state.non_folded_mask().len() as f64),
+            FlopPlayers => Value::Number(f64::from(state.flop_players)),
             Limpers => Value::Number(f64::from(state.preflop_limpers)),
             Flats => Value::Number(f64::from(state.preflop_flats)),
             Aggressions | Raises => Value::Number(f64::from(state.aggressive_actions)),
@@ -301,6 +303,56 @@ mod tests {
             RuleAction::Raise,
         );
         assert!(matches(&squeeze_rule, &state, state.to_act.unwrap()));
+    }
+
+    #[test]
+    fn flop_players_stays_fixed_after_a_flop_fold() {
+        use crate::{Action, ExternalSamplingGame};
+        use std::path::Path;
+
+        let script = "flop when flop_players == 3 { replace bet [50%] }";
+        let config = format!(
+            "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 20\n\
+             [tree]\nscript = '''\npreflop {{ replace raise [2bb] }}\n{script}\n'''\n"
+        );
+        let game = crate::trunk::l0::game_from_config(&config, Path::new("flop.toml")).unwrap();
+        let rule = NlhTreeRule::from_compiled(
+            nlh::script::Script::compile(script, &Default::default(), &spot::NLH_V1)
+                .unwrap()
+                .rules
+                .pop()
+                .unwrap(),
+        );
+        let step = |state: &BettingState, predicate: fn(&Action) -> bool| {
+            let actions = game.node_actions(state);
+            let a = actions.iter().position(predicate).unwrap();
+            game.next_state_with(state, &actions, a)
+        };
+        let passive = |a: &Action| matches!(a, Action::Check | Action::Call { .. });
+        let fold = |a: &Action| matches!(a, Action::Fold);
+        let mut flop = game.root_state();
+        let ctx = |state: &BettingState, var| {
+            NlhContext {
+                state,
+                actor: state.actor().unwrap(),
+            }
+            .value(var)
+        };
+        assert_eq!(ctx(&flop, spot::TreeVar::FlopPlayers), Value::Number(0.0));
+        let mut heads_up = step(&flop, fold);
+        while heads_up.street == nlh::Street::Preflop {
+            heads_up = step(&heads_up, passive);
+        }
+        assert!(!rule.matches(&heads_up, heads_up.actor().unwrap()));
+
+        while flop.street == nlh::Street::Preflop {
+            flop = step(&flop, passive);
+        }
+        assert!(rule.matches(&flop, flop.actor().unwrap()));
+        let facing = step(&flop, |a| matches!(a, Action::BetTo { .. }));
+        let folded = step(&facing, fold);
+        assert_eq!(ctx(&folded, spot::TreeVar::Players), Value::Number(2.0));
+        assert!(rule.matches(&folded, folded.actor().unwrap()));
     }
 
     #[test]

@@ -61,6 +61,25 @@ pub fn run_sol(sol_path: &Path, river_iterations: u64, river_target: Option<f64>
         loaded.meta.iterations,
         loaded.meta.nash_conv,
     );
+    if let (Some(profile), Some(config)) = (&loaded.profile, &loaded.profile_toml)
+        && let Some(lines) =
+            hu_postflop::views::conditional_lines(&config.parse::<toml::Value>()?, profile)
+    {
+        for line in lines {
+            println!(
+                "note: conditional result (freeze_upstream.line): assumes that every hand arriving at {:?} takes {}",
+                if line.parent.is_empty() {
+                    "root"
+                } else {
+                    &line.parent
+                },
+                line.action
+                    .map_or("the locked action".to_owned(), |action| format!(
+                        "{action:?}"
+                    ))
+            );
+        }
+    }
 
     let no_color = std::env::var_os("NO_COLOR").is_some();
     let board = loaded.board.clone();

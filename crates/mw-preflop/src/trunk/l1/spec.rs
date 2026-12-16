@@ -4,11 +4,16 @@
 use super::BucketSource;
 use super::cards::HandFeatures;
 use super::own::{FlopFeatures, OWN_FLOP_GROUPS, own_flop_groups};
-use super::refine::{FlopClusters, HandSplit, Refinement, Relative, RelativeReach, Runout};
+use super::refine::{
+    FlopClusters, HandSplit, Population, Refinement, Relative, RelativeReach, Runout,
+};
 use super::tree::Subtree;
+use crate::trunk::classes::Classes;
 use crate::trunk::l0::{ClassProfileDocument, Model, Profile, Tree};
 use anyhow::{Context, Result, ensure};
 use nlh::{Card, NUM_COMBOS, Street};
+use rayon::prelude::*;
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 /// The bundled flop groups: weighted k-medoids (K = 49) of the 1755
@@ -77,7 +82,8 @@ impl CardSpec {
     /// a 10-combo prior, 49 flop groups on every street (each L1 leaf's own
     /// from its ranges, the bundled ones where they are not known), and
     /// flush/open-ended straight draws and pocket pairs split on the flop
-    /// and turn.
+    /// and turn. Flop and turn nodes bucket the combos live on the cards
+    /// dealt so far (P2D15), which is not a part to replace.
     pub fn recommended() -> Self {
         Self {
             buckets: [16; 3],
@@ -115,6 +121,7 @@ impl CardSpec {
             hand: self.hand,
             runout: self.runout,
             opponent_levels: self.opponent_levels,
+            population: Population::Public,
         }
     }
 }
@@ -144,10 +151,10 @@ impl LowSprSpec {
         );
         ensure!(
             buckets > 0
-                && buckets <= usize::from(u16::MAX)
+                && buckets <= u32::MAX as usize
                 && levels > 0
-                && levels <= usize::from(u16::MAX),
-            "BUCKETS and LEVELS must be in 1..=65535"
+                && levels <= u32::MAX as usize,
+            "BUCKETS and LEVELS must be in 1..=4294967295"
         );
         let flops = FlopClusters::from_spec(parts.next().context("missing GROUPS")?)?;
         Ok(Self {
@@ -182,8 +189,8 @@ impl<'a> LowSprCards<'a> {
         };
         for street in [Street::Flop, Street::Turn, Street::River] {
             ensure!(
-                finer.count(street) <= usize::from(u16::MAX),
-                "low-SPR {street:?} bucket count exceeds u16"
+                finer.count(street) <= u32::MAX as usize,
+                "low-SPR {street:?} bucket count exceeds u32"
             );
         }
         Ok(Self {
@@ -203,13 +210,16 @@ impl BucketSource for LowSprCards<'_> {
         hash.update(&self.finer.state_identity());
         *hash.finalize().as_bytes()
     }
+    fn public_cards(&self) -> bool {
+        self.base.public_cards()
+    }
     fn low_spr(&self) -> Option<(f64, &dyn BucketSource)> {
         Some((self.max_spr, &self.finer))
     }
     fn count(&self, street: Street) -> usize {
         self.base.count(street)
     }
-    fn row(&self, board: &[Card]) -> [u16; NUM_COMBOS] {
+    fn row(&self, board: &[Card]) -> [u32; NUM_COMBOS] {
         self.base.row(board)
     }
     fn relative(&self) -> bool {
@@ -224,16 +234,19 @@ impl BucketSource for LowSprCards<'_> {
     fn relative_average(&self) -> bool {
         self.base.relative_average()
     }
+    fn relative_reach(&self) -> RelativeReach {
+        self.base.relative_reach()
+    }
     fn classes(&self, street: Street) -> usize {
         self.base.classes(street)
     }
-    fn class(&self, board: &[Card], strength: u16) -> u16 {
+    fn class(&self, board: &[Card], strength: u32) -> u32 {
         self.base.class(board, strength)
     }
     fn hand_classes(&self, street: Street) -> usize {
         self.base.hand_classes(street)
     }
-    fn hand_class(&self, street: Street, features: &HandFeatures) -> u16 {
+    fn hand_class(&self, street: Street, features: &HandFeatures) -> u32 {
         self.base.hand_class(street, features)
     }
     fn hand_potential(&self, street: Street) -> bool {
@@ -245,7 +258,7 @@ impl BucketSource for LowSprCards<'_> {
     fn flop_recall_classes(&self, street: Street) -> usize {
         self.base.flop_recall_classes(street)
     }
-    fn flop_recall_class(&self, flop: &[Card], hole: [Card; 2], strength: u16) -> u16 {
+    fn flop_recall_class(&self, flop: &[Card], hole: [Card; 2], strength: u32) -> u32 {
         self.base.flop_recall_class(flop, hole, strength)
     }
 }
@@ -267,7 +280,7 @@ pub fn leaf_of_line(tree: &Tree, line: &str) -> Result<usize> {
         tree.nodes[z]
             .terminal
             .as_ref()
-            .is_some_and(|t| t.l1.is_some()),
+            .is_some_and(|t| t.joint().is_some()),
         "line {line} does not end at an L1 leaf"
     );
     Ok(z)
@@ -301,6 +314,82 @@ pub fn parse_leaf_flop_groups(
         .collect()
 }
 
+/// Allocation recorded for an eligible flop leaf.
+#[derive(Clone, Debug, Serialize)]
+pub struct LeafFlopAllocation {
+    pub line: String,
+    pub weight: f64,
+    pub k: usize,
+}
+
+/// Bounded proportional apportionment, with ties resolved by input order.
+pub(super) fn allocate_groups(weights: &[f64], mean: usize, min: usize, max: usize) -> Vec<usize> {
+    let n = weights.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    if weights.iter().all(|&w| w == 0.0) {
+        return vec![mean.clamp(min, max); n];
+    }
+    let target = mean.saturating_mul(n).clamp(min * n, max * n);
+    let positive = weights.iter().filter(|&&w| w > 0.0).count();
+    let positive_target = target.min(positive * max + (n - positive) * min);
+    let scale = weights.iter().copied().fold(0.0_f64, f64::max);
+    let normalized: Vec<f64> = weights.iter().map(|w| w / scale).collect();
+    let total = |factor: f64| -> f64 {
+        normalized
+            .iter()
+            .map(|&w| (factor * w).clamp(min as f64, max as f64))
+            .sum()
+    };
+    let mut lo = 0.0;
+    let mut hi = 1.0;
+    while total(hi) < positive_target as f64 {
+        hi *= 2.0;
+    }
+    for _ in 0..100 {
+        let mid = (lo + hi) / 2.0;
+        if total(mid) < positive_target as f64 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let mut shares: Vec<f64> = normalized
+        .iter()
+        .map(|&w| (hi * w).clamp(min as f64, max as f64))
+        .collect();
+    if target > positive_target {
+        let extra = (target - positive_target) as f64 / (n - positive) as f64;
+        for (share, &weight) in shares.iter_mut().zip(weights) {
+            if weight == 0.0 {
+                *share += extra;
+            }
+        }
+    }
+    let mut counts: Vec<usize> = shares
+        .iter()
+        .map(|&x| (x.floor() as usize).clamp(min, max))
+        .collect();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| {
+        (shares[b] - counts[b] as f64)
+            .total_cmp(&(shares[a] - counts[a] as f64))
+            .then_with(|| a.cmp(&b))
+    });
+    let mut remaining = target.saturating_sub(counts.iter().sum());
+    for &i in &order {
+        if remaining == 0 {
+            break;
+        }
+        if counts[i] < max {
+            counts[i] += 1;
+            remaining -= 1;
+        }
+    }
+    counts
+}
+
 /// Flop groups by L1 leaf tree node (`None` = no groups at that leaf).
 type LeafGroups = Vec<(usize, Option<FlopClusters>)>;
 
@@ -314,6 +403,13 @@ pub enum LeafFlopGroups {
     /// profile PROFILE, with K groups from its ranges ([`own_flop_groups`],
     /// default [`OWN_FLOP_GROUPS`]).
     Own { groups: usize, profile: PathBuf },
+    /// `alloc:MEAN[:MIN:MAX]:PROFILE`: allocate groups by line reach and pot.
+    Alloc {
+        mean: usize,
+        min: usize,
+        max: usize,
+        profile: PathBuf,
+    },
     /// A file of `LINE GROUPS` rows ([`parse_leaf_flop_groups`]).
     Rows(PathBuf),
 }
@@ -322,6 +418,43 @@ impl LeafFlopGroups {
     pub fn parse(value: &str) -> Result<Self> {
         if value == "none" {
             return Ok(Self::None);
+        }
+        if let Some(rest) = value.strip_prefix("alloc:") {
+            let (mean, rest) = rest
+                .split_once(':')
+                .context("expected alloc:MEAN[:MIN:MAX]:PROFILE")?;
+            let mean: usize = mean.parse().context("invalid allocation mean")?;
+            let mut min = 9;
+            let mut max = 392;
+            let profile = if rest.as_bytes().get(1) == Some(&b':')
+                && rest.as_bytes()[0].is_ascii_alphabetic()
+                && (rest
+                    .as_bytes()
+                    .get(2)
+                    .is_some_and(|b| *b == b'/' || *b == b'\\')
+                    || !rest[2..].contains(':'))
+            {
+                rest
+            } else if let Some((first, remainder)) = rest.split_once(':') {
+                let (second, path) = remainder
+                    .split_once(':')
+                    .context("expected alloc:MEAN:MIN:MAX:PROFILE")?;
+                min = first.parse().context("invalid allocation minimum")?;
+                max = second.parse().context("invalid allocation maximum")?;
+                path
+            } else {
+                rest
+            };
+            ensure!(
+                mean > 0 && min >= 9 && min <= max && max <= 1755 && !profile.is_empty(),
+                "invalid alloc:MEAN[:MIN:MAX]:PROFILE"
+            );
+            return Ok(Self::Alloc {
+                mean,
+                min,
+                max,
+                profile: profile.into(),
+            });
         }
         let Some(rest) = value.strip_prefix("own:") else {
             return Ok(Self::Rows(value.into()));
@@ -341,6 +474,79 @@ impl LeafFlopGroups {
             groups,
             profile: profile.into(),
         })
+    }
+    /// The allocation for metadata; non-allocation options have no allocation.
+    pub fn allocation(
+        &self,
+        tree: &Tree,
+        model: &Model<'_>,
+    ) -> Result<Option<Vec<LeafFlopAllocation>>> {
+        let Self::Alloc { profile, .. } = self else {
+            return Ok(None);
+        };
+        let document: ClassProfileDocument = serde_json::from_slice(
+            &std::fs::read(profile).with_context(|| format!("reading {}", profile.display()))?,
+        )?;
+        let profile = Profile::from_json(tree, &document)?;
+        Ok(Some(self.allocation_for_profile(tree, model, &profile)))
+    }
+
+    fn allocation_for_profile(
+        &self,
+        tree: &Tree,
+        model: &Model<'_>,
+        profile: &Profile,
+    ) -> Vec<LeafFlopAllocation> {
+        let Self::Alloc { mean, min, max, .. } = self else {
+            unreachable!()
+        };
+        let catalog = Classes::get();
+        let mut allocations: Vec<_> = super::own::leaf_weights(tree, model, profile)
+            .into_iter()
+            .filter_map(|(z, range)| {
+                range?;
+                let mut probability = 1.0;
+                for seat in 0..tree.seats {
+                    let mut mass: [f64; 169] =
+                        std::array::from_fn(|c| model.weights[seat][c] * catalog.n(c) as f64);
+                    let start: f64 = mass.iter().sum();
+                    let mut at = z;
+                    while let Some((parent, action)) = tree.nodes[at].parent {
+                        if tree.nodes[parent].actor == Some(seat) {
+                            for (c, value) in mass.iter_mut().enumerate() {
+                                *value *= profile.row(tree, parent, c)[action];
+                            }
+                        }
+                        at = parent;
+                    }
+                    probability *= if start > 0.0 {
+                        mass.iter().sum::<f64>() / start
+                    } else {
+                        0.0
+                    };
+                }
+                let pot = tree.nodes[z]
+                    .terminal
+                    .as_ref()
+                    .unwrap()
+                    .state
+                    .pot_size()
+                    .raw() as f64;
+                Some(LeafFlopAllocation {
+                    line: tree.path(z).join("/"),
+                    weight: probability * pot,
+                    k: 0,
+                })
+            })
+            .collect();
+        let weights: Vec<_> = allocations.iter().map(|a| a.weight).collect();
+        for (entry, k) in allocations
+            .iter_mut()
+            .zip(allocate_groups(&weights, *mean, *min, *max))
+        {
+            entry.k = k;
+        }
+        allocations
     }
 
     /// The leaves' flop groups by tree node for [`LeafCardSpec::flops`],
@@ -362,6 +568,29 @@ impl LeafFlopGroups {
                     .map(|(line, groups)| Ok((leaf_of_line(tree, &line)?, groups)))
                     .collect::<Result<_>>()
                     .map(Some)
+            }
+            Self::Alloc { profile, .. } => {
+                let document: ClassProfileDocument = serde_json::from_slice(
+                    &std::fs::read(profile)
+                        .with_context(|| format!("reading {}", profile.display()))?,
+                )?;
+                let profile = Profile::from_json(tree, &document)?;
+                let allocation = self.allocation_for_profile(tree, model, &profile);
+                let features = FlopFeatures::new(strength);
+                let ranges = super::own::leaf_weights(tree, model, &profile);
+                let reached: Vec<_> = ranges
+                    .into_iter()
+                    .filter_map(|(z, weights)| weights.map(|w| (z, w)))
+                    .collect();
+                Ok(Some(
+                    reached
+                        .par_iter()
+                        .zip(allocation.par_iter())
+                        .map(|((z, w), allocation)| {
+                            Ok((*z, Some(features.groups(w, allocation.k)?)))
+                        })
+                        .collect::<Result<_>>()?,
+                ))
             }
             Self::Own { groups, profile } => {
                 let document: ClassProfileDocument = serde_json::from_slice(
@@ -497,7 +726,7 @@ impl<'a> LeafCards<'a> {
                 tree.nodes
                     .get(z)
                     .and_then(|n| n.terminal.as_ref())
-                    .is_some_and(|t| t.l1.is_some()),
+                    .is_some_and(|t| t.joint().is_some()),
                 "node {z} is not an L1 leaf"
             );
             ensure!(
@@ -511,7 +740,7 @@ impl<'a> LeafCards<'a> {
         hash.update(b"leaf-cards");
         hash.update(&base.state_identity());
         for (z, n) in tree.nodes.iter().enumerate() {
-            let Some(subtree) = n.terminal.as_ref().and_then(|t| t.l1.as_ref()) else {
+            let Some(subtree) = n.terminal.as_ref().and_then(|t| t.joint()) else {
                 continue;
             };
             let mut mapping = Relative {
@@ -540,8 +769,8 @@ impl<'a> LeafCards<'a> {
                 None => {
                     for street in [Street::Flop, Street::Turn, Street::River] {
                         ensure!(
-                            mapping.count(street) <= usize::from(u16::MAX),
-                            "leaf {z} {street:?} bucket count exceeds u16"
+                            mapping.count(street) <= u32::MAX as usize,
+                            "leaf {z} {street:?} bucket count exceeds u32"
                         );
                     }
                     hash.update(&mapping.state_identity());
@@ -585,6 +814,9 @@ impl BucketSource for LeafCards<'_> {
     fn state_identity(&self) -> [u8; 32] {
         self.identity
     }
+    fn public_cards(&self) -> bool {
+        self.base.public_cards()
+    }
     fn leaf_variant(&self, terminal: usize) -> usize {
         self.by_node[terminal]
     }
@@ -594,7 +826,7 @@ impl BucketSource for LeafCards<'_> {
     fn count(&self, street: Street) -> usize {
         self.base.count(street)
     }
-    fn row(&self, board: &[Card]) -> [u16; NUM_COMBOS] {
+    fn row(&self, board: &[Card]) -> [u32; NUM_COMBOS] {
         self.base.row(board)
     }
     fn relative(&self) -> bool {
@@ -609,6 +841,9 @@ impl BucketSource for LeafCards<'_> {
     fn relative_average(&self) -> bool {
         self.base.relative_average()
     }
+    fn relative_reach(&self) -> RelativeReach {
+        self.base.relative_reach()
+    }
     fn levels(&self) -> usize {
         self.base.levels()
     }
@@ -618,13 +853,13 @@ impl BucketSource for LeafCards<'_> {
     fn classes(&self, street: Street) -> usize {
         self.base.classes(street)
     }
-    fn class(&self, board: &[Card], strength: u16) -> u16 {
+    fn class(&self, board: &[Card], strength: u32) -> u32 {
         self.base.class(board, strength)
     }
     fn hand_classes(&self, street: Street) -> usize {
         self.base.hand_classes(street)
     }
-    fn hand_class(&self, street: Street, features: &HandFeatures) -> u16 {
+    fn hand_class(&self, street: Street, features: &HandFeatures) -> u32 {
         self.base.hand_class(street, features)
     }
     fn hand_potential(&self, street: Street) -> bool {
@@ -636,7 +871,7 @@ impl BucketSource for LeafCards<'_> {
     fn flop_recall_classes(&self, street: Street) -> usize {
         self.base.flop_recall_classes(street)
     }
-    fn flop_recall_class(&self, flop: &[Card], hole: [Card; 2], strength: u16) -> u16 {
+    fn flop_recall_class(&self, flop: &[Card], hole: [Card; 2], strength: u32) -> u32 {
         self.base.flop_recall_class(flop, hole, strength)
     }
 }

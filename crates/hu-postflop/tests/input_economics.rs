@@ -1,11 +1,11 @@
 use hu_engine::{Dcfr, F32Storage, Solver};
 use hu_postflop::game::{RakeModel, TerminalDescriptor, TerminalKind, UtilityModel};
 use hu_postflop::input::{
-    NlhPayoff, P1Sections, Settings, Storage, check_memory_limit, lower, physical_memory_bytes,
-    resolve_memory_limit, resolve_target,
+    NlhPayoff, P1Sections, Settings, Storage, check_memory_limit, lower, resolve_target,
 };
 use hu_postflop::{MemoryEstimate, try_build_postflop_game, try_memory_usage};
 use nlh::{Chips, PerPlayer, Player, Street};
+use runfiles::{physical_memory_bytes, resolve_memory_limit};
 use spot::{Code, Document};
 use std::path::Path;
 

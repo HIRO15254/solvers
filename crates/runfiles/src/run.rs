@@ -92,6 +92,7 @@ impl RunLock {
 /// two artifacts have distinct names inside the same directory layout.
 pub const RUN_CHECKPOINT_FILE: &str = "checkpoint.mwckpt";
 pub const RUN_SOLUTION_FILE: &str = "solution.mwsol";
+pub const RUN_PASS1_PROFILE_FILE: &str = "pass1.profile.json";
 pub const RUN_HU_CHECKPOINT_FILE: &str = "checkpoint.ckpt";
 pub const RUN_HU_SOLUTION_FILE: &str = "solution.sol";
 

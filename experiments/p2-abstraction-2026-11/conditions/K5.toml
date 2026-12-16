@@ -1,0 +1,16 @@
+schema = "solvers.nlh/v1"
+
+[table]
+players = 6
+bb_ante = 1
+
+[table.stacks]
+UTG = 25
+HJ = 60
+CO = 15
+BTN = 40
+SB = 10
+BB = 20
+
+[economics]
+kind = "cash"

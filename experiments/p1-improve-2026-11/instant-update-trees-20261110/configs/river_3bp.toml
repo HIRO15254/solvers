@@ -1,0 +1,32 @@
+# turn_3bp.toml started on the river (9s) after the turn goes check-check.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 6
+stack = 100
+
+[economics]
+kind = "cash"
+
+[economics.rake]
+rate = 0.05
+cap = 4
+
+[spot]
+line = "BTN r2.5, BB r11, BTN c / BB x, BTN x / BB x, BTN x"
+board = "Ks 7h 2d 3c 9s"
+
+[ranges]
+BTN = "JJ-55,AQs-A9s,A5s-A4s,KQs-KTs,QJs-QTs,JTs,T9s,98s,87s,76s,65s,AQo,KQo"
+BB = "QQ+,AKs,AQs,A5s-A3s,KQs,K9s,QJs,76s,65s,AKo,AQo"
+
+[tree]
+script = '''
+river {
+  replace bet [33%, 75%, a]
+  replace raise [a]
+}
+'''
+
+[solver.stop]
+target = "0.1%pot"

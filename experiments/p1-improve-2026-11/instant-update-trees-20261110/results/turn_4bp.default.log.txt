@@ -1,0 +1,15 @@
+iter    10  avg   7.3891%
+iter    20  avg   2.0508%
+iter    30  avg   0.5313%
+iter    40  avg   0.1412%
+iter    50  avg   0.1941%
+iter    60  avg   0.1342%
+iter    70  avg   0.0837%
+iter    80  avg   0.0491%
+iter    90  avg   0.0344%
+iter   100  avg   0.0191%
+iter   110  avg   0.0158%
+iter   120  avg   0.0163%
+iter   130  avg   0.0121%
+iter   140  avg   0.0116%
+{"config":"experiments/p1-improve-2026-11/instant-update-trees-20261110/configs/turn_4bp.toml","iterations":140,"reached01":70,"reached03":40,"stepSecs":0.026294599999999998,"wallSecs":0.0370566}

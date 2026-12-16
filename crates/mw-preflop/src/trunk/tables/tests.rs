@@ -109,7 +109,7 @@ fn trunk_weak_orderings() {
 }
 
 fn sampled_canonical_boards() -> Vec<([Card; 5], u32)> {
-    let mut rng = entry_rng(123, 0, 0, 0);
+    let mut rng = entry_rng(123, 0, 0, 0, OpponentDeal::Independent);
     (0..137)
         .map(|_| {
             let raw = sample_board(&mut rng, 0);
@@ -193,6 +193,40 @@ fn trunk_t2_subset_and_brute_boards() {
 }
 
 #[test]
+fn trunk_board_ranks_spread_t2_over_the_board() {
+    let classes = ["AA", "KK", "AKs", "72o", "T9s"].map(named);
+    let boards = &sampled_canonical_boards()[..16];
+    let table = BoardRankTable::build_for_boards(boards);
+    assert!(table.tilt(classes[0], classes[1]).is_err());
+    for &c in &classes {
+        for &d in &classes {
+            let mut expected = [[0; 3]; 13];
+            for (board, m) in boards {
+                let counts = brute_board(c, d, *board);
+                for card in board {
+                    for o in 0..3 {
+                        expected[usize::from(card.rank())][o] += counts[o] * u64::from(*m);
+                    }
+                }
+            }
+            assert_eq!(table.counts(c, d), expected);
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ranks.bin");
+    table.save(&path).unwrap();
+    assert_eq!(
+        table.payload(),
+        BoardRankTable::load(&path).unwrap().payload()
+    );
+    assert!(HuShowdownTable::load(&path).is_err());
+    let mut corrupt = std::fs::read(&path).unwrap();
+    corrupt[HEADER_LEN] ^= 0x80;
+    std::fs::write(&path, &corrupt).unwrap();
+    assert!(BoardRankTable::load(&path).is_err());
+}
+
+#[test]
 fn trunk_t3_subset_deterministic() {
     let classes = ["AA", "KK", "72o", "32o"].map(named);
     let pool = |n| {
@@ -227,6 +261,64 @@ fn trunk_t3_subset_deterministic() {
 }
 
 #[test]
+fn trunk_k3_counts_disjoint_hands_and_t3_deals_them() {
+    let catalog = Classes::get();
+    for c in ["AA", "AKs", "AKo", "T9s", "72o"].map(named) {
+        let dead = catalog.combo_mask(catalog.representative(c));
+        for d in 0..169 {
+            for e in 0..169 {
+                let mut count = 0;
+                for &a in catalog.combos(d) {
+                    for &b in catalog.combos(e) {
+                        let (a, b) = (catalog.combo_mask(a), catalog.combo_mask(b));
+                        count += u8::from(a & dead == 0 && b & dead == 0 && a & b == 0);
+                    }
+                }
+                assert_eq!(catalog.k3(c, d, e), count, "{c} {d} {e}");
+            }
+        }
+    }
+    // Next to AA only one AA is left, so two opponents cannot both hold it; and two
+    // opponents with AKs never hold the same hand, where they would always tie.
+    let classes = ["AA", "AKs", "72o"].map(named);
+    let [aa, aks, low] = classes;
+    assert_eq!(catalog.k3(aa, aa, aa), 0);
+    assert_eq!(catalog.k3(low, aks, aks), 12);
+    let independent = ThreeWayTable::build_subset(&classes, 256, 0).unwrap();
+    let disjoint =
+        ThreeWayTable::build_subset_dealt(&classes, 256, 0, OpponentDeal::Disjoint).unwrap();
+    assert_eq!(disjoint.p3(aa, aa, aa).unwrap(), [0.0; 13]);
+    assert_ne!(independent.p3(aa, aa, aa).unwrap(), [0.0; 13]);
+    for &c in &classes {
+        for &d in &classes {
+            for &e in &classes {
+                let p = disjoint.p3(c, d, e).unwrap();
+                let sum = if catalog.k3(c, d, e) == 0 { 0.0 } else { 1.0 };
+                assert!((p.iter().sum::<f32>() - sum).abs() < 1e-6);
+                assert_eq!(p, swap(disjoint.p3(c, e, d).unwrap()));
+                assert_eq!(
+                    p,
+                    ThreeWayTable::build_entry_dealt(c, d, e, 256, 0, OpponentDeal::Disjoint)
+                        .unwrap()
+                );
+            }
+        }
+    }
+    // Orderings where the two opponents tie: 8 (A=B>H), 9 (H>A=B) and 12 (H=A=B). A quarter
+    // of the independent deals of AKs and AKs are the same hand, which always ties; two
+    // different ones tie unless a flush comes.
+    let ties = |deal| {
+        let p = ThreeWayTable::build_entry_dealt(low, aks, aks, 16384, 0, deal).unwrap();
+        p[8] + p[9] + p[12]
+    };
+    let (shared, apart) = (
+        ties(OpponentDeal::Independent),
+        ties(OpponentDeal::Disjoint),
+    );
+    assert!(shared > apart + 0.015 && apart > 0.8, "{shared} {apart}");
+}
+
+#[test]
 fn trunk_cache_roundtrip_and_reject_corruption() {
     let dir = tempfile::tempdir().unwrap();
     let classes = [named("AA"), named("72o")];
@@ -247,6 +339,16 @@ fn trunk_cache_roundtrip_and_reject_corruption() {
     assert!(ThreeWayTable::load(&path3, 31, 7).is_err());
     assert!(ThreeWayTable::load(&path3, 32, 8).is_err());
     assert!(HuShowdownTable::load(&path3).is_err());
+    // A table of disjoint opponent hands is its own kind.
+    let disjoint =
+        ThreeWayTable::build_subset_dealt(&classes, 32, 7, OpponentDeal::Disjoint).unwrap();
+    let path4 = dir.path().join("t3-disjoint.bin");
+    disjoint.save(&path4).unwrap();
+    let loaded = ThreeWayTable::load_dealt(&path4, 32, 7, OpponentDeal::Disjoint).unwrap();
+    assert_eq!(disjoint.payload(), loaded.payload());
+    assert_eq!(loaded.deal(), OpponentDeal::Disjoint);
+    assert!(ThreeWayTable::load(&path4, 32, 7).is_err());
+    assert!(ThreeWayTable::load_dealt(&path3, 32, 7, OpponentDeal::Disjoint).is_err());
     for path in [&path2, &path3] {
         let original = std::fs::read(path).unwrap();
         for offset in [0, 8, 12, 16, 24, 32, 40, 72, 241, HEADER_LEN] {
@@ -348,6 +450,81 @@ fn trunk_full_t2() {
     let equity = (w as f64 + t as f64 / 2.0) / denominator;
     eprintln!("AA vs KK equity {equity:.12}");
     assert!((0.81..0.83).contains(&equity));
+}
+
+/// The showdown of `c`'s representative against `d` where a board comes as often as the
+/// product of `chance` over its cards' ranks; sums to K like a T2 entry.
+fn brute_tilted(c: usize, d: usize, chance: [f64; 13]) -> [f64; 3] {
+    let catalog = Classes::get();
+    let h = catalog.representative(c);
+    catalog
+        .combos(d)
+        .par_iter()
+        .map(|&v| {
+            let (mut counts, mut total) = ([0.0; 3], 0.0);
+            if catalog.combo_mask(h) & catalog.combo_mask(v) != 0 {
+                return counts;
+            }
+            enumerate_boards(catalog.combo_mask(h) | catalog.combo_mask(v), |board| {
+                let weight: f64 = board
+                    .iter()
+                    .map(|card| chance[usize::from(card.rank())])
+                    .product();
+                let hr = rank_of(board.into_iter().chain(catalog.cards(h)));
+                let vr = rank_of(board.into_iter().chain(catalog.cards(v)));
+                counts[if hr > vr {
+                    0
+                } else if hr == vr {
+                    1
+                } else {
+                    2
+                }] += weight;
+                total += weight;
+            });
+            counts.map(|x| x / total)
+        })
+        .reduce(|| [0.0; 3], |a, b| std::array::from_fn(|i| a[i] + b[i]))
+}
+
+#[test]
+#[ignore = "release-only complete board-rank build against T2 and exhaustive tilted boards"]
+fn trunk_full_board_ranks() {
+    if cfg!(debug_assertions) {
+        panic!("run trunk acceptance tests in release mode");
+    }
+    let dir = workspace_cache();
+    let t2 = HuShowdownTable::load_or_build(&dir).unwrap();
+    let start = Instant::now();
+    let table = BoardRankTable::build().unwrap();
+    let elapsed = start.elapsed();
+    table.validate(&t2).unwrap();
+    table.save(&dir.join(BoardRankTable::FILE_NAME)).unwrap();
+    eprintln!(
+        "board-rank full build {elapsed:?}; payload {} bytes; BLAKE3 {}",
+        table.payload().len(),
+        table.payload_hash()
+    );
+    // Aces and queens come less often, sevens more: the tilt is the first order of it.
+    let mut chance = [1.0; 13];
+    for (rank, more) in [("A", -0.03), ("Q", -0.02), ("7", 0.02), ("2", 0.01)] {
+        let card: Card = format!("{rank}s").parse().unwrap();
+        chance[usize::from(card.rank())] += more;
+    }
+    for (c, d) in [("AKs", "QQ"), ("72o", "32o"), ("A7o", "KQs")] {
+        let (c, d) = (named(c), named(d));
+        let (plain, tilt) = (t2.t2(c, d).unwrap(), table.tilt(c, d).unwrap());
+        let exact = brute_tilted(c, d, chance);
+        let (mut moved, mut missed) = (0.0, 0.0);
+        for o in 0..3 {
+            let first: f64 = (0..13)
+                .map(|rank| (chance[rank] - 1.0) * tilt[rank][o])
+                .sum();
+            moved += (exact[o] - plain[o]).abs();
+            missed += (exact[o] - plain[o] - first).abs();
+        }
+        eprintln!("board-rank tilt ({c},{d}): moved {moved:.6}, missed {missed:.6}");
+        assert!(moved > 1e-4 && missed < 0.05 * moved, "{moved} {missed}");
+    }
 }
 
 #[test]

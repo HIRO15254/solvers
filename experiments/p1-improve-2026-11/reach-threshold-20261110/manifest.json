@@ -1,0 +1,66 @@
+{
+  "reproduction": "verified locally; prototype, not for merge; flop_srp not run",
+  "sourceCommit": "28002dcbbc98516c443aeff4e594b1c3aa81fd88",
+  "sourceNote": "product code unchanged unless a patch is listed; the probe is built from tools/p1_probe.rs by tools/build_probe.sh, which copies it into crates/hu-postflop/examples/ only for the build",
+  "toolchain": "rustc 1.97.0 (2d8144b78 2026-07-07); cargo 1.97.0 (c980f4866 2026-06-30); RUSTFLAGS from .cargo/config.toml (-C target-cpu=native)",
+  "machine": "local Windows 11 PC, Intel Core i7-10700KF (8 cores / 16 threads), 32 GB RAM; timings are local-only and not acceptance evidence",
+  "tools": {
+    "tools/build_probe.sh": "fdcfc253c5f8a4d29da245a41a1e7e35bc9cf5ff84388a0cb7bc58753d0ba3a0",
+    "tools/manifest.py": "ff881f490bf5a8e67e8afb1e25409bd39485da09bfc3500b0beadb641714ed28",
+    "tools/p1_probe.rs": "99e54d2d49d643f92dfda08a68c4371cab51a5b42097162eff3ea34973208cb7",
+    "tools/summarize.py": "80efe4e542e4ddd4db164c99bd8723cfff738b62918daa51e9239a15538cab02"
+  },
+  "patches": {
+    "experiments/p1-improve-2026-11/reach-threshold-20261110/scripts/reach-threshold-proto.patch": "740d471732b93e853feb6cd4516e6bbe9ef0ca08acad8af9a6f39c3dfbd5fc67"
+  },
+  "binariesNotInGit": {
+    "p1_probe_n2.exe": "c10175f608a59def596e01254712c4caac431fba8ec9a6b8e145c4770c7c0d76",
+    "p1_probe.exe": "6b177db11b31f25c48d56338e6f1229b67a29e638a56c08ac37aa638be46fb5d"
+  },
+  "configs": {
+    "experiments/p1-improve-2026-11/configs/turn_srp.toml": "fca3a99afc5f271cf01e960eea3cb4a199e666218aafcc9a1d57cf885e140fe2",
+    "experiments/p1-improve-2026-11/configs/t11_turn.toml": "fe62f2704d5283441df826df3cb0428b23d7f5c23579ea8e7f1d762b5baa0e5d",
+    "examples/hu-postflop/flop_4bp.toml": "b6d937d45d28e3e1f210265612ed1c0346f0e11e9e188d13eb2b5f282e048861",
+    "examples/hu-postflop/flop_3bp.toml": "67a15059519f80769a45b45d4b6a254a37f7509ee53ad61565e754c2120cf5db"
+  },
+  "results": {
+    "results/flop_3bp.cut0.json": "a1f584bffbbb6bb0dd4fb9ad3ff53bf91204cef2a648c28d39ca99ff2aa0056c",
+    "results/flop_3bp.cut0.log.txt": "08c8885b00f7444c60c595635f19cb4bc9ab3088a06b7783c9656df5dfd68656",
+    "results/flop_3bp.cut1e-3.json": "082ecfeedc17b4c5a88eee05975af4094bfae861d632f251eb5744bdcf944ef5",
+    "results/flop_3bp.cut1e-3.log.txt": "7ba9fd544fad7559abb9e513b8ce8bbf0a40c515b153ad47e344923fa9382ee4",
+    "results/flop_3bp.cut1e-4.json": "89f6e261373321d066f2763b4f4aac444f50556202c7b017ff2658a7df53aee7",
+    "results/flop_3bp.cut1e-4.log.txt": "53e555179bc79549fdfd1c543ffbede7f3b7b2fcdc50a46b5f3ecc191bd25cba",
+    "results/flop_3bp.cut1e-6.json": "c179f526bd552190a9945fbbc7358612ee6556be0b739aa8b075ab0038885aae",
+    "results/flop_3bp.cut1e-6.log.txt": "cc56cb5ec5381f4b90a23c5a58d37f63ace2c343e43e280e598c22efd5650691",
+    "results/flop_4bp.cut0.json": "9f4ed6fead27ff531150993bc618fde44400981014ccd832492aebf99ac4ab69",
+    "results/flop_4bp.cut0.log.txt": "93c968155082ccc89d84ec20f5701285902d031e0407381403175b2a65c9d4c5",
+    "results/flop_4bp.cut1e-3.json": "2afe4a13838ca6a322481a16bd8b460a7175447aa6c9728312db93a8399eb7f0",
+    "results/flop_4bp.cut1e-3.log.txt": "f5d9066b62882834ff0769bf4080fd47bac7245eea648ef02de6436b52c76961",
+    "results/flop_4bp.cut1e-4.json": "3abb2d15103f4738b37edd1b3e6f00ab387524854d64135c31bdb538f0b3e0ef",
+    "results/flop_4bp.cut1e-4.log.txt": "c91c12663e7336a9cedef9f04c8d43e661113b5211e98364c9962591b54c3a54",
+    "results/flop_4bp.cut1e-6.json": "d77af5c4bdbb2ce4535c7e2f4d7b63838347d87cbc4d6149781aef29c706ff98",
+    "results/flop_4bp.cut1e-6.log.txt": "6bcca98af57a4bb196bf13e14fed756be7929c214745c6f0b87ec6da818fa313",
+    "results/t11_turn.cut0.json": "6486134e17b93ca818979f02b352fb23f8d6a0d469edf9813864d2d27e43615d",
+    "results/t11_turn.cut0.log.txt": "a54f7baaa725c59cf4e76304344622a1500b3759930be56bf65f4d0587cdd473",
+    "results/t11_turn.cut1e-3.json": "ea5f97ebac85f53952c917b3a91c3faf7c6f11233d7320994749ddf50d9188d9",
+    "results/t11_turn.cut1e-3.log.txt": "30c34270433d3966a2de25a5dc9a5b527cc3f3c3f5f88737e2ae1cfc629fa095",
+    "results/t11_turn.cut1e-4.json": "6514244cc431316e0b6ec1cc08fc3da7fc16ab50ad6aaef3a0ee01fb035ddfd9",
+    "results/t11_turn.cut1e-4.log.txt": "0f0c47c61e412b93c7fdee052589fec036afbba8042f692408a3aae1d2c06f67",
+    "results/t11_turn.cut1e-6.json": "491624d9ed415e9050d936f275bcfb6c726896dcc6a180987744ede8067342cc",
+    "results/t11_turn.cut1e-6.log.txt": "3ad6eca478751408bd10143fd9b836425dcb5dce269c4b4984351ff180593b79",
+    "results/turn_srp.cut0.json": "6787a220f82a6b1419f09a9b89286dd615e51c0543e4c600b6d380f114208e22",
+    "results/turn_srp.cut0.log.txt": "6a1058363e2b55b152c4440c08b233aba1af84a0908fa94005777f40cc1762a4",
+    "results/turn_srp.cut1e-3.json": "681f1f63b16ee851c8a145f9b44e40ed2bacc61cd4753ab3e14f9959675c6e26",
+    "results/turn_srp.cut1e-3.log.txt": "fa4799cc85d8e679ef2518d0aed3f612075ad13271b486abdca20ed4f9b3bf50",
+    "results/turn_srp.cut1e-4.json": "412e443dbe3b2385cc951296a77714cca5cbe1b19103b022cea594fc344f5202",
+    "results/turn_srp.cut1e-4.log.txt": "3f554df80853a1bd3d4a4805cc28230e88352768e0898a0e218f0cb4a3a94de6",
+    "results/turn_srp.cut1e-6.json": "017e8d788e597c8496d27da0b4eb16047addb6ce97d0b4ce8cac73a9a1220d31",
+    "results/turn_srp.cut1e-6.log.txt": "06cd8b8b21a93efeec49a1ed3679b2a7f73137ecbd454e0b16b40863eb59d479"
+  },
+  "commands": [
+    "git apply scripts/reach-threshold-proto.patch && sh experiments/p1-improve-2026-11/tools/build_probe.sh p1_probe_n2 && git checkout -- crates",
+    "SOLVERS_P1_REACH_CUT={0,1e-6,1e-4,1e-3} ./target/release/p1_probe_n2.exe run CONFIG --threads N --every K --max-iters M --reach-at LIST --beyond 1000 --json results/TREE.cutCUT.json (turn_srp: 8 threads, every 10, 3040, 100,300,380; t11_turn: 16, 20, 2640, 100,300,660; flop_4bp: 16, 10, 880, 100,110; flop_3bp: 16, 20, 760, 100,300,380)",
+    "python tools/summarize.py cut results"
+  ],
+  "note": "The product crates are unchanged in Git; the prototype is the listed patch against 28002dcb. Local timings are local-only and are not speed evidence."
+}

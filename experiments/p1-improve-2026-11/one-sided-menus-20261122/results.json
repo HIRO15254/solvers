@@ -1,0 +1,362 @@
+{
+  "dry": {
+    "pot": 5.5,
+    "full_identity_gap": 0.004107455271638472,
+    "certificate_upper": 0.10648118801432638,
+    "abstraction_lower": 0.08922781589183382,
+    "abstraction_upper": 0.10648118801432638,
+    "unclipped_lower": 0.08922781589183382,
+    "solver_error_budget": 0.01725320528585006,
+    "paired_elapsed_seconds": 0.05979449997539632,
+    "solves": {
+      "full": {
+        "run": {
+          "configHash": "72118a8535af2a4ee5e13c208cd0f031bfc949e140411dc24702f417ae04e2d7",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 0.9684164047804849,
+          "evP1": 4.531583610155904,
+          "explP0": 0.0027964650598260032,
+          "explP1": 0.0013109752754232318,
+          "gameKind": "hu-postflop",
+          "iterations": 207,
+          "kind": "hu-postflop",
+          "nashConv": 0.004107440335249235,
+          "utilityUnit": "BB",
+          "wallSecs": 0.0018668
+        },
+        "pot": 5.5,
+        "nodes": 33,
+        "storage_bytes": 7680,
+        "elapsed_seconds": 0.030625899991719052,
+        "solution_bytes": 3260,
+        "config_sha256": "cf410aa97b5040f67e2f7e8b1e9c2fc1c2235d39c1831052102dbeb4b94ec372"
+      },
+      "oop": {
+        "run": {
+          "configHash": "8538773a70101bfb3176cabb3015529d6e40a6e96159f2adcf139354628d7cb7",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 0.9680115009876007,
+          "evP1": 4.531988617376233,
+          "explP0": 0.003946037439026329,
+          "explP1": 0.0030985622541277458,
+          "gameKind": "hu-postflop",
+          "iterations": 140,
+          "kind": "hu-postflop",
+          "nashConv": 0.007044599693154074,
+          "utilityUnit": "BB",
+          "wallSecs": 0.0010397
+        },
+        "pot": 5.5,
+        "nodes": 27,
+        "storage_bytes": 6240,
+        "elapsed_seconds": 0.028905799990752712,
+        "solution_bytes": 2870,
+        "config_sha256": "8f67f47de20dc2a77107825d694006037be3632557f2974d65b58ec30130e80a",
+        "support_check": {
+          "opponent_nodes": 5,
+          "restricted_nodes": 5,
+          "opponent_facing_bet": 4,
+          "removed_action_nodes": 1
+        }
+      },
+      "ip": {
+        "run": {
+          "configHash": "e857b1c62567d413900fffa2464c10ba744713a55cb2995234699807f6d780b6",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 1.068223090881997,
+          "evP1": 4.431776957590811,
+          "explP0": 0.0031709175019680735,
+          "explP1": 0.007037688090727912,
+          "gameKind": "hu-postflop",
+          "iterations": 181,
+          "kind": "hu-postflop",
+          "nashConv": 0.010208605592695985,
+          "utilityUnit": "BB",
+          "wallSecs": 0.0016421
+        },
+        "pot": 5.5,
+        "nodes": 27,
+        "storage_bytes": 6240,
+        "elapsed_seconds": 0.03088869998464361,
+        "solution_bytes": 2900,
+        "config_sha256": "fa10663b5a41ee68c8cd9ae7e419e869c80844ed6acbcd074c56e8991c7fcf32",
+        "support_check": {
+          "opponent_nodes": 5,
+          "restricted_nodes": 5,
+          "opponent_facing_bet": 4,
+          "removed_action_nodes": 1
+        }
+      }
+    }
+  },
+  "paired": {
+    "pot": 5.5,
+    "full_identity_gap": 0.009837253673656399,
+    "certificate_upper": 0.006472953121551939,
+    "abstraction_lower": 0,
+    "abstraction_upper": 0.006472953121551939,
+    "unclipped_lower": -0.012964056516455713,
+    "solver_error_budget": 0.019437145542454237,
+    "paired_elapsed_seconds": 0.059325399983208627,
+    "solves": {
+      "full": {
+        "run": {
+          "configHash": "bd203a9dc509af5a0c6fa168ecfea761cdd620cccc3791d596c61b5a9181ed58",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 0.7112308661533515,
+          "evP1": 4.788769197112512,
+          "explP0": 0.002357871878059248,
+          "explP1": 0.00747931852973327,
+          "gameKind": "hu-postflop",
+          "iterations": 193,
+          "kind": "hu-postflop",
+          "nashConv": 0.009837190407792518,
+          "utilityUnit": "BB",
+          "wallSecs": 0.0022691
+        },
+        "pot": 5.5,
+        "nodes": 33,
+        "storage_bytes": 7552,
+        "elapsed_seconds": 0.029693799995584413,
+        "solution_bytes": 3234,
+        "config_sha256": "a8d58d461435cf85f88a6cd8d192ab5b7a8124d2ec317cd9378d81eeb4c8eabc"
+      },
+      "oop": {
+        "run": {
+          "configHash": "8f2d3599df1bf4b33d83a14b43b8beffcbc25a4b7e2a85f81175dd879c830284",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 0.7120986371426969,
+          "evP1": 4.787901388632285,
+          "explP0": 0.0036057019995237027,
+          "explP1": 0.007183958330084117,
+          "gameKind": "hu-postflop",
+          "iterations": 248,
+          "kind": "hu-postflop",
+          "nashConv": 0.01078966032960782,
+          "utilityUnit": "BB",
+          "wallSecs": 0.0019519
+        },
+        "pot": 5.5,
+        "nodes": 27,
+        "storage_bytes": 6136,
+        "elapsed_seconds": 0.03044539998518303,
+        "solution_bytes": 2790,
+        "config_sha256": "9ae15d14e0a7601711f6fdf48b2f8fe5908f4697d58780bb0fed297794ab0c1e",
+        "support_check": {
+          "opponent_nodes": 5,
+          "restricted_nodes": 5,
+          "opponent_facing_bet": 4,
+          "removed_action_nodes": 1
+        }
+      },
+      "ip": {
+        "run": {
+          "configHash": "a28dcfff3df9420ef0af096735f7bdb373ddc7a5b34d1bbc3febfe9d9cde5173",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 0.7071894052866343,
+          "evP1": 4.792810433033936,
+          "explP0": 0.004198200872547853,
+          "explP1": 0.004449284340298565,
+          "gameKind": "hu-postflop",
+          "iterations": 198,
+          "kind": "hu-postflop",
+          "nashConv": 0.008647485212846417,
+          "utilityUnit": "BB",
+          "wallSecs": 0.0023884
+        },
+        "pot": 5.5,
+        "nodes": 27,
+        "storage_bytes": 6136,
+        "elapsed_seconds": 0.028879999998025596,
+        "solution_bytes": 2870,
+        "config_sha256": "0a37d79d8c0cee20db75bc94e872acbe65a55a10aa85b35060f077d2c4f3dbaa",
+        "support_check": {
+          "opponent_nodes": 5,
+          "restricted_nodes": 5,
+          "opponent_facing_bet": 4,
+          "removed_action_nodes": 1
+        }
+      }
+    }
+  },
+  "flush": {
+    "pot": 5.5,
+    "full_identity_gap": 0.0103972843070963,
+    "certificate_upper": 0.012231292454063514,
+    "abstraction_lower": 0,
+    "abstraction_upper": 0.012231292454063514,
+    "unclipped_lower": -0.004688159230189282,
+    "solver_error_budget": 0.016919445202423722,
+    "paired_elapsed_seconds": 0.05806419998407364,
+    "solves": {
+      "full": {
+        "run": {
+          "configHash": "bf82d7be275cfd57d52ca69913c52f5b4f9a897c53283884c901d7efa7123595",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 1.5715385744475867,
+          "evP1": 3.9284612698476082,
+          "explP0": 0.005035110821960731,
+          "explP1": 0.005362329189940951,
+          "gameKind": "hu-postflop",
+          "iterations": 147,
+          "kind": "hu-postflop",
+          "nashConv": 0.010397440011901682,
+          "utilityUnit": "BB",
+          "wallSecs": 0.0012921
+        },
+        "pot": 5.5,
+        "nodes": 33,
+        "storage_bytes": 7680,
+        "elapsed_seconds": 0.028520599997136742,
+        "solution_bytes": 3602,
+        "config_sha256": "86c6d3cddb2f073bb6c8d43a562a398a0e547cfa335f0b5387634a00621a99a0"
+      },
+      "oop": {
+        "run": {
+          "configHash": "d153b7e7f62b0de070b2f0d22a4ecc355613a07aa62faeb9a08a25f7a9d3636b",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 1.5711132713525289,
+          "evP1": 3.9288867461202273,
+          "explP0": 0.00486113444569547,
+          "explP1": 0.003972131309779803,
+          "gameKind": "hu-postflop",
+          "iterations": 141,
+          "kind": "hu-postflop",
+          "nashConv": 0.008833265755475272,
+          "utilityUnit": "BB",
+          "wallSecs": 0.0012832
+        },
+        "pot": 5.5,
+        "nodes": 27,
+        "storage_bytes": 6240,
+        "elapsed_seconds": 0.02908690000185743,
+        "solution_bytes": 3094,
+        "config_sha256": "3ba5251850fd210c39cc61a0c313d3d53020c81c6d2e687d97fb2c48b26d925c",
+        "support_check": {
+          "opponent_nodes": 5,
+          "restricted_nodes": 5,
+          "opponent_facing_bet": 4,
+          "removed_action_nodes": 1
+        }
+      },
+      "ip": {
+        "run": {
+          "configHash": "7bcc7b91310597326ce4cd59d950b7a84ad481ad3ea7636f77add8afa857e8b6",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 1.5759994642672528,
+          "evP1": 3.92400052474182,
+          "explP0": 0.003372950756803439,
+          "explP1": 0.0047132286901450104,
+          "gameKind": "hu-postflop",
+          "iterations": 124,
+          "kind": "hu-postflop",
+          "nashConv": 0.00808617944694845,
+          "utilityUnit": "BB",
+          "wallSecs": 0.001341
+        },
+        "pot": 5.5,
+        "nodes": 27,
+        "storage_bytes": 6240,
+        "elapsed_seconds": 0.02897729998221621,
+        "solution_bytes": 3077,
+        "config_sha256": "00f9f77ba649d03c5d9d0ea26020b9507a6aeafa287b8cb1b22dd6f51f82168c",
+        "support_check": {
+          "opponent_nodes": 5,
+          "restricted_nodes": 5,
+          "opponent_facing_bet": 4,
+          "removed_action_nodes": 1
+        }
+      }
+    }
+  },
+  "turn": {
+    "pot": 5.5,
+    "full_identity_gap": 0.005880750458816308,
+    "certificate_upper": 0.02558862558484787,
+    "abstraction_lower": 0.011674683669518515,
+    "abstraction_upper": 0.02558862558484787,
+    "unclipped_lower": 0.011674683669518515,
+    "solver_error_budget": 0.013913833587213098,
+    "paired_elapsed_seconds": 0.3624280999938492,
+    "solves": {
+      "full": {
+        "run": {
+          "configHash": "94b361e5ad47d708d5f8ad4364540c19e4f8c7c531a9add9db2b00d605e501ee",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": -0.0005628226011324955,
+          "evP1": 5.500562965749001,
+          "explP0": 0.004835434424224072,
+          "explP1": 0.0010451728867226784,
+          "gameKind": "hu-postflop",
+          "iterations": 138,
+          "kind": "hu-postflop",
+          "nashConv": 0.0058806073109467505,
+          "utilityUnit": "BB",
+          "wallSecs": 0.2199355
+        },
+        "pot": 5.5,
+        "nodes": 8241,
+        "storage_bytes": 2005120,
+        "elapsed_seconds": 0.276716899999883,
+        "solution_bytes": 215704,
+        "config_sha256": "f028987cbb2cde00ad3f8b607a0cb032cd544dc7df8cbe9b5df355feeaeba437"
+      },
+      "oop": {
+        "run": {
+          "configHash": "624fa756dc763f2ecd800c0a98670476ff584bc92cb0f516eb02dea0c82af836",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": -0.001406725715188628,
+          "evP1": 5.501406764403802,
+          "explP0": 0.007706609265557773,
+          "explP1": 0.0029738931094898113,
+          "gameKind": "hu-postflop",
+          "iterations": 100,
+          "kind": "hu-postflop",
+          "nashConv": 0.010680502375047585,
+          "utilityUnit": "BB",
+          "wallSecs": 0.1163259
+        },
+        "pot": 5.5,
+        "nodes": 5451,
+        "storage_bytes": 1304680,
+        "elapsed_seconds": 0.17056739999679849,
+        "solution_bytes": 139523,
+        "config_sha256": "256348d0bfce9725769438f785b36432cf8280d559a1a6e97591aa8f3b3821f4",
+        "support_check": {
+          "opponent_nodes": 965,
+          "restricted_nodes": 965,
+          "opponent_facing_bet": 772,
+          "removed_action_nodes": 193
+        }
+      },
+      "ip": {
+        "run": {
+          "configHash": "ea5b70f37412d5dc1a603c0e36e0bef9f4ce43ba04748cb0e3aed2b70d46632e",
+          "configSchema": "solvers.nlh/v1",
+          "evP0": 0.018688550101816137,
+          "evP1": 5.481311519537687,
+          "explP0": 0.002519417969740534,
+          "explP1": 0.0007139132424249794,
+          "gameKind": "hu-postflop",
+          "iterations": 124,
+          "kind": "hu-postflop",
+          "nashConv": 0.0032333312121655133,
+          "utilityUnit": "BB",
+          "wallSecs": 0.1410026
+        },
+        "pot": 5.5,
+        "nodes": 5451,
+        "storage_bytes": 1304680,
+        "elapsed_seconds": 0.1918606999970507,
+        "solution_bytes": 147773,
+        "config_sha256": "919c60a62853c967fc8fd153675485761ca25f732531b3fb99db492229f3660e",
+        "support_check": {
+          "opponent_nodes": 965,
+          "restricted_nodes": 965,
+          "opponent_facing_bet": 772,
+          "removed_action_nodes": 193
+        }
+      }
+    }
+  }
+}

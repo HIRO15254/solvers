@@ -83,6 +83,15 @@ confidence = 1.0
   頻度目標があっても上流固定の部分木solveを使える。部分木modeは反復stateをcompactに保持し、外側の戦略は基準解から用いる。
   suit非対称のselectorでiso groupingが基準解より細かくなる場合も、対応する基準戦略をsuit置換して利用する。
   基準解のgroupingがprofile側より細かく、代表を対応付けられない場合は拒否する。
+- `freeze_upstream.line`（bool、既定false）は線の解き直しを選ぶ（決定NL8）。
+  trueのとき、profileの全entryは、対象nodeのboard上で有効な全handに同じ1つのactionを確率1、
+  `confidence = 1`で与えるlockでなければならない。そのactionの先はaction nodeでなければならず、
+  あるentryの対象nodeが別のentryの対象nodeの下にあってはならない。
+  incentive・frequency、handを絞ったlock、複数actionに確率を置くlock、soft lock、entryの無いprofile、
+  actionの先がterminalまたはchanceのlockは`NLH003`。
+  停止条件、反復する範囲、結果の意味は[P1規範](hu-postflop.jp.md)に従う。
+  正規化は`line = true`のときだけこのkeyを出力する。省略と`line = false`は同じ実効configになり、
+  このkeyを使わないconfigの実効config・hashは変わらない。
 
 ## 3. 製品の決定
 
@@ -559,6 +568,7 @@ text literalは`"BTN"`などの引用形または裸tokenである。bool比較�
 | `aggressions`、`raises` | 数値 | 現streetのbet＋raiseの行動回数。short all-inも数える。forced betは数えない |
 | `unopened` | bool | `aggressions == 0` |
 | `players` | 数値 | foldしていない人数。all-inを含む。P1では2 |
+| `flop_players` | 数値 | flopが配られたときにfoldしていなかった人数。all-inを含む。Preflopでは0。P1では2 |
 | `position` | text | 第5節のactorの固定position名 |
 | `in_position` | bool | PreflopではBTN。Postflopではfoldしていない席のうち固定Postflop順が最後の席 |
 | `spr` | 数値 | actorの残stackとfoldしていない相手の最大残stackの小さい方 ÷ 現在pot。potが0なら無限大 |
@@ -618,6 +628,7 @@ v0.1.0では接尾辞なしの数値がpot比だった。旧scriptの`bet [50]`�
 
 以下でWはactorの現street wager、Cは`min(to_call, 残stack)`、Pは現在pot＋C、TはW＋C、
 Mはactorの現street最大到達額（W＋残stack）で、同じstreet内では一定である。Preflopではhand開始stackからanteを引いた額になる。
+EはMと、foldしていない相手の最大street到達可能額の小さい方で、相手が合わせられる到達額である。
 
 | literal | raise-to target |
 |---|---|
@@ -628,13 +639,15 @@ Mはactorの現street最大到達額（W＋残stack）で、同じstreet内で�
 | `a` | M |
 | `min` | 最小full bet/raise target |
 | `60%stack` | round(M × 0.60) |
-| `80%effective` | round(min(M, foldしていない相手の最大street到達可能額) × 0.80) |
-| `e`、`3e` | T＋round(P × ((1＋2(M−T)/P)^(1/n)−1)/2) |
+| `80%effective` | round(E × 0.80) |
+| `e`、`3e` | T＋round(P × ((1＋2(E−T)/P)^(1/n)−1)/2)。E以上ならM |
 
 `e`のnは現streetを含む残street数（Preflop 4、Flop 3、Turn 2、River 1）、`3e`のnは3である。
-Pが0またはM−Tが0ならMを返す。roundは`table.chip_rounding`による整数chipへの丸めである
+`e`と`Ne`は、相手が合わせられる額Eまで各streetで同じpot比になるsizeである。
+Pが0またはE−Tが0の場合と、計算した額がE以上になる場合はMを返す。
+このためRiverの`e`と`1e`は`a`と同じtargetになる。roundは`table.chip_rounding`による整数chipへの丸めである
 （第5節。既定は最近接丸めで、半端0.5 chipは上）。
-P1のMはeffective stackで作った木の到達額であり、`%stack`と`%effective`は同じである。
+P1のMはeffective stackで作った木の到達額であり、EはMと同じで、`%stack`と`%effective`は同じである。
 `Nbb`、lineの額、`pot`等のBB単位はstraddleの有無によらずtableのBBである。
 
 menu構築は次の順である。
@@ -679,12 +692,12 @@ P1は木のdecision nodeで条件が一度でも真になったかを実測す�
 一度も一致しないruleはwarningでありerrorではない。固定boardで取られない`if`枝も対象になる。
 spot開始streetより前のruleは木に含めず、warning対象からも除く。開始street以降は通常どおりである。
 `report`はboard集合全体でhitをORし、全boardで未使用のruleだけを報告する。
-P2は`validate --resources`のarena countと、`solve` / `resume`のpublic tree構築で条件一致を実測する。
+P2 trunk（既定）は通常の`validate`、`validate --resources`、`solve` / `resume`のいずれもrule hitを測定せず、未使用ruleを警告しない。validateの`ruleHitStatus`は`"not-checked"`である。通常validateの`--resources`を勧めるメッセージはtrunkには当てはまらない。
+P2旧方式は`validate --resources`のarena countと`solve` / `resume`のpublic tree構築で条件一致を実測する。
 ruleのstreetと同じstreetのdecision node、または`checkdown`で自動適用した手番で、
 acting seatに対する条件が一度でも真になればhitである。
 候補を変更したかではなく条件一致を数え、追加の木走査は行わない。完全な計測で一度も一致しないruleだけを警告する。
-通常の`validate`は木を走査せず、未使用ruleは未検査であることと`--resources`で検査できることを表示する。
-memoryまたはnode上限でcountが打ち切られた場合は不完全と表示し、未一致ruleの警告を出さない。
+通常の`validate`は木を走査せず未検査となる。memoryまたはnode上限で旧方式のcountが打ち切られた場合は不完全と表示し、未一致ruleの警告を出さない。
 P2のvalidate JSONは`ruleHitStatus`（`"not-checked"` / `"complete"` / `"incomplete"`）と`warnings`を返す。
 警告のrule番号はstreetごとに1から数える展開後ruleの番号であり、他streetのruleを含めない。
 P2のpublic treeはrootからの構造的深さが最大512（`MAX_TREE_DEPTH`）であり、超過は
@@ -776,13 +789,99 @@ scheduleの更新式は[計算規範](hu-postflop.jp.md#4-計算停止storage)�
 
 ### P2（Multiway Preflop）
 
-**暫定。** P2の計算方式と出力品質の保証は未決定で、網羅的な調査と実験で決める（[製品定義](products.jp.md)D5）。
-本節は旧実装を移植した暫定方式の設定であり、方式を決めた時点で互換性を保たずに置き換えてよい。
-ゲームの記述（`[table]`〜`[tree]`）は方式に依存しないように定め、この置換の影響を受けない。
+既定は`solver.kind = "trunk"`である。明示的な`range-vector` / `single-hand`は
+従来のMCCFR方式としてS4-5まで併存する。ゲーム記述は方式によらない。
+
+#### trunk
 
 ```toml
 [solver]
-kind = "range-vector"         # 既定。range-vector | single-hand
+kind = "trunk"                 # 省略時もtrunk
+bunching = true                # foldした席のcard。省略時はtrue
+
+[solver.stop]
+# target = "0.05bb"            # 任意。ICMでは例 "0.01%prizes"
+max_iterations = 6000
+check_every = "auto"           # または正の整数。autoは100
+
+[solver.leaves]
+buckets = 16
+levels = 4
+low_spr_levels = "2.5:2"
+prior = 10.0
+reach = "current"
+flop_groups = "recommended"
+hand = "draws,pairs"
+opponent_levels = "flop,turn,river"
+boards = 32
+eval_boards = 1024
+leaf_groups = "own"
+first_pass_iterations = 1000
+
+[solver.values]
+two_way = "joint"
+three_way = "solve"
+four_plus = "checkdown"
+
+[solver.values.solve]
+flops = 128
+training_deals = 2000000
+value_deals = 4000
+refresh_every = 100
+refresh_until = 1000
+seed = 0
+```
+
+| `[solver.values]`のkey | 既定 | 受け付ける値 |
+|---|---|---|
+| `two_way` | `"joint"` | `"joint"`のみ。続きの戦略をPreflopと一緒に学習する |
+| `three_way` | `"solve"` | `"solve"`は最後のpassで小さい3人のPostflopの木を解く。`"checkdown"`は誰もそれ以上賭けないときの値を使う |
+| `four_plus` | `"checkdown"` | `"checkdown"`のみ |
+
+| `[solver.values.solve]`のkey | 既定 | 意味 |
+|---|---:|---|
+| `flops` | 128 | 3人の計算で共有するFlopの数 |
+| `training_deals` | 2000000 | 各地点で学習に使う配りの数 |
+| `value_deals` | 4000 | 各席・各手の値を求める配りの数 |
+| `refresh_every` | 100 | 最後のpassで表を更新する間隔 |
+| `refresh_until` | 1000 | 表を更新できる最後のiteration |
+| `seed` | 0 | 乱数seed |
+
+`seed`は0以上の整数、他の数は正の整数を受ける。3人の手の組の数は`solver.leaves.buckets`を使い、この表には別のkeyを持たない。未知key・型違いは`NLH002`、受け付けない方式名や範囲外の数は`NLH003`となり、該当するkeyを示す。`--show-effective`、`--write-effective`、`run.toml`では、`checkdown`指定時も両方の表を出し、すべての既定値を明示する。
+
+第一passでは3人の表を作らない。最後のpassのiteration 1と、`refresh_until`以下で`refresh_every`の倍数のiterationで表を更新し、その後は固定する。`solve`の3人の木は`[tree] script`の`flop_players == 3`に当たるruleで決まる。1手番8 actionまたは1地点200,000 nodeを超えると、`validate`と`solve`は計算前に`NLH003`で拒否する。たとえば、ほかのPostflop ruleの後に `flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }` を置いて木を小さくする。TurnとRiverの境界は`joint`で固定し、入力keyは持たない。
+
+`target`に既定値はなく、評価境界で`NashConv / 2 <= target`を判定する。
+cashとchip EVは`bb`、ICMは`%prizes`を使い、P2では`%pot`を受けない。
+`leaf_groups = "own"`では`first_pass_iterations`（既定1000）が第一passの予算、`max_iterations`（既定6000）が第二passだけの予算で、報告されるiterationは両passの合計（既定7000）である。第一passでは`target`を判定しない。`leaf_groups = "none"`では第一passを行わず、`max_iterations`が唯一の反復予算となる。`[run] max_time`は両passと再開を通した累積時間予算である。第一pass中に時間上限またはキャンセルで停止するとcheckpointは保存されるが、`solution.mwsol`は生成されない。
+
+| `[solver.leaves]`のkey | 既定 | 受け付ける値 | 意味 |
+|---|---|---|---|
+| `buckets` | 16 | 正の整数 | 各streetで、手を自分のrangeの中の順位で分ける数。3人の解き直しの手の組の数にも使う |
+| `levels` | 4 | 正の整数 | 順位の組ごとに、手の強さで分ける段の数 |
+| `opponent_levels` | `"flop,turn,river"` | `none`、または`flop`・`turn`・`river`の並び | 段を、相手のrangeに対するequityで決めるstreet。入っていないstreetでは、手そのものの強さで決める |
+| `low_spr_levels` | `"2.5:2"` | `none`、または`MAX:[BUCKETSx]LEVELS` | FlopのSPRが`MAX`以下の地点で使う段の数（と順位の数）。`LEVELS`は`levels`を割り切る数 |
+| `prior` | 10.0 | 0以上の数 | 順位を数えるときに、rangeへ一様に足すcomboの量 |
+| `reach` | `"current"` | `current` / `average` | 順位を数えるrangeを、その時点の戦略から取るか、平均戦略から取るか |
+| `flop_groups` | `"recommended"` | `none` / `recommended` / `recommended:flop` | Flopを49の組に分け、組ごとに戦略を持つ。`:flop`はFlopの手番だけを分ける。`none`は全Flopを1つにまとめる |
+| `hand` | `"draws,pairs"` | `none`、または`draws`・`pairs`を重複なくカンマで並べた文字列 | FlopとTurnで、`draws`はflush drawと両面のstraight drawの有無それぞれで手を分け、`pairs`はpocket pairとそれ以外の手を分ける |
+| `boards` | 32 | 正の整数 | 学習の1 iterationで配るboardの数 |
+| `eval_boards` | 1024 | 正の整数 | 評価で配るboardの数 |
+| `leaf_groups` | `"own"` | `own` / `none` | `own`は、第一passのprofileから地点ごとにFlopの組を作り直し、第二passを最初から解く |
+| `first_pass_iterations` | 1000 | 正の整数 | 第一passのiterationの数 |
+
+内部K4 samplingは256、最小16であり、公開設定keyではない。
+実験用のqre、refine、control/regression、flop subset等は公開keyではない。
+flop・turnの組を決めるcomboの範囲（配られたcardだけで決める。P2D15）も固定で、公開keyではない。
+`bunching`はboolで、foldした席のcardによるbunchingをtrunkのmodelに入れるかを決める（内容は[P2規範](mw-preflop.jp.md#trunk方式)）。
+省略時はchip EVでもICMでも`true`であり、実効configには決まった値を書く。
+`false`はfoldした席のcardを扱わない従来のmodelである。
+
+#### 旧方式（明示指定時のみ）
+
+```toml
+[solver]
+kind = "range-vector"         # range-vector | single-hand。明示指定が必要
 seed = 0                      # 既定0
 opponent_exploration = 0.0    # 既定0。0..1
 batch_sweeps = 1              # 既定1
@@ -810,7 +909,7 @@ deviator_traversals = 20000
 
 | key | 範囲・意味 |
 |---|---|
-| `kind` | `range-vector`（既定）/ `single-hand`。相手のsample worldに対して全feasible traverser comboを評価する方式 / own handもsampleする方式 |
+| `kind` | `range-vector` / `single-hand`。相手のsample worldに対して全feasible traverser comboを評価する方式 / own handもsampleする方式 |
 | `seed` | 非負u64。既定0。学習乱数列 |
 | `opponent_exploration` | 有限0..1。既定0。相手action proposalへ一様探索を混ぜる係数 |
 | `batch_sweeps` | 正のu64。既定1。batch内sweep数。停止・checkpoint確認の境界 |
@@ -843,17 +942,16 @@ checkpoint_interval = "15m"   # 既定15m。wall-clockでの保存間隔
 final_checkpoint = true      # P1のみ。既定true。falseは終了時の再開state保存を省く
 ```
 
-- `threads = "auto"`: P1は論理CPU数、P2は`min(論理CPU数, players × batch_sweeps)`。
+- `threads = "auto"`: P1とP2 trunkは論理CPU数、P2旧方式は`min(論理CPU数, players × batch_sweeps)`。
 - `final_checkpoint`: P1のみのbool、既定true。falseではtarget到達・max_iterations・time-limit・cancelの全停止理由で最後のcheckpointを省く。定期checkpointは従来どおり保存し、`.sol`も生成する。省いたrunは最終状態から再開できず、定期checkpointがあればその保存iterationから再開する。checkpointが一つも無ければ再solveが必要。P2で明示すると`NLH002`。利用者決定PF9（2026-10-08）のA＋Bに従う。
 - `memory`: P1は選択したstorageのbytes（`f32_bytes` / `i16_bytes` / `i16_f32avg_bytes`）をS、解放するregret arenaをR、保存作業領域をW、`.sol`の圧縮予算をC、checkpointのencoderをE、常駐量をMとして、`max(S + E, S − R + W + C) + M`でsolve開始前に見積もる。Rはf32で4L、i16・i16-f32avgで2L＋4N bytes（L=storage要素数、N=action node数）。Eはrun threads数に比例するzstdの並列encoder、Mはprocess領域、compiled game（公開木・終端評価器・viewer索引）とその構築残り、`[profile]`のnode slot、run threads数分のengine作業領域の合計で、式は[P1規範第7節](hu-postflop.jp.md#7-solとcheckpoint)に従う。最後のcheckpointを新たに書く場合、並行peak `S + W + C + E + M`が上限以下ならregretを解放せずcheckpointと`.sol`を並行生成する。余裕が無ければ最後のcheckpoint（指定時）→ regretとそのscaleの解放 → `.sol`生成の順とする。solve開始の見積り式と可否判定は変えない。保存作業領域（full出力のpacked値block・sref slot・保存対象/street配列・上限付き1 batch分のf32平均戦略・u16量子化bytes・postcard bytes・Vec管理領域）と圧縮予算を含み、`auto`は物理メモリの80%。戦略blockは合計8,388,608要素以下のsref連続区間ごとにrun threadsで並列生成し、sref順に出力する。上限を超えるnodeは単独batchとし、同時に保持するbatchは1個。全node分は保持しない。見積りが上限を
-  超えればsolveを始めずにerrorとする。明示した値はそのまま上限になる。P2はpolicy arenaの上限
-  （`auto`は6 GiB。暫定方式の設定）。どちらもprocess RSSの上限ではない。P1のMとEは測定から較正した見積りである。
+  超えればsolveを始めずにerrorとする。明示した値はそのまま上限になる。P2 trunkは木、state、tables、EHS²、第一passと、workerが同時に持つ学習buffer（run threads数と`boards`が大きいほど増える）の必要量を見積もり、`auto`は物理メモリの80%。P2旧方式はpolicy arenaの上限（`auto`は6 GiB）。いずれもprocess RSSの上限ではない。P1のMとEは測定から較正した見積りである。
 - durationは正の有限10進数＋小文字`s` / `m` / `h`である。`0.5s`も許す。符号・指数・空白は不可。
 - memoryの単位は1024進である。整数＋`KiB` / `MiB` / `GiB`だけを受け、空白、小数、`GB`は不可。
   bytesは1..i64::MAX、threadsは正のTOML整数である。
 - P1 checkpointは木全体ではversion 5、頻度目標付きではversion 6、部分木modeではversion 8。metadataはbackend種別（`f32` / `i16` / `i16-f32avg`）と配列長を保持する。version 1〜4と旧部分木形式のversion 7は拒否し、現行configから再solveする。[P1第7節](hu-postflop.jp.md#7-solとcheckpoint)を参照。
-- 中断・`max_time`・checkpointの判定は計算batchの境界で行う。P1の`check_every = "auto"`は評価間を25 iteration以下のsub-batchに分け、その完了境界で判定する。整数は従来どおり指定iteration間隔、P2は
-  `batch_sweeps`の完了境界である。sub-batchの区切りは計算結果を変えない。I/Oや最終出力を中断するhard deadlineではない。
+- P2 trunk checkpointはversion 10。3人のFlopの表と更新設定を保存する。version 8・9は拒否するため、現行configから再solveする。
+- 中断・`max_time`・checkpointの判定は計算の境界で行う。P1の`check_every = "auto"`は評価間を25 iteration以下のsub-batchに分け、その完了境界で判定する。P2 trunkはiteration単位で、3人の表の更新中は地点ごとの計算の間にも中断・`max_time`を判定する。旧方式は`batch_sweeps`の完了境界である。I/Oや最終出力を中断するhard deadlineではない。
 - P1のauto再開はrun directoryの`progress.jsonl`からcheckpointのiteration以下の評価履歴を復元し、同じiterationの重複は最後の行を採用する。次の評価iterationは同じ方式で再計算する。progressが無い・読めない場合は履歴無しとし、checkpointのiteration＋25（max_iterationsで切る）を最初の評価とする。この場合は一度に解いたrunとの評価iteration一致を保証しない。checkpoint形式は変えない。
 
 ## 12. `[output]`

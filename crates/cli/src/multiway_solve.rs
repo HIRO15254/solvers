@@ -210,7 +210,7 @@ fn run_inner(
     }
     Ok(())
 }
-fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     use std::io::Write;
     let directory = path
         .parent()

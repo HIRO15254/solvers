@@ -19,8 +19,9 @@ pub mod settlement;
 pub mod solver;
 pub mod tree;
 pub mod tree_rules;
-/// Experimental S4-1a components; not part of the product contract.
+/// Preflop trunk and postflop leaf solver.
 pub mod trunk;
+pub mod trunk_run;
 pub mod types;
 
 pub use abstraction::{

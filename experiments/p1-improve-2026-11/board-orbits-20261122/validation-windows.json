@@ -1,0 +1,1000 @@
+{
+  "baseline": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "machine": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel",
+    "logical_cpus": 16
+  },
+  "solver_sha256": "28c98eb8d40c5a7359cee8e6cffb22ea981eb1cfc85a5ae7eafaceefa8c6e872",
+  "planner_sha256": "48c91bd0f48c3f383f93d8baf92eebe9edf5f38c3a5bf99ecf0d90206dfb583f",
+  "public_flop_fixture_sha256": "b6d937d45d28e3e1f210265612ed1c0346f0e11e9e188d13eb2b5f282e048861",
+  "symmetric_fixture_sha256": "9ac871d19f824696e2f0c9e54cb1f145594ffaf13630e72a69493fb72ea2da92",
+  "public_flop_census": [
+    {
+      "group_size": 24,
+      "group": [
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          0,
+          1,
+          3,
+          2
+        ],
+        [
+          0,
+          2,
+          1,
+          3
+        ],
+        [
+          0,
+          2,
+          3,
+          1
+        ],
+        [
+          0,
+          3,
+          1,
+          2
+        ],
+        [
+          0,
+          3,
+          2,
+          1
+        ],
+        [
+          1,
+          0,
+          2,
+          3
+        ],
+        [
+          1,
+          0,
+          3,
+          2
+        ],
+        [
+          1,
+          2,
+          0,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ],
+        [
+          1,
+          3,
+          0,
+          2
+        ],
+        [
+          1,
+          3,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          1,
+          3
+        ],
+        [
+          2,
+          0,
+          3,
+          1
+        ],
+        [
+          2,
+          1,
+          0,
+          3
+        ],
+        [
+          2,
+          1,
+          3,
+          0
+        ],
+        [
+          2,
+          3,
+          0,
+          1
+        ],
+        [
+          2,
+          3,
+          1,
+          0
+        ],
+        [
+          3,
+          0,
+          1,
+          2
+        ],
+        [
+          3,
+          0,
+          2,
+          1
+        ],
+        [
+          3,
+          1,
+          0,
+          2
+        ],
+        [
+          3,
+          1,
+          2,
+          0
+        ],
+        [
+          3,
+          2,
+          0,
+          1
+        ],
+        [
+          3,
+          2,
+          1,
+          0
+        ]
+      ],
+      "labeled_flops": 22100,
+      "representatives": 1755,
+      "multiplicity_histogram": {
+        "4": 299,
+        "12": 1170,
+        "24": 286
+      },
+      "multiplicity_sum": 22100,
+      "generated_config_sha256": "b5ba8bfb307ed37bddd5dfd0ef08e55c84c5a21040b84e338c3528ba1c94f570"
+    },
+    {
+      "group_size": 6,
+      "group": [
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          0,
+          2,
+          1,
+          3
+        ],
+        [
+          1,
+          0,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          0,
+          3
+        ],
+        [
+          2,
+          0,
+          1,
+          3
+        ],
+        [
+          2,
+          1,
+          0,
+          3
+        ]
+      ],
+      "labeled_flops": 22100,
+      "representatives": 5252,
+      "multiplicity_histogram": {
+        "1": 299,
+        "3": 2639,
+        "6": 2314
+      },
+      "multiplicity_sum": 22100,
+      "generated_config_sha256": "1f92423a7e88d79d4e8865c4482aa2aabd423bfef4855b679f147111d0d63d8e"
+    },
+    {
+      "group_size": 2,
+      "group": [
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          0,
+          2,
+          3
+        ]
+      ],
+      "labeled_flops": 22100,
+      "representatives": 12519,
+      "multiplicity_histogram": {
+        "1": 2938,
+        "2": 9581
+      },
+      "multiplicity_sum": 22100,
+      "generated_config_sha256": "0af56d8a8b4b31638d3cbf294245f7abbfcec7a5e7bf83c09a2bc1869231129b"
+    },
+    {
+      "group_size": 1,
+      "group": [
+        [
+          0,
+          1,
+          2,
+          3
+        ]
+      ],
+      "labeled_flops": 22100,
+      "representatives": 22100,
+      "multiplicity_histogram": {
+        "1": 22100
+      },
+      "multiplicity_sum": 22100,
+      "generated_config_sha256": "93fb0a02d0b7352ce2682082a7a47d59dc52e3b449f889f2bdddb479d22c665a"
+    }
+  ],
+  "ordered_partial_plan": {
+    "suit_order": "cdhs",
+    "group": [
+      [
+        0,
+        1,
+        2,
+        3
+      ],
+      [
+        0,
+        1,
+        3,
+        2
+      ],
+      [
+        0,
+        2,
+        1,
+        3
+      ],
+      [
+        0,
+        2,
+        3,
+        1
+      ],
+      [
+        0,
+        3,
+        1,
+        2
+      ],
+      [
+        0,
+        3,
+        2,
+        1
+      ],
+      [
+        1,
+        0,
+        2,
+        3
+      ],
+      [
+        1,
+        0,
+        3,
+        2
+      ],
+      [
+        1,
+        2,
+        0,
+        3
+      ],
+      [
+        1,
+        2,
+        3,
+        0
+      ],
+      [
+        1,
+        3,
+        0,
+        2
+      ],
+      [
+        1,
+        3,
+        2,
+        0
+      ],
+      [
+        2,
+        0,
+        1,
+        3
+      ],
+      [
+        2,
+        0,
+        3,
+        1
+      ],
+      [
+        2,
+        1,
+        0,
+        3
+      ],
+      [
+        2,
+        1,
+        3,
+        0
+      ],
+      [
+        2,
+        3,
+        0,
+        1
+      ],
+      [
+        2,
+        3,
+        1,
+        0
+      ],
+      [
+        3,
+        0,
+        1,
+        2
+      ],
+      [
+        3,
+        0,
+        2,
+        1
+      ],
+      [
+        3,
+        1,
+        0,
+        2
+      ],
+      [
+        3,
+        1,
+        2,
+        0
+      ],
+      [
+        3,
+        2,
+        0,
+        1
+      ],
+      [
+        3,
+        2,
+        1,
+        0
+      ]
+    ],
+    "iterations": 12,
+    "check_every": 12,
+    "threads": 1,
+    "representatives": [
+      {
+        "input_index": 0,
+        "multiplicity": 3
+      },
+      {
+        "input_index": 2,
+        "multiplicity": 1
+      }
+    ],
+    "original": [
+      {
+        "board": "Ks 7h 2d Ac Qh",
+        "representative": 0,
+        "forward": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "inverse": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "board": "7s 2h Kc Ad Qs",
+        "representative": 0,
+        "forward": [
+          3,
+          0,
+          1,
+          2
+        ],
+        "inverse": [
+          1,
+          2,
+          3,
+          0
+        ]
+      },
+      {
+        "board": "Ks 7h 2d Qh Ac",
+        "representative": 1,
+        "forward": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "inverse": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "board": "Ks 7h 2d Ac Qh",
+        "representative": 0,
+        "forward": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "inverse": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    ]
+  },
+  "rejections": [
+    {
+      "case": "profile_freeze",
+      "diagnostic": "Error: profiles and freeze are unsupported"
+    },
+    {
+      "case": "max_time",
+      "diagnostic": "Error: time limits are unsupported"
+    },
+    {
+      "case": "target",
+      "diagnostic": "Error: expected explicit max_iterations and no target"
+    },
+    {
+      "case": "guard",
+      "diagnostic": "Error: unsupported tree guard: only donk and spr conditions are admitted"
+    },
+    {
+      "case": "array_board",
+      "diagnostic": "Error: expected a singleton [spot].board"
+    },
+    {
+      "case": "dead_cards",
+      "diagnostic": "Error: NLH002: spot.dead_cards: unknown key"
+    },
+    {
+      "case": "external_combo_constraints",
+      "diagnostic": "Error: derived, potentially board-specific range provenance is unsupported"
+    },
+    {
+      "case": "duplicate",
+      "diagnostic": "Error: board 1 (Ks 7h Ks)\n\nCaused by:\n    invalid or duplicate card Ks"
+    },
+    {
+      "case": "wrong_street",
+      "diagnostic": "Error: board 1 (Ks 7h 2d Ac)\n\nCaused by:\n    too many cards for this root"
+    },
+    {
+      "case": "board_blocked_range",
+      "diagnostic": "Error: board 1 (As 7h 2d)\n\nCaused by:\n    no pair of non-overlapping, board-compatible combos exists"
+    }
+  ],
+  "cli_controls": [
+    {
+      "group_size": 24,
+      "partial_multiplicity_histogram": {
+        "1": 1,
+        "3": 1
+      },
+      "independent_positive_pairs": [
+        {
+          "member": "2h Kc 7d",
+          "representative": "Ks 7h 2d",
+          "member_metrics_bb": {
+            "ev_oop": 0.47102556622624503,
+            "ev_ip": 5.028974381598884,
+            "expl_oop": 0.0024833795773937517,
+            "expl_ip": 0.0012030236524998017,
+            "nash_conv": 0.0036864032298935534,
+            "br_oop": 0.4735089458036388,
+            "br_ip": 5.030177405251384
+          },
+          "representative_metrics_bb": {
+            "ev_oop": 0.4710255867627522,
+            "ev_ip": 5.02897448838872,
+            "expl_oop": 0.0024834268113598235,
+            "expl_ip": 0.0012030392602455642,
+            "nash_conv": 0.0036864660716053876,
+            "br_oop": 0.473509013574112,
+            "br_ip": 5.030177527648966
+          },
+          "absolute_delta_bb": {
+            "ev_oop": 2.053650716149491e-08,
+            "ev_ip": 1.067898365292308e-07,
+            "expl_oop": 4.7233966071758005e-08,
+            "expl_ip": 1.5607745762480363e-08,
+            "nash_conv": 6.284171183423837e-08,
+            "br_oop": 6.777047323325291e-08,
+            "br_ip": 1.2239758273580037e-07
+          },
+          "member_root_frequencies": {
+            "check": 0.4098846536927376,
+            "bet 1.815": 0.5901153394841406
+          },
+          "representative_root_frequencies": {
+            "check": 0.4098855157975219,
+            "bet 1.815": 0.5901144774056649
+          },
+          "root_frequency_absolute_delta": {
+            "check": 8.621047843382357e-07,
+            "bet 1.815": 8.62078475716288e-07
+          },
+          "forward": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "inverse": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "strategy_root_combos": 37,
+          "strategy_values_compared": 74,
+          "strategy_values_unequal": 4,
+          "max_root_combo_weight_delta": 0.0,
+          "max_root_combo_action_probability_delta": 1.5270000000011663e-05
+        },
+        {
+          "member": "Kh 7d 2c",
+          "representative": "Ks 7h 2d",
+          "member_metrics_bb": {
+            "ev_oop": 0.4710255816286253,
+            "ev_ip": 5.028974370919901,
+            "expl_oop": 0.0024833641750134916,
+            "expl_ip": 0.0012030811547196762,
+            "nash_conv": 0.003686445329733168,
+            "br_oop": 0.4735089458036388,
+            "br_ip": 5.0301774520746205
+          },
+          "representative_metrics_bb": {
+            "ev_oop": 0.4710255867627522,
+            "ev_ip": 5.02897448838872,
+            "expl_oop": 0.0024834268113598235,
+            "expl_ip": 0.0012030392602455642,
+            "nash_conv": 0.0036864660716053876,
+            "br_oop": 0.473509013574112,
+            "br_ip": 5.030177527648966
+          },
+          "absolute_delta_bb": {
+            "ev_oop": 5.13412690139603e-09,
+            "ev_ip": 1.1746881956042898e-07,
+            "expl_oop": 6.263634633185688e-08,
+            "expl_ip": 4.18944741120697e-08,
+            "nash_conv": 2.0741872219787183e-08,
+            "br_oop": 6.777047323325291e-08,
+            "br_ip": 7.557434589244849e-08
+          },
+          "member_root_frequencies": {
+            "check": 0.40988508474512975,
+            "bet 1.815": 0.5901149084449028
+          },
+          "representative_root_frequencies": {
+            "check": 0.4098855157975219,
+            "bet 1.815": 0.5901144774056649
+          },
+          "root_frequency_absolute_delta": {
+            "check": 4.3105239216911784e-07,
+            "bet 1.815": 4.31039237858144e-07
+          },
+          "forward": [
+            1,
+            2,
+            3,
+            0
+          ],
+          "inverse": [
+            3,
+            0,
+            1,
+            2
+          ],
+          "strategy_root_combos": 37,
+          "strategy_values_compared": 74,
+          "strategy_values_unequal": 2,
+          "max_root_combo_weight_delta": 0.0,
+          "max_root_combo_action_probability_delta": 1.5270000000011663e-05
+        }
+      ],
+      "non_orbit_error_if_merged": {
+        "member": "Qh 9h 4s",
+        "representative": "Ks 7h 2d",
+        "member_metrics_bb": {
+          "ev_oop": 1.383718707146176,
+          "ev_ip": 4.116281456776085,
+          "expl_oop": 0.004369589189145984,
+          "expl_ip": 0.001815983817827771,
+          "nash_conv": 0.006185573006973755,
+          "br_oop": 1.388088296335322,
+          "br_ip": 4.118097440593913
+        },
+        "representative_metrics_bb": {
+          "ev_oop": 0.4710255867627522,
+          "ev_ip": 5.02897448838872,
+          "expl_oop": 0.0024834268113598235,
+          "expl_ip": 0.0012030392602455642,
+          "nash_conv": 0.0036864660716053876,
+          "br_oop": 0.473509013574112,
+          "br_ip": 5.030177527648966
+        },
+        "absolute_delta_bb": {
+          "ev_oop": 0.9126931203834239,
+          "ev_ip": 0.9126930316126352,
+          "expl_oop": 0.0018861623777861602,
+          "expl_ip": 0.0006129445575822068,
+          "nash_conv": 0.002499106935368367,
+          "br_oop": 0.91457928276121,
+          "br_ip": 0.9120800870550534
+        },
+        "member_root_frequencies": {
+          "check": 0.23267432179193864,
+          "bet 1.815": 0.7673256756847214
+        },
+        "representative_root_frequencies": {
+          "check": 0.4098855157975219,
+          "bet 1.815": 0.5901144774056649
+        },
+        "root_frequency_absolute_delta": {
+          "check": 0.17721119400558327,
+          "bet 1.815": 0.17721119827905651
+        }
+      }
+    },
+    {
+      "group_size": 6,
+      "partial_multiplicity_histogram": {
+        "3": 1
+      },
+      "independent_positive_pairs": [
+        {
+          "member": "Kd 7h 2c",
+          "representative": "Kc 7d 2h",
+          "member_metrics_bb": {
+            "ev_oop": 0.4860848928545183,
+            "ev_ip": 5.013915026664797,
+            "expl_oop": 0.0025054453589214987,
+            "expl_ip": 0.0012253879391805889,
+            "nash_conv": 0.0037308332981020875,
+            "br_oop": 0.4885903382134398,
+            "br_ip": 5.015140414603978
+          },
+          "representative_metrics_bb": {
+            "ev_oop": 0.4860848876454602,
+            "ev_ip": 5.013915014163059,
+            "expl_oop": 0.0025054474425449946,
+            "expl_ip": 0.001225417943353957,
+            "nash_conv": 0.0037308653858989516,
+            "br_oop": 0.4885903350880052,
+            "br_ip": 5.0151404321064135
+          },
+          "absolute_delta_bb": {
+            "ev_oop": 5.209058073774031e-09,
+            "ev_ip": 1.2501738311243571e-08,
+            "expl_oop": 2.0836234959631383e-09,
+            "expl_ip": 3.000417336807004e-08,
+            "nash_conv": 3.208779686403318e-08,
+            "br_oop": 3.1254345778108927e-09,
+            "br_ip": 1.750243505682647e-08
+          },
+          "member_root_frequencies": {
+            "check": 0.40977835795648726,
+            "bet 1.815": 0.5902216339220644
+          },
+          "representative_root_frequencies": {
+            "check": 0.40977835795648726,
+            "bet 1.815": 0.5902216339220644
+          },
+          "root_frequency_absolute_delta": {
+            "check": 0.0,
+            "bet 1.815": 0.0
+          },
+          "forward": [
+            2,
+            0,
+            1,
+            3
+          ],
+          "inverse": [
+            1,
+            2,
+            0,
+            3
+          ],
+          "strategy_root_combos": 37,
+          "strategy_values_compared": 74,
+          "strategy_values_unequal": 0,
+          "max_root_combo_weight_delta": 0.0,
+          "max_root_combo_action_probability_delta": 0.0
+        },
+        {
+          "member": "Kh 7c 2d",
+          "representative": "Kc 7d 2h",
+          "member_metrics_bb": {
+            "ev_oop": 0.48608490639806856,
+            "ev_ip": 5.013915004995116,
+            "expl_oop": 0.002505420355443988,
+            "expl_ip": 0.001225404608165892,
+            "nash_conv": 0.00373082496360988,
+            "br_oop": 0.48859032675351255,
+            "br_ip": 5.015140409603282
+          },
+          "representative_metrics_bb": {
+            "ev_oop": 0.4860848876454602,
+            "ev_ip": 5.013915014163059,
+            "expl_oop": 0.0025054474425449946,
+            "expl_ip": 0.001225417943353957,
+            "nash_conv": 0.0037308653858989516,
+            "br_oop": 0.4885903350880052,
+            "br_ip": 5.0151404321064135
+          },
+          "absolute_delta_bb": {
+            "ev_oop": 1.8752608355043776e-08,
+            "ev_ip": 9.167942849330757e-09,
+            "expl_oop": 2.70871010066287e-08,
+            "expl_ip": 1.3335188064900194e-08,
+            "nash_conv": 4.0422289071528894e-08,
+            "br_oop": 8.334492651584924e-09,
+            "br_ip": 2.250313180240937e-08
+          },
+          "member_root_frequencies": {
+            "check": 0.4097779269040951,
+            "bet 1.815": 0.5902220649613023
+          },
+          "representative_root_frequencies": {
+            "check": 0.40977835795648726,
+            "bet 1.815": 0.5902216339220644
+          },
+          "root_frequency_absolute_delta": {
+            "check": 4.3105239216911784e-07,
+            "bet 1.815": 4.31039237858144e-07
+          },
+          "forward": [
+            1,
+            2,
+            0,
+            3
+          ],
+          "inverse": [
+            2,
+            0,
+            1,
+            3
+          ],
+          "strategy_root_combos": 37,
+          "strategy_values_compared": 74,
+          "strategy_values_unequal": 2,
+          "max_root_combo_weight_delta": 0.0,
+          "max_root_combo_action_probability_delta": 1.5270000000011663e-05
+        }
+      ],
+      "non_orbit_error_if_merged": null
+    },
+    {
+      "group_size": 2,
+      "partial_multiplicity_histogram": {
+        "1": 2,
+        "2": 1
+      },
+      "independent_positive_pairs": [
+        {
+          "member": "Kd 7h 2c",
+          "representative": "Kc 7h 2d",
+          "member_metrics_bb": {
+            "ev_oop": 0.4970063886064464,
+            "ev_ip": 5.002993729960323,
+            "expl_oop": 0.00263435922568922,
+            "expl_ip": 0.0011555530436511141,
+            "nash_conv": 0.003789912269340334,
+            "br_oop": 0.49964074783213563,
+            "br_ip": 5.004149283003974
+          },
+          "representative_metrics_bb": {
+            "ev_oop": 0.497006428025482,
+            "ev_ip": 5.0029937103573445,
+            "expl_oop": 0.002634316610515608,
+            "expl_ip": 0.0011555811696655205,
+            "nash_conv": 0.0037898977801811284,
+            "br_oop": 0.4996407446359976,
+            "br_ip": 5.0041492915270105
+          },
+          "absolute_delta_bb": {
+            "ev_oop": 3.941903559123716e-08,
+            "ev_ip": 1.9602978795774106e-08,
+            "expl_oop": 4.261517361214828e-08,
+            "expl_ip": 2.8126014406382183e-08,
+            "nash_conv": 1.44891592057661e-08,
+            "br_oop": 3.196138020911121e-09,
+            "br_ip": 8.523036498786496e-09
+          },
+          "member_root_frequencies": {
+            "check": 0.39801322052976257,
+            "bet 1.815": 0.601986786547214
+          },
+          "representative_root_frequencies": {
+            "check": 0.39801322052976257,
+            "bet 1.815": 0.601986786547214
+          },
+          "root_frequency_absolute_delta": {
+            "check": 0.0,
+            "bet 1.815": 0.0
+          },
+          "forward": [
+            1,
+            0,
+            2,
+            3
+          ],
+          "inverse": [
+            1,
+            0,
+            2,
+            3
+          ],
+          "strategy_root_combos": 37,
+          "strategy_values_compared": 74,
+          "strategy_values_unequal": 0,
+          "max_root_combo_weight_delta": 0.0,
+          "max_root_combo_action_probability_delta": 0.0
+        }
+      ],
+      "non_orbit_error_if_merged": {
+        "member": "Ks 7h 2d",
+        "representative": "Kc 7h 2d",
+        "member_metrics_bb": {
+          "ev_oop": 0.48160430476395444,
+          "ev_ip": 5.018395452586065,
+          "expl_oop": 0.002616336243545181,
+          "expl_ip": 0.0011275687453125016,
+          "nash_conv": 0.0037439049888576825,
+          "br_oop": 0.4842206410074996,
+          "br_ip": 5.019523021331377
+        },
+        "representative_metrics_bb": {
+          "ev_oop": 0.497006428025482,
+          "ev_ip": 5.0029937103573445,
+          "expl_oop": 0.002634316610515608,
+          "expl_ip": 0.0011555811696655205,
+          "nash_conv": 0.0037898977801811284,
+          "br_oop": 0.4996407446359976,
+          "br_ip": 5.0041492915270105
+        },
+        "absolute_delta_bb": {
+          "ev_oop": 0.015402123261527567,
+          "ev_ip": 0.015401742228720039,
+          "expl_oop": 1.7980366970427042e-05,
+          "expl_ip": 2.8012424353018872e-05,
+          "nash_conv": 4.5992791323445914e-05,
+          "br_oop": 0.015420103628497994,
+          "br_ip": 0.015373729804366576
+        },
+        "member_root_frequencies": {
+          "check": 0.3983482802986453,
+          "bet 1.815": 0.6016517143617047
+        },
+        "representative_root_frequencies": {
+          "check": 0.39801322052976257,
+          "bet 1.815": 0.601986786547214
+        },
+        "root_frequency_absolute_delta": {
+          "check": 0.00033505976888270617,
+          "bet 1.815": 0.00033507218550932194
+        }
+      }
+    },
+    {
+      "group_size": 1,
+      "partial_multiplicity_histogram": {
+        "1": 2
+      },
+      "independent_positive_pairs": [],
+      "non_orbit_error_if_merged": {
+        "member": "Kd 7h 2c",
+        "representative": "Kc 7h 2d",
+        "member_metrics_bb": {
+          "ev_oop": 0.4970063886064464,
+          "ev_ip": 5.002993729960323,
+          "expl_oop": 0.00263435922568922,
+          "expl_ip": 0.0011555530436511141,
+          "nash_conv": 0.003789912269340334,
+          "br_oop": 0.49964074783213563,
+          "br_ip": 5.004149283003974
+        },
+        "representative_metrics_bb": {
+          "ev_oop": 0.5176125438669714,
+          "ev_ip": 4.98238767972216,
+          "expl_oop": 0.002656849119093474,
+          "expl_ip": 0.0011937084379134433,
+          "nash_conv": 0.0038505575570069173,
+          "br_oop": 0.5202693929860649,
+          "br_ip": 4.983581388160073
+        },
+        "absolute_delta_bb": {
+          "ev_oop": 0.020606155260525005,
+          "ev_ip": 0.020606050238163753,
+          "expl_oop": 2.248989340425389e-05,
+          "expl_ip": 3.815539426232917e-05,
+          "nash_conv": 6.064528766658306e-05,
+          "br_oop": 0.02062864515392926,
+          "br_ip": 0.02056789484390098
+        },
+        "member_root_frequencies": {
+          "check": 0.39801322052976257,
+          "bet 1.815": 0.601986786547214
+        },
+        "representative_root_frequencies": {
+          "check": 0.3975804633996301,
+          "bet 1.815": 0.6024195374463549
+        },
+        "root_frequency_absolute_delta": {
+          "check": 0.0004327571301324662,
+          "bet 1.815": 0.00043275089914085463
+        }
+      }
+    }
+  ]
+}

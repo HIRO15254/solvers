@@ -23,6 +23,8 @@ pub struct Classes {
     cards: [[Card; 2]; NUM_COMBOS],
     masks: [u64; NUM_COMBOS],
     k: [[u8; NUM_CLASSES]; NUM_CLASSES],
+    /// Class of the hand of two different cards, by card index.
+    hands: [[u8; 52]; 52],
 }
 
 impl Classes {
@@ -44,11 +46,17 @@ impl Classes {
                         .count() as u8
                 })
             });
+            let mut hands = [[0; 52]; 52];
+            for (i, [a, b]) in cards.iter().enumerate() {
+                hands[a.index()][b.index()] = class(i) as u8;
+                hands[b.index()][a.index()] = class(i) as u8;
+            }
             Self {
                 combos,
                 cards,
                 masks,
                 k,
+                hands,
             }
         })
     }
@@ -64,6 +72,61 @@ impl Classes {
     }
     pub fn k(&self, c: usize, d: usize) -> u8 {
         self.k[c][d]
+    }
+    /// Class of the hand of the two different cards with these indices.
+    pub(crate) fn hand_class(&self, a: usize, b: usize) -> usize {
+        usize::from(self.hands[a][b])
+    }
+    /// Ordered pairs of a hand of `d` and a hand of `e` that share no card with each other
+    /// or with the representative of `c`.
+    pub fn k3(&self, c: usize, d: usize, e: usize) -> u8 {
+        static K3: OnceLock<Vec<u8>> = OnceLock::new();
+        // Built on the calling thread: callers run inside the thread pool, where a parallel
+        // build could steal a job that waits for this very table.
+        K3.get_or_init(|| {
+            let mut table = vec![0; NUM_CLASSES * NUM_CLASSES * NUM_CLASSES];
+            table
+                .chunks_mut(NUM_CLASSES * NUM_CLASSES)
+                .enumerate()
+                .for_each(|(c, table)| {
+                    let dead = self.masks[self.combos[c][0]];
+                    // Per class, the cards of its hands left and how many of them hold each.
+                    let held: Vec<Vec<(usize, u8)>> = (0..NUM_CLASSES)
+                        .map(|d| {
+                            let mut counts = [0_u8; 52];
+                            for &v in &self.combos[d] {
+                                if self.masks[v] & dead == 0 {
+                                    for card in self.cards[v] {
+                                        counts[card.index()] += 1;
+                                    }
+                                }
+                            }
+                            (0..52)
+                                .filter(|&card| counts[card] > 0)
+                                .map(|card| (card, counts[card]))
+                                .collect()
+                        })
+                        .collect();
+                    for d in 0..NUM_CLASSES {
+                        let mut counts = [0_u16; 52];
+                        for &(card, count) in &held[d] {
+                            counts[card] = u16::from(count);
+                        }
+                        for e in 0..NUM_CLASSES {
+                            // Two hands that share one card are counted once, the same
+                            // hand twice.
+                            let shared: u16 = held[e]
+                                .iter()
+                                .map(|&(card, count)| counts[card] * u16::from(count))
+                                .sum::<u16>()
+                                - if d == e { u16::from(self.k[c][d]) } else { 0 };
+                            table[d * NUM_CLASSES + e] =
+                                (u16::from(self.k[c][d]) * u16::from(self.k[c][e]) - shared) as u8;
+                        }
+                    }
+                });
+            table
+        })[(c * NUM_CLASSES + d) * NUM_CLASSES + e]
     }
     pub fn cards(&self, combo: usize) -> [Card; 2] {
         self.cards[combo]

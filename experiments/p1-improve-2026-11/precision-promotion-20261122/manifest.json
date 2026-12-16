@@ -1,0 +1,78 @@
+{
+  "work": "SOL-32: same-game MixedStorage to F32Storage DCFR promotion",
+  "source": {
+    "revision": "ae15da1613fb7c99191861bad8ae573e9a00cfd7",
+    "isolation": "git archive of the specified revision; only promotion_probe.rs copied as a temporary example",
+    "probe_sha256": "64c86cea4638f254b247f0bacfa705c25c0aa3391336c9de410c741b104b54d1",
+    "cargo_lock_sha256": "e229ebcdea29e472a52237e876e3e728862d3a20a3da55aa01b8b7cde3bac3d8",
+    "cargo_config_sha256": "144d563007668a15d8bacbadd5b026b3ce346a0e57fa7e73ea8235346090cd21",
+    "runner_sha256": "71a6a29420f1ba9e4e4e16e659ea0ac728983320c4b69c81c8a3f70ec8f8eaed",
+    "summarize_sha256": "45336a4b3f9a7417990435c89b697765a2ffc36340087c2e75c359773023face"
+  },
+  "inputs": {
+    "experiments/p1-improve-2026-11/instant-update-trees-20261110/configs/river_srp.toml": "b8f616d3b3811ff7b4fe911c306e6f54ed3a49d58e389311da105f9f3f91d32d",
+    "experiments/p1-improve-2026-11/configs/turn_srp.toml": "fca3a99afc5f271cf01e960eea3cb4a199e666218aafcc9a1d57cf885e140fe2",
+    "examples/hu-postflop/flop_4bp.toml": "b6d937d45d28e3e1f210265612ed1c0346f0e11e9e188d13eb2b5f282e048861"
+  },
+  "seed": null,
+  "random_sampling": false,
+  "machine": {
+    "os": "Windows 11, build 26300, x86_64",
+    "cpu": "Intel Core i7-10700KF (8 cores, 16 logical processors)",
+    "physical_memory_bytes": 34275098624,
+    "rustc": "1.97.0 (2d8144b7880597b6e6d3dfd63a9a9efae3f533d3 2026-07-07), x86_64-pc-windows-msvc, LLVM 22.1.6",
+    "cargo": "1.97.0 (c980f4866 2026-06-30)",
+    "python": "3.13.7"
+  },
+  "windows_build": {
+    "command": "CARGO_BUILD_JOBS=2 cargo build --locked --release --manifest-path runs/p1-promote-1122/base/Cargo.toml -p hu-postflop --example p1_precision_promotion_1122",
+    "rustflags": "-C target-cpu=native via .cargo/config.toml; no environment override",
+    "binary_sha256": "9cdfbc9f922cc2b212bdf03b0fc188518f0667fdbad9904a5a609e1543b616b5",
+    "binary_location": "runs/p1-promote-1122/base/target/release/examples/p1_precision_promotion_1122.exe (local only, rebuildable)"
+  },
+  "run": {
+    "runner_command": "sh experiments/p1-improve-2026-11/precision-promotion-20261122/run.sh sweep runs/p1-promote-1122 2 2048 CASE",
+    "cases_in_order": ["river", "turn", "flop"],
+    "mode_order": ["f32", "mixed", "promotion"],
+    "check_every": 25,
+    "first_mixed_checkpoint_pct_at_most": 0.2,
+    "target_pct_pot": [0.1, 0.02, 0.005],
+    "iteration_cap": {"river": 6000, "turn": 4500, "flop": 1600},
+    "repeats": 1,
+    "memory_limit_mib": 2048,
+    "threads": 2,
+    "parallel_solves": 1
+  },
+  "evidence": {
+    "observations": "windows-2t.json",
+    "observations_bytes": 25704,
+    "observations_sha256": "ddd9c4136ca1d0c29b60788dc1e2c37d2dcb17acb6413c5e61c81d575367072b",
+    "observations_encoding": "The original two fields above describe Windows CRLF. Git retains the same JSON with LF.",
+    "observations_lf_bytes": 24865,
+    "observations_lf_sha256": "d735ce333f29be3cd344ca4f6cb701f9081dfbfac5d69d85d30dd3c4fe364f75",
+    "validation": "summarize.py passed nine traces: matched controls, fixed cadence, all first hits, mixed prefixes, and promotion invariants",
+    "limit_probe": "turn mode promotion 2 threads cap 25 limit 0 MiB: exit 1, rejected by preflight",
+    "raw_local_directory": "runs/p1-promote-1122",
+    "raw_availability": "local scratch only; regenerate using run.sh",
+    "raw_sha256": {
+      "flop-t2-r1-f32.json": "23e5c25ad3243a9ab79cd04685082405433315ff5cb0e284c1122c80e69b4d95",
+      "flop-t2-r1-mixed.json": "9d6e09b7220381df9df9b46931d338e8a62a0271104ab37babdf7d39f2234ad6",
+      "flop-t2-r1-promotion.json": "34b7ff235289d445918bbc265c6bf90361c868ee2828e4a5acaa5f2e3572a5d2",
+      "river-t2-r1-f32.json": "6db372268bbe5aaa6ccc304ef100a25b30c52cb137e563836e0582a4d21cd54e",
+      "river-t2-r1-mixed.json": "52ecc4548b0f9b12b8c1565b85cfb7579976bb42d1b18716441553399142742d",
+      "river-t2-r1-promotion.json": "bd96d55336f596130f1eba265a53d50a534b797a00bf9ec09da8f73e2d244491",
+      "turn-t2-r1-f32.json": "35c0731aa8adaafaeeabf993896e0f1a3cc9e738d37de2493d59880394d28392",
+      "turn-t2-r1-mixed.json": "83b4aa787bad487c89a6dfa6279e0a4349125a3d50208baf2056ded542b1673c",
+      "turn-t2-r1-promotion.json": "f87dbc5297515dff97d22ca610d2aeffc21b49643f5eccf9ff339715f30cb357"
+    },
+    "acceptance_machine_run": {
+      "fixture": "flop_4bp", "threads": [16, 32], "repeats": 3, "cap": 1600, "memory_limit_mib": 8192,
+      "environment": "../board-throughput-20261122/spot.json",
+      "binary_sha256": "d512ee4d7322ef9c60ccae7131ab0785321486e307adaf5f729686e13c01be71",
+      "rustflags": "-C target-cpu=native via .cargo/config.toml",
+      "trace_glob": "aws/flop-t*-r*.json", "summary": "aws/summary.json",
+      "summary_sha256": "42acd2c860af6e20dfb31a9a5a1592556d538bce522f891486ff75027fd98669"
+    },
+    "disposition": "reject the fixed 0.2% promotion rule as a single-solve improvement in this panel; preserve PF11"
+  }
+}

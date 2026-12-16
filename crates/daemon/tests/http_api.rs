@@ -79,6 +79,22 @@ fn poll_until<T>(description: &str, mut poll: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+fn stub_invocations(directory: &Path) -> Vec<u32> {
+    std::fs::read_to_string(directory.join("stub-invocations"))
+        .unwrap_or_default()
+        .lines()
+        .map(|line| line.parse().expect("stub invocation pid"))
+        .collect()
+}
+
+fn wait_for_running_manifest(directory: &Path) -> u32 {
+    poll_until("stub to publish its running manifest", || {
+        let bytes = std::fs::read(directory.join("manifest.json")).ok()?;
+        let manifest: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        (manifest["state"] == "running").then(|| manifest["pid"].as_u64().unwrap() as u32)
+    })
+}
+
 struct Daemon {
     child: Child,
     port: u16,
@@ -1292,6 +1308,7 @@ fn queued_resume_is_visible_cancellable_and_survives_restart() {
     let (_, blocking) = daemon.post("/v1/runs", &config("WAIT_RELEASE"));
     assert_eq!(blocking["state"], "running");
     let blocking_dir = daemon.runs.join(blocking["runId"].as_str().unwrap());
+    let blocking_pid = wait_for_running_manifest(&blocking_dir);
     for id in &ids {
         let (status, queued) = daemon.post(&format!("/v1/runs/{id}/resume"), "");
         assert_eq!(status, 200, "{queued}");
@@ -1306,12 +1323,48 @@ fn queued_resume_is_visible_cancellable_and_survives_restart() {
     let canceled_dir = daemon.runs.join(&ids[1]);
     drop(daemon);
     let restarted = Daemon::start_in(home.path(), 1);
+    assert_eq!(
+        restarted
+            .get(&format!("/v1/runs/{}", blocking["runId"].as_str().unwrap()))
+            .1["state"],
+        "running"
+    );
+    assert_eq!(stub_invocations(&blocking_dir), [blocking_pid]);
     std::fs::write(blocking_dir.join("release"), b"").unwrap();
     assert_eq!(restarted.await_terminal(&ids[0])["state"], "completed");
     assert!(resumed.join("resumed").is_file());
     let (_, canceled) = restarted.get(&format!("/v1/runs/{}", ids[1]));
     assert_eq!(canceled["state"], "canceled", "{canceled}");
     assert!(!canceled_dir.join("resumed").exists());
+    assert_eq!(stub_invocations(&blocking_dir), [blocking_pid]);
+    assert_eq!(stub_invocations(&resumed).len(), 2);
+    assert_eq!(stub_invocations(&canceled_dir).len(), 1);
+}
+
+#[test]
+fn staged_stub_manifest_keeps_recovery_queue_visible() {
+    let home = tempfile::tempdir().expect("temp home");
+    let daemon = Daemon::start_in(home.path(), 1);
+    let (_, blocking) = daemon.post("/v1/runs", &config("PAUSE_MANIFEST"));
+    let blocking_id = blocking["runId"].as_str().unwrap().to_owned();
+    let blocking_dir = daemon.runs.join(&blocking_id);
+    poll_until("the stub to stage its manifest", || {
+        blocking_dir.join("manifest-staged").is_file().then_some(())
+    });
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(blocking_dir.join("manifest.json")).unwrap())
+            .unwrap();
+    assert_eq!(manifest["state"], "queued");
+    let (_, waiting) = daemon.post("/v1/runs", &config("after-staged-manifest"));
+    let waiting_id = waiting["runId"].as_str().unwrap().to_owned();
+    assert_eq!(waiting["state"], "queued");
+    drop(daemon);
+
+    let restarted = Daemon::start_in(home.path(), 1);
+    let (_, visible) = restarted.get(&format!("/v1/runs/{waiting_id}"));
+    assert_eq!(visible["state"], "queued");
+    std::fs::write(blocking_dir.join("publish-manifest"), b"").unwrap();
+    assert_eq!(restarted.await_terminal(&waiting_id)["state"], "completed");
 }
 
 /// A queued run outlives the daemon that accepted it.
@@ -1323,9 +1376,13 @@ fn queued_resume_is_visible_cancellable_and_survives_restart() {
 fn a_restart_picks_up_a_run_that_was_still_queued() {
     let home = tempfile::tempdir().expect("temp home");
     let daemon = Daemon::start_in(home.path(), 1);
-    let (_, blocking) = daemon.post("/v1/runs", &config("WAIT_RELEASE"));
+    let (_, blocking) = daemon.post("/v1/runs", &config("WAIT_ADOPT WAIT_RELEASE"));
     assert_eq!(blocking["state"], "running");
     let blocking_dir = daemon.runs.join(blocking["runId"].as_str().unwrap());
+    poll_until("child to reach pre-adoption barrier", || {
+        blocking_dir.join("before-adopt").is_file().then_some(())
+    });
+    let blocking_pid = stub_invocations(&blocking_dir)[0];
     let (_, waiting) = daemon.post("/v1/runs", &config("waits-for-a-restart"));
     assert_eq!(waiting["state"], "queued");
     let waiting_id = waiting["runId"].as_str().unwrap().to_string();
@@ -1333,10 +1390,19 @@ fn a_restart_picks_up_a_run_that_was_still_queued() {
     // Restart over the same directory, then release any surviving child.
     drop(daemon);
     let restarted = Daemon::start_in(home.path(), 1);
+    let (_, still_queued) = restarted.get(&format!("/v1/runs/{waiting_id}"));
+    assert_eq!(still_queued["state"], "queued", "{still_queued}");
+    assert_eq!(stub_invocations(&blocking_dir), [blocking_pid]);
+    std::fs::write(blocking_dir.join("adopt"), b"").unwrap();
+    assert_eq!(wait_for_running_manifest(&blocking_dir), blocking_pid);
+    let (_, still_queued) = restarted.get(&format!("/v1/runs/{waiting_id}"));
+    assert_eq!(still_queued["state"], "queued", "{still_queued}");
     std::fs::write(blocking_dir.join("release"), b"").unwrap();
 
     let recovered = restarted.await_terminal(&waiting_id);
     assert_eq!(recovered["state"], "completed");
+    assert_eq!(stub_invocations(&blocking_dir), [blocking_pid]);
+    assert_eq!(stub_invocations(&restarted.runs.join(&waiting_id)).len(), 1);
 }
 
 #[test]
@@ -1373,6 +1439,9 @@ fn recovered_queue_advances_in_fifo_order_without_requests() {
         || (read_state(&second_dir).as_deref() == Some("completed")).then_some(()),
     );
     assert_eq!(read_state(&first_dir).as_deref(), Some("completed"));
+    assert_eq!(stub_invocations(&blocking_dir).len(), 1);
+    assert_eq!(stub_invocations(&first_dir).len(), 1);
+    assert_eq!(stub_invocations(&second_dir).len(), 1);
 }
 
 #[test]
@@ -1413,4 +1482,84 @@ fn cancelling_a_queued_run_survives_restart() {
     let manifest: serde_json::Value =
         serde_json::from_slice(&std::fs::read(manifest_path).unwrap()).unwrap();
     assert_eq!(manifest["state"], "canceled");
+}
+
+#[test]
+#[ignore = "requires release P2 CLI and prebuilt trunk tables"]
+fn trunk_solution_views_use_real_cli() {
+    let home = tempfile::tempdir().expect("temp home");
+    let daemon = Daemon::start_with_solver(home.path(), 1, &real_solver());
+    let config = r#"
+schema = "solvers.nlh/v1"
+[table]
+players = 3
+stack = 10
+[tree]
+script = 'flop, turn, river { checkdown }'
+[solver.stop]
+max_iterations = 2
+check_every = 1
+[solver.leaves]
+leaf_groups = "none"
+boards = 2
+eval_boards = 2
+[run]
+threads = 1
+"#;
+    let body = serde_json::json!({ "configToml": config }).to_string();
+    let (status, created) = daemon.post("/v1/runs", &body);
+    assert_eq!(status, 200, "{created}");
+    let run_id = created["runId"].as_str().unwrap();
+    let finished = daemon.await_terminal(run_id);
+    assert_eq!(finished["state"], "completed", "{finished}");
+    assert!(daemon.runs.join(run_id).join("solution.mwsol").is_file());
+    assert!(finished["lastProgress"]["nash_conv"].is_number());
+    for view in ["summary", "tree?node=root"] {
+        let (status, result) = daemon.get(&format!("/v1/runs/{run_id}/solution/{view}"));
+        assert_eq!(status, 200, "{view}: {result}");
+    }
+}
+
+/// Exercises the real P2 child rather than the process-orchestration stub.
+#[test]
+#[ignore = "requires release P2 CLI and prebuilt trunk tables"]
+fn trunk_run_progress_views_and_cancellation() {
+    let home = tempfile::tempdir().expect("temp home");
+    let daemon = Daemon::start_with_solver(home.path(), 1, &real_solver());
+    let config = r#"
+schema = "solvers.nlh/v1"
+[table]
+players = 3
+stack = 10
+[tree]
+script = 'flop, turn, river { checkdown }'
+[solver.stop]
+max_iterations = 1000000000
+check_every = 1
+[solver.leaves]
+leaf_groups = "none"
+boards = 2
+eval_boards = 2
+[run]
+threads = 1
+"#;
+    let body = serde_json::json!({ "configToml": config }).to_string();
+    let (status, created) = daemon.post("/v1/runs", &body);
+    assert_eq!(status, 200, "{created}");
+    let run_id = created["runId"].as_str().unwrap();
+    poll_until("trunk progress", || {
+        let (_, run) = daemon.get(&format!("/v1/runs/{run_id}"));
+        assert!(
+            run["state"] == "queued" || run["state"] == "running",
+            "{run}"
+        );
+        run["lastProgress"].is_object().then_some(())
+    });
+    let (status, cancelled) = daemon.post(&format!("/v1/runs/{run_id}/cancel"), "");
+    assert_eq!(status, 200, "{cancelled}");
+    let finished = daemon.await_terminal(run_id);
+    assert_eq!(finished["state"], "canceled", "{finished}");
+    assert_eq!(finished["resumable"], true, "{finished}");
+    assert!(finished["lastProgress"]["nash_conv"].is_number());
+    assert!(daemon.runs.join(run_id).join("checkpoint.mwckpt").is_file());
 }

@@ -8,6 +8,14 @@ their tests are archived with the corresponding experiments in
 - `workspace_audit.py`: read-only workspace and Git hygiene report.
 - `check_docs.py`: checks the canonical documentation entrypoints, local Markdown
   link destinations, and retired plan/specification paths in current documentation.
+- `doc_terms.py`: keeps the names used in a set of Markdown documents in one JSON
+  registry (for example `experiments/p2-verify-2026-11/terms.json`). `rename OLD NEW`
+  rewrites a name in the prose of every document in scope, follows the heading
+  anchors it changes (including links from elsewhere in the repository), and
+  regenerates the registry's glossary block; `check` reports replaced names,
+  retired codes, abbreviations missing from the registry, broken heading links
+  and a stale glossary block. Code spans, fenced code and link destinations are
+  never rewritten.
 - `plot_convergence.py`: plot solver progress files.
 - `../packaging/third-party.sh`: generate release license notices using Cargo
   metadata/tree and the locked crates.io/npm source archives. Requires Cargo

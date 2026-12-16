@@ -644,6 +644,7 @@ const ARTIFACTS: &[&str] = &[
     runfiles::RUN_PROGRESS_FILE,
     runfiles::RUN_EVENTS_FILE,
     runfiles::RUN_SOLUTION_FILE,
+    runfiles::RUN_PASS1_PROFILE_FILE,
     runfiles::RUN_HU_SOLUTION_FILE,
     runfiles::RUN_CHECKPOINT_FILE,
     runfiles::RUN_HU_CHECKPOINT_FILE,

@@ -50,6 +50,7 @@ pub enum PostflopVar {
     InPosition,
     Position,
     Players,
+    FlopPlayers,
     Spr,
     Pot,
     ToCall,
@@ -81,6 +82,7 @@ impl Vars for PostflopVar {
             InPosition => "in_position",
             Position => "position",
             Players => "players",
+            FlopPlayers => "flop_players",
             Spr => "spr",
             Pot => "pot",
             ToCall => "to_call",
@@ -105,8 +107,8 @@ impl Vars for PostflopVar {
     fn kind(self) -> VarKind {
         use PostflopVar::*;
         match self {
-            Aggressions | Raises | Players | Spr | Pot | ToCall | FacingPct | BoardCards
-            | BoardSuits | BoardRanks | StraightRanks => VarKind::Number,
+            Aggressions | Raises | Players | FlopPlayers | Spr | Pot | ToCall | FacingPct
+            | BoardCards | BoardSuits | BoardRanks | StraightRanks => VarKind::Number,
             Unopened | InPosition | Cbet | Donk | Paired | Monotone | TwoTone | Rainbow
             | FlushPossible | StraightPossible => VarKind::Bool,
             Position | HighCard | LowCard => VarKind::Text,
@@ -123,6 +125,7 @@ const TEST_VARS: &[PostflopVar] = &[
     PostflopVar::InPosition,
     PostflopVar::Position,
     PostflopVar::Players,
+    PostflopVar::FlopPlayers,
     PostflopVar::Spr,
     PostflopVar::Pot,
     PostflopVar::ToCall,
@@ -326,7 +329,7 @@ impl VarSource<PostflopVar> for RuleContext {
             InPosition => Value::Bool(self.in_position),
             // Test dialect convention only; production position is a seat name.
             Position => Value::Text(if self.in_position { "IP" } else { "OOP" }),
-            Players => Value::Number(2.0),
+            Players | FlopPlayers => Value::Number(2.0),
             Spr => Value::Number(self.spr),
             Pot => Value::Number(self.pot),
             ToCall => Value::Number(self.to_call),

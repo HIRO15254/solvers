@@ -1415,6 +1415,7 @@ memory='1GiB'
             frequencies: Vec::new(),
             profile: None,
             solve_scope: None,
+            lines: Vec::new(),
         };
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("test.sol");
@@ -1606,6 +1607,7 @@ memory = "1GiB"
             frequencies: Vec::new(),
             profile: None,
             solve_scope: None,
+            lines: Vec::new(),
         };
         (solver, index, start_street, summary)
     }

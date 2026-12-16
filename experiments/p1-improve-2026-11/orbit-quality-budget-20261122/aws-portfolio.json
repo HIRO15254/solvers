@@ -1,0 +1,692 @@
+{
+  "source": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "preregisteredAt": "82389d5a97c4b7eaa809fad486fb380c06941d68",
+  "planSha256": "dafffea6d59b4ada3a77146733c5c0514ee03f7447137a8ea7ff2446314ea3d5",
+  "driverSha256": "7e04da879b069a0d6053ff4befaa902b57295cd5315e7a8a90ee71930665dcc0",
+  "trialSha256": "781be674630e3d05b89bb72e0eb41b56aee29ed53d2fc7c38aae0ee429701ca2",
+  "solverSha256": "66b806fb7ae8ce9ede2853f969814b57ef1af85376a555279f82981fcc126c3f",
+  "plannerSha256": "511351960795a14502a2e4da9c267e9af29333986c81a0e69b2d5d595ac37869",
+  "threads": 32,
+  "rounds": [
+    {
+      "deep": {
+        "elapsed": 15.710619756999904,
+        "mode": "plan",
+        "iterationsPerSolve": 300,
+        "actualSolves": 4,
+        "totalCfrIterations": 1200,
+        "measured": {
+          "0": {
+            "nashConv": 0.3683017148293086,
+            "explP0": 0.33454058896437555,
+            "explP1": 0.033761125864933045,
+            "evP0": 20.74853832754109,
+            "evP1": 24.20285495236623,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.3796924895147512,
+            "configSha256": "51fce3721888d747910f26c53e9c2ea9debbdbda6b495a4e3778f876a710d585",
+            "solutionBytes": 31143297
+          },
+          "2": {
+            "nashConv": 0.03399831730695008,
+            "explP0": 0.015460012569314063,
+            "explP1": 0.018538304737636013,
+            "evP0": 20.60760189699275,
+            "evP1": 24.386792222658794,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.03504981165664956,
+            "configSha256": "a4adefe61ec03c0d2be3da63337bb9646068e5435e1d412eff9c62fd61eb7257",
+            "solutionBytes": 21040180
+          },
+          "4": {
+            "nashConv": 0.06881356233211733,
+            "explP0": 0.035892641548413096,
+            "explP1": 0.03292092078370423,
+            "evP0": 16.265577830964588,
+            "evP1": 28.674406333047834,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.07094181683723436,
+            "configSha256": "e79ed33490110539bbadbce992b5ffde179cba39873fdb38fda53b9caff112cd",
+            "solutionBytes": 17812314
+          },
+          "6": {
+            "nashConv": 0.11677749587125952,
+            "explP0": 0.04573542043703327,
+            "explP1": 0.07104207543422625,
+            "evP0": 11.986865705670931,
+            "evP1": 33.32030979354812,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.12038917100129848,
+            "configSha256": "597f921d4d87ead7342f7e2bde94de09e94ba31aca94d360d75a530510ba5fc3",
+            "solutionBytes": 7740602
+          }
+        },
+        "selectionSeconds": 1.2920000017402344e-05,
+        "selected": {
+          "0": {
+            "inputIndex": 0,
+            "halfNashConvPctPot": 0.3796924895147512
+          },
+          "2": {
+            "inputIndex": 2,
+            "halfNashConvPctPot": 0.03504981165664956
+          },
+          "4": {
+            "inputIndex": 4,
+            "halfNashConvPctPot": 0.07094181683723436
+          },
+          "6": {
+            "inputIndex": 6,
+            "halfNashConvPctPot": 0.12038917100129848
+          }
+        },
+        "totalSeconds": 15.711427070999889
+      },
+      "diversified": {
+        "elapsed": 17.629722643999912,
+        "mode": "raw",
+        "iterationsPerSolve": 150,
+        "actualSolves": 8,
+        "totalCfrIterations": 1200,
+        "measured": {
+          "0": {
+            "nashConv": 0.19362640380859378,
+            "explP0": 0.12875393654802725,
+            "explP1": 0.06487246726056653,
+            "evP0": 20.75087578862691,
+            "evP1": 24.20175680744467,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.1996148492872101,
+            "configSha256": "8f2e28809c1ae17627abfe46056db673749c999916dcfa28319f2e4091377f89",
+            "solutionBytes": 30457094
+          },
+          "1": {
+            "nashConv": 0.20403257472147257,
+            "explP0": 0.1388462960100667,
+            "explP1": 0.06518627871140587,
+            "evP0": 20.751239602800183,
+            "evP1": 24.20157711721248,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.21034286053760057,
+            "configSha256": "b6e7186f6174d5a13978f069d37e0f4152a6f723e05a7b2c9f5123668b87c417",
+            "solutionBytes": 30616252
+          },
+          "2": {
+            "nashConv": 0.10821333931138105,
+            "explP0": 0.05045158500295299,
+            "explP1": 0.05776175430842806,
+            "evP0": 20.60977114972082,
+            "evP1": 24.388953254336403,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.11156014361998046,
+            "configSha256": "c1930a64e9453dde4099a49698b5bbbc4c9d7b1a0588299a78e035517e7a3a4b",
+            "solutionBytes": 21459137
+          },
+          "3": {
+            "nashConv": 0.11005207086868934,
+            "explP0": 0.05102829322484981,
+            "explP1": 0.05902377764383954,
+            "evP0": 20.610232271897118,
+            "evP1": 24.388559585525876,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.11345574316359726,
+            "configSha256": "d1c382c01025b6e88da975bf867379ab1717821e58c5c87aaa2a59812c3c482b",
+            "solutionBytes": 21233118
+          },
+          "4": {
+            "nashConv": 0.1348304605757802,
+            "explP0": 0.07726000832861946,
+            "explP1": 0.05757045224716073,
+            "evP0": 16.264278556426348,
+            "evP1": 28.67877426564368,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.13900047482039193,
+            "configSha256": "b33bc9557f0aa1c6a32aaa7654e650ec5d010d6346c31becd29330ad82328ad6",
+            "solutionBytes": 18117663
+          },
+          "5": {
+            "nashConv": 0.17480736074185366,
+            "explP0": 0.1096315277954103,
+            "explP1": 0.06517583294644336,
+            "evP0": 16.264509467000927,
+            "evP1": 28.67965002007823,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.18021377396067387,
+            "configSha256": "defb04e257b77b49e2057a2854fae06ba278bb53c9e0015047d514b5a6de2971",
+            "solutionBytes": 19011258
+          },
+          "6": {
+            "nashConv": 0.1758427906716875,
+            "explP0": 0.07531574183161638,
+            "explP1": 0.10052704884007113,
+            "evP0": 11.990245651882844,
+            "evP1": 33.307284153929544,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.18128122749658507,
+            "configSha256": "8da7bbbdad0d0dd21f153a13dfe72a5a0008e64a193fe0c32b91ddad71f6e443",
+            "solutionBytes": 7723776
+          },
+          "7": {
+            "nashConv": 0.1472474544420148,
+            "explP0": 0.07030218748506734,
+            "explP1": 0.07694526695694748,
+            "evP0": 11.990160281991132,
+            "evP1": 33.310449100537156,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.15180149942475754,
+            "configSha256": "8c9037b623e98ae1082716101840547f4e62a2f3803cdcbac1a0d57a6cb4f503",
+            "solutionBytes": 7934296
+          }
+        },
+        "selectionSeconds": 1.1549999953786028e-05,
+        "selected": {
+          "0": {
+            "inputIndex": 0,
+            "halfNashConvPctPot": 0.1996148492872101
+          },
+          "2": {
+            "inputIndex": 2,
+            "halfNashConvPctPot": 0.11156014361998046
+          },
+          "4": {
+            "inputIndex": 4,
+            "halfNashConvPctPot": 0.13900047482039193
+          },
+          "6": {
+            "inputIndex": 7,
+            "halfNashConvPctPot": 0.15180149942475754
+          }
+        },
+        "totalSeconds": 17.630898377999983
+      }
+    },
+    {
+      "diversified": {
+        "elapsed": 17.79722804800008,
+        "mode": "raw",
+        "iterationsPerSolve": 150,
+        "actualSolves": 8,
+        "totalCfrIterations": 1200,
+        "measured": {
+          "0": {
+            "nashConv": 0.19362640380859378,
+            "explP0": 0.12875393654802725,
+            "explP1": 0.06487246726056653,
+            "evP0": 20.75087578862691,
+            "evP1": 24.20175680744467,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.1996148492872101,
+            "configSha256": "8f2e28809c1ae17627abfe46056db673749c999916dcfa28319f2e4091377f89",
+            "solutionBytes": 30457094
+          },
+          "1": {
+            "nashConv": 0.20403257472147257,
+            "explP0": 0.1388462960100667,
+            "explP1": 0.06518627871140587,
+            "evP0": 20.751239602800183,
+            "evP1": 24.20157711721248,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.21034286053760057,
+            "configSha256": "b6e7186f6174d5a13978f069d37e0f4152a6f723e05a7b2c9f5123668b87c417",
+            "solutionBytes": 30616251
+          },
+          "2": {
+            "nashConv": 0.10821333931138105,
+            "explP0": 0.05045158500295299,
+            "explP1": 0.05776175430842806,
+            "evP0": 20.60977114972082,
+            "evP1": 24.388953254336403,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.11156014361998046,
+            "configSha256": "c1930a64e9453dde4099a49698b5bbbc4c9d7b1a0588299a78e035517e7a3a4b",
+            "solutionBytes": 21459138
+          },
+          "3": {
+            "nashConv": 0.11005207086868934,
+            "explP0": 0.05102829322484981,
+            "explP1": 0.05902377764383954,
+            "evP0": 20.610232271897118,
+            "evP1": 24.388559585525876,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.11345574316359726,
+            "configSha256": "d1c382c01025b6e88da975bf867379ab1717821e58c5c87aaa2a59812c3c482b",
+            "solutionBytes": 21233117
+          },
+          "4": {
+            "nashConv": 0.1348304605757802,
+            "explP0": 0.07726000832861946,
+            "explP1": 0.05757045224716073,
+            "evP0": 16.264278556426348,
+            "evP1": 28.67877426564368,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.13900047482039193,
+            "configSha256": "b33bc9557f0aa1c6a32aaa7654e650ec5d010d6346c31becd29330ad82328ad6",
+            "solutionBytes": 18117663
+          },
+          "5": {
+            "nashConv": 0.17480736074185366,
+            "explP0": 0.1096315277954103,
+            "explP1": 0.06517583294644336,
+            "evP0": 16.264509467000927,
+            "evP1": 28.67965002007823,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.18021377396067387,
+            "configSha256": "defb04e257b77b49e2057a2854fae06ba278bb53c9e0015047d514b5a6de2971",
+            "solutionBytes": 19011259
+          },
+          "6": {
+            "nashConv": 0.1758427906716875,
+            "explP0": 0.07531574183161638,
+            "explP1": 0.10052704884007113,
+            "evP0": 11.990245651882844,
+            "evP1": 33.307284153929544,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.18128122749658507,
+            "configSha256": "8da7bbbdad0d0dd21f153a13dfe72a5a0008e64a193fe0c32b91ddad71f6e443",
+            "solutionBytes": 7723775
+          },
+          "7": {
+            "nashConv": 0.1472474544420148,
+            "explP0": 0.07030218748506734,
+            "explP1": 0.07694526695694748,
+            "evP0": 11.990160281991132,
+            "evP1": 33.310449100537156,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.15180149942475754,
+            "configSha256": "8c9037b623e98ae1082716101840547f4e62a2f3803cdcbac1a0d57a6cb4f503",
+            "solutionBytes": 7934297
+          }
+        },
+        "selectionSeconds": 1.0970999937853776e-05,
+        "selected": {
+          "0": {
+            "inputIndex": 0,
+            "halfNashConvPctPot": 0.1996148492872101
+          },
+          "2": {
+            "inputIndex": 2,
+            "halfNashConvPctPot": 0.11156014361998046
+          },
+          "4": {
+            "inputIndex": 4,
+            "halfNashConvPctPot": 0.13900047482039193
+          },
+          "6": {
+            "inputIndex": 7,
+            "halfNashConvPctPot": 0.15180149942475754
+          }
+        },
+        "totalSeconds": 17.798345560999906
+      },
+      "deep": {
+        "elapsed": 15.70773128699966,
+        "mode": "plan",
+        "iterationsPerSolve": 300,
+        "actualSolves": 4,
+        "totalCfrIterations": 1200,
+        "measured": {
+          "0": {
+            "nashConv": 0.3683017148293086,
+            "explP0": 0.33454058896437555,
+            "explP1": 0.033761125864933045,
+            "evP0": 20.74853832754109,
+            "evP1": 24.20285495236623,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.3796924895147512,
+            "configSha256": "51fce3721888d747910f26c53e9c2ea9debbdbda6b495a4e3778f876a710d585",
+            "solutionBytes": 31143297
+          },
+          "2": {
+            "nashConv": 0.03399831730695008,
+            "explP0": 0.015460012569314063,
+            "explP1": 0.018538304737636013,
+            "evP0": 20.60760189699275,
+            "evP1": 24.386792222658794,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.03504981165664956,
+            "configSha256": "a4adefe61ec03c0d2be3da63337bb9646068e5435e1d412eff9c62fd61eb7257",
+            "solutionBytes": 21040180
+          },
+          "4": {
+            "nashConv": 0.06881356233211733,
+            "explP0": 0.035892641548413096,
+            "explP1": 0.03292092078370423,
+            "evP0": 16.265577830964588,
+            "evP1": 28.674406333047834,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.07094181683723436,
+            "configSha256": "e79ed33490110539bbadbce992b5ffde179cba39873fdb38fda53b9caff112cd",
+            "solutionBytes": 17812313
+          },
+          "6": {
+            "nashConv": 0.11677749587125952,
+            "explP0": 0.04573542043703327,
+            "explP1": 0.07104207543422625,
+            "evP0": 11.986865705670931,
+            "evP1": 33.32030979354812,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.12038917100129848,
+            "configSha256": "597f921d4d87ead7342f7e2bde94de09e94ba31aca94d360d75a530510ba5fc3",
+            "solutionBytes": 7740603
+          }
+        },
+        "selectionSeconds": 3.9942000057635596e-05,
+        "selected": {
+          "0": {
+            "inputIndex": 0,
+            "halfNashConvPctPot": 0.3796924895147512
+          },
+          "2": {
+            "inputIndex": 2,
+            "halfNashConvPctPot": 0.03504981165664956
+          },
+          "4": {
+            "inputIndex": 4,
+            "halfNashConvPctPot": 0.07094181683723436
+          },
+          "6": {
+            "inputIndex": 6,
+            "halfNashConvPctPot": 0.12038917100129848
+          }
+        },
+        "totalSeconds": 15.708500769999773
+      }
+    },
+    {
+      "deep": {
+        "elapsed": 15.712250196999776,
+        "mode": "plan",
+        "iterationsPerSolve": 300,
+        "actualSolves": 4,
+        "totalCfrIterations": 1200,
+        "measured": {
+          "0": {
+            "nashConv": 0.3683017148293086,
+            "explP0": 0.33454058896437555,
+            "explP1": 0.033761125864933045,
+            "evP0": 20.74853832754109,
+            "evP1": 24.20285495236623,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.3796924895147512,
+            "configSha256": "51fce3721888d747910f26c53e9c2ea9debbdbda6b495a4e3778f876a710d585",
+            "solutionBytes": 31143297
+          },
+          "2": {
+            "nashConv": 0.03399831730695008,
+            "explP0": 0.015460012569314063,
+            "explP1": 0.018538304737636013,
+            "evP0": 20.60760189699275,
+            "evP1": 24.386792222658794,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.03504981165664956,
+            "configSha256": "a4adefe61ec03c0d2be3da63337bb9646068e5435e1d412eff9c62fd61eb7257",
+            "solutionBytes": 21040179
+          },
+          "4": {
+            "nashConv": 0.06881356233211733,
+            "explP0": 0.035892641548413096,
+            "explP1": 0.03292092078370423,
+            "evP0": 16.265577830964588,
+            "evP1": 28.674406333047834,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.07094181683723436,
+            "configSha256": "e79ed33490110539bbadbce992b5ffde179cba39873fdb38fda53b9caff112cd",
+            "solutionBytes": 17812314
+          },
+          "6": {
+            "nashConv": 0.11677749587125952,
+            "explP0": 0.04573542043703327,
+            "explP1": 0.07104207543422625,
+            "evP0": 11.986865705670931,
+            "evP1": 33.32030979354812,
+            "iterations": 300,
+            "halfNashConvPctPot": 0.12038917100129848,
+            "configSha256": "597f921d4d87ead7342f7e2bde94de09e94ba31aca94d360d75a530510ba5fc3",
+            "solutionBytes": 7740602
+          }
+        },
+        "selectionSeconds": 9.950000276148785e-06,
+        "selected": {
+          "0": {
+            "inputIndex": 0,
+            "halfNashConvPctPot": 0.3796924895147512
+          },
+          "2": {
+            "inputIndex": 2,
+            "halfNashConvPctPot": 0.03504981165664956
+          },
+          "4": {
+            "inputIndex": 4,
+            "halfNashConvPctPot": 0.07094181683723436
+          },
+          "6": {
+            "inputIndex": 6,
+            "halfNashConvPctPot": 0.12038917100129848
+          }
+        },
+        "totalSeconds": 15.712995899000362
+      },
+      "diversified": {
+        "elapsed": 17.790146493000066,
+        "mode": "raw",
+        "iterationsPerSolve": 150,
+        "actualSolves": 8,
+        "totalCfrIterations": 1200,
+        "measured": {
+          "0": {
+            "nashConv": 0.19362640380859378,
+            "explP0": 0.12875393654802725,
+            "explP1": 0.06487246726056653,
+            "evP0": 20.75087578862691,
+            "evP1": 24.20175680744467,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.1996148492872101,
+            "configSha256": "8f2e28809c1ae17627abfe46056db673749c999916dcfa28319f2e4091377f89",
+            "solutionBytes": 30457093
+          },
+          "1": {
+            "nashConv": 0.20403257472147257,
+            "explP0": 0.1388462960100667,
+            "explP1": 0.06518627871140587,
+            "evP0": 20.751239602800183,
+            "evP1": 24.20157711721248,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.21034286053760057,
+            "configSha256": "b6e7186f6174d5a13978f069d37e0f4152a6f723e05a7b2c9f5123668b87c417",
+            "solutionBytes": 30616257
+          },
+          "2": {
+            "nashConv": 0.10821333931138105,
+            "explP0": 0.05045158500295299,
+            "explP1": 0.05776175430842806,
+            "evP0": 20.60977114972082,
+            "evP1": 24.388953254336403,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.11156014361998046,
+            "configSha256": "c1930a64e9453dde4099a49698b5bbbc4c9d7b1a0588299a78e035517e7a3a4b",
+            "solutionBytes": 21459138
+          },
+          "3": {
+            "nashConv": 0.11005207086868934,
+            "explP0": 0.05102829322484981,
+            "explP1": 0.05902377764383954,
+            "evP0": 20.610232271897118,
+            "evP1": 24.388559585525876,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.11345574316359726,
+            "configSha256": "d1c382c01025b6e88da975bf867379ab1717821e58c5c87aaa2a59812c3c482b",
+            "solutionBytes": 21233116
+          },
+          "4": {
+            "nashConv": 0.1348304605757802,
+            "explP0": 0.07726000832861946,
+            "explP1": 0.05757045224716073,
+            "evP0": 16.264278556426348,
+            "evP1": 28.67877426564368,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.13900047482039193,
+            "configSha256": "b33bc9557f0aa1c6a32aaa7654e650ec5d010d6346c31becd29330ad82328ad6",
+            "solutionBytes": 18117664
+          },
+          "5": {
+            "nashConv": 0.17480736074185366,
+            "explP0": 0.1096315277954103,
+            "explP1": 0.06517583294644336,
+            "evP0": 16.264509467000927,
+            "evP1": 28.67965002007823,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.18021377396067387,
+            "configSha256": "defb04e257b77b49e2057a2854fae06ba278bb53c9e0015047d514b5a6de2971",
+            "solutionBytes": 19011259
+          },
+          "6": {
+            "nashConv": 0.1758427906716875,
+            "explP0": 0.07531574183161638,
+            "explP1": 0.10052704884007113,
+            "evP0": 11.990245651882844,
+            "evP1": 33.307284153929544,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.18128122749658507,
+            "configSha256": "8da7bbbdad0d0dd21f153a13dfe72a5a0008e64a193fe0c32b91ddad71f6e443",
+            "solutionBytes": 7723774
+          },
+          "7": {
+            "nashConv": 0.1472474544420148,
+            "explP0": 0.07030218748506734,
+            "explP1": 0.07694526695694748,
+            "evP0": 11.990160281991132,
+            "evP1": 33.310449100537156,
+            "iterations": 150,
+            "halfNashConvPctPot": 0.15180149942475754,
+            "configSha256": "8c9037b623e98ae1082716101840547f4e62a2f3803cdcbac1a0d57a6cb4f503",
+            "solutionBytes": 7934296
+          }
+        },
+        "selectionSeconds": 1.204999989568023e-05,
+        "selected": {
+          "0": {
+            "inputIndex": 0,
+            "halfNashConvPctPot": 0.1996148492872101
+          },
+          "2": {
+            "inputIndex": 2,
+            "halfNashConvPctPot": 0.11156014361998046
+          },
+          "4": {
+            "inputIndex": 4,
+            "halfNashConvPctPot": 0.13900047482039193
+          },
+          "6": {
+            "inputIndex": 7,
+            "halfNashConvPctPot": 0.15180149942475754
+          }
+        },
+        "totalSeconds": 17.79163506699979
+      }
+    }
+  ],
+  "independentRaw300": {
+    "elapsed": 31.526231546999952,
+    "mode": "raw",
+    "iterationsPerSolve": 300,
+    "actualSolves": 8,
+    "totalCfrIterations": 2400,
+    "measured": {
+      "0": {
+        "nashConv": 0.3683017148293086,
+        "explP0": 0.33454058896437555,
+        "explP1": 0.033761125864933045,
+        "evP0": 20.74853832754109,
+        "evP1": 24.20285495236623,
+        "iterations": 300,
+        "halfNashConvPctPot": 0.3796924895147512,
+        "configSha256": "51fce3721888d747910f26c53e9c2ea9debbdbda6b495a4e3778f876a710d585",
+        "solutionBytes": 31143296
+      },
+      "1": {
+        "nashConv": 0.22866604787459086,
+        "explP0": 0.19670079976058208,
+        "explP1": 0.031965248114008776,
+        "evP0": 20.749106153309775,
+        "evP1": 24.20251323355378,
+        "iterations": 300,
+        "halfNashConvPctPot": 0.2357381936851452,
+        "configSha256": "52b9005ec4ee1094298e8b694635226c62f1ec285a4925a4e8f3bbf0144370f1",
+        "solutionBytes": 30904508
+      },
+      "2": {
+        "nashConv": 0.03399831730695008,
+        "explP0": 0.015460012569314063,
+        "explP1": 0.018538304737636013,
+        "evP0": 20.60760189699275,
+        "evP1": 24.386792222658794,
+        "iterations": 300,
+        "halfNashConvPctPot": 0.03504981165664956,
+        "configSha256": "a4adefe61ec03c0d2be3da63337bb9646068e5435e1d412eff9c62fd61eb7257",
+        "solutionBytes": 21040180
+      },
+      "3": {
+        "nashConv": 0.03274253990855969,
+        "explP0": 0.014679579374690999,
+        "explP1": 0.01806296053386869,
+        "evP0": 20.607394999114884,
+        "evP1": 24.386847195171175,
+        "iterations": 300,
+        "halfNashConvPctPot": 0.0337551957820203,
+        "configSha256": "127204074b58703e4cf904430eee98ff237bbf60429a0dc26ee4751a2cea56dc",
+        "solutionBytes": 20821542
+      },
+      "4": {
+        "nashConv": 0.06881356233211733,
+        "explP0": 0.035892641548413096,
+        "explP1": 0.03292092078370423,
+        "evP0": 16.265577830964588,
+        "evP1": 28.674406333047834,
+        "iterations": 300,
+        "halfNashConvPctPot": 0.07094181683723436,
+        "configSha256": "e79ed33490110539bbadbce992b5ffde179cba39873fdb38fda53b9caff112cd",
+        "solutionBytes": 17812313
+      },
+      "5": {
+        "nashConv": 0.05308693177652035,
+        "explP0": 0.028155446240851312,
+        "explP1": 0.02493148553566904,
+        "evP0": 16.26491545634904,
+        "evP1": 28.673336842021005,
+        "iterations": 300,
+        "halfNashConvPctPot": 0.05472879564589727,
+        "configSha256": "6b174ef561df0456b7f4e1d5a0e38eb4d74a74d54ab49d07a725f285cfa17eaf",
+        "solutionBytes": 18340402
+      },
+      "6": {
+        "nashConv": 0.11677749587125952,
+        "explP0": 0.04573542043703327,
+        "explP1": 0.07104207543422625,
+        "evP0": 11.986865705670931,
+        "evP1": 33.32030979354812,
+        "iterations": 300,
+        "halfNashConvPctPot": 0.12038917100129848,
+        "configSha256": "597f921d4d87ead7342f7e2bde94de09e94ba31aca94d360d75a530510ba5fc3",
+        "solutionBytes": 7740603
+      },
+      "7": {
+        "nashConv": 0.08931082784825861,
+        "explP0": 0.03257837013610221,
+        "explP1": 0.0567324577121564,
+        "evP0": 11.9923247824386,
+        "evP1": 33.31391592540994,
+        "iterations": 300,
+        "halfNashConvPctPot": 0.0920730184002666,
+        "configSha256": "7bab51544c9ef5d3eb0a294818a576b28c9dbb04e03f8b3e4b6fe9248e435d86",
+        "solutionBytes": 7938118
+      }
+    }
+  },
+  "decision": {
+    "improvedOrbits": 1,
+    "worstDeepPctPot": 0.3796924895147512,
+    "worstDiversifiedPctPot": 0.1996148492872101,
+    "pairedMedianSecondsRatio": 1.1322878960422607,
+    "passed": false
+  }
+}

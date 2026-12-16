@@ -1,19 +1,23 @@
-//! Experimental, full-width best response in the hero-conditioned L0 model.
+//! Full-width best response in the hero-conditioned L0 model.
 //!
 //! The tree, class profile, model and evaluation are independent values. Core
 //! evaluation performs no I/O. Multiway deals ignore opponent/opponent overlap
 //! and folded cards; T3 and larger showdowns retain their sampling uncertainty.
 
 pub(crate) mod eval;
+pub(crate) mod fold_cards;
+pub(crate) mod joint;
 pub(crate) mod leaves;
 mod profile;
-mod real;
+pub(crate) mod real;
 pub(crate) mod solve;
+pub mod three;
 mod tree;
+pub mod values;
 
 pub use eval::{
-    Evaluation, EvaluationOptions, LocalGain, Model, Reach, SeatEvaluation, Tables, evaluate,
-    profile_values, reaches,
+    Evaluation, EvaluationOptions, LocalGain, Model, Reach, SeatEvaluation, Tables,
+    best_response_values, evaluate, profile_values, reaches,
 };
 pub use profile::{ClassProfileDocument, Profile, ProfileNode};
 pub use real::{
@@ -23,7 +27,8 @@ pub use real::{
 pub use solve::{
     Checkpoint, CheckpointSeat, Progress, Solution, SolveOptions, SolveTimings, solve,
 };
-pub use tree::{DecisionExport, FlopLeaves, Node, Terminal, Tree, TreeExport};
+pub use tree::{DecisionExport, Node, Terminal, Tree, TreeExport};
+pub use values::{FlopProvider, FlopValues, SolveValueOptions};
 
 /// Rebuild a legacy artifact's game without loading its production abstraction.
 pub fn game_from_solution(
@@ -50,7 +55,6 @@ pub fn game_from_config(
         &p.lowered.rake,
         crate::FeatureHashAbstraction::default(),
     )?;
-    game.require_l0_chip_ev()?;
     Ok(game)
 }
 

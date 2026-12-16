@@ -1,0 +1,62 @@
+{
+  "baseline": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "cli_sha256": "934dea508ffe55af25c4e6388d1502f6eecf39ebf9d97005462ceef0069eb542",
+  "probe_sha256": "dd049c00bee4a11203ceef84bc4d98230521eb324eaefb83d5f7a3f66d8b5377",
+  "reference_lf_sha256": "78ca9061f4f01bcd90344c1940393cffd189396d918221c1ccaa54e36f6d328e",
+  "source_lf_sha256": {
+    "probe.rs": "3e6a064d4e7a666396e31b0dc2bf4376794bf86ba5b4cb12ea85a99cb475dc81",
+    "run.py": "25a360ab4754e5d306309cce08b0564fa9e07977d08e05b252df658471eaa5c2"
+  },
+  "fixtures_archive_sha256": {
+    "examples/hu-postflop/flop_4bp.toml": "b6d937d45d28e3e1f210265612ed1c0346f0e11e9e188d13eb2b5f282e048861",
+    "experiments/p1-improve-2026-11/configs/turn_srp.toml": "fca3a99afc5f271cf01e960eea3cb4a199e666218aafcc9a1d57cf885e140fe2"
+  },
+  "generated_config_sha256": {
+    "flop-full": "b5583dc2643780cb1da54ebfa8c228979e2036957db3ae5e1cfee4d100a65384",
+    "flop-no-rivers": "205da57be8c3f2bf6aee8a5bd8fa81232abd97e827eee9881a868ec4c2f0beb9",
+    "turn-full": "d728c39cee00d17c89cb2d4b3d361a2b0b8e4be711d85952eaed1ad0ede139d3",
+    "turn-no-rivers": "71beb35dfad8ee0e73565f313bc731fdd98cb1b266a858e423e2be17b4a047f1"
+  },
+  "artifacts": {
+    "flop-full/solution.sol": {
+      "sha256": "7e325d0c37651c731e43551180853704da77d6c3f406c5319408b6bdf6e6971a",
+      "bytes": 21813933
+    },
+    "flop-full/checkpoint.ckpt": {
+      "sha256": "2acdfab78081f0239f5332cb08e99ff36394a8ecba6ce5602c9d89c3b442ec67",
+      "bytes": 44413880
+    },
+    "flop-no-rivers/solution.sol": {
+      "sha256": "504d505cdc079d3b34ad5e9be618164a1bb7f5278ecd68e1dc073e8dd78205c8",
+      "bytes": 590961
+    },
+    "turn-full/solution.sol": {
+      "sha256": "776ae3818e0b82358a4c2658ce8df788c1f9df9efb44a0d7e99c269f9b001cb5",
+      "bytes": 8304374
+    },
+    "turn-full/checkpoint.ckpt": {
+      "sha256": "443be96aabe8a9245be42f69c8ba13bfe7492a4f78627756929f30337820a17c",
+      "bytes": 24507752
+    },
+    "turn-no-rivers/solution.sol": {
+      "sha256": "5909bf89522ea354f720f77d3360b1653d6f8631013e74a07efe1a8944d5ebbd",
+      "bytes": 38315
+    }
+  },
+  "results_sha256": "db74faa8ad3d0bee41ae849e2e340fdc426a8ef02fb53412531e23dc084b77a7",
+  "argv": [
+    "python",
+    "-B",
+    "experiments/p1-improve-2026-11/river-value-audit-20261122/run.py",
+    "audit",
+    "target/release/solvers.exe",
+    "runs/p1-round2-value-audit/p1_river_value_audit.exe",
+    "runs/p1-round2-value-audit/artifacts",
+    "experiments/p1-improve-2026-11/river-value-audit-20261122/results.json"
+  ],
+  "threads": 2,
+  "stock_memory_limit_bytes": 2147483648,
+  "stock_solve_timeout_seconds": 600,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)\nbinary: rustc\ncommit-hash: 2d8144b7880597b6e6d3dfd63a9a9efae3f533d3\ncommit-date: 2026-07-07\nhost: x86_64-pc-windows-msvc\nrelease: 1.97.0\nLLVM version: 22.1.6"
+}

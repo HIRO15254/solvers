@@ -124,10 +124,17 @@ fn three_values_into(
     selected.clear();
     selected.extend(items.iter().enumerate().filter_map(|(index, item)| {
         let terminal = tree.nodes[item.node].terminal.as_ref().unwrap();
-        let folded: f64 = (0..tree.seats)
-            .filter(|j| !terminal.active.contains(j))
-            .map(|j| reach[item.node].mass(j, c))
-            .product();
+        let mut folded = reach[item.node].folded(tree.seats, &terminal.active, item.hero, c);
+        if model.joint.is_some() {
+            let mut others = [0; 2];
+            for (other, j) in others
+                .iter_mut()
+                .zip(terminal.active.iter().filter(|&&j| j != item.hero))
+            {
+                *other = *j;
+            }
+            folded *= model.joint_scale(c, &others);
+        }
         (model.weights[item.hero][c] > 0.0
             && !item.q.is_empty()
             && !item.r.is_empty()
@@ -163,8 +170,15 @@ fn three_values_into(
         for &e in support {
             let p = model.tables.p3(c, d, e)?;
             let mut sums = [0.0; 4];
+            // The model's deals of the two opponents, or with `disjoint_hands` those that
+            // share no card (and a table of them).
+            let deals = if model.joint.is_some() {
+                f64::from(catalog.k3(c, d, e))
+            } else {
+                f64::from(catalog.k(c, d)) * f64::from(catalog.k(c, e))
+            };
             for o in 0..13 {
-                let value = f64::from(catalog.k(c, d)) * f64::from(catalog.k(c, e)) * p[o];
+                let value = deals * p[o];
                 for k in 0..4 {
                     sums[k] += basis[k][o] * value;
                 }
@@ -331,10 +345,7 @@ impl K4Plan {
 }
 
 fn opponent_mass(reach: &Reach, seats: usize, hero: usize, c: usize) -> f64 {
-    (0..seats)
-        .filter(|&j| j != hero)
-        .map(|j| reach.mass(j, c))
-        .product()
+    reach.others(seats, hero, c)
 }
 
 /// One [o][d][e] slab per hero class, shared by every seat and terminal.
@@ -411,10 +422,7 @@ pub(crate) fn three_values_reference(
         }
         for (i, item) in block.iter().enumerate() {
             let t = tree.nodes[item.node].terminal.as_ref().unwrap();
-            let folded: f64 = (0..tree.seats)
-                .filter(|j| !t.active.contains(j))
-                .map(|j| reach[item.node].mass(j, c))
-                .product();
+            let folded = reach[item.node].folded(tree.seats, &t.active, item.hero, c);
             output.push((item.node, item.hero, folded * total[i]));
         }
     }
@@ -518,14 +526,12 @@ fn sample_value(
     key: [u8; 32],
     random_words: &[[u32; 64]],
 ) -> Result<f64> {
-    let mass: f64 = (0..model.weights.len())
-        .filter(|&j| j != hero)
-        .map(|j| reach.mass(j, c))
-        .product();
+    let mass = reach.others(model.weights.len(), hero, c);
     if mass == 0.0 {
         return Ok(0.0);
     }
     let catalog = Classes::get();
+    let folded_hero = !t.active.contains(&hero);
     let h = catalog.representative(c);
     let mut scratch = Reused::take(&SAMPLE_SCRATCH);
     let SampleScratch {
@@ -542,9 +548,14 @@ fn sample_value(
         let mut sum = 0.0;
         // Match rho's filtering and class order without allocating a rho Vec.
         for &d in &model.support[j] {
-            let r = model.weights[j][d] * reach.pi(j, d);
+            let r = reach.range(model, j, d);
             if r > 0.0 {
-                let w = f64::from(catalog.k(c, d)) * r;
+                let count = if folded_hero {
+                    catalog.n(d) as f64
+                } else {
+                    f64::from(catalog.k(c, d))
+                };
+                let w = count * r;
                 if w != 0.0 {
                     sum += w;
                     cdf.push((d, sum));
@@ -552,11 +563,31 @@ fn sample_value(
             }
         }
     }
+    // The folded-card factors can leave a seat no class: the solver refreshes them once per
+    // iteration, while the seats updated since move their ranges. The model's own masses
+    // never do, as `mass` is positive here.
+    if cdfs[..others.len()].iter().any(Vec::is_empty) {
+        return Ok(0.0);
+    }
+    // With `disjoint_hands` the draws below are of each opponent's own range, and those where
+    // two of them share a card count as zero.
+    let mass = match &model.joint {
+        Some(roots) if !folded_hero => {
+            reach.folded(model.weights.len(), &t.active, hero, c)
+                * cdfs[..others.len()]
+                    .iter()
+                    .map(|cdf| cdf.last().unwrap().1)
+                    .product::<f64>()
+                * roots.scale(c, others)
+        }
+        _ => mass,
+    };
     // These caches belong to one item: retaining capacity must never retain
     // terminal-specific payoffs or cumulative probabilities from a prior item.
     cache.clear();
     new_entries.clear();
     let mut total = 0.0;
+    let mut dealt = 0_u64;
     for (s, words) in random_words.iter().enumerate() {
         let mut rng = SampleRng {
             words,
@@ -566,18 +597,32 @@ fn sample_value(
             tail: None,
         };
         let mut combos = [h; 9];
-        let mut dead = catalog.combo_mask(h);
+        let mut dead = if folded_hero {
+            0
+        } else {
+            catalog.combo_mask(h)
+        };
+        let mut shared = false;
         for (a, cdf) in cdfs[..others.len()].iter().enumerate() {
             let draw = rng.r#gen::<f64>() * cdf.last().unwrap().1;
             let d = cdf[cdf
                 .partition_point(|&(_, end)| end <= draw)
                 .min(cdf.len() - 1)]
             .0;
-            let live = &model.live[c][d];
+            let live = if folded_hero {
+                catalog.combos(d)
+            } else {
+                &model.live[c][d]
+            };
             let v = live[rng.gen_range(0..live.len())];
             combos[others[a]] = v;
+            shared |= dead & catalog.combo_mask(v) != 0;
             dead |= catalog.combo_mask(v);
         }
+        if shared && model.joint.is_some() {
+            continue;
+        }
+        dealt += 1;
         let board: [Card; 5] = std::array::from_fn(|_| {
             loop {
                 let i = rng.gen_range(0..52_u8);
@@ -617,7 +662,7 @@ fn sample_value(
                     .collect();
                 let u = t.ranked(model.game(), &ordering)?;
                 for (j, &utility) in u.iter().enumerate() {
-                    if !t.active.contains(&j) {
+                    if model.game().is_chip_ev() && !t.active.contains(&j) {
                         ensure!(
                             utility == t.payoffs[0][j],
                             "folded payoff depends on ordering"
@@ -642,7 +687,149 @@ fn sample_value(
             shared.entry(pattern).or_insert(payoff);
         }
     }
-    Ok(mass * (total / random_words.len() as f64))
+    Ok(if folded_hero {
+        // A mean over the deals: with `disjoint_hands` those where the seats left share no
+        // card. The share of such deals is in the hero's reach (`fold_cards`).
+        if dealt == 0 {
+            0.0
+        } else {
+            total / dealt as f64
+        }
+    } else {
+        mass * (total / random_words.len() as f64)
+    })
+}
+
+/// Folded heroes retain counterfactual reach mass, but their cards do not
+/// condition the active players' showdown distribution.
+fn folded_values(t: &Terminal, model: &Model<'_>, reach: &Reach) -> Result<[f64; 9]> {
+    if reach.cards.is_some() {
+        return dealt_folded_values(t, model, reach);
+    }
+    let catalog = Classes::get();
+    let weights: Vec<Vec<(usize, f64)>> = t
+        .active
+        .iter()
+        .map(|&seat| {
+            reach
+                .rho(model, seat)
+                .into_iter()
+                .map(|(d, r)| (d, r * catalog.n(d) as f64))
+                .filter(|&(_, w)| w != 0.0)
+                .collect()
+        })
+        .collect();
+    let normalizer: f64 = weights
+        .iter()
+        .map(|w| w.iter().map(|(_, r)| r).sum::<f64>())
+        .product();
+    if normalizer == 0.0 {
+        return Ok([0.0; 9]);
+    }
+    let mut probabilities = [0.0; 13];
+    for &(a, wa) in &weights[0] {
+        for &(b, wb) in &weights[1] {
+            if t.active.len() == 2 {
+                let outcomes = model.tables.t2(a, b)?;
+                let k = f64::from(catalog.k(a, b));
+                for o in 0..3 {
+                    probabilities[o] += wa * wb * outcomes[o] / k;
+                }
+            } else {
+                for &(d, wd) in &weights[2] {
+                    let outcomes = model.tables.p3(a, b, d)?;
+                    for o in 0..13 {
+                        probabilities[o] += wa * wb * wd * outcomes[o];
+                    }
+                }
+            }
+        }
+    }
+    let mut values = [0.0; 9];
+    for (o, &probability) in probabilities.iter().enumerate().take(t.payoffs.len()) {
+        for (seat, &payoff) in t.payoffs[o].iter().enumerate() {
+            if !t.active.contains(&seat) {
+                values[seat] += probability * payoff / normalizer;
+            }
+        }
+    }
+    Ok(values)
+}
+
+/// `folded_values` with `fold_cards`: the classes of the seats left carry the folded seats'
+/// factors, and their hands are counted as the deals that share no card (prizes take
+/// `fold_cards` with `disjoint_hands` only). These are the prizes given that the seats left
+/// hold such hands, not next to the folded seat's own cards; how often they do is in that
+/// seat's reach.
+fn dealt_folded_values(t: &Terminal, model: &Model<'_>, reach: &Reach) -> Result<[f64; 9]> {
+    let catalog = Classes::get();
+    let ranges: Vec<Vec<(usize, f64)>> = t
+        .active
+        .iter()
+        .map(|&seat| reach.active_rho(model, seat))
+        .collect();
+    let mut probabilities = [0.0; 13];
+    let mut total = 0.0;
+    // With `board_cards`: per rank and outcome, how much the outcome counts of two seats
+    // move with the rank's chance to come on the board.
+    let board = reach
+        .cards
+        .as_ref()
+        .filter(|_| !model.board.is_empty() && t.active.len() == 2)
+        .map(|cards| cards.board);
+    let mut moved = [[0.0; 3]; 13];
+    for &(a, ra) in &ranges[0] {
+        let wa = ra * catalog.n(a) as f64;
+        for &(b, rb) in &ranges[1] {
+            if t.active.len() == 2 {
+                // T2 sums to the count of the second seat's hands next to the first's.
+                for (probability, outcome) in probabilities.iter_mut().zip(model.tables.t2(a, b)?) {
+                    *probability += wa * rb * outcome;
+                    total += wa * rb * outcome;
+                }
+                if board.is_some() {
+                    for (moved, gains) in moved.iter_mut().zip(&model.board[a * 169 + b]) {
+                        for (moved, &gain) in moved.iter_mut().zip(gains) {
+                            *moved += wa * rb * f64::from(gain);
+                        }
+                    }
+                }
+                continue;
+            }
+            for &(d, rd) in &ranges[2] {
+                let weight = wa * rb * rd * f64::from(catalog.k3(a, b, d));
+                if weight == 0.0 {
+                    continue;
+                }
+                for (probability, outcome) in
+                    probabilities.iter_mut().zip(model.tables.p3(a, b, d)?)
+                {
+                    *probability += weight * outcome;
+                    total += weight * outcome;
+                }
+            }
+        }
+    }
+    if let Some(board) = board {
+        for (tilt, moved) in board.iter().zip(&moved) {
+            for (probability, moved) in probabilities.iter_mut().zip(moved) {
+                *probability += tilt * moved;
+                total += tilt * moved;
+            }
+        }
+    }
+    let mut values = [0.0; 9];
+    if total == 0.0 {
+        return Ok(values);
+    }
+    for (o, &probability) in probabilities.iter().enumerate().take(t.payoffs.len()) {
+        for (seat, &payoff) in t.payoffs[o].iter().enumerate() {
+            if !t.active.contains(&seat) {
+                values[seat] += probability * payoff / total;
+            }
+        }
+    }
+    Ok(values)
 }
 
 /// Hero-conditioned terminal values, excluding the hero's own reach/weight.
@@ -685,6 +872,27 @@ pub(crate) fn leaf_values(
             }
         }
     }
+    // The ordering distribution depends on active seats and their reaches,
+    // not on which folded seat is being evaluated. Contract it once per
+    // terminal and reuse it for every requested folded hero.
+    let folded = if model.game().is_chip_ev() {
+        Vec::new()
+    } else {
+        tree.nodes
+            .par_iter()
+            .enumerate()
+            .map(|(z, node)| {
+                if let Some(t) = &node.terminal
+                    && heroes.iter().any(|p| !t.active.contains(p))
+                    && (t.active.len() == 2 || (t.active.len() == 3 && !model.sample_three_way()))
+                {
+                    folded_values(t, model, &reach[z])
+                } else {
+                    Ok([0.0; 9])
+                }
+            })
+            .collect::<Result<Vec<_>>>()?
+    };
     for (p, seat_leaves) in leaves.iter_mut().enumerate() {
         if !heroes.contains(&p) {
             continue;
@@ -703,7 +911,7 @@ pub(crate) fn leaf_values(
                     // L1 leaves keep their exact checkdown value: the L1 solver and
                     // evaluator replace it, or correct it with sampled boards.
                     if (t.active.len() >= 4 || (t.active.len() == 3 && model.sample_three_way()))
-                        && t.active.contains(&p)
+                        && (t.active.contains(&p) || !model.game().is_chip_ev())
                     {
                         return Some((z, None));
                     }
@@ -714,23 +922,34 @@ pub(crate) fn leaf_values(
                             Some(ThreeItem {
                                 node: z,
                                 hero: p,
-                                q: reach[z].rho(model, others[0]),
-                                r: reach[z].rho(model, others[1]),
+                                q: reach[z].active_rho(model, others[0]),
+                                r: reach[z].active_rho(model, others[1]),
                                 terms: ThreeTerms::new(&t.hero_payoffs(p)),
                                 #[cfg(test)]
                                 payoffs: t.hero_payoffs(p),
                             }),
                         ));
                     }
+                    if !model.game().is_chip_ev() && !t.active.contains(&p) && t.active.len() >= 2 {
+                        return None;
+                    }
                     if t.active.len() == 2 && t.active.contains(&p) {
                         let payoff = t.hero_payoffs(p);
                         let other = t.active.iter().copied().find(|&j| j != p).unwrap();
-                        let rho = reach[z].rho(model, other);
+                        let rho = reach[z].active_rho(model, other);
+                        // With `board_cards`: per rank and outcome, the payoff times how
+                        // much more likely the rank is to come on the board.
+                        let tilt: Option<[[f32; 3]; 13]> = reach[z]
+                            .cards
+                            .as_ref()
+                            .filter(|_| !model.board.is_empty())
+                            .map(|cards| {
+                                cards
+                                    .board
+                                    .map(|x| std::array::from_fn(|o| (x * payoff[o]) as f32))
+                            });
                         for &c in &model.support[p] {
-                            let folded: f64 = (0..tree.seats)
-                                .filter(|j| !t.active.contains(j))
-                                .map(|j| reach[z].mass(j, c))
-                                .product();
+                            let folded = reach[z].folded(tree.seats, &t.active, p, c);
                             let mut outcomes = [0.0; 3];
                             for &(d, r) in &rho {
                                 let t2 = t2_slab[c * 169 + d];
@@ -738,15 +957,23 @@ pub(crate) fn leaf_values(
                                     outcomes[o] += t2[o] * r;
                                 }
                             }
-                            row[c] = folded * (0..3).map(|o| payoff[o] * outcomes[o]).sum::<f64>();
+                            let mut value = (0..3).map(|o| payoff[o] * outcomes[o]).sum::<f64>();
+                            if let Some(tilt) = &tilt {
+                                for &(d, r) in &rho {
+                                    let moved: f32 = tilt
+                                        .as_flattened()
+                                        .iter()
+                                        .zip(model.board[c * 169 + d].as_flattened())
+                                        .map(|(tilt, gain)| tilt * gain)
+                                        .sum();
+                                    value += r * f64::from(moved);
+                                }
+                            }
+                            row[c] = folded * value;
                         }
                     } else {
                         for &c in &model.support[p] {
-                            row[c] = t.payoffs[0][p]
-                                * (0..tree.seats)
-                                    .filter(|&j| j != p)
-                                    .map(|j| reach[z].mass(j, c))
-                                    .product::<f64>();
+                            row[c] = t.payoffs[0][p] * reach[z].others(tree.seats, p, c);
                         }
                     }
                     None
@@ -756,6 +983,19 @@ pub(crate) fn leaf_values(
             match terminal {
                 Some(item) => three.push(item),
                 None => sampled.extend(model.support[p].iter().map(|&c| (z, p, c))),
+            }
+        }
+        if !model.game().is_chip_ev() {
+            for (z, node) in tree.nodes.iter().enumerate() {
+                if let Some(t) = &node.terminal
+                    && !t.active.contains(&p)
+                    && (t.active.len() == 2 || (t.active.len() == 3 && !model.sample_three_way()))
+                {
+                    let value = folded[z][p];
+                    for &c in &model.support[p] {
+                        seat_leaves[z][c] = reach[z].others(tree.seats, p, c) * value;
+                    }
+                }
             }
         }
     }
@@ -818,10 +1058,24 @@ pub(crate) fn leaf_values(
                 .sum::<u64>(),
         )
     });
+    // Folded-hero draws do not depend on the hero class. A terminal/hero can
+    // have several adaptive prefix lengths, each shared across its classes.
+    let folded_samples: Vec<_> = if model.game().is_chip_ev() {
+        Vec::new()
+    } else {
+        (0..tree.nodes.len() * tree.seats)
+            .map(|_| std::sync::Mutex::new(Vec::<(u64, f64)>::new()))
+            .collect()
+    };
     let samples: Vec<_> = groups
         .par_iter()
         .map(|((p, c, mask), nodes)| {
-            let key = sample_key(*p, *c, *mask, plan.seed);
+            let key = sample_key(
+                *p,
+                if *mask & (1 << *p) == 0 { 0 } else { *c },
+                *mask,
+                plan.seed,
+            );
             let mut random_words = Reused::take(&RANDOM_WORDS);
             random_words.clear();
             random_words.extend((0..plan.samples).map(|s| {
@@ -832,18 +1086,38 @@ pub(crate) fn leaf_values(
             nodes
                 .iter()
                 .map(|&z| {
-                    sample_value(
-                        tree.nodes[z].terminal.as_ref().unwrap(),
-                        *p,
-                        *c,
-                        model,
-                        &reach[z],
-                        key,
-                        &random_words[..plan.allocation(
-                            opponent_mass(&reach[z], tree.seats, *p, *c),
-                            reference[*p][*c],
-                        ) as usize],
-                    )
+                    let mass = opponent_mass(&reach[z], tree.seats, *p, *c);
+                    let count = plan.allocation(mass, reference[*p][*c]);
+                    let terminal = tree.nodes[z].terminal.as_ref().unwrap();
+                    if !model.game().is_chip_ev() && !terminal.active.contains(p) {
+                        let mut cached = folded_samples[z * tree.seats + *p]
+                            .lock()
+                            .map_err(|_| anyhow::anyhow!("folded sample cache poisoned"))?;
+                        if let Some((_, value)) = cached.iter().find(|(n, _)| *n == count) {
+                            return Ok(mass * value);
+                        }
+                        let value = sample_value(
+                            terminal,
+                            *p,
+                            *c,
+                            model,
+                            &reach[z],
+                            key,
+                            &random_words[..count as usize],
+                        )?;
+                        cached.push((count, value));
+                        Ok(mass * value)
+                    } else {
+                        sample_value(
+                            terminal,
+                            *p,
+                            *c,
+                            model,
+                            &reach[z],
+                            key,
+                            &random_words[..count as usize],
+                        )
+                    }
                 })
                 .collect::<Result<Vec<_>>>()
         })
@@ -872,14 +1146,12 @@ fn sample_value_reference(
     key: [u8; 32],
     random_words: &[[u32; 64]],
 ) -> Result<f64> {
-    let mass: f64 = (0..model.weights.len())
-        .filter(|&j| j != hero)
-        .map(|j| reach.mass(j, c))
-        .product();
+    let mass = reach.others(model.weights.len(), hero, c);
     if mass == 0.0 {
         return Ok(0.0);
     }
     let catalog = Classes::get();
+    let folded_hero = !t.active.contains(&hero);
     let h = catalog.representative(c);
     let others: Vec<_> = t.active.iter().copied().filter(|&j| j != hero).collect();
     let cdfs: Vec<_> = others
@@ -887,10 +1159,15 @@ fn sample_value_reference(
         .map(|&j| {
             let mut sum = 0.0;
             reach
-                .rho(model, j)
+                .active_rho(model, j)
                 .into_iter()
                 .filter_map(|(d, r)| {
-                    let w = f64::from(catalog.k(c, d)) * r;
+                    let count = if folded_hero {
+                        catalog.n(d) as f64
+                    } else {
+                        f64::from(catalog.k(c, d))
+                    };
+                    let w = count * r;
                     if w == 0.0 {
                         None
                     } else {
@@ -917,14 +1194,22 @@ fn sample_value_reference(
             tail: None,
         };
         let mut combos = [h; 9];
-        let mut dead = catalog.combo_mask(h);
+        let mut dead = if folded_hero {
+            0
+        } else {
+            catalog.combo_mask(h)
+        };
         for (a, cdf) in cdfs.iter().enumerate() {
             let draw = rng.r#gen::<f64>() * cdf.last().unwrap().1;
             let d = cdf[cdf
                 .partition_point(|&(_, end)| end <= draw)
                 .min(cdf.len() - 1)]
             .0;
-            let live = &model.live[c][d];
+            let live = if folded_hero {
+                catalog.combos(d)
+            } else {
+                &model.live[c][d]
+            };
             let v = live[rng.gen_range(0..live.len())];
             combos[others[a]] = v;
             dead |= catalog.combo_mask(v);
@@ -958,7 +1243,7 @@ fn sample_value_reference(
                 .collect();
             let u = t.ranked(model.game(), &ordering)?;
             for (j, &utility) in u.iter().enumerate() {
-                if !t.active.contains(&j) {
+                if model.game().is_chip_ev() && !t.active.contains(&j) {
                     ensure!(
                         utility == t.payoffs[0][j],
                         "folded payoff depends on ordering"
@@ -1005,7 +1290,7 @@ pub(crate) fn k4_reference(
             continue;
         }
         let mask = t.active.iter().fold(0, |mask, &j| mask | (1 << j));
-        for &p in &t.active {
+        for p in (0..tree.seats).filter(|p| t.active.contains(p) || !model.game().is_chip_ev()) {
             for &c in &model.support[p] {
                 let mass: f64 = (0..tree.seats)
                     .filter(|&j| j != p)
@@ -1017,9 +1302,10 @@ pub(crate) fn k4_reference(
                         .iter()
                         .enumerate()
                         .filter(|(_, node)| {
-                            node.terminal
-                                .as_ref()
-                                .is_some_and(|t| t.active.len() >= 4 && t.active.contains(&p))
+                            node.terminal.as_ref().is_some_and(|t| {
+                                t.active.len() >= 4
+                                    && (t.active.contains(&p) || !model.game().is_chip_ev())
+                            })
                         })
                         .map(|(node, _)| {
                             (0..tree.seats)
@@ -1032,7 +1318,12 @@ pub(crate) fn k4_reference(
                 } else {
                     plan.samples
                 };
-                let key = sample_key(p, c, mask, plan.seed);
+                let key = sample_key(
+                    p,
+                    if t.active.contains(&p) { c } else { 0 },
+                    mask,
+                    plan.seed,
+                );
                 let words: Vec<_> = (0..samples)
                     .map(|sample| {
                         let mut rng = ChaCha8Rng::from_seed(key);

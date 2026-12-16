@@ -1,18 +1,19 @@
 //! Physical-deal evaluation with exact action expectations and common random numbers.
 use anyhow::{Result, ensure};
-use nlh::rank_of;
+use nlh::{Card, rank_of};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;
+use rustc_hash::FxHashMap;
 use serde::Serialize;
 
 use super::{Profile, Tree};
 use crate::trunk::classes::{Ordering3, class};
 use crate::{ExternalSamplingGame, FeatureHashAbstraction, HoldemGame, SampledWorld, SeatId};
 
-const MAX_SEATS: usize = 9;
+pub(crate) const MAX_SEATS: usize = 9;
 const CHUNK_DEALS: u64 = 4096;
-const FIT_LANES: usize = 16;
+pub(crate) const FIT_LANES: usize = 16;
 
 /// Play the profile's mixed row at this decision cell.
 pub const FOLLOW: u8 = 254;
@@ -41,6 +42,8 @@ pub struct RealSeat {
     pub name: String,
     pub value: Estimate,
     pub value_by_active_count: Vec<Estimate>,
+    /// The part of `value_by_active_count` from the hands that the seat has folded.
+    pub folded_value_by_active_count: Vec<Estimate>,
     pub responses: Vec<ResponseEstimate>,
 }
 
@@ -48,6 +51,8 @@ pub struct RealSeat {
 pub struct RealEvaluation {
     pub seats: Vec<RealSeat>,
     pub value_sum: Estimate,
+    /// The chance that the hand ends with this many seats left.
+    pub reach_by_active_count: Vec<Estimate>,
     /// Per-set, per-deal sum over seats of unilateral response gains.
     pub response_gain_sums: Vec<Estimate>,
     pub deals: u64,
@@ -69,14 +74,21 @@ struct Showdown {
     pots: Vec<PotAwards>,
 }
 
-pub(super) struct Prepared {
-    ends: Vec<usize>,
+pub(crate) struct Prepared {
+    /// Per node, the index just past its subtree.
+    pub(crate) ends: Vec<usize>,
+    /// The chip awards of showdowns of four or more seats.
     showdowns: Vec<Option<Showdown>>,
     bb_chips: u64,
+    /// Per node, one bit per seat left at its terminal.
+    active: Vec<usize>,
+    /// Tournament prizes are not linear in chips: showdowns of four or more seats take
+    /// the utilities of their final stacks from `Stacks`.
+    icm: bool,
 }
 
 impl Prepared {
-    pub(super) fn new(tree: &Tree, game: &HoldemGame<FeatureHashAbstraction>) -> Result<Self> {
+    pub(crate) fn new(tree: &Tree, game: &HoldemGame<FeatureHashAbstraction>) -> Result<Self> {
         let mut ends: Vec<_> = (1..=tree.nodes.len()).collect();
         for z in (0..tree.nodes.len()).rev() {
             if let Some(&last) = tree.nodes[z].children.last() {
@@ -133,13 +145,52 @@ impl Prepared {
             ends,
             showdowns,
             bb_chips: game.config().nominal_big_blind.raw(),
+            active: tree
+                .nodes
+                .iter()
+                .map(|node| {
+                    node.terminal
+                        .iter()
+                        .flat_map(|t| &t.active)
+                        .fold(0, |mask, i| mask | 1 << i)
+                })
+                .collect(),
+            icm: !game.is_chip_ev(),
+        })
+    }
+}
+
+/// The utilities of the final stacks of tournament showdowns of four or more seats,
+/// settled on first use. Terminals and orderings share most of their final stacks.
+#[derive(Default)]
+struct Stacks(FxHashMap<[u64; MAX_SEATS], [f64; MAX_SEATS]>);
+
+impl Stacks {
+    fn payoff(
+        &mut self,
+        game: &HoldemGame<FeatureHashAbstraction>,
+        stacks: [u64; MAX_SEATS],
+        seats: usize,
+    ) -> Result<&[f64; MAX_SEATS]> {
+        Ok(match self.0.entry(stacks) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let mut utility = [0.0; MAX_SEATS];
+                for (u, x) in utility
+                    .iter_mut()
+                    .zip(game.l0_stack_utilities(&stacks[..seats])?)
+                {
+                    *u = x;
+                }
+                entry.insert(utility)
+            }
         })
     }
 }
 
 /// Cards and ranks shared by evaluation and fitting, without heap allocation.
-struct Deal {
-    classes: [usize; MAX_SEATS],
+pub(crate) struct Deal {
+    pub(crate) classes: [usize; MAX_SEATS],
     ranks: [u16; MAX_SEATS],
     winners: [usize; 1 << MAX_SEATS],
 }
@@ -153,6 +204,30 @@ impl Deal {
             let (a, b) = world.hole_cards(i);
             ranks[i] = rank_of(world.runout().iter().copied().chain([a, b])).0;
         }
+        Self::ranked(tree, classes, ranks)
+    }
+
+    /// The world's hole cards on `board` instead of its own runout, and the
+    /// seats (one bit each) holding no card of that board. The other seats
+    /// have no hand there: their rank is zero, and a showdown they take part
+    /// in must not be read.
+    pub(crate) fn on_board(tree: &Tree, world: &SampledWorld, board: &[Card; 5]) -> (Self, usize) {
+        let dead = board.iter().fold(0_u64, |mask, c| mask | (1 << c.index()));
+        let mut classes = [0; MAX_SEATS];
+        let mut ranks = [0; MAX_SEATS];
+        let mut live = 0;
+        for i in 0..tree.seats {
+            classes[i] = class(world.hole_combo(i));
+            let (a, b) = world.hole_cards(i);
+            if dead & (1 << a.index() | 1 << b.index()) == 0 {
+                ranks[i] = rank_of(board.iter().copied().chain([a, b])).0;
+                live |= 1 << i;
+            }
+        }
+        (Self::ranked(tree, classes, ranks), live)
+    }
+
+    fn ranked(tree: &Tree, classes: [usize; MAX_SEATS], ranks: [u16; MAX_SEATS]) -> Self {
         // Strongest tied subset for every eligible mask. A low-bit recurrence
         // avoids comparing the same ranks anew at thousands of terminals.
         let mut winners = [0_usize; 1 << MAX_SEATS];
@@ -175,7 +250,22 @@ impl Deal {
         }
     }
 
-    fn payoff<'a>(
+    /// The seats' final stacks after the showdown of four or more seats at terminal `z`.
+    fn stacks(&self, prepared: &Prepared, z: usize, seats: usize) -> [u64; MAX_SEATS] {
+        let showdown = prepared.showdowns[z].as_ref().unwrap();
+        let mut chips = showdown.floor;
+        for pot in &showdown.pots {
+            let awards = &pot.shares[self.winners[pot.eligible]];
+            for i in 0..seats {
+                chips[i] += awards[i];
+            }
+        }
+        chips
+    }
+
+    /// The seats' utilities at terminal `z`. Showdowns of four or more seats are settled in
+    /// chips: tournament prizes come from `Stacks` instead.
+    pub(crate) fn payoff<'a>(
         &self,
         tree: &'a Tree,
         prepared: &Prepared,
@@ -184,7 +274,6 @@ impl Deal {
     ) -> &'a [f64] {
         let t = tree.nodes[z].terminal.as_ref().unwrap();
         let ranks = &self.ranks;
-        let winners = &self.winners;
         let k = t.active.len();
         match k {
             1 => &t.payoffs[0],
@@ -206,13 +295,7 @@ impl Deal {
             }
             _ => {
                 let showdown = prepared.showdowns[z].as_ref().unwrap();
-                let mut chips = showdown.floor;
-                for pot in &showdown.pots {
-                    let awards = &pot.shares[winners[pot.eligible]];
-                    for i in 0..tree.seats {
-                        chips[i] += awards[i];
-                    }
-                }
+                let chips = self.stacks(prepared, z, tree.seats);
                 for i in 0..tree.seats {
                     utility[i] =
                         (chips[i] as f64 - showdown.starting[i] as f64) / prepared.bb_chips as f64;
@@ -228,7 +311,10 @@ pub(super) struct Scratch {
     slots: usize,
     pub(super) values: [f64; MAX_SEATS],
     pub(super) by_count: [[f64; MAX_SEATS + 1]; MAX_SEATS],
+    pub(super) folded: [[f64; MAX_SEATS + 1]; MAX_SEATS],
+    counts: [f64; MAX_SEATS + 1],
     pub(super) best: Vec<[f64; MAX_SEATS]>,
+    stacks: Stacks,
 }
 
 impl Scratch {
@@ -239,7 +325,10 @@ impl Scratch {
             slots,
             values: [0.0; MAX_SEATS],
             by_count: [[0.0; MAX_SEATS + 1]; MAX_SEATS],
+            folded: [[0.0; MAX_SEATS + 1]; MAX_SEATS],
+            counts: [0.0; MAX_SEATS + 1],
             best: vec![[0.0; MAX_SEATS]; sets],
+            stacks: Stacks::default(),
         }
     }
 
@@ -250,11 +339,14 @@ impl Scratch {
         tree: &Tree,
         profile: &Profile,
         responses: &[Vec<Vec<u8>>],
+        game: &HoldemGame<FeatureHashAbstraction>,
         prepared: &Prepared,
         world: &SampledWorld,
-    ) {
+    ) -> Result<()> {
         self.values.fill(0.0);
         self.by_count.fill([0.0; MAX_SEATS + 1]);
+        self.folded.fill([0.0; MAX_SEATS + 1]);
+        self.counts.fill(0.0);
         self.best.fill([0.0; MAX_SEATS]);
         self.reach[..self.slots].fill(1.0);
         let deal = Deal::new(tree, world);
@@ -270,11 +362,20 @@ impl Scratch {
             if let Some(t) = &node.terminal {
                 let k = t.active.len();
                 let mut utility = [0.0; MAX_SEATS];
-                let payoff = deal.payoff(tree, prepared, z, &mut utility);
+                let payoff = if prepared.icm && k >= 4 {
+                    let stacks = deal.stacks(prepared, z, tree.seats);
+                    &self.stacks.payoff(game, stacks, tree.seats)?[..]
+                } else {
+                    deal.payoff(tree, prepared, z, &mut utility)
+                };
+                self.counts[k] += reach[0];
                 for i in 0..tree.seats {
                     let value = reach[0] * payoff[i];
                     self.values[i] += value;
                     self.by_count[i][k] += value;
+                    if prepared.active[z] & (1 << i) == 0 {
+                        self.folded[i][k] += value;
+                    }
                     for (s, best) in self.best.iter_mut().enumerate() {
                         best[i] += reach[1 + s * tree.seats + i] * payoff[i];
                     }
@@ -305,17 +406,18 @@ impl Scratch {
             }
             z += 1;
         }
+        Ok(())
     }
 }
 
 #[derive(Clone, Copy, Default)]
-struct Moments {
+pub(crate) struct Moments {
     mean: f64,
     m2: f64,
 }
 
 impl Moments {
-    fn add(&mut self, x: f64, n: u64) {
+    pub(crate) fn add(&mut self, x: f64, n: u64) {
         let delta = x - self.mean;
         self.mean += delta / n as f64;
         self.m2 += delta * (x - self.mean);
@@ -328,7 +430,7 @@ impl Moments {
         self.m2 += other.m2 + delta * delta * (n as f64 * count as f64 / total);
     }
 
-    fn estimate(self, n: u64) -> Estimate {
+    pub(crate) fn estimate(self, n: u64) -> Estimate {
         Estimate {
             mean: self.mean,
             stderr: (self.m2.max(0.0) / (n - 1) as f64 / n as f64).sqrt(),
@@ -341,6 +443,8 @@ struct Accumulator {
     attempts: u64,
     values: [Moments; MAX_SEATS],
     by_count: [[Moments; MAX_SEATS + 1]; MAX_SEATS],
+    folded: [[Moments; MAX_SEATS + 1]; MAX_SEATS],
+    counts: [Moments; MAX_SEATS + 1],
     best: Vec<[Moments; MAX_SEATS]>,
     gains: Vec<[Moments; MAX_SEATS]>,
     sum: Moments,
@@ -354,6 +458,8 @@ impl Accumulator {
             attempts: 0,
             values: [Moments::default(); MAX_SEATS],
             by_count: [[Moments::default(); MAX_SEATS + 1]; MAX_SEATS],
+            folded: [[Moments::default(); MAX_SEATS + 1]; MAX_SEATS],
+            counts: [Moments::default(); MAX_SEATS + 1],
             best: vec![[Moments::default(); MAX_SEATS]; sets],
             gains: vec![[Moments::default(); MAX_SEATS]; sets],
             sum: Moments::default(),
@@ -372,7 +478,11 @@ impl Accumulator {
             }
             for k in 1..=seats {
                 self.by_count[i][k].add(scratch.by_count[i][k], self.n);
+                self.folded[i][k].add(scratch.folded[i][k], self.n);
             }
+        }
+        for k in 1..=seats {
+            self.counts[k].add(scratch.counts[k], self.n);
         }
         self.sum.add(scratch.values[..seats].iter().sum(), self.n);
         for s in 0..self.best.len() {
@@ -394,7 +504,11 @@ impl Accumulator {
             }
             for k in 1..=seats {
                 self.by_count[i][k].merge(other.by_count[i][k], self.n, other.n);
+                self.folded[i][k].merge(other.folded[i][k], self.n, other.n);
             }
+        }
+        for k in 1..=seats {
+            self.counts[k].merge(other.counts[k], self.n, other.n);
         }
         self.sum.merge(other.sum, self.n, other.n);
         for s in 0..self.best.len() {
@@ -405,17 +519,9 @@ impl Accumulator {
     }
 }
 
-/// Sample only physical cards; integrate every profile and unilateral response
-/// action path exactly. Fixed consecutive chunks and ordered moment merges make
-/// every reported bit independent of Rayon scheduling and thread count.
-pub fn evaluate_real(
-    tree: &Tree,
-    profile: &Profile,
-    responses: &[Vec<Vec<u8>>],
-    game: &HoldemGame<FeatureHashAbstraction>,
-    options: RealOptions,
-) -> Result<RealEvaluation> {
-    validate(tree, profile, game, options)?;
+/// Checks up to six response sets: per seat, an action or `FOLLOW` at
+/// `node * 169 + class` of each of its decisions.
+pub(crate) fn validate_responses(tree: &Tree, responses: &[Vec<Vec<u8>>]) -> Result<()> {
     ensure!(
         responses.len() <= 6,
         "at most six response sets are supported"
@@ -449,6 +555,21 @@ pub fn evaluate_real(
             }
         }
     }
+    Ok(())
+}
+
+/// Sample only physical cards; integrate every profile and unilateral response
+/// action path exactly. Fixed consecutive chunks and ordered moment merges make
+/// every reported bit independent of Rayon scheduling and thread count.
+pub fn evaluate_real(
+    tree: &Tree,
+    profile: &Profile,
+    responses: &[Vec<Vec<u8>>],
+    game: &HoldemGame<FeatureHashAbstraction>,
+    options: RealOptions,
+) -> Result<RealEvaluation> {
+    validate(tree, profile, game, options)?;
+    validate_responses(tree, responses)?;
     let sampler = game.deal_sampler()?;
     let prepared = Prepared::new(tree, game)?;
     let key = deal_key(options.seed);
@@ -464,7 +585,7 @@ pub fn evaluate_real(
                     let mut rng = ChaCha8Rng::from_seed(key);
                     rng.set_stream(d);
                     let sample = sampler.sample_counted(&mut rng)?;
-                    scratch.deal(tree, profile, responses, &prepared, &sample.world);
+                    scratch.deal(tree, profile, responses, game, &prepared, &sample.world)?;
                     result.add(scratch, tree.seats, sample.attempts);
                 }
                 Ok(result)
@@ -487,6 +608,10 @@ pub fn evaluate_real(
                 .iter()
                 .map(|m| m.estimate(total.n))
                 .collect(),
+            folded_value_by_active_count: total.folded[i][..=tree.seats]
+                .iter()
+                .map(|m| m.estimate(total.n))
+                .collect(),
             responses: (0..responses.len())
                 .map(|s| ResponseEstimate {
                     value: total.best[s][i].estimate(total.n),
@@ -498,6 +623,10 @@ pub fn evaluate_real(
     Ok(RealEvaluation {
         seats,
         value_sum: total.sum.estimate(total.n),
+        reach_by_active_count: total.counts[..=tree.seats]
+            .iter()
+            .map(|m| m.estimate(total.n))
+            .collect(),
         response_gain_sums: total
             .gain_sums
             .iter()
@@ -516,7 +645,6 @@ fn validate(
     options: RealOptions,
 ) -> Result<()> {
     profile.validate(tree)?;
-    game.require_l0_chip_ev()?;
     ensure!(
         tree.game_fingerprint == game.game_fingerprint(),
         "game/tree mismatch"
@@ -580,6 +708,7 @@ pub struct FittedResponses {
 struct FitScratch {
     reach: Vec<[f64; MAX_SEATS]>,
     weights: Vec<f64>,
+    stacks: Stacks,
 }
 
 impl FitScratch {
@@ -587,6 +716,7 @@ impl FitScratch {
         Self {
             reach: vec![[0.0; MAX_SEATS]; tree.nodes.len()],
             weights: vec![0.0; tree.seats * 169 * terminals],
+            stacks: Stacks::default(),
         }
     }
 
@@ -594,11 +724,11 @@ impl FitScratch {
         &mut self,
         tree: &Tree,
         profile: &Profile,
+        game: &HoldemGame<FeatureHashAbstraction>,
         prepared: &Prepared,
-        terminal_indices: &[usize],
-        terminals: usize,
+        (terminal_indices, terminals): (&[usize], usize),
         world: &SampledWorld,
-    ) {
+    ) -> Result<()> {
         let deal = Deal::new(tree, world);
         self.reach[0].fill(1.0);
         let offsets: [usize; MAX_SEATS] =
@@ -611,9 +741,14 @@ impl FitScratch {
                 continue;
             }
             let node = &tree.nodes[z];
-            if node.terminal.is_some() {
+            if let Some(t) = &node.terminal {
                 let mut utility = [0.0; MAX_SEATS];
-                let payoff = deal.payoff(tree, prepared, z, &mut utility);
+                let payoff = if prepared.icm && t.active.len() >= 4 {
+                    let stacks = deal.stacks(prepared, z, tree.seats);
+                    &self.stacks.payoff(game, stacks, tree.seats)?[..]
+                } else {
+                    deal.payoff(tree, prepared, z, &mut utility)
+                };
                 for i in 0..tree.seats {
                     if reach[i] != 0.0 {
                         self.weights[offsets[i] + terminal_indices[z]] += reach[i] * payoff[i];
@@ -630,6 +765,7 @@ impl FitScratch {
             }
             z += 1;
         }
+        Ok(())
     }
 }
 
@@ -647,35 +783,8 @@ pub fn fit_real_responses(
     thresholds: &[f64],
 ) -> Result<FittedResponses> {
     validate(tree, profile, game, options)?;
-    ensure!(
-        thresholds.len() <= 4,
-        "at most four fit thresholds are supported"
-    );
-    ensure!(
-        thresholds.iter().all(|z| z.is_finite() && *z >= 0.0),
-        "fit thresholds must be finite and nonnegative"
-    );
-    for node in tree.nodes.iter().filter(|n| n.actor.is_some()) {
-        ensure!(
-            node.children.len() <= 254,
-            "L0 nodes may have at most 254 actions"
-        );
-    }
+    let (terminal_indices, terminals) = fit_terminals(tree, thresholds)?;
     let prepared = Prepared::new(tree, game)?;
-    let mut terminals = 0;
-    let terminal_indices: Vec<_> = tree
-        .nodes
-        .iter()
-        .map(|n| {
-            if n.terminal.is_some() {
-                let index = terminals;
-                terminals += 1;
-                index
-            } else {
-                usize::MAX
-            }
-        })
-        .collect();
     let sampler = game.deal_sampler()?;
     let key = deal_key(options.seed);
     let chunks = options.deals.div_ceil(CHUNK_DEALS);
@@ -692,16 +801,73 @@ pub fn fit_real_responses(
                     scratch.deal(
                         tree,
                         profile,
+                        game,
                         &prepared,
-                        &terminal_indices,
-                        terminals,
+                        (&terminal_indices, terminals),
                         &sample.world,
-                    );
+                    )?;
                 }
             }
             Ok(scratch.weights)
         })
         .collect::<Result<Vec<_>>>()?;
+    Ok(fitted(
+        tree,
+        profile,
+        game,
+        &lanes,
+        (&terminal_indices, terminals),
+        options,
+        thresholds,
+    ))
+}
+
+/// Checks the fit's thresholds and the tree, and numbers the terminals: per
+/// node its terminal index (`usize::MAX` at decisions), and their count.
+pub(crate) fn fit_terminals(tree: &Tree, thresholds: &[f64]) -> Result<(Vec<usize>, usize)> {
+    ensure!(
+        thresholds.len() <= 4,
+        "at most four fit thresholds are supported"
+    );
+    ensure!(
+        thresholds.iter().all(|z| z.is_finite() && *z >= 0.0),
+        "fit thresholds must be finite and nonnegative"
+    );
+    for node in tree.nodes.iter().filter(|n| n.actor.is_some()) {
+        ensure!(
+            node.children.len() <= 254,
+            "L0 nodes may have at most 254 actions"
+        );
+    }
+    let mut terminals = 0;
+    let terminal_indices = tree
+        .nodes
+        .iter()
+        .map(|n| {
+            if n.terminal.is_some() {
+                let index = terminals;
+                terminals += 1;
+                index
+            } else {
+                usize::MAX
+            }
+        })
+        .collect();
+    Ok((terminal_indices, terminals))
+}
+
+/// The responses fitted to the sixteen lanes' sums over `options.deals` deals
+/// of each seat's opponent-reach-weighted terminal payoffs,
+/// `[(seat * 169 + class) * terminals + terminal]`.
+pub(crate) fn fitted(
+    tree: &Tree,
+    profile: &Profile,
+    game: &HoldemGame<FeatureHashAbstraction>,
+    lanes: &[Vec<f64>],
+    (terminal_indices, terminals): (&[usize], usize),
+    options: RealOptions,
+    thresholds: &[f64],
+) -> FittedResponses {
     // Preserve all replicates; copy lane zero to keep the original merge order.
     let mut weights = lanes[0].clone();
     for lane in &lanes[1..] {
@@ -769,7 +935,7 @@ pub fn fit_real_responses(
         });
     }
     let mut gated = Vec::with_capacity(thresholds.len());
-    let mut pass = GatedPass::new(tree, profile, &terminal_indices);
+    let mut pass = GatedPass::new(tree, profile, terminal_indices);
     for &threshold in thresholds {
         let mut actions = vec![vec![u8::MAX; tree.nodes.len() * 169]; tree.seats];
         let mut gated_seats = Vec::with_capacity(tree.seats);
@@ -798,13 +964,13 @@ pub fn fit_real_responses(
             actions,
         });
     }
-    Ok(FittedResponses {
+    FittedResponses {
         seats,
         actions,
         deals: options.deals,
         seed: options.seed,
         gated,
-    })
+    }
 }
 
 /// Reusable backward-pass storage for one seat/class and its sixteen replicates.

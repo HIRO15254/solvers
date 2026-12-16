@@ -299,7 +299,11 @@ pub struct SizeContext {
     pub pot_after_call: u64,
     pub previous_bet: u64,
     pub minimum: u64,
+    /// The actor's street all-in target.
     pub maximum: u64,
+    /// The street target the opponents can match: `maximum`, or below it
+    /// when every opponent left has less. `%effective` scales it, and `e`/`Ne`
+    /// aim at it.
     pub effective_stack: u64,
     pub streets_remaining: u8,
     pub rounding: Rounding,
@@ -407,10 +411,17 @@ impl SizeContext {
                 let target = geometric_allin_target(
                     self.called_to,
                     self.pot_after_call,
-                    self.maximum,
+                    self.effective_stack,
                     streets,
                     self.rounding,
                 );
+                // Reaching the matched stack is the actor's all-in, so `e` on
+                // the river and `a` stay one action.
+                let target = if target >= self.effective_stack {
+                    self.maximum
+                } else {
+                    target
+                };
                 if limit == u32::MAX as u64 {
                     u64::from(target as u32)
                 } else {
@@ -492,6 +503,38 @@ mod tests {
             geometric_allin_target(0, 30_000, 20_000, 1, Rounding::Down),
             20_000
         );
+    }
+
+    #[test]
+    fn geometric_sizes_aim_at_the_matched_stack() {
+        // A 25.5 BB flop pot where the actor has 7 BB behind and the opponent 3 BB.
+        let covering = SizeContext {
+            big_blind: 1_000,
+            called_to: 0,
+            pot_after_call: 25_500,
+            previous_bet: 0,
+            minimum: 1_000,
+            maximum: 7_000,
+            effective_stack: 3_000,
+            streets_remaining: 3,
+            rounding: Rounding::Nearest,
+        };
+        let covered = SizeContext {
+            maximum: 3_000,
+            ..covering
+        };
+        let e = SizeSpec::GeometricAllInRemaining;
+        // `e` grows the pot to the 3 BB both can put in: 930 chips, bumped to the minimum bet.
+        assert_eq!(covering.resolve_u64(e), 1_000);
+        assert_eq!(covering.resolve_u64(e), covered.resolve_u64(e));
+        let two = SizeSpec::GeometricAllIn { streets: 2 };
+        assert_eq!(covering.resolve_u64(two), 1_421);
+        assert_eq!(covering.resolve_u64(two), covered.resolve_u64(two));
+        // Reaching the matched stack is each actor's own all-in.
+        let one = SizeSpec::GeometricAllIn { streets: 1 };
+        assert_eq!(covering.resolve_u64(one), 7_000);
+        assert_eq!(covering.threshold_u64(one), 7_000);
+        assert_eq!(covered.resolve_u32(one), 3_000);
     }
 
     #[test]

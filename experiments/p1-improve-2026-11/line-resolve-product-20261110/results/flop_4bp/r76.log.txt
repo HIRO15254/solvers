@@ -1,0 +1,13 @@
+tree: nodes=565064 terminals=352520 rank_tables=1176 storage=119.8 MiB (f32) / 61.5 MiB (i16) / 90.7 MiB (i16-f32avg)
+memory estimate: 619.9 MiB (f32) / 574.6 MiB (i16) / 603.7 MiB (i16-f32avg); resident 268.1 MiB (game 47.4 MiB, 16 threads x 1.8 MiB), checkpoint encoder 232.0 MiB
+storage: f32
+warning: freeze_upstream subtree memory estimate: 813529157 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=0.000e0 expl_p1=1.924e-5 nash_conv=1.924e-5
+iter=      25 line={"parent":"","action":"bet 76","node":"r76","pot_bb":124.5,"reach":1.0,"exploitability":9.618720898885158e-6,"target":0.12450000000000001}
+done: iterations=25 wall=0.01s ev_p0=-21.601696 ev_p1=66.534924 nash_conv=1.924e-5
+freeze_upstream scope=subtree roots=1 fallback=none
+line: parent="root" action="bet 76" node="r76" pot=124.5bb reach=1.000e0 exploitability=9.619e-6 target=1.245e-1
+note: conditional result: below "r76" this solution assumes that every hand arriving at "root" takes "bet 76"
+sol: wrote runs/e3-line/flop_4bp/r76\solution.sol (8.82 MiB, 209736 blocks, mode=Full)
+process_wall_secs=1.07

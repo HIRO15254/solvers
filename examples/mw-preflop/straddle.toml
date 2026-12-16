@@ -9,4 +9,5 @@ straddles = [2]
 [tree]
 script = '''preflop { replace raise [a] }
 flop, turn, river { checkdown }
+flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }
 '''

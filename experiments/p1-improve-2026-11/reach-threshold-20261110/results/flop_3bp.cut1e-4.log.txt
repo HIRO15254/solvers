@@ -1,0 +1,42 @@
+iter    20  avg  15.5203%
+iter    40  avg   5.4304%
+iter    60  avg   2.5150%
+iter    80  avg   1.6028%
+iter   100  avg   1.0748%
+  census: 3947488 terminal evaluations, exactly 0: 26.18% (cost-weighted 26.18%) (0.1s)
+iter   120  avg   1.0677%
+iter   140  avg   0.6988%
+iter   160  avg   0.5298%
+iter   180  avg   0.3417%
+iter   200  avg   0.2519%
+iter   220  avg   0.9746%
+iter   240  avg   1.0352%
+iter   260  avg   0.9172%
+iter   280  avg   0.7731%
+iter   300  avg   0.6380%
+  census: 3947488 terminal evaluations, exactly 0: 23.17% (cost-weighted 23.17%) (0.1s)
+iter   320  avg   0.5253%
+iter   340  avg   0.4386%
+iter   360  avg   0.3709%
+iter   380  avg   0.3140%
+  census: 3947488 terminal evaluations, exactly 0: 32.11% (cost-weighted 32.11%) (0.1s)
+iter   400  avg   0.2673%
+iter   420  avg   0.2298%
+iter   440  avg   0.1986%
+iter   460  avg   0.1751%
+iter   480  avg   0.1538%
+iter   500  avg   0.1356%
+iter   520  avg   0.1217%
+iter   540  avg   0.1095%
+iter   560  avg   0.0999%
+  census: 3947488 terminal evaluations, exactly 0: 32.31% (cost-weighted 32.31%) (0.1s)
+iter   580  avg   0.0904%
+iter   600  avg   0.0813%
+iter   620  avg   0.0754%
+iter   640  avg   0.0706%
+iter   660  avg   0.0675%
+iter   680  avg   0.0642%
+iter   700  avg   0.0606%
+iter   720  avg   0.0580%
+iter   740  avg   0.0561%
+iter   760  avg   0.0535%

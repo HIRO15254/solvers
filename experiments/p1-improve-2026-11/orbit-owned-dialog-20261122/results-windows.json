@@ -1,0 +1,1306 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpuAffinity": [
+    2
+  ],
+  "sourceRevision": "65e899d9290f896b05257b071b07d91dea447e47",
+  "auditSha256": "19323033ed946a0e3c0d43d2727a68cc3d2e66271cc15f85ca636626457d5ee7",
+  "binarySha256": "dbf504c7b9c8e339e66a8aaf85a0f303ff79e44495a07280202b933b6443c157",
+  "controlSha256": "5838e6f92a9395a4bf879cd40604c671d776424e0e5d2ca52ba95c951c7cc2dd",
+  "driverSha256": "a5b6d6c6e9f20e9c7f64b861ad8fb42219329560e98bf02b7c760e795f430943",
+  "stopSentinel": "C:\\Users\\PC_User\\solvers-wt\\p1-improve-2026-11\\runs\\p1-continuation\\stop",
+  "cases": {
+    "mono": {
+      "trustedMemberSha256": "f340ffdd646a85de02944cd761147cb7b8698f493345bc6193fcd9d46b294114",
+      "trustedSolutionSha256": "06eebf5441568c30f4cc79e4079c5f63140083415c7a5c3cf17da48fe487e8eb",
+      "negativeTests": {
+        "member_replace": {
+          "answersExact": true,
+          "exit": 0
+        },
+        "member_delete": {
+          "answersExact": true,
+          "exit": 0
+        },
+        "solution_replace": {
+          "answersExact": true,
+          "exit": 0
+        },
+        "solution_delete": {
+          "answersExact": true,
+          "exit": 0
+        },
+        "member_wrong_digest": {
+          "exit": 1,
+          "stdoutEmpty": true,
+          "stderr": "Error: member digest mismatch"
+        },
+        "solution_wrong_digest": {
+          "exit": 1,
+          "stdoutEmpty": true,
+          "stderr": "Error: solution digest mismatch"
+        },
+        "member_wrong_bytes": {
+          "exit": 1,
+          "stdoutEmpty": true,
+          "stderr": "Error: member digest mismatch"
+        },
+        "solution_wrong_bytes": {
+          "exit": 1,
+          "stdoutEmpty": true,
+          "stderr": "Error: solution digest mismatch"
+        }
+      },
+      "referenceAnswers": [
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4d]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.510833740234375,
+            0.486358642578125,
+            0.0028076171875
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4d]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2d]xx[4h]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2c]xx[5d]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.6084840297698975,
+            0.39118027687072754,
+            0.0003356984816491604
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2c]xx[5d]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Qh",
+            "Qd"
+          ],
+          "source_history": "xx[2d]xx[5h]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4d]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.510833740234375,
+            0.486358642578125,
+            0.0028076171875
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4d]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2d]xx[4h]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2c]xx[5d]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.6084840297698975,
+            0.39118027687072754,
+            0.0003356984816491604
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2c]xx[5d]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Qh",
+            "Qd"
+          ],
+          "source_history": "xx[2d]xx[5h]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        }
+      ],
+      "pairs": [
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.027690400020219386,
+              0.0275580000015907,
+              0.02920990000711754,
+              0.02774439999484457
+            ],
+            "totalSeconds": 0.11234990000957623,
+            "lifetimeSeconds": 0.11235060001490638,
+            "peakRssBytes": 23728128,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          },
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.05644620000384748,
+              0.00036650002584792674,
+              0.0003084000200033188,
+              0.00032110000029206276
+            ],
+            "setupSeconds": 0.05365940000046976,
+            "totalSeconds": 0.057443999976385385,
+            "lifetimeSeconds": 0.06118099999730475,
+            "peakRssBytes": 33783808,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          }
+        },
+        {
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.05869249999523163,
+              0.00037039999733678997,
+              0.00031430000672116876,
+              0.000312299991492182
+            ],
+            "setupSeconds": 0.0559718000004068,
+            "totalSeconds": 0.05969110000296496,
+            "lifetimeSeconds": 0.06319849999272265,
+            "peakRssBytes": 33722368,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          },
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.028081600001314655,
+              0.027910200005862862,
+              0.028061299992259592,
+              0.03100400001858361
+            ],
+            "totalSeconds": 0.1152060000167694,
+            "lifetimeSeconds": 0.11520640001981519,
+            "peakRssBytes": 23703552,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          }
+        },
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.030631800007540733,
+              0.028763299982529134,
+              0.02793559999554418,
+              0.02764360001310706
+            ],
+            "totalSeconds": 0.11512460000813007,
+            "lifetimeSeconds": 0.11512480000965297,
+            "peakRssBytes": 23744512,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          },
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.057676600001286715,
+              0.0003651999868452549,
+              0.00031540001509711146,
+              0.00031549998675473034
+            ],
+            "setupSeconds": 0.054953499988187104,
+            "totalSeconds": 0.05867399999988265,
+            "lifetimeSeconds": 0.06238329998450354,
+            "peakRssBytes": 33669120,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          }
+        },
+        {
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.07202150000375696,
+              0.0007226000016089529,
+              0.00032560000545345247,
+              0.0003096000000368804
+            ],
+            "setupSeconds": 0.0693877000012435,
+            "totalSeconds": 0.07338070002151653,
+            "lifetimeSeconds": 0.07698179999715649,
+            "peakRssBytes": 33800192,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          },
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.028752399986842647,
+              0.027883300004759803,
+              0.02779809999628924,
+              0.027293600025586784
+            ],
+            "totalSeconds": 0.11186949998955242,
+            "lifetimeSeconds": 0.11186969999107532,
+            "peakRssBytes": 23695360,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          }
+        },
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.02770289999898523,
+              0.02828550001140684,
+              0.0287401000095997,
+              0.02752520001376979
+            ],
+            "totalSeconds": 0.11239779999596067,
+            "lifetimeSeconds": 0.11239809999824502,
+            "peakRssBytes": 23707648,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          },
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4d]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2c]xx[5d]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.05779730001813732,
+              0.0003428999916650355,
+              0.0003068999794777483,
+              0.0003380000125616789
+            ],
+            "setupSeconds": 0.05512420000741258,
+            "totalSeconds": 0.05878670001402497,
+            "lifetimeSeconds": 0.06265890001668595,
+            "peakRssBytes": 33755136,
+            "answerSha256": [
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d",
+              "bce2f19f01dd8ed16cf504964622acc216d6d8f28f124487e664728d1582adae",
+              "eef70a1a96f821089bbcf8f2fc93b15855641ab5b065c7e8a3b81b46bfdb1f6d"
+            ]
+          }
+        }
+      ],
+      "medianTotalRatio": 0.5230235824556855,
+      "medianPeakRatio": 1.4238078783690393,
+      "gatePass": false
+    },
+    "rainbow": {
+      "trustedMemberSha256": "c98b5873ddc0b616804a77463d5a5890d6c927f05181e0d1b81f1cc5644d57a9",
+      "trustedSolutionSha256": "26a08ce1c585acc4ceab68f42be2a37cc2dd4f01d2623309ad09c0d17046a555",
+      "negativeTests": {
+        "member_replace": {
+          "answersExact": true,
+          "exit": 0
+        },
+        "member_delete": {
+          "answersExact": true,
+          "exit": 0
+        },
+        "solution_replace": {
+          "answersExact": true,
+          "exit": 0
+        },
+        "solution_delete": {
+          "answersExact": true,
+          "exit": 0
+        },
+        "member_wrong_digest": {
+          "exit": 1,
+          "stdoutEmpty": true,
+          "stderr": "Error: member digest mismatch"
+        },
+        "solution_wrong_digest": {
+          "exit": 1,
+          "stdoutEmpty": true,
+          "stderr": "Error: solution digest mismatch"
+        },
+        "member_wrong_bytes": {
+          "exit": 1,
+          "stdoutEmpty": true,
+          "stderr": "Error: member digest mismatch"
+        },
+        "solution_wrong_bytes": {
+          "exit": 1,
+          "stdoutEmpty": true,
+          "stderr": "Error: solution digest mismatch"
+        }
+      },
+      "referenceAnswers": [
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4c]",
+          "member_board": [
+            "As",
+            "Kh",
+            "6d"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.999908447265625,
+            6.103515625e-05,
+            3.0517578125e-05
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4c]",
+          "seat": 0,
+          "source_board": [
+            "Ac",
+            "Kd",
+            "6h"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2c]xx[4s]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4c]",
+          "member_board": [
+            "As",
+            "Kh",
+            "6d"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.999908447265625,
+            6.103515625e-05,
+            3.0517578125e-05
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4c]",
+          "seat": 0,
+          "source_board": [
+            "Ac",
+            "Kd",
+            "6h"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2c]xx[4s]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4c]",
+          "member_board": [
+            "As",
+            "Kh",
+            "6d"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.999908447265625,
+            6.103515625e-05,
+            3.0517578125e-05
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4c]",
+          "seat": 0,
+          "source_board": [
+            "Ac",
+            "Kd",
+            "6h"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2c]xx[4s]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4c]",
+          "member_board": [
+            "As",
+            "Kh",
+            "6d"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.999908447265625,
+            6.103515625e-05,
+            3.0517578125e-05
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4c]",
+          "seat": 0,
+          "source_board": [
+            "Ac",
+            "Kd",
+            "6h"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2c]xx[4s]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ]
+        }
+      ],
+      "pairs": [
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.04823519999627024,
+              0.051824299996951595,
+              0.05381819998729043,
+              0.048621199995977804
+            ],
+            "totalSeconds": 0.20264360000146553,
+            "lifetimeSeconds": 0.20264390000374988,
+            "peakRssBytes": 53469184,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          },
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.09319780001533218,
+              0.0005676999862771481,
+              0.00032130000181496143,
+              0.0003127999952994287
+            ],
+            "setupSeconds": 0.09094960000948049,
+            "totalSeconds": 0.094401000009384,
+            "lifetimeSeconds": 0.09890070001711138,
+            "peakRssBytes": 69062656,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          }
+        },
+        {
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.09232100000372157,
+              0.0003299999807495624,
+              0.0003566000086721033,
+              0.00042359999497421086
+            ],
+            "setupSeconds": 0.09007219999330118,
+            "totalSeconds": 0.09343300000182353,
+            "lifetimeSeconds": 0.09810360000119545,
+            "peakRssBytes": 68988928,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          },
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.04762290001963265,
+              0.047028400003910065,
+              0.04946300000301562,
+              0.04785120001179166
+            ],
+            "totalSeconds": 0.1921116000157781,
+            "lifetimeSeconds": 0.19211190001806244,
+            "peakRssBytes": 53501952,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          }
+        },
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.04949289999785833,
+              0.05387810000684112,
+              0.050447899993741885,
+              0.0531421999912709
+            ],
+            "totalSeconds": 0.20711479999590665,
+            "lifetimeSeconds": 0.207115099998191,
+            "peakRssBytes": 53465088,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          },
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.09367319999728352,
+              0.0003282999969087541,
+              0.00031790000502951443,
+              0.0003155000158585608
+            ],
+            "setupSeconds": 0.09134420001646504,
+            "totalSeconds": 0.0946364999981597,
+            "lifetimeSeconds": 0.09938960001454689,
+            "peakRssBytes": 69111808,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          }
+        },
+        {
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.09587779999128543,
+              0.0003782999992836267,
+              0.00033179999445565045,
+              0.00032320001628249884
+            ],
+            "setupSeconds": 0.09352039999794215,
+            "totalSeconds": 0.09691260001272894,
+            "lifetimeSeconds": 0.10152799999923445,
+            "peakRssBytes": 69079040,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          },
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.05386549999821,
+              0.052375500003108755,
+              0.04807759998948313,
+              0.05112459999509156
+            ],
+            "totalSeconds": 0.20560590000241064,
+            "lifetimeSeconds": 0.20560630000545643,
+            "peakRssBytes": 53477376,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          }
+        },
+        {
+          "oneshot": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.047580799990100786,
+              0.049330599984386936,
+              0.058729999989736825,
+              0.054343099996913224
+            ],
+            "totalSeconds": 0.21013560000574216,
+            "lifetimeSeconds": 0.21013589997892268,
+            "peakRssBytes": 53514240,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          },
+          "owned": {
+            "questions": [
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              },
+              {
+                "history": "xx[2s]xx[4c]",
+                "combo": "QcQd",
+                "seat": 0
+              }
+            ],
+            "replySeconds": [
+              0.09297460000379942,
+              0.0003454999823588878,
+              0.0003184000088367611,
+              0.00031209998996928334
+            ],
+            "setupSeconds": 0.09065860000555404,
+            "totalSeconds": 0.09395199999562465,
+            "lifetimeSeconds": 0.0986675999884028,
+            "peakRssBytes": 69074944,
+            "answerSha256": [
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab",
+              "196a840fd9639636a20ea01cb87870175bacb5404c3a2655a8f254cd7790b4ab"
+            ]
+          }
+        }
+      ],
+      "medianTotalRatio": 0.4591356571395918,
+      "medianPeakRatio": 1.2916666666666667,
+      "gatePass": false
+    }
+  }
+}

@@ -44,6 +44,7 @@ Windowsで並列compileがメモリ割当やページングファイル不足（
 | tool | 用途 |
 |---|---|
 | `python tools/check_docs.py` | 文書の入口とローカル参照の検査（3.2節） |
+| `python tools/doc_terms.py REGISTRY {check,rename OLD NEW,glossary}` | 文書の名前の台帳（例：`experiments/p2-verify-2026-11/terms.json`）。改名を全文書と見出しへのlinkに反映し、古い名前・使わない記号・台帳に無い略語・壊れた見出しlinkを検査する |
 | `python tools/workspace_audit.py [--json]` | workspaceの容量とGitの状態の報告。何も変更しない |
 | `python tools/plot_convergence.py RUN/progress.jsonl ... [-o OUT.png]` | P1の`progress.jsonl`から収束曲線を描く。matplotlibを要する（標準ライブラリだけで動かない例外） |
 
@@ -137,7 +138,7 @@ daemonは隣の`solvers`を子processとして使う。build済みのUIをdaemon
 
 | 種類 | 例 | 扱い |
 |---|---|---|
-| release受入 | 大規模solve、EHS² table build、全board列挙、heads-up postflopとP2のtree identity大規模例、trunkのT2・T3 | 対応領域の受入前とrelease前に担当者が対象sourceで実行し、結果を保存する |
+| release受入 | 大規模solve、EHS² table build、全board列挙、heads-up postflopとP2のtree identity大規模例、trunkのT2・T3・board rank別T2 | 対応領域の受入前とrelease前に担当者が対象sourceで実行し、結果を保存する |
 | 計測・報告 | `mw-preflop`の`sampler_throughput_benchmark`、`three_way_correction_statistics_b3_b4` | 値を出力するだけで合否を判定しない。出力を受入の証拠にしない |
 | 補助 | `daemon`の`child_process_helper` | queue試験が子processとして起動する。単独では何もしない |
 
@@ -275,6 +276,7 @@ key pair・security group・launch template・AMIのIDはregionごとに異な�
 P2の実験の起動器`experiments/p2-method-2026-10/b4s-8h/aws/aws_run.sh`はこの手順で起動する（2026-10-30から）。
 `create-fleet`には、`run-instances`の権限に加えてIAMの`ec2:CreateFleet`と、起動ごとのlaunch templateを作って消す
 `ec2:CreateLaunchTemplate`・`ec2:DeleteLaunchTemplate`が要り、accountには`AWSServiceRoleForEC2Fleet` roleが要る。
+AWSのCLIはrootのlogin sessionではなく、Spot用のIAM userのprofileで呼ぶ（例：`AWS_PROFILE=solvers-spot bash .../aws_run.sh ...`）。
 
 ```sh
 aws ec2 get-spot-placement-scores --region us-east-1 --target-capacity 2 \

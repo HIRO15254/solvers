@@ -190,7 +190,11 @@ pub(crate) fn shape(value: &Value, path: &str, kind: &str) -> Result<(), SpotErr
             ("action", "string"),
             ("target", "number"),
         ],
-        "profile_freeze" => &[("solution", "string"), ("sha256", "string")],
+        "profile_freeze" => &[
+            ("solution", "string"),
+            ("sha256", "string"),
+            ("line", "bool"),
+        ],
         primitive => {
             let valid = match primitive {
                 "string" => value.is_str(),

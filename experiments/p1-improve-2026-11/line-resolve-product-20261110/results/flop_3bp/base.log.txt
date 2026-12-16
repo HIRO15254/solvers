@@ -1,0 +1,18 @@
+tree: nodes=3087614 terminals=1973744 rank_tables=1176 storage=2070.2 MiB (f32) / 1043.5 MiB (i16) / 1556.8 MiB (i16-f32avg)
+memory estimate: 2653.5 MiB (f32) / 1626.9 MiB (i16) / 2140.2 MiB (i16-f32avg); resident 351.4 MiB (game 244.4 MiB, 16 threads x 3.7 MiB), checkpoint encoder 232.0 MiB
+storage: f32 (auto: f32 needs 2782420281 bytes <= limit 27420078899 bytes)
+iter=      25 expl_p0=2.094e0 expl_p1=3.084e0 nash_conv=5.179e0
+iter=      50 expl_p0=8.843e-1 expl_p1=7.726e-1 nash_conv=1.657e0
+iter=     100 expl_p0=1.761e-1 expl_p1=2.053e-1 nash_conv=3.814e-1
+iter=     150 expl_p0=2.231e-1 expl_p1=2.880e-1 nash_conv=5.111e-1
+iter=     175 expl_p0=1.586e-1 expl_p1=2.042e-1 nash_conv=3.628e-1
+iter=     225 expl_p0=7.114e-2 expl_p1=9.609e-2 nash_conv=1.672e-1
+iter=     275 expl_p0=4.855e-2 expl_p1=5.045e-2 nash_conv=9.901e-2
+iter=     325 expl_p0=3.262e-2 expl_p1=2.987e-2 nash_conv=6.249e-2
+iter=     358 expl_p0=2.526e-2 expl_p1=2.221e-2 nash_conv=4.747e-2
+iter=     364 expl_p0=2.420e-2 expl_p1=2.119e-2 nash_conv=4.539e-2
+iter=     367 expl_p0=2.370e-2 expl_p1=2.068e-2 nash_conv=4.438e-2
+done: iterations=367 wall=130.17s ev_p0=16.586618 ev_p1=3.903930 nash_conv=4.438e-2
+Error: writing runs/e3-line/flop_3bp/base\solution.sol: .sol I/O error: Allocation error : not enough memory: Allocation error : not enough memory
+exit 3
+process_wall_secs=139.49

@@ -62,7 +62,7 @@ P1は0.05%potまでの時間が0.28〜0.48倍で、反復数（0.36〜0.74倍）
 | ID | 日付 | 決定 |
 |---|---|---|
 | PF11 | 2026-10-09 | P1の`[solver] storage`に`"auto"`を追加して既定にする。memory上限に収まればf32、収まらなければi16-f32avgを選び、どちらも収まらなければ従来どおり資源errorで止める。autoはi16を選ばない |
-| PF12 | 2026-10-29 | `freeze_upstream`のrunは、profile対象の最大部分木だけをCFRで反復し、部分木の外は基準`.sol`の平均戦略のままにする。停止判定と報告するExploitability・EVは従来どおり全木の値（案A）。storageを部分木の分だけ確保する省memory化は後の段階 |
+| PF12 | 2026-10-29 | `freeze_upstream`のrunは、profile対象の最大部分木だけをCFRで反復し、部分木の外は基準`.sol`の平均戦略のままにする。停止判定と報告するExploitability・EVは従来どおり全木の値（案A）。storageを部分木の分だけ確保する省memory化は後の段階。2026-11-10の追加: `freeze_upstream.line`を指定したrunだけ、線ごとの停止条件と行動の先の部分木を使う（[nodelock計画](p1-nodelock.jp.md)のNL8）。指定しないrunはこの決定のまま |
 
 ## 4. 計測
 

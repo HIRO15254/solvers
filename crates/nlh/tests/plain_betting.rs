@@ -204,6 +204,30 @@ fn inactive_actor_is_rejected() {
 }
 
 #[test]
+fn geometric_sizes_aim_at_the_largest_stack_an_opponent_can_match() {
+    // Three see a 3 BB flop with 99, 29 and 49 BB behind.
+    let mut state = state(&[100.0, 30.0, 50.0]);
+    play(&mut state, Move::Call);
+    play(&mut state, Move::Call);
+    play(&mut state, Move::Check);
+    assert_eq!(state.street, Street::Flop);
+    let e = SizeSpec::GeometricAllInRemaining;
+    play(&mut state, Move::Check);
+    assert_eq!(state.actor().unwrap(), SeatId(2));
+    let middle = state.resolve_size(SeatId(2), &e);
+    // 3 BB grown to 49 BB behind in three equal pot fractions.
+    assert_eq!(middle, chips(3.343));
+    play(&mut state, Move::Check);
+    assert_eq!(state.actor().unwrap(), SeatId(0));
+    // The covering stack aims at the 49 BB the deeper opponent can match.
+    assert_eq!(state.resolve_size(SeatId(0), &e), middle);
+    assert_eq!(
+        state.resolve_size(SeatId(0), &SizeSpec::GeometricAllIn { streets: 1 }),
+        state.maximum_target(SeatId(0))
+    );
+}
+
+#[test]
 fn wrong_moves_report_the_canonical_move_and_call_amount() {
     let mut state = state(&[100.0; 2]);
     for (attempted, correct) in [

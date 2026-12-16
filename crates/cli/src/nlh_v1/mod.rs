@@ -51,11 +51,16 @@ pub fn require_current_artifact(path: &Path) -> Result<()> {
     } else if path.extension().is_some_and(|e| e == "mwckpt") {
         #[cfg(feature = "p2")]
         {
-            let checkpoint = mw_preflop::checkpoint::MultiwayCheckpoint::load_unchecked(path)?;
-            let raw = checkpoint.config_toml.as_deref().ok_or_else(|| anyhow::anyhow!(
-            "removed config family solvers.multiway-preflop/v1 checkpoint: re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"
-        ))?;
-            require_artifact_config(raw)?;
+            if mw_preflop::checkpoint::checkpoint_version(path)? >= 8 {
+                let (metadata, _) = mw_preflop::checkpoint::TrunkCheckpoint::open(path)?;
+                require_artifact_config(&metadata.config_toml)?;
+            } else {
+                let checkpoint = mw_preflop::checkpoint::MultiwayCheckpoint::load_unchecked(path)?;
+                let raw = checkpoint.config_toml.as_deref().ok_or_else(|| anyhow::anyhow!(
+                    "removed config family solvers.multiway-preflop/v1 checkpoint: re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"
+                ))?;
+                require_artifact_config(raw)?;
+            }
         }
     }
     Ok(())

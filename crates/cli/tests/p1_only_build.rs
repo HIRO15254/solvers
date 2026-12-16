@@ -166,6 +166,7 @@ fn help_surfaces_only_supported_commands_and_options() {
     assert!(resume.contains(".ckpt"), "{resume}");
     assert!(!resume.contains(".mwckpt"), "{resume}");
     for flag in [
+        "--max-iterations",
         "--max-sweeps",
         "--stop-target",
         "--evaluation-samples",

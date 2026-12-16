@@ -7,7 +7,7 @@ use anyhow::{Result, ensure};
 use nlh::NUM_COMBOS;
 use serde::Serialize;
 
-/// Inverse temperature in bb^-1. The prior mass comes from Relative::prior.
+/// Inverse temperature in inverse utility units. The prior mass comes from Relative::prior.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Qre {
     pub lambda: f64,

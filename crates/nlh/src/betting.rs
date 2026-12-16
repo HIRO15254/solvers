@@ -168,6 +168,9 @@ pub struct BettingState {
     /// This is historical public state used by abstraction keys; later folds
     /// must not retroactively change an earlier street's bucket context.
     pub street_active_players: [u8; 4],
+    /// Non-folded players when the flop was dealt, including all-in players.
+    #[serde(default, skip_serializing_if = "flop_not_dealt")]
+    pub flop_players: u8,
     pub to_act: Option<SeatId>,
     pub bet_to_match: MwChips,
     pub last_full_raise: MwChips,
@@ -204,6 +207,10 @@ pub struct BettingState {
     /// How size literals snap to whole chips.
     #[serde(default, skip_serializing_if = "Rounding::is_nearest")]
     pub chip_rounding: Rounding,
+}
+
+fn flop_not_dealt(players: &u8) -> bool {
+    *players == 0
 }
 
 impl BettingState {
@@ -329,6 +336,7 @@ impl BettingState {
             big_blind: config.nominal_big_blind,
             street: Street::Preflop,
             street_active_players: [num_seats as u8, 0, 0, 0],
+            flop_players: 0,
             to_act: None,
             // A short forced big blind does not lower the nominal call price.
             bet_to_match: preflop_level,
@@ -536,7 +544,12 @@ impl BettingState {
         let minimum = self.minimum_full_target();
         let pot_after_call = self.pot_size() + to_call.min(stack);
         let called_to = actor_wager + to_call.min(stack);
-        let effective = if matches!(size, SizeSpec::EffectiveStackFraction { .. }) {
+        let effective = if matches!(
+            size,
+            SizeSpec::EffectiveStackFraction { .. }
+                | SizeSpec::GeometricAllIn { .. }
+                | SizeSpec::GeometricAllInRemaining
+        ) {
             self.seats
                 .seats()
                 .filter(|seat| *seat != actor && self.seats[*seat].status != SeatStatus::Folded)
@@ -751,8 +764,9 @@ impl BettingState {
             self.phase = HandPhase::Runout;
             self.flop_dealt = true;
             if self.street == Street::Preflop {
-                self.street_active_players[Street::Flop.index()] =
-                    self.non_folded_mask().len() as u8;
+                let players = self.non_folded_mask().len() as u8;
+                self.street_active_players[Street::Flop.index()] = players;
+                self.flop_players = players;
             }
             return;
         }
@@ -763,6 +777,7 @@ impl BettingState {
             self.street_active_players[self.street.index()] = players_entering_next_street;
             if self.street == Street::Flop {
                 self.flop_dealt = true;
+                self.flop_players = players_entering_next_street;
             }
             let checked_down = betting.skip_street(self.street, players_entering_next_street);
             if !checked_down {
@@ -1016,6 +1031,26 @@ mod tests {
         assert!(state.preflop_participants.contains(SeatId(2)));
         assert_eq!(state.preflop_open_cold_calls, 3);
         assert!(!state.preflop_participants.contains(SeatId(1)));
+    }
+
+    #[test]
+    fn flop_players_is_omitted_preflop_and_defaults_when_missing() {
+        let (mut state, betting) = state(&[20.0; 3], 0, AnteConfig::None);
+        let preflop = serde_json::to_value(&state).unwrap();
+        assert!(preflop.get("flop_players").is_none());
+
+        for _ in 0..2 {
+            let call = state.call_action(state.actor().unwrap());
+            state.apply_action(call, &betting).unwrap();
+        }
+        state.apply_action(Action::Check, &betting).unwrap();
+        let mut flop = serde_json::to_value(&state).unwrap();
+        assert_eq!(
+            flop.as_object_mut().unwrap().remove("flop_players"),
+            Some(3.into())
+        );
+        let decoded: BettingState = serde_json::from_value(flop).unwrap();
+        assert_eq!(decoded.flop_players, 0);
     }
 
     #[test]

@@ -35,8 +35,8 @@ limpあり・なし、一様・乱数のprofileで一致した（rangeは各seat
 ほかのtestは次を確かめる: 4人の木で`BR_i ≥ u_i`とthread数1・4の結果のbit一致、4人以上用のsampler（3人の終端に使った場合）と
 T3の値の5標準誤差以内の一致、`.mwsol`の読み込み（欠けたclassの既定値と、その到達確率を実comboの総当たりと照合）、
 JSON profileの誤り（不明なnode・行動、欠けた行動、和が0・負・非有限の確率）と`.mwsol`の誤り（node・actor・行動・
-game fingerprintの不一致）の検出、ICM・Postflopの判断・actor無し・
-配れる組が無いrangeの拒否、suit非対称なrangeの警告（P2D4）。評価のたびに、終端の到達確率の和が1であること、
+game fingerprintの不一致）の検出、Postflopの判断・actor無し・
+配れる組が無いrangeの拒否、suit非対称なrangeの警告（P2D4）。ICMも評価でき、値の単位は賞金である。評価のたびに、終端の到達確率の和が1であること、
 局所利得の和が`g_i`に一致すること（telescoping）も検査する。
 
 ### B1: 2人push/fold（完了条件(3)）

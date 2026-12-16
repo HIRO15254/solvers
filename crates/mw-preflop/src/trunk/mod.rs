@@ -1,4 +1,4 @@
-//! Experimental S4-1a L0 hand-class tables, not a product contract.
+//! L0 hand-class tables of the trunk method.
 //!
 //! Opponents are independently conditioned on the hero's cards. T3 deliberately
 //! permits opponent–opponent overlap, and excludes the union from the board.

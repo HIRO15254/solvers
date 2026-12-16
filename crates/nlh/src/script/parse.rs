@@ -1406,7 +1406,16 @@ turn, river when monotone {
 
     #[test]
     fn reserved_name_param_is_rejected() {
-        for reserved in ["paired", "a", "min", "true", "when", "flop", "bet"] {
+        for reserved in [
+            "paired",
+            "flop_players",
+            "a",
+            "min",
+            "true",
+            "when",
+            "flop",
+            "bet",
+        ] {
             let source = format!("param {reserved} = 1\nflop {{ checkdown }}");
             let error = compile(&source).unwrap_err();
             assert!(

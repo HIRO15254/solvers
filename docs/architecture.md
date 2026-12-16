@@ -1,4 +1,4 @@
-# アーキテクチャ: HU vector engine と Multiway sampled engine
+# アーキテクチャ: HU vector engine と Multiway trunk / sampled engine
 
 本書は現行コードの責務、依存方向、計算と保存の境界を記す。
 公開入力は[共通Input規範](nlh-input-v1.jp.md)、計算と成果物は
@@ -271,6 +271,8 @@ compareはnode別deltaを再利用bufferでRayon並列計算し、node順に集�
 木/index共有は保存index checksumとconfigから復元したsupport・root range・開始streetが全て一致する場合だけ行う。共有する右indexもchecksum検証し、異なれば通常読込する。
 live queryとboard reportは`Solver::evaluate()`のEV/BR同時評価を使い、最終iterationで既に評価済みなら再利用する。
 `report`は全boardを先に検証し、boardごとの数値とOR集約したrule-hit警告を返す。
+profile無しの`report`は、通常のゲーム木を構築しながらrootの実際のaction labelだけを記録する。子孫の表示用node情報も全木の`GameIndex`も作らない。条件付きのbetting ruleと精算には通常どおり全履歴・ゲーム状態を渡す。profile付きではselector・freezeの適用に必要な従来のindexを使う。いずれも同じsolverの反復・停止・cancel経路を通る。
+board行のOOP equityは両席のroot supportの和集合だけを順位付けし、OOPの非零weightのhandを全合法runoutで集計する。両席の全combo（自身のweightが0のhandも含む）を返す公開`range_equity`とは計算範囲だけが異なり、順位・blocker処理・打消し時の再計算は共通。CFRの停止や評価は変えない。
 これらのmoduleはstdout/stderrやCLI引数を持たない。
 
 ## 6. mw-preflop::card_abstraction module(Multiway の bucket)
@@ -279,10 +281,12 @@ live queryとboard reportは`Solver::evaluate()`のEV/BR同時評価を使い、
 Preflopは169 hand class、Postflopはstreet別のbucketを使う。P1のexact combo経路とは分ける。
 cacheのbuild/loadと互換性検証は製品側にある。CLIはcache rootを渡し、診断だけを表示する。
 
-実験中の`trunk` module（[P2方式の再設計計画](plans/p2-method-redesign.jp.md)のS4-1a、製品契約の外）は、
+`trunk` module（P2の既定の方式。[P2規範](mw-preflop.jp.md#trunk方式)）は、
 169 hand classと、L0モデルの2人showdown表（厳密）・3人の順位表（Monte Carlo）を持つ。`trunk::l0`はPostflopに
 判断の無い木で、class単位のprofileに対するseat別の最適応答の利得と`NashConv`をL0モデルの中で計算する
 （example `l0_eval`）。`trunk::l1`はFlopで木を切り、leafにPostflopの抽象化木を付ける。
+入力のgameの配り方（全seatの手とboardが重ならない）でprofileを採点する実験用の評価は、`trunk::l0::real`と
+`trunk::l1::real`（2人のFlop leafを含む木。example `trunk_solve --real-deals`）にある。
 CLIは`browse --config`でclass-profile JSONをtrunk treeと照合するときだけ使う（第2節）。
 
 ## 7. 正当性検証
@@ -321,8 +325,8 @@ operational overrideは互換identityから分ける。P2はsessionのgame/abstr
 |---|---|---|
 | `.ckpt` | `hu_postflop::checkpoint`、`run` | HUの再開stateとconfig、累積solve時間 |
 | `.sol` | `hu_postflop::sol`、`artifact` | 量子化平均戦略・per-hand値、保存範囲、configとmetadata |
-| `.mwckpt` | `mw_preflop::checkpoint`、`session`、`run` | policy・RNG・history・停止確認の復元 |
-| `.mwsol` | `mw_preflop::mwsol`、`session`、`views` | 正式平均profileとidentity、保存coverage、評価data |
+| `.mwckpt` | `mw_preflop::checkpoint` | trunkのphase・state（Postflop戦略累積を含む）・config・identity、または旧方式のpolicy・RNG・停止確認 |
+| `.mwsol` | `mw_preflop::mwsol`、`views` | trunk v6のPreflop平均profileと評価metadata、または旧方式のprofile |
 | run記録 | `runfiles`とCLI | manifest、progress、event、結果summary |
 
 P1 checkpoint v5/v6はborrowしたstorage配列から64 KiB単位で逐次LE書込み・並列圧縮し、resumeは最終arenaへ直接展開する。頻度目標付きv6はcontrollerのλも保存する。metadataのbackendは3種類のenumで、Mixedの配列順はregrets（i16）、strategy_sum（f32）、regret_scales（f32）。backendと配列長は書込み前に検査し、v1〜4は再solveを案内して拒否する。
@@ -344,12 +348,11 @@ CLIのviewer queryは製品APIを使う。HTTP・job・画面状態はdomainへ�
 
 ## 10. Multiway Production経路
 
-`prepare`がSpot IRのlower・資源preflightを、`session`がtyped game・EHS²・arena・identityを構築する。
-`run`がsolve/resume・時間制限・協調cancel・checkpoint・停止評価を所有する。
-typed observationとdiagnosticをcallbackへ渡し、run summaryを返す。
-progress/eventの保存とJSON/CSV表示はCLIが担う。`views`がartifact query・比較・profile評価を返す。
-`derive`は保存済みPreflop平均戦略からP1用combo rangeを返す。
-P2固有量を`spot`・`runfiles`の共通DTOへ移さない。
+`prepare`がSpot IRのlower・資源preflightを担う。既定のtrunk経路は`trunk::l0`のPreflop treeとDCFR、`trunk::l1`のheads-up Postflop leaf・評価器、`trunk::tables`のT2/T3（bunchingではboard rank別のT2も）を組み合わせる。foldした席のcardの近似は`trunk::l0::fold_cards`が持つ。own leaf groupsは第一passのclass profileから第二passを構築し、phaseをcheckpointする。EHS²とtablesはmachine cacheに置き、configにpathを持たせない。
+
+run層はsolve/resume・時間制限・協調cancel・checkpoint・停止評価を所有し、progress/eventとJSON/CSV表示はCLIが担う。`views`がartifact query・比較・profile評価を、`derive`が保存済みPreflop平均戦略からP1用combo rangeを返す。P2固有量を`spot`・`runfiles`の共通DTOへ移さない。
+
+以下のarenaとcheckpointの詳細は明示指定された旧MCCFR方式に適用する。
 
 ### 10.1 arena と通常の学習・停止評価
 

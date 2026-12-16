@@ -1,0 +1,11 @@
+{
+  "source": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "question": "At equal total CFR iterations, does diversifying the exact suit encoding beat one longer solve of a fixed representative?",
+  "why_now": "Post hoc observation on the first eight boards: independent finite-iteration trajectories differ, even for exact game symmetries. Do not present that panel as validation of selecting the better labeling.",
+  "config": "examples/hu-postflop/flop_4bp.toml",
+  "boards": ["Qs 9h 3d", "Qc 9s 3h", "Th 7h 2c", "Ts 7s 2d", "9c 9h 2s", "9d 9s 2c", "Ad 7d 2d", "Ah 7h 2h"],
+  "arms": {"deep": "First literal board in each orbit, 300 iterations, four stock solves.", "diversified": "Both specified literal boards, 150 iterations each, eight stock solves. Select the complete measured profile with smaller full-game half NashConv, first input on a tie. No fitting or combining seat strategies."},
+  "hardware": "Same acceptance boot, 32 threads, three rounds with alternating AB/BA order; no replacement VM. Both methods go through the planner. Measure from cold process launch and config generation through final BR and solution writes (OS cache warm, no cache flush), plus selection; raw 300 on both labels is a separate untimed audit.",
+  "threshold": "Only a candidate for adoption if on this new four-pair holdout at least three of four quality readings improve over the 300-iteration reference, the worst residual across the panel does not grow, and the median paired elapsed ratio is <= 1.05. This empirical rule is not a general bound.",
+  "interpretation": "The full-game BR reading is observed for the policy on the literal board that actually produced it. Do not present that policy as evaluated on another literal board without a separately verified transport. No duplicate solution files or extrapolated board averages. No product defaults change on one small panel."
+}

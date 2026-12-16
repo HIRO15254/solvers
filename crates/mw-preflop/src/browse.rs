@@ -1,6 +1,6 @@
 //! Saved P2 preflop browsing, independent of terminal rendering.
 use crate::ExternalSamplingGame;
-use crate::trunk::l0::{self, ClassProfileDocument, FlopLeaves, Profile, Tree};
+use crate::trunk::l0::{self, ClassProfileDocument, FlopValues, Profile, Tree};
 use anyhow::{Context, Result, anyhow, ensure};
 use std::{
     collections::BTreeMap,
@@ -66,11 +66,13 @@ fn display_label(label: &str, scale: nlh::ChipScale) -> String {
 /// In-memory index; loading and domain queries never depend on CLI state.
 pub struct Solution {
     pub kind: &'static str,
+    pub is_trunk: bool,
     pub nodes: Vec<Node>,
     pub root: usize,
     pub positions: Vec<String>,
     pub prior_combos: Vec<Vec<f64>>,
     pub ev: Vec<crate::mwsol::MultiwaySeatResult>,
+    pub trunk_evaluation: Option<crate::mwsol::TrunkEvaluation>,
     pub ev_unit: Option<&'static str>,
     pub sweeps: Option<u64>,
     pub stop_status: Option<String>,
@@ -198,11 +200,13 @@ impl Solution {
         }
         Ok(Self {
             kind: "p2-class-profile v1 (experimental; assumed full starting ranges and default bb_chips)",
+            is_trunk: false,
             nodes,
             root,
             positions: Vec::new(),
             prior_combos: vec![(0..169).map(class_combos).collect(); seats],
             ev: Vec::new(),
+            trunk_evaluation: None,
             ev_unit: None,
             sweeps: None,
             stop_status: None,
@@ -233,7 +237,7 @@ impl Solution {
     fn configured_profile(document: ClassProfileDocument, config: &Path) -> Result<Self> {
         let raw = std::fs::read_to_string(config)?;
         let game = l0::game_from_config(&raw, config)?;
-        let tree = Tree::build_with(&game, FlopLeaves::L1)?;
+        let tree = Tree::build_with(&game, FlopValues::JOINT)?;
         ensure!(
             document.nodes.len() == tree.nodes.iter().filter(|n| n.actor.is_some()).count(),
             "profile decision node count does not match config tree"
@@ -284,6 +288,7 @@ impl Solution {
         }
         Ok(Self {
             kind: "p2-class-profile v1 (experimental; config starting ranges)",
+            is_trunk: false,
             nodes,
             root: 0,
             positions: prepared
@@ -296,6 +301,7 @@ impl Solution {
                 .collect(),
             prior_combos: Self::config_prior(&prepared)?,
             ev: Vec::new(),
+            trunk_evaluation: None,
             ev_unit: None,
             sweeps: None,
             stop_status: None,
@@ -389,14 +395,25 @@ impl Solution {
             }
         }
         Ok(Self {
-            kind: "P2 .mwsol (approximate average)",
+            is_trunk: metadata.trunk.is_some(),
+            kind: if metadata.trunk.is_some() {
+                "P2 .mwsol (trunk average)"
+            } else {
+                "P2 .mwsol (approximate average)"
+            },
             nodes,
             root,
             positions,
             prior_combos,
-            sweeps: Some(metadata.sweeps),
+            sweeps: Some(
+                metadata
+                    .trunk
+                    .as_ref()
+                    .map_or(metadata.sweeps, |trunk| trunk.iterations),
+            ),
             stop_status: Some(metadata.stop_status),
             ev: metadata.seats,
+            trunk_evaluation: metadata.trunk.and_then(|trunk| trunk.evaluation),
             ev_unit,
             histories,
             scale: nlh::ChipScale::new(metadata.bb_chips).context("invalid bb_chips")?,

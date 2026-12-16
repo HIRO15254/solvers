@@ -1,0 +1,22 @@
+CPU(s):                                  32
+Model name:                              AMD EPYC 7R13 Processor
+Thread(s) per core:                      2
+               total        used        free      shared  buff/cache   available
+Mem:     66030714880  1524748288 62947282944     2981888  2140602368 64505966592
+Swap:              0           0           0
+7.0.0-1018-aws
+rustc 1.97.0 (2d8144b78 2026-07-07)
+binary: rustc
+commit-hash: 2d8144b7880597b6e6d3dfd63a9a9efae3f533d3
+commit-date: 2026-07-07
+host: x86_64-unknown-linux-gnu
+release: 1.97.0
+LLVM version: 22.1.6
+0da41252b80050bad1618503d9e866b48dcee405f76e0a22c870c1955383d0e5  experiments/p1-improve-2026-11/orbit-profile-transfer-20261122/transfer.rs
+ad422f0b3ceb73dea5b59a47bd74b973e9458c7149ba69186f4488e441e5cd30  prior/experiments/p1-improve-2026-11/orbit-profile-transfer-20261122/transfer.rs
+7cd5af1e537cc8a9bebfa74b55da9210045ad75b56c82e6e87144a124fc67078  experiments/p1-improve-2026-11/orbit-quality-budget-20261122/lookup_cost.py
+cb8923a0de4c37f2e49b5480a3ce099bd30deee1cc886b74c9205ca317e07419  experiments/p1-improve-2026-11/orbit-quality-budget-20261122/query_cost.py
+66b806fb7ae8ce9ede2853f969814b57ef1af85376a555279f82981fcc126c3f  ./target/release/solvers
+84f1993f549c6092703f5fe4e44c3c95ec840c43bd159a36bd769003e0e2758a  /home/ubuntu/lookup/prior/transfer
+07445d2c3499089696d7390a2ddd5254522b2a42812be0575d569362bc178736  /home/ubuntu/lookup/candidate/transfer
+eaf874affb5f49f54d7ff5df50d7dae2ae4572775d5d15b7b5699720990ec006  /home/ubuntu/lookup/planner/orbit-plan

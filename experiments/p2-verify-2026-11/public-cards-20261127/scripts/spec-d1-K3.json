@@ -1,0 +1,20 @@
+{
+ "lines": [
+  "srp:4",
+  "3bet:12"
+ ],
+ "variants": [
+  {
+   "name": "s0-pub",
+   "threads": 4,
+   "train_flags": [
+    "--l1-relative-population",
+    "public"
+   ],
+   "diag_flags": [
+    "--l1-relative-population",
+    "public"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,58 @@
+{
+  "driverSha256": "3601912d99068c584066a1892709965a54e5b60f16f6002e046f4dcfe35e92b0",
+  "planSha256": "12c7eeb7550e82d97ffb376043ace713b678947a6366bf040a10fba3d97b46c8",
+  "binarySha256": "934dea508ffe55af25c4e6388d1502f6eecf39ebf9d97005462ceef0069eb542",
+  "refResultsSha256": "49131d7ba63cad984f6544d5e56bfb07f805ec54daacff73074982b1451254e7",
+  "cases": {
+    "turn": {
+      "history": "xx[3h]",
+      "seat": "ip",
+      "combo": "Kd3d",
+      "measurements": {
+        "full": {
+          "evBB": 10.719252,
+          "ownWeight": 1.5259022e-05,
+          "ownWeightFractionOfExportedSeat": 6.73761672233605e-08,
+          "opponentCompatibleWeightOverExportedOpponentMass": 0.9331962398249632,
+          "opponentCompatibleWeight": 426.8752719
+        },
+        "no-rivers": {
+          "evBB": 13.783044,
+          "ownWeight": 1.5259022e-05,
+          "ownWeightFractionOfExportedSeat": 6.73761672233605e-08,
+          "opponentCompatibleWeightOverExportedOpponentMass": 0.9331962398249632,
+          "opponentCompatibleWeight": 426.8752719
+        }
+      },
+      "absDifferenceBB": 3.063792000000001,
+      "resolved2000EVBB": 12.721788,
+      "fullOnlyRows": 0,
+      "resolvedOnlyRows": 0
+    },
+    "flop": {
+      "history": "xx[8h]xx[4d]",
+      "seat": "oop",
+      "combo": "AdKh",
+      "measurements": {
+        "full": {
+          "evBB": -50.377625,
+          "ownWeight": 0.013665196,
+          "ownWeightFractionOfExportedSeat": 0.0007628833070561529,
+          "opponentCompatibleWeightOverExportedOpponentMass": 0.16157476734388715,
+          "opponentCompatibleWeight": 0.00613575699592
+        },
+        "no-rivers": {
+          "evBB": -1.9073486e-06,
+          "ownWeight": 0.013665196,
+          "ownWeightFractionOfExportedSeat": 0.0007628833070561529,
+          "opponentCompatibleWeightOverExportedOpponentMass": 0.16157476734388715,
+          "opponentCompatibleWeight": 0.00613575699592
+        }
+      },
+      "absDifferenceBB": 50.377623092651405,
+      "resolved2000EVBB": 1.9073486e-06,
+      "fullOnlyRows": 0,
+      "resolvedOnlyRows": 0
+    }
+  }
+}

@@ -169,6 +169,106 @@ fn relock_round_trip_and_input_errors() {
     assert_eq!(p2.status.code(), Some(2));
 }
 #[test]
+fn relock_line_stops_on_the_line_and_labels_the_result_as_conditional() {
+    let directory = tempfile::tempdir().unwrap();
+    let run = solve(
+        &CONFIG.replace("force bet", "replace bet"),
+        directory.path(),
+    );
+    let source = run.to_str().unwrap();
+    let lock = ["--node", "root", "--strategy", "check=1"];
+
+    // `--line` is an option of `--freeze-upstream`.
+    let mut alone = vec!["relock", source, "--print-config", "--line"];
+    alone.extend(lock);
+    assert_eq!(invoke(&alone).status.code(), Some(2));
+    let mut print = vec![
+        "relock",
+        source,
+        "--print-config",
+        "--freeze-upstream",
+        "--line",
+    ];
+    print.extend(lock);
+    let config = String::from_utf8(ok(&print).stdout).unwrap();
+    assert!(config.contains("line = true"), "{config}");
+    let mut print = vec!["relock", source, "--print-config", "--freeze-upstream"];
+    print.extend(lock);
+    let config = String::from_utf8(ok(&print).stdout).unwrap();
+    assert!(!config.contains("line = true"), "{config}");
+
+    let out = directory.path().join("line");
+    let mut args = vec![
+        "relock",
+        source,
+        "--out",
+        out.to_str().unwrap(),
+        "--freeze-upstream",
+        "--line",
+    ];
+    args.extend(lock);
+    let stdout = String::from_utf8(ok(&args).stdout).unwrap();
+    assert!(stdout.contains(" line={"), "{stdout}");
+    assert!(
+        stdout.contains("line: parent=\"root\" action=\"check\" node=\"x\""),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "note: conditional result: below \"x\" this solution assumes that every hand arriving at \"root\" takes \"check\""
+        ),
+        "{stdout}"
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("run.json")).unwrap()).unwrap();
+    let profile = &report["profile"];
+    // The parent is the root, yet only the subtree below the action is solved.
+    assert_eq!(profile["solve_scope"], "subtree");
+    assert_eq!(profile["subtree_roots"], 1);
+    assert!(profile["fallback_reason"].is_null());
+    assert_eq!(profile["conditional"], true);
+    let line = &profile["lines"][0];
+    assert_eq!(line["parent"], "");
+    assert_eq!(line["action"], "check");
+    assert_eq!(line["node"], "x");
+    assert!(line["exploitability"].as_f64().unwrap() >= 0.0);
+    assert!((line["reach"].as_f64().unwrap() - 1.0).abs() < 1e-6);
+
+    // The saved solution carries the condition too.
+    let sol = out.join("solution.sol");
+    let summary: serde_json::Value =
+        serde_json::from_slice(&ok(&["export", sol.to_str().unwrap(), "summary"]).stdout).unwrap();
+    assert_eq!(summary["conditional_lines"][0]["parent"], "");
+    assert_eq!(summary["conditional_lines"][0]["action"], "check");
+    assert_eq!(summary["profile_config"]["freeze_upstream"]["line"], true);
+
+    // Without `--line` nothing of this appears.
+    let plain = directory.path().join("plain");
+    let mut args = vec![
+        "relock",
+        source,
+        "--out",
+        plain.to_str().unwrap(),
+        "--freeze-upstream",
+    ];
+    args.extend(lock);
+    let stdout = String::from_utf8(ok(&args).stdout).unwrap();
+    assert!(
+        !stdout.contains("conditional") && !stdout.contains("line:"),
+        "{stdout}"
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(plain.join("run.json")).unwrap()).unwrap();
+    assert_eq!(report["profile"]["solve_scope"], "whole-tree");
+    assert!(report["profile"].get("lines").is_none());
+    assert!(report["profile"].get("conditional").is_none());
+    let sol = plain.join("solution.sol");
+    let summary: serde_json::Value =
+        serde_json::from_slice(&ok(&["export", sol.to_str().unwrap(), "summary"]).stdout).unwrap();
+    assert!(summary.get("conditional_lines").is_none());
+}
+
+#[test]
 fn profile_validation_report_and_lock_export() {
     let directory = tempfile::tempdir().unwrap();
     let profile = r#"
