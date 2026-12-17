@@ -33,7 +33,6 @@ pub struct State {
     pub(super) profile: Profile,
     pub(super) regrets: Profile,
     pub(super) sums: Profile,
-    pub(super) logit: Option<Profile>,
     pub(super) reach: Vec<Reach>,
     pub(super) postflop: Strategies,
     pub(super) regression: Vec<Moments>,
@@ -78,7 +77,6 @@ pub(super) struct StateRef<'a> {
     pub profile: &'a Profile,
     pub regrets: &'a Profile,
     pub sums: &'a Profile,
-    pub logit: Option<&'a Profile>,
     pub reach: &'a [Reach],
     pub postflop: &'a Strategies,
     pub regression: &'a [Moments],
@@ -110,48 +108,7 @@ pub(super) fn identity(
     }
     hash.update(&tree.game_fingerprint);
     hash.update(&serde_json::to_vec(&options)?);
-    if let Some(subset) = options.l1_flop_subset {
-        hash.update(b"weighted-flop-subset.v1");
-        hash.update(&subset.state_identity());
-    }
-    if !options.l1_train_overrides.is_empty() {
-        hash.update(b"l1-train-override");
-        for ((terminal, seat), values) in
-            super::eval::override_map(tree, options.l1_train_overrides)?
-        {
-            hash.update(&(terminal as u64).to_le_bytes());
-            hash.update(&(seat as u64).to_le_bytes());
-            for value in values {
-                hash.update(&[u8::from(value.is_some())]);
-                if let Some(value) = value {
-                    hash.update(&value.to_bits().to_le_bytes());
-                }
-            }
-        }
-    }
     hash.update(&source.state_identity());
-    if matches!(
-        source.relative_reach(),
-        super::RelativeReach::Entry | super::RelativeReach::Reference
-    ) {
-        hash.update(&[match source.relative_reach() {
-            super::RelativeReach::Entry => 1,
-            super::RelativeReach::Reference => 2,
-            _ => unreachable!(),
-        }]);
-        if let Some(profile) = options.l1_relative_entry_profile {
-            for value in profile.rows.iter().flatten() {
-                hash.update(&value.to_le_bytes());
-            }
-        }
-        if let Some(reference) = options.l1_relative_reference {
-            for leaf in &reference.leaves {
-                for value in &leaf.sums {
-                    hash.update(&value.to_le_bytes());
-                }
-            }
-        }
-    }
     hash.update(&model.tables().state_identity());
     let m = model.evaluation_options();
     hash.update(&postcard::to_allocvec(&(
@@ -235,13 +192,6 @@ impl StateRef<'_> {
             // Solver profiles start explicit/uniform and never change defaulted
             // flags or fingerprint. Restore those invariants with uniform().
             for row in &p.rows {
-                for x in row {
-                    put(&x.to_le_bytes())?;
-                }
-            }
-        }
-        if let Some(logit) = self.logit {
-            for row in &logit.rows {
                 for x in row {
                     put(&x.to_le_bytes())?;
                 }
@@ -357,15 +307,6 @@ pub fn read_state(
             }
         }
     }
-    let mut logit = options.qre.map(|_| Profile::uniform(tree));
-    if let Some(logit) = &mut logit {
-        for row in &mut logit.rows {
-            for x in row {
-                *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-            }
-        }
-        logit.validate(tree)?;
-    }
     let mut reach = Vec::with_capacity(tree.nodes.len());
     for _ in &tree.nodes {
         let mut r = Reach {
@@ -458,7 +399,6 @@ pub fn read_state(
         profile,
         regrets,
         sums,
-        logit,
         reach,
         postflop,
         regression,

@@ -237,9 +237,12 @@ mod tests {
     use super::*;
     #[test]
     fn synthetic_solution_without_blocks_refuses_empty_surviving_range() {
-        let solution = crate::views::tests::test_solution();
-        let metadata = MultiwaySolutionMetadata::from_solution(&solution);
-        let result = from_solution(&metadata, &[], "BTN c, BB x", "Ks 7h 2d");
+        let mut solution = crate::views::tests::solution_from(crate::views::tests::SMOKE);
+        solution.strategies.clear();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("unvisited.mwsol");
+        write_solution(&path, &solution);
+        let result = derive(&path, "BTN c, BB x", "Ks 7h 2d");
         assert!(matches!(result, Err(DeriveError::EmptyRange { .. })));
     }
     #[test]
@@ -259,7 +262,7 @@ mod tests {
         );
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("forced.mwsol");
-        crate::mwsol::write_mwsol_with(&path, &solution, crate::mwsol::MwsolStorage::F32).unwrap();
+        write_solution(&path, &solution);
         // SB's implicit fold is the forced x/f, so the line still matches.
         let derived = derive(&path, "BTN c, BB x", "Ks 7h 2d").unwrap();
         let positions: Vec<_> = derived.seats.iter().map(|s| s.position.as_str()).collect();
@@ -272,6 +275,16 @@ mod tests {
         };
         assert_eq!(actor, "SB");
         assert!(available.contains("forced"), "{available}");
+    }
+
+    fn write_solution(path: &Path, solution: &crate::mwsol::MultiwaySolution) {
+        crate::mwsol::write_trunk_mwsol_with(
+            path,
+            solution,
+            &crate::mwsol::tests::test_trunk_metadata(1),
+            crate::mwsol::MwsolStorage::F32,
+        )
+        .unwrap();
     }
 
     #[test]
@@ -295,6 +308,7 @@ mod tests {
                     },
                     actions: vec!["call".into()],
                     probabilities: vec![probability],
+                    action_ev: Vec::new(),
                 });
             }
         }

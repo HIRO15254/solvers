@@ -84,7 +84,7 @@ impl l1::BucketSource for StrengthDimensions {
 }
 
 fn provider_tree(
-    game: &crate::HoldemGame<crate::FeatureHashAbstraction>,
+    game: &crate::HoldemGame,
     settings: &crate::input::TrunkSettings,
     phase: TrunkCheckpointPhase,
 ) -> Result<l0::Tree> {
@@ -98,10 +98,7 @@ fn provider_tree(
     }
 }
 
-fn validate_provider_tree(
-    game: &crate::HoldemGame<crate::FeatureHashAbstraction>,
-    tree: &l0::Tree,
-) -> Result<()> {
+fn validate_provider_tree(game: &crate::HoldemGame, tree: &l0::Tree) -> Result<()> {
     for leaf in tree.nodes.iter().filter_map(|node| node.terminal.as_ref()) {
         if leaf.provider == Some(l0::FlopProvider::Solve) {
             l0::three::validate_tree(game, leaf).map_err(|e| {
@@ -114,16 +111,9 @@ fn validate_provider_tree(
 
 /// Validate three-player script limits without preparing any value tables.
 pub fn validate_providers(config: &crate::input::Lowered) -> Result<()> {
-    let Some(settings) = &config.trunk else {
-        return Ok(());
-    };
+    let settings = &config.trunk;
     if settings.values.three_way == l0::FlopProvider::Solve && config.game.seats.len() >= 3 {
-        let game = crate::HoldemGame::new(
-            &config.game,
-            &config.utility,
-            &config.rake,
-            crate::FeatureHashAbstraction::default(),
-        )?;
+        let game = crate::HoldemGame::new(&config.game, &config.utility, &config.rake)?;
         let tree = provider_tree(&game, settings, TrunkCheckpointPhase::FinalPass)?;
         validate_provider_tree(&game, &tree)?;
     }
@@ -131,13 +121,8 @@ pub fn validate_providers(config: &crate::input::Lowered) -> Result<()> {
 }
 
 pub fn preflight(config: &crate::input::Lowered) -> Result<TrunkPreflight> {
-    let settings = config.trunk.as_ref().context("not a trunk configuration")?;
-    let game = crate::HoldemGame::new(
-        &config.game,
-        &config.utility,
-        &config.rake,
-        crate::FeatureHashAbstraction::default(),
-    )?;
+    let settings = &config.trunk;
+    let game = crate::HoldemGame::new(&config.game, &config.utility, &config.rake)?;
     let tree = provider_tree(&game, settings, TrunkCheckpointPhase::FinalPass)?;
     validate_provider_tree(&game, &tree)?;
     let cards = card_spec(&settings.leaves)?;
@@ -145,7 +130,6 @@ pub fn preflight(config: &crate::input::Lowered) -> Result<TrunkPreflight> {
     let base = cards.source(&strength);
     let spec = l1::LeafCardSpec {
         flops: Vec::new(),
-        runout: None,
         low_spr_levels: cards.low_spr_levels,
     };
     let source = l1::LeafCards::new(&tree, base, &spec)?;
@@ -167,7 +151,6 @@ pub fn preflight(config: &crate::input::Lowered) -> Result<TrunkPreflight> {
         } else {
             Vec::new()
         },
-        runout: None,
         low_spr_levels: cards.low_spr_levels,
     };
     let own_source = l1::LeafCards::new(&tree, base, &own_spec)?;
@@ -234,7 +217,16 @@ pub fn preflight(config: &crate::input::Lowered) -> Result<TrunkPreflight> {
                 .saturating_mul(WORKSPACE_BYTES_PER_LEAF_BOARD),
         )
         .saturating_add((threads as u64).saturating_mul(WORKSPACE_BYTES_PER_THREAD));
-    let tree_bytes = (tree.nodes.len() as u64).saturating_mul(4096);
+    let mut tree_bytes = (tree.nodes.len() as u64).saturating_mul(4096);
+    if config.output.action_ev {
+        // The action values of an evaluation: an f32 per class and action, as collected and
+        // as copied into the solution, and an f64 per class and node while one seat is
+        // collected.
+        let actions: u64 = tree.nodes.iter().map(|n| n.children.len() as u64).sum();
+        tree_bytes = tree_bytes
+            .saturating_add(actions.saturating_mul(169 * 4 * 2))
+            .saturating_add((tree.nodes.len() as u64).saturating_mul(169 * 8));
+    }
     let required_bytes = strategy_bytes
         .saturating_add(table_bytes)
         .saturating_add(workspace_bytes)
@@ -287,10 +279,20 @@ pub struct ProductRunResult {
     pub value_providers: crate::mwsol::ValueProviders,
 }
 
+/// Inputs for a product trunk run.
+pub struct ProductRunRequest<'a> {
+    pub raw_config: &'a str,
+    pub config: crate::input::Lowered,
+    pub directory: &'a Path,
+    pub config_hash: [u8; 32],
+    pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
+    pub cache_root: Option<&'a Path>,
+}
+
 /// Build the product game, cache-backed tables and card source, then solve and
 /// publish the preflop artifact. Progress and run.json belong to the caller.
 pub fn product_run(
-    request: crate::run::RunRequest<'_>,
+    request: ProductRunRequest<'_>,
     checkpoint: Option<&Path>,
     observer: &mut (dyn FnMut(TrunkRunObservation) -> Result<()> + Send),
 ) -> Result<ProductRunResult> {
@@ -299,18 +301,13 @@ pub fn product_run(
         BoardRankTable, DEFAULT_T3_SAMPLES, HuShowdownTable, ThreeWayTable,
     };
     check_memory_limit(&preflight(&request.config)?)?;
-    let settings = request
-        .config
-        .trunk
-        .as_ref()
-        .context("not a trunk configuration")?;
-    let directory = request.output.context("trunk requires a run directory")?;
+    let settings = &request.config.trunk;
+    let directory = request.directory;
     let cache = request.cache_root.context("trunk requires a cache root")?;
     let game = crate::HoldemGame::new(
         &request.config.game,
         &request.config.utility,
         &request.config.rake,
-        crate::FeatureHashAbstraction::default(),
     )?;
     let tree = provider_tree(&game, settings, TrunkCheckpointPhase::FinalPass)?;
     let pool = rayon::ThreadPoolBuilder::new()
@@ -353,11 +350,7 @@ pub fn product_run(
     };
     let table_refs = (&t2, &t3, ranks.as_ref());
     let model = l0::Model::new(&game, &table_refs, evaluation_options(settings.bunching))?;
-    let params = Ehs2Params {
-        flop_buckets: 128,
-        turn_buckets: 128,
-        river_buckets: 128,
-    };
+    let params = Ehs2Params::STANDARD;
     let has_l1 = tree
         .nodes
         .iter()
@@ -399,16 +392,14 @@ pub fn product_run(
     options.trunk.iterations = settings.stop.max_iterations;
     options.trunk.eval_every = settings.stop.check_every;
     options.trunk.target_nash_conv = settings.stop.target.map(|v| 2.0 * v);
-    options.trunk.k4_samples = Some(256);
-    options.trunk.k4_min_samples = Some(16);
+    options.trunk.k4_samples = Some(crate::trunk::K4_SAMPLES as u64);
+    options.trunk.k4_min_samples = Some(crate::trunk::K4_MIN_SAMPLES as u64);
     options.l1_boards = settings.leaves.boards;
     options.l1_eval_boards = settings.leaves.eval_boards;
     options.max_seconds = request.config.run.max_time_seconds;
     options.cancel = request.cancel;
-    let checkpoint_path = request
-        .checkpoint_path
-        .map(Path::to_owned)
-        .unwrap_or_else(|| directory.join(runfiles::RUN_CHECKPOINT_FILE));
+    options.action_values = request.config.output.action_ev;
+    let checkpoint_path = directory.join(runfiles::RUN_CHECKPOINT_FILE);
     let profile_path = directory.join(runfiles::RUN_PASS1_PROFILE_FILE);
     let t2_hash = *t2.payload_hash().as_bytes();
     let t3_hash = *t3.payload_hash().as_bytes();
@@ -480,21 +471,25 @@ pub fn product_run(
         identity.update(&tree.game_fingerprint);
         identity.update(&algorithm_fingerprint);
         identity.update(&abstraction_fingerprint);
-        let identities = crate::session::TrunkSolutionIdentity {
+        let identities = crate::trunk_solution::TrunkSolutionIdentity {
             algorithm_fingerprint,
             abstraction_fingerprint,
             configuration_fingerprint: *identity.finalize().as_bytes(),
             stop_status: status.to_owned(),
         };
-        let solution = crate::session::make_trunk_solution(
+        let solution = crate::trunk_solution::make_trunk_solution(
             request.raw_config,
             &game,
             &tree,
             &result.solution.average,
+            result.solution.action_values.as_ref(),
             identities,
-            iterations,
         )?;
         let metadata = crate::mwsol::TrunkSolutionMetadata {
+            action_ev: solution
+                .strategies
+                .iter()
+                .any(|block| !block.action_ev.is_empty()),
             iterations,
             pass1_iterations: result.pass1_iterations,
             wall_secs: result.elapsed_secs,
@@ -511,8 +506,8 @@ pub fn product_run(
             t3_hash,
             t3_samples: DEFAULT_T3_SAMPLES,
             t3_seed: 0,
-            k4_samples: 256,
-            k4_min_samples: 16,
+            k4_samples: crate::trunk::K4_SAMPLES,
+            k4_min_samples: crate::trunk::K4_MIN_SAMPLES,
             eval_seed: options.l1_eval_seed,
             alpha: options.trunk.alpha,
             beta: options.trunk.beta,
@@ -524,10 +519,7 @@ pub fn product_run(
             crate::input::ProbabilityEncoding::U16 => crate::mwsol::MwsolStorage::U16,
             crate::input::ProbabilityEncoding::F32 => crate::mwsol::MwsolStorage::F32,
         };
-        let solution_path = request
-            .mwsol_path
-            .map(Path::to_owned)
-            .unwrap_or_else(|| directory.join(runfiles::RUN_SOLUTION_FILE));
+        let solution_path = directory.join(runfiles::RUN_SOLUTION_FILE);
         crate::mwsol::write_trunk_mwsol_with(&solution_path, &solution, &metadata, storage)?;
     }
     Ok(ProductRunResult {
@@ -576,7 +568,6 @@ pub fn evaluate_artifact(
                 state.postflop(),
                 &boards,
                 (options.l1_eval_control, options.l1_eval_regression),
-                (source.relative_reach(), None, None),
             )
         },
     )
@@ -625,17 +616,9 @@ fn with_artifact<R>(
     let (metadata, mut file) = TrunkCheckpoint::open(&checkpoint_path)?;
     let prepared = crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?;
     let config = &prepared.lowered;
-    let settings = config
-        .trunk
-        .as_ref()
-        .context("checkpoint is not a trunk configuration")?;
+    let settings = &config.trunk;
     let cache = cache_root.context("trunk evaluation requires a cache root")?;
-    let game = crate::HoldemGame::new(
-        &config.game,
-        &config.utility,
-        &config.rake,
-        crate::FeatureHashAbstraction::default(),
-    )?;
+    let game = crate::HoldemGame::new(&config.game, &config.utility, &config.rake)?;
     let tree = provider_tree(&game, settings, metadata.phase)?;
     let table_dir = cache.join("p2-trunk");
     let t2 = HuShowdownTable::load_or_build(&table_dir)?;
@@ -656,11 +639,7 @@ fn with_artifact<R>(
         .transpose()?;
     let tables = (&t2, &t3, ranks.as_ref());
     let model = l0::Model::new(&game, &tables, evaluation_options(settings.bunching))?;
-    let params = Ehs2Params {
-        flop_buckets: 128,
-        turn_buckets: 128,
-        river_buckets: 128,
-    };
+    let params = Ehs2Params::STANDARD;
     let has_l1 = tree
         .nodes
         .iter()
@@ -715,7 +694,6 @@ fn with_artifact<R>(
             .flatten()
             .map(|(z, g)| (*z, g.as_ref()))
             .collect(),
-        runout: None,
         low_spr_levels: cards.low_spr_levels,
     };
     let source = l1::LeafCards::new(&tree, base, &leaf_spec)?;
@@ -738,8 +716,8 @@ fn with_artifact<R>(
     } else {
         settings.stop.target.map(|v| 2.0 * v)
     };
-    options.trunk.k4_samples = Some(256);
-    options.trunk.k4_min_samples = Some(16);
+    options.trunk.k4_samples = Some(crate::trunk::K4_SAMPLES as u64);
+    options.trunk.k4_min_samples = Some(crate::trunk::K4_MIN_SAMPLES as u64);
     options.l1_boards = settings.leaves.boards;
     options.l1_eval_boards = settings.leaves.eval_boards;
     options.max_seconds = config
@@ -985,7 +963,6 @@ fn solve_phase(
             .flatten()
             .map(|(z, g)| (*z, g.as_ref()))
             .collect(),
-        runout: None,
         low_spr_levels: request.cards.low_spr_levels,
     };
     let source = l1::LeafCards::new(request.tree, base, &spec)?;
@@ -1013,6 +990,7 @@ fn solve_phase(
         2
     };
     if phase == TrunkCheckpointPhase::FirstPass {
+        options.action_values = false;
         options.trunk.iterations = request.first_pass_iterations;
         options.trunk.target_nash_conv = None;
     }
@@ -1119,6 +1097,31 @@ mod tests {
     }
 
     #[test]
+    fn the_memory_estimate_counts_stored_action_values() {
+        let raw = r#"schema = "solvers.nlh/v1"
+[table]
+players = 3
+stack = 6
+[tree]
+script = '''
+preflop { remove raise }
+flop, turn, river { checkdown }
+'''
+"#;
+        let estimate = |raw: &str| {
+            let input = crate::prepare::prepare(raw, Path::new("test.toml")).unwrap();
+            preflight(&input.lowered).unwrap()
+        };
+        let with = estimate(raw);
+        let without = estimate(&format!("{raw}[output]\naction_ev = false\n"));
+        assert!(with.tree_bytes > without.tree_bytes);
+        assert_eq!(
+            with.required_bytes - without.required_bytes,
+            with.tree_bytes - without.tree_bytes
+        );
+    }
+
+    #[test]
     fn three_player_values_refresh_only_in_final_pass_and_resume() {
         let raw = r#"schema = "solvers.nlh/v1"
 [table]
@@ -1152,7 +1155,7 @@ refresh_every = 2
 refresh_until = 2
 "#;
         let input = crate::prepare::prepare(raw, Path::new("test.toml")).unwrap();
-        let settings = input.lowered.trunk.as_ref().unwrap();
+        let settings = &input.lowered.trunk;
         let game = l0::game_from_config(raw, Path::new("test.toml")).unwrap();
         let make_tree = |phase| provider_tree(&game, settings, phase).unwrap();
         let first_tree = make_tree(TrunkCheckpointPhase::FirstPass);
@@ -1247,7 +1250,6 @@ refresh_until = 2
                 .flatten()
                 .map(|(z, g)| (*z, g.as_ref()))
                 .collect(),
-            runout: None,
             low_spr_levels: cards.low_spr_levels,
         };
         let source =
@@ -1265,7 +1267,6 @@ refresh_until = 2
                 state.postflop(),
                 &boards,
                 (options.l1_eval_control, options.l1_eval_regression),
-                (l1::BucketSource::relative_reach(&source), None, None),
             )
             .unwrap()
         };

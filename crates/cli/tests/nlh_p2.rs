@@ -1,10 +1,10 @@
-//! M6 CLI acceptance. Production solves are explicit release acceptance because
-//! a cold EHS² table build exceeds the ordinary workspace-test time budget.
+//! Preflop CLI validation and the saved run lifecycle.
 #![cfg(feature = "p2")]
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::time::Instant;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -32,19 +32,76 @@ fn json(args: &[&str]) -> serde_json::Value {
 }
 
 #[test]
-fn tree_depth_spot_error_is_an_input_exit() {
+fn wrapped_spot_error_is_an_input_exit() {
     let error = anyhow::Error::new(spot::SpotError::new(
         spot::Code::NLH003,
-        "tree",
-        "exceeds the P2 traversal depth limit",
+        "solver",
+        "invalid setting",
     ))
-    .context("preparing multiway tree");
+    .context("validating input");
     assert_eq!(cli::error_exit_code(&error), 2);
 }
 
 #[test]
+fn inspect_evaluation_overrides_require_the_root_ev_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let solution = dir.path().join(runfiles::RUN_SOLUTION_FILE);
+    common::write_uniform_trunk_solution(&solution, common::PREFLOP);
+    for (view, node, flag, value, message) in [
+        (
+            "strategy",
+            "root",
+            "--seed",
+            "7",
+            "NLH003: --seed requires trunk --view ev",
+        ),
+        (
+            "strategy",
+            "root",
+            "--eval-boards",
+            "2",
+            "NLH003: --eval-boards requires trunk --view ev",
+        ),
+        (
+            "ev",
+            "f",
+            "--seed",
+            "7",
+            "NLH003: trunk EV evaluation is available only at the root",
+        ),
+    ] {
+        let output = cli(&[
+            "inspect",
+            text(&solution),
+            "--view",
+            view,
+            "--node",
+            node,
+            flag,
+            value,
+        ]);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{stderr}");
+        assert!(stderr.contains(message), "{stderr}");
+    }
+}
+
+#[test]
+fn evaluate_directory_uses_the_checkpoint_even_with_an_unreadable_solution() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(runfiles::RUN_SOLUTION_FILE), b"unreadable").unwrap();
+
+    let output = cli(&["evaluate", text(dir.path())]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let missing_checkpoint = std::fs::File::open(dir.path().join(runfiles::RUN_CHECKPOINT_FILE))
+        .unwrap_err()
+        .to_string();
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains(&missing_checkpoint), "{stderr}");
+}
+
+#[test]
 fn p2_validation_effective_resources_types_and_preflight_before_directory() {
-    let started = Instant::now();
     let dir = tempfile::tempdir().unwrap();
     let config =
         root().join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_production_smoke.toml");
@@ -65,9 +122,12 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
     assert_eq!(value["ranges"][0]["combos"], 1326);
     assert_eq!(value["schema"], "solvers.nlh/v1");
     assert_eq!(value["resources"]["withinLimit"], true);
-    assert_eq!(value["ruleHitStatus"], "complete");
-    assert!(value["resources"]["solverStateBytes"].as_u64().unwrap() > 0);
-    assert_eq!(value["effectiveConfig"]["solver"]["stop"]["max_sweeps"], 1);
+    assert_eq!(value["ruleHitStatus"], "not-checked");
+    assert!(value["resources"]["requiredBytes"].as_u64().unwrap() > 0);
+    assert_eq!(
+        value["effectiveConfig"]["solver"]["stop"]["max_iterations"],
+        1
+    );
     let effective2 = dir.path().join("effective2.toml");
     let human = ok(&[
         "validate",
@@ -78,54 +138,63 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
     ]);
     assert!(String::from_utf8_lossy(&human.stdout).contains("P2 (Multiway Preflop)"));
     assert!(String::from_utf8_lossy(&human.stdout).contains("rule hits: not-checked"));
-    assert!(String::from_utf8_lossy(&human.stdout).contains("use validate --resources"));
+    assert!(
+        String::from_utf8_lossy(&human.stdout)
+            .contains("unused tree rules not checked by trunk preflight")
+    );
     assert_eq!(
         std::fs::read(&effective).unwrap(),
         std::fs::read(effective2).unwrap()
     );
     let out = dir.path().join("refused");
     let failed = cli(&["solve", text(&config), "--out", text(&out), "--memory", "1"]);
-    assert!(!failed.status.success());
+    assert_eq!(
+        failed.status.code(),
+        Some(75),
+        "{}",
+        String::from_utf8_lossy(&failed.stderr)
+    );
     assert!(!out.exists());
-    assert!(String::from_utf8_lossy(&failed.stderr).contains("NLH003"));
     let input = dir.path().join("input.toml");
     for (extra, code, key) in [
         ("solver = 2", "NLH002", "solver"),
         ("output = 2", "NLH002", "output"),
-        ("[solver]\nseed = '19'", "NLH002", "solver.seed"),
+        ("[solver]\nkind = 19", "NLH002", "solver.kind"),
         (
             "[solver.stop]\ntarget = '0.05'",
-            "NLH002",
+            "NLH003",
             "solver.stop.target",
         ),
         (
-            "[solver.abstraction.buckets]\nflop = '2'",
+            "[solver.leaves]\nboards = '2'",
             "NLH002",
-            "solver.abstraction.buckets.flop",
+            "solver.leaves.boards",
         ),
         (
             "[output]\nprobability_encoding = []",
             "NLH002",
             "output.probability_encoding",
         ),
-        ("[solver]\nseed = -1", "NLH003", "solver.seed"),
+        (
+            "[output]\naction_ev = 'false'",
+            "NLH002",
+            "output.action_ev",
+        ),
+        (
+            "[solver.stop]\nmax_iterations = 0",
+            "NLH003",
+            "solver.stop.max_iterations",
+        ),
         (
             "[solver]\nstorage = 'f32'",
             "NLH002",
             "this spot is solved by P2",
         ),
     ] {
-        let (root_keys, sections) = if extra.starts_with("[solver]\n") {
-            (
-                "",
-                extra.replacen("[solver]\n", "[solver]\nkind = 'range-vector'\n", 1),
-            )
-        } else if extra.starts_with('[') {
-            ("", format!("[solver]\nkind = 'range-vector'\n{extra}"))
-        } else if extra.starts_with("solver =") {
-            (extra, String::new())
+        let (root_keys, sections) = if extra.starts_with('[') {
+            ("", extra)
         } else {
-            (extra, "[solver]\nkind = 'range-vector'\n".to_owned())
+            (extra, "")
         };
         std::fs::write(&input, format!("schema = 'solvers.nlh/v1'\n{root_keys}\n[table]\nplayers = 3\nstack = 2\n{sections}\n")).unwrap();
         let error = cli(&["validate", text(&input)]);
@@ -133,39 +202,6 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
         assert!(!error.status.success());
         assert!(stderr.contains(code) && stderr.contains(key), "{stderr}");
     }
-    std::fs::write(&input, "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2\n[tree]\nscript = 'preflop when players == 9 { add raise [a] }'\n[solver]\nkind = 'range-vector'\n").unwrap();
-    let plain = json(&["validate", text(&input), "--format", "json"]);
-    assert_eq!(plain["ruleHitStatus"], "not-checked");
-    assert_eq!(
-        plain["warnings"],
-        serde_json::json!([
-            "unused tree rules not checked; use validate --resources to check them"
-        ])
-    );
-    let checked = json(&["validate", text(&input), "--format", "json", "--resources"]);
-    assert_eq!(checked["ruleHitStatus"], "complete");
-    assert_eq!(
-        checked["warnings"],
-        serde_json::json!(["unmatched Preflop tree rule 1"])
-    );
-    let human = ok(&["validate", text(&input), "--resources"]);
-    assert!(
-        String::from_utf8_lossy(&human.stdout).contains("warning: unmatched Preflop tree rule 1")
-    );
-    let limited = std::fs::read_to_string(&input).unwrap() + "[run]\nmemory = 1\n";
-    std::fs::write(&input, limited).unwrap();
-    let incomplete = json(&["validate", text(&input), "--format", "json", "--resources"]);
-    assert_eq!(incomplete["ruleHitStatus"], "incomplete");
-    assert_eq!(incomplete["resources"]["complete"], false);
-    assert_eq!(incomplete["warnings"], serde_json::json!([]));
-    let human = ok(&["validate", text(&input), "--resources"]);
-    let text = String::from_utf8_lossy(&human.stdout);
-    assert!(text.contains("rule hits: incomplete"));
-    assert!(!text.contains("unmatched"));
-    eprintln!(
-        "M6 validate wall time: {:.3}s",
-        started.elapsed().as_secs_f64()
-    );
 }
 
 #[test]
@@ -173,7 +209,7 @@ fn p2_rounding_warning_reaches_both_validation_formats_once() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("input.toml");
     let effective = dir.path().join("effective.toml");
-    std::fs::write(&input, "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2.0004\n[tree]\nscript = 'preflop when players == 9 { add raise [a] }'\n[solver]\nkind = 'range-vector'\n").unwrap();
+    std::fs::write(&input, "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2.0004\n[tree]\nscript = 'preflop when players == 9 { add raise [a] }'\n").unwrap();
     for resources in [false, true] {
         let mut args = vec![
             "validate",
@@ -200,11 +236,7 @@ fn p2_rounding_warning_reaches_both_validation_formats_once() {
             "{}",
             rounded[0]
         );
-        let expected = if resources {
-            "unmatched Preflop tree rule 1"
-        } else {
-            "unused tree rules not checked"
-        };
+        let expected = "unused tree rules not checked by trunk preflight";
         assert!(
             warnings
                 .iter()
@@ -236,11 +268,11 @@ fn p2_rounding_warning_reaches_both_validation_formats_once() {
 }
 
 #[test]
-#[ignore = "production EHS² cache build and repeated artifact evaluation; run explicitly with --release --ignored"]
+#[ignore = "requires prebuilt trunk tables; run explicitly with --release --ignored"]
 fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     let dir = tempfile::tempdir().unwrap();
     let config =
-        root().join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_3max_smoke.toml");
+        root().join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_production_smoke.toml");
     let run = dir.path().join("partial");
     ok(&[
         "solve",
@@ -251,23 +283,39 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
         "1",
     ]);
     let resumed = dir.path().join("resumed");
+    let rejected = cli(&[
+        "resume",
+        text(&run),
+        "--out",
+        text(&resumed),
+        "--stop-target",
+        "0.05",
+    ]);
+    let reason = String::from_utf8_lossy(&rejected.stderr);
+    assert_eq!(rejected.status.code(), Some(2), "{reason}");
+    assert!(
+        reason.contains("solver.stop.target: expected bb"),
+        "{reason}"
+    );
+    assert!(!resumed.exists());
+
     ok(&[
         "resume",
         text(&run),
         "--out",
         text(&resumed),
-        "--max-sweeps",
+        "--max-iterations",
         "3",
         "--threads",
         "1",
     ]);
-    // `solve` takes the sweep ceiling from the config; only `resume` overrides it.
+    // `solve` takes the iteration ceiling from the config; only `resume` overrides it.
     let direct_config = dir.path().join("direct.toml");
     let fixture = std::fs::read_to_string(&config).unwrap();
-    assert!(fixture.contains("max_sweeps = 2"));
+    assert!(fixture.contains("max_iterations = 1"));
     std::fs::write(
         &direct_config,
-        fixture.replace("max_sweeps = 2", "max_sweeps = 3"),
+        fixture.replace("max_iterations = 1", "max_iterations = 3"),
     )
     .unwrap();
     let direct = dir.path().join("direct");
@@ -281,7 +329,7 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     ]);
     let sol = resumed.join("solution.mwsol");
     let direct_sol = direct.join("solution.mwsol");
-    for view in ["summary", "strategy", "range", "ev", "tree", "actions"] {
+    for view in ["strategy", "range", "ev", "tree", "actions"] {
         assert_eq!(
             ok(&["export", text(&sol), view]).stdout,
             ok(&["export", text(&direct_sol), view]).stdout,
@@ -290,35 +338,30 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     }
     let compare = json(&["compare", text(&sol), text(&sol)]);
     assert!(compare.is_object());
+    let summary = |path: &Path| {
+        let mut value = json(&["export", text(path), "summary"]);
+        assert!(value.as_object_mut().unwrap().remove("wall_secs").is_some());
+        assert!(
+            value["trunk"]["evaluation"]
+                .as_object_mut()
+                .unwrap()
+                .remove("seconds")
+                .is_some()
+        );
+        value
+    };
+    assert_eq!(summary(&sol), summary(&direct_sol));
     let evaluated = json(&[
         "evaluate",
-        text(&sol),
-        "--samples",
-        "8",
+        text(&resumed),
+        "--eval-boards",
+        "2",
         "--seed",
         "7",
-        "--br-traversals",
-        "1",
     ]);
-    assert_eq!(evaluated["samples"], 8);
-    for command in ["evaluate", "inspect"] {
-        let rejected = cli(&[command, text(&sol), "--eval-boards", "2"]);
-        assert_eq!(rejected.status.code(), Some(2));
-        assert!(rejected.stdout.is_empty());
-    }
-    let ev = json(&[
-        "inspect",
-        text(&sol),
-        "--node",
-        "1",
-        "--view",
-        "ev",
-        "--samples",
-        "8",
-        "--seed",
-        "9",
-    ]);
-    assert!(ev["evaluation"].is_object());
+    assert!(evaluated["nash_conv"].is_number());
+    let inspected = json(&["inspect", text(&sol), "--node", "root", "--view", "ev"]);
+    assert!(inspected["stored_evaluation"].is_object());
     let manifest = json(&["status", text(&resumed), "--format", "json"]);
     assert!(manifest.to_string().contains("mw-preflop"));
     ok(&["runs", "ls", text(dir.path()), "--format", "json"]);
@@ -334,9 +377,49 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     let effective = std::fs::read_to_string(resumed.join("run.toml")).unwrap();
     let artifact = mw_preflop::mwsol::MwSolReader::open(&sol).unwrap();
     assert_eq!(artifact.metadata().config_toml, effective);
-    let checkpoint = mw_preflop::checkpoint::MultiwayCheckpoint::load_unchecked(
-        &resumed.join("checkpoint.mwckpt"),
-    )
-    .unwrap();
-    assert_eq!(checkpoint.config_toml.as_deref(), Some(effective.as_str()));
+    let (checkpoint, _) =
+        mw_preflop::checkpoint::TrunkCheckpoint::open(&resumed.join("checkpoint.mwckpt")).unwrap();
+    assert_eq!(checkpoint.config_toml, effective);
+}
+
+#[test]
+fn removed_and_unknown_solver_kinds_explain_the_replacement() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("input.toml");
+    let removed = "range-vector and single-hand were removed; omit solver.kind or set it to trunk, and re-solve";
+    for (kind, message) in [
+        ("range-vector", removed),
+        ("single-hand", removed),
+        ("unknown", "expected trunk"),
+    ] {
+        std::fs::write(&input, format!("schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2\n[solver]\nkind = '{kind}'\n")).unwrap();
+        let failed = cli(&["validate", text(&input)]);
+        let stderr = String::from_utf8_lossy(&failed.stderr);
+        assert_eq!(failed.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains(&format!("NLH003: solver.kind: {message}")),
+            "{kind}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn removed_method_flags_are_unknown_arguments() {
+    for (command, flag) in [
+        ("resume", "--max-sweeps"),
+        ("resume", "--evaluation-samples"),
+        ("resume", "--evaluation-cadence"),
+        ("inspect", "--samples"),
+        ("inspect", "--br-traversals"),
+        ("evaluate", "--samples"),
+        ("evaluate", "--br-traversals"),
+    ] {
+        let failed = cli(&[command, "nonexistent", flag, "2"]);
+        let stderr = String::from_utf8_lossy(&failed.stderr);
+        assert_eq!(failed.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains(&format!("unexpected argument '{flag}'")),
+            "{command}: {stderr}"
+        );
+    }
 }

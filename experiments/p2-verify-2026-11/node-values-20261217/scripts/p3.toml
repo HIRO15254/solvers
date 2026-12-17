@@ -1,0 +1,24 @@
+schema = "solvers.nlh/v1"
+
+[table]
+players = 3
+stack = 12
+bb_ante = 1
+
+[tree]
+script = '''
+preflop { replace raise [2.2bb, a] }
+preflop when aggressions >= 2 { replace raise [a] }
+flop, turn, river when players >= 2 { checkdown }
+'''
+
+[solver]
+kind = "trunk"
+bunching = false
+
+[solver.stop]
+max_iterations = 20
+check_every = 10
+
+[run]
+threads = 4

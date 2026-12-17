@@ -165,24 +165,11 @@ fn help_surfaces_only_supported_commands_and_options() {
     let resume = String::from_utf8(cli(&["resume", "--help"]).stdout).unwrap();
     assert!(resume.contains(".ckpt"), "{resume}");
     assert!(!resume.contains(".mwckpt"), "{resume}");
-    for flag in [
-        "--max-iterations",
-        "--max-sweeps",
-        "--stop-target",
-        "--evaluation-samples",
-        "--evaluation-cadence",
-    ] {
+    for flag in ["--max-iterations", "--stop-target"] {
         assert!(!resume.contains(flag), "{resume}");
     }
     let inspect = String::from_utf8(cli(&["inspect", "--help"]).stdout).unwrap();
-    for flag in [
-        "--node",
-        "--view",
-        "--actor",
-        "--samples",
-        "--seed",
-        "--br-traversals",
-    ] {
+    for flag in ["--node", "--view", "--actor", "--seed", "--eval-boards"] {
         assert!(!inspect.contains(flag), "{inspect}");
     }
     let config = String::from_utf8(cli(&["config", "new", "--help"]).stdout).unwrap();

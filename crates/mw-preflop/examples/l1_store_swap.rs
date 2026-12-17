@@ -61,20 +61,11 @@ fn main() -> Result<()> {
     let config = config.context("--config")?;
     let game = l0::game_from_config(&std::fs::read_to_string(&config)?, &config)?;
     let tree = Tree::build_with(&game, l0::FlopValues::JOINT)?;
-    let counts = &game.config().abstraction;
     let abstraction = Ehs2Abstraction::load_or_build(
-        Ehs2Params {
-            flop_buckets: u32::from(counts.flop_buckets),
-            turn_buckets: u32::from(counts.turn_buckets),
-            river_buckets: u32::from(counts.river_buckets),
-        },
+        Ehs2Params::STANDARD,
         &[Street::Flop, Street::Turn, Street::River],
         Some(ehs2.as_deref().context("--ehs2-cache")?),
     );
-    let refined = l1::Refined {
-        base: &abstraction,
-        refinement: l1::Refinement::NONE,
-    };
     let strength = relative.as_ref().map(|(_, _, path)| {
         Ehs2Abstraction::load_or_build(
             Ehs2Params {
@@ -100,19 +91,15 @@ fn main() -> Result<()> {
                 counts: [*n; 3],
                 levels: *levels,
                 prior: relative_prior,
-                prior_fraction: 0.0,
                 reach: l1::RelativeReach::default(),
-                refinement: l1::Refinement::NONE,
                 flops: flop_groups.as_ref(),
                 hand: hand.unwrap_or_default(),
                 runout: l1::Runout::default(),
                 opponent_levels: [false; 3],
-                // Rows are copied by position: the population does not move them.
-                population: l1::Population::default(),
             });
     let buckets: &dyn l1::BucketSource = match &relative_source {
         Some(source) => source,
-        None => &refined,
+        None => &abstraction,
     };
     let read = |path: Option<PathBuf>, name: &str| -> Result<l1::Strategies> {
         let path = path.context(name.to_owned())?;

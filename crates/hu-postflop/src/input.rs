@@ -360,22 +360,14 @@ impl Settings {
                 "stop",
                 "parallel",
             ],
-            &[
-                "kind",
-                "seed",
-                "opponent_exploration",
-                "batch_sweeps",
-                "abstraction",
-                "discount",
-                "pruning",
-            ],
+            &["kind", "bunching", "leaves", "values"],
         )?;
         keys(
             spot,
             output,
             "output",
             &["solution_streets"],
-            &["probability_encoding"],
+            &["probability_encoding", "action_ev"],
         )?;
         if let Some(t) = section(solver, "stop", "solver.stop")? {
             keys(
@@ -383,13 +375,7 @@ impl Settings {
                 t,
                 "solver.stop",
                 &["target", "max_iterations", "check_every"],
-                &[
-                    "max_sweeps",
-                    "check_every_sweeps",
-                    "confirmations",
-                    "evaluation_samples",
-                    "deviator_traversals",
-                ],
+                &[],
             )?;
         }
         if let Some(t) = section(solver, "parallel", "solver.parallel")? {
@@ -780,5 +766,34 @@ fn position_text(text: &str) -> &'static str {
         "UTG2" => "UTG2",
         "" => "",
         _ => unreachable!("Spot IR has a canonical position"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn preflop_only_keys_get_the_other_product_error() {
+        let base = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 2\nstack = 100\n[spot]\nline = 'BTN r2.5, BB c'\nboard = 'Ks 7h 2d'\n[ranges]\nBTN = 'AA'\nBB = 'QQ'\n";
+        for (section, key) in [
+            ("[solver]\nbunching = false", "solver.bunching"),
+            ("[solver.leaves]", "solver.leaves"),
+            ("[solver.values]", "solver.values"),
+            ("[output]\naction_ev = false", "output.action_ev"),
+        ] {
+            let raw = format!("{base}{section}");
+            let doc = spot::Document::parse(&raw, Path::new("input.toml")).unwrap();
+            let error = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap_err();
+            assert_eq!(
+                error,
+                SpotError::new(
+                    Code::NLH002,
+                    key,
+                    "this spot is solved by P1 (HU Postflop); this key belongs to the other product",
+                )
+            );
+        }
     }
 }

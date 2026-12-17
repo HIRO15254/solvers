@@ -193,23 +193,32 @@ fn command(solution: &Solution, current: &mut usize, line: &str, color: bool) ->
                 class_label(class),
                 range[class]
             );
-            if let Some(row) = &solution.nodes[*current].probabilities[class] {
-                for (a, p) in solution.nodes[*current].actions.iter().zip(row) {
-                    println!("  {a}: {:.2}%", p * 100.0);
+            let node = &solution.nodes[*current];
+            if let Some(row) = &node.probabilities[class] {
+                for (i, (a, p)) in node.actions.iter().zip(row).enumerate() {
+                    if let Some(values) = node.action_ev.get(&class) {
+                        println!(
+                            "  {a}: {:.2}%; EV {:.3} {}",
+                            p * 100.0,
+                            values[i],
+                            solution.ev_unit.unwrap()
+                        );
+                    } else {
+                        println!("  {a}: {:.2}%", p * 100.0);
+                    }
                 }
             } else {
                 println!("strategy: not available (unvisited)");
             }
         }
+        "ev" if !arg.is_empty() => {
+            let action = solution.action(*current, arg)?;
+            ev_grid(solution, *current, Some(action));
+        }
         "ev" => {
-            if let Some(sweeps) = solution.sweeps {
-                let counter = if solution.is_trunk {
-                    "iterations"
-                } else {
-                    "sweeps"
-                };
+            if let Some(iterations) = solution.iterations {
                 println!(
-                    "saved artifact: {counter}={sweeps}; stop={}",
+                    "saved artifact: iterations={iterations}; stop={}",
                     solution.stop_status.as_deref().unwrap_or("unknown")
                 );
             }
@@ -227,27 +236,15 @@ fn command(solution: &Solution, current: &mut usize, line: &str, color: bool) ->
                     );
                 }
                 println!("NashConv: {}", evaluation.nash_conv);
-            } else if solution.ev.is_empty() {
-                println!("EV: not available");
             } else {
-                println!(
-                    "saved root summary ({}; not per-node EV)",
-                    solution.ev_unit.unwrap_or("unknown units")
-                );
-                for e in &solution.ev {
-                    println!(
-                        "{}: profile EV {:?}; deviation {:?}; average positive regret {:.6}; strategy drift {:.6}",
-                        seat(solution, usize::from(e.seat)),
-                        e.profile_ev,
-                        e.deviation_gain_lower_bound,
-                        e.average_positive_regret,
-                        e.strategy_drift_l1
-                    );
-                }
+                println!("EV: not available");
+            }
+            if solution.ev_unit.is_some() && solution.nodes[*current].actor.is_some() {
+                ev_grid(solution, *current, None);
             }
         }
         "help" => println!(
-            "show (or empty line), go <action|index>, <index>, up, root, path, strat/mix, grid <action|index>, range [seat|position], combos <class>, ev, help, quit/exit"
+            "show (or empty line), go <action|index>, <index>, up, root, path, strat/mix, grid <action|index>, range [seat|position], combos <class>, ev [action|index], help, quit/exit"
         ),
         _ if cmd.parse::<usize>().is_ok() && arg.is_empty() => {
             let action = solution.action(*current, cmd)?;
@@ -258,6 +255,27 @@ fn command(solution: &Solution, current: &mut usize, line: &str, color: bool) ->
     }
     Ok(())
 }
+fn ev_grid(solution: &Solution, current: usize, action: Option<usize>) {
+    let node = &solution.nodes[current];
+    if node.action_ev.is_empty() {
+        println!("per-node EV: not available");
+        return;
+    }
+    let unit = solution.ev_unit.unwrap();
+    if let Some(a) = action {
+        println!("per-node EV ({unit}): {}", node.actions[a]);
+    } else {
+        println!("per-node EV ({unit}): {}", display_actor(solution, current));
+    }
+    render(|class| {
+        let value = match action {
+            Some(a) => node.action_ev.get(&class).map(|row| f64::from(row[a])),
+            None => node.ev(class),
+        };
+        value.map_or_else(|| format!("{:>8}", "--"), |v| format!("{v:>8.3}"))
+    });
+}
+
 fn render(mut cell: impl FnMut(usize) -> String) {
     const RANKS: &str = "AKQJT98765432";
     print!("    ");

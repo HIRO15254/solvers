@@ -2,8 +2,8 @@
 //!
 //! The daemon never solves anything itself (R1). Every run is a child
 //! `solvers` process writing into its own run directory, which is what keeps
-//! local and remote execution identical and keeps a 6 GiB policy arena out
-//! of the daemon's address space.
+//! local and remote execution identical and keeps solver memory out of
+//! the daemon's address space.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -40,10 +40,8 @@ struct Running {
 
 /// Runs jobs, at most `max_concurrent` at a time.
 ///
-/// The policy is FIFO with a fixed slot count. A run reserves several GiB
-/// for its policy arena, so the interesting limit is memory rather than CPU,
-/// and the operator is in a better position to know the budget than any
-/// heuristic here -- hence a flag rather than a guess.
+/// The policy is FIFO with a fixed slot count. The operator sets that count
+/// based on the memory available for concurrent solves.
 pub struct JobRunner {
     solver: PathBuf,
     cache_dir: Option<PathBuf>,

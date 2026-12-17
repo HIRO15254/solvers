@@ -244,8 +244,7 @@ mod tests {
     use super::*;
     use crate::betting::BettingMenu;
     use crate::config::{
-        AbstractionConfig, AnteConfig, BettingConfig, BlindConfig, MultiwayConfig, RuleAction,
-        RuleEffect, SeatConfig,
+        AnteConfig, BettingConfig, BlindConfig, MultiwayConfig, RuleAction, RuleEffect, SeatConfig,
     };
 
     fn rule(
@@ -284,7 +283,6 @@ mod tests {
             ante: AnteConfig::None,
             betting: BettingConfig::default(),
             forced_bets: None,
-            abstraction: AbstractionConfig::default(),
             bb_chips: 1000,
             chip_rounding: nlh::Rounding::Nearest,
         };
@@ -307,7 +305,7 @@ mod tests {
 
     #[test]
     fn flop_players_stays_fixed_after_a_flop_fold() {
-        use crate::{Action, ExternalSamplingGame};
+        use crate::Action;
         use std::path::Path;
 
         let script = "flop when flop_players == 3 { replace bet [50%] }";
@@ -324,7 +322,7 @@ mod tests {
                 .unwrap(),
         );
         let step = |state: &BettingState, predicate: fn(&Action) -> bool| {
-            let actions = game.node_actions(state);
+            let actions = game.legal_actions(state);
             let a = actions.iter().position(predicate).unwrap();
             game.next_state_with(state, &actions, a)
         };
@@ -371,7 +369,6 @@ mod tests {
             ante: AnteConfig::None,
             betting: BettingConfig::default(),
             forced_bets: None,
-            abstraction: AbstractionConfig::default(),
             bb_chips: 1000,
             chip_rounding: nlh::Rounding::Nearest,
         };

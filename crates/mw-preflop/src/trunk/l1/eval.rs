@@ -1,12 +1,11 @@
 use super::{
-    Board, RelativeReach, Strategies,
+    Board, Strategies,
     pass::{
-        CHUNK, FoldedSums, Mapping, Pass, class_values, folded_expectations, folded_seat_values,
+        CHUNK, FoldedSums, Pass, class_values, folded_expectations, folded_seat_values,
         folded_values_all, informed_best_response, inputs, relative_leaf_buckets, scratch,
         terminal_values,
     },
 };
-use crate::ExternalSamplingGame;
 use crate::trunk::{
     classes::{Classes, class},
     l0::{
@@ -60,55 +59,67 @@ pub struct Evaluation {
 
 type Slab = Vec<[f64; 169]>;
 
-fn fixed_reaches(
-    tree: &Tree,
-    model: &Model<'_>,
-    mode: RelativeReach,
-    entry: Option<&Profile>,
-    reference: Option<&Strategies>,
-) -> Result<Option<Vec<Reach>>> {
-    if matches!(mode, RelativeReach::Entry | RelativeReach::Reference) {
-        let entry = entry
-            .ok_or_else(|| anyhow::anyhow!("fixed relative reach requires an entry profile"))?;
-        entry.validate(tree)?;
-        ensure!(
-            mode != RelativeReach::Reference || reference.is_some(),
-            "reference relative reach requires a reference strategy"
-        );
-        Ok(Some(reaches(tree, entry, model)))
-    } else {
-        Ok(None)
+/// Per-decision Preflop action values in class-major order. An undefined row
+/// contains only NaNs; terminal nodes have no rows.
+#[derive(Debug)]
+pub struct ActionValues(Vec<Vec<f32>>);
+
+impl ActionValues {
+    fn new(tree: &Tree) -> Self {
+        Self(
+            tree.nodes
+                .iter()
+                .map(|node| vec![f32::NAN; 169 * node.children.len()])
+                .collect(),
+        )
+    }
+
+    pub fn row(&self, tree: &Tree, node: usize, class: usize) -> &[f32] {
+        let count = tree.nodes[node].children.len();
+        &self.0[node][class * count..(class + 1) * count]
     }
 }
 
-fn reference_rows(
-    mode: RelativeReach,
-    reference: Option<&Strategies>,
-    storage: &super::LeafStrategy,
-    subtree: &super::Subtree,
-) -> Result<Option<crate::trunk::scratch::Reused<Vec<f64>>>> {
-    if mode != RelativeReach::Reference {
-        return Ok(None);
+fn collect_action_values(
+    tree: &Tree,
+    profile: &Profile,
+    support: &[usize],
+    reach: &[Reach],
+    p: usize,
+    values: &mut Slab,
+    output: &mut ActionValues,
+) {
+    let mut mass = vec![[0.0; 169]; tree.nodes.len()];
+    for (z, node) in tree.nodes.iter().enumerate().rev() {
+        for &c in support {
+            if node.terminal.is_some() {
+                mass[z][c] = reach[z].others(tree.seats, p, c);
+            } else if node.actor == Some(p) {
+                let strategy = profile.row(tree, z, c);
+                let count = node.children.len();
+                let row = &mut output.0[z][c * count..(c + 1) * count];
+                let mut value = 0.0;
+                let mut total_mass = 0.0;
+                for (a, &child) in node.children.iter().enumerate() {
+                    let child_value = values[child][c];
+                    let child_mass = mass[child][c];
+                    value += strategy[a] * child_value;
+                    total_mass += strategy[a] * child_mass;
+                    if child_mass > 0.0 {
+                        row[a] = (child_value / child_mass) as f32;
+                    }
+                }
+                if row.iter().any(|v| !v.is_finite()) {
+                    row.fill(f32::NAN);
+                }
+                values[z][c] = value;
+                mass[z][c] = total_mass;
+            } else {
+                values[z][c] = node.children.iter().map(|&child| values[child][c]).sum();
+                mass[z][c] = node.children.iter().map(|&child| mass[child][c]).sum();
+            }
+        }
     }
-    let source = reference
-        .unwrap()
-        .leaves
-        .iter()
-        .find(|s| s.terminal == storage.terminal)
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "reference strategy has no L1 leaf at node {}",
-                storage.terminal
-            )
-        })?;
-    ensure!(
-        source.variant == storage.variant
-            && source.offsets == storage.offsets
-            && source.regrets.len() == storage.regrets.len(),
-        "reference strategy layout mismatch at node {}",
-        storage.terminal
-    );
-    Ok(Some(source.profile(subtree, true)))
 }
 
 fn aggregate(model: &Model<'_>, p: usize, values: &[f64; 169]) -> f64 {
@@ -184,7 +195,7 @@ fn backward(
         residual.abs() <= 1e-9 * (1.0 + gain.abs()),
         "L1 local gains do not telescope for seat {p}: {residual}"
     );
-    // The experimental fold_cards factors do not keep the reach normalized (see l0::evaluate).
+    // The fold_cards factors do not keep the reach normalized (see l0::evaluate).
     let tolerance = if model.evaluation_options().fold_cards {
         0.1
     } else {
@@ -223,14 +234,9 @@ fn fixed_response(tree: &Tree, model: &Model<'_>, p: usize, leaves: &Slab, actio
     aggregate(model, p, &v[0])
 }
 
-/// Class values (utility units per combo, the `leaf_diagnostic` value/mass basis)
-/// that replace one seat's L1 values at one leaf in `evaluate_with_overrides`.
-#[derive(Debug, Clone)]
-pub struct LeafOverride {
-    pub terminal: usize,
-    pub seat: usize,
-    pub values: [Option<f64>; 169],
-}
+#[derive(Debug, thiserror::Error)]
+#[error("evaluation cancelled")]
+pub(super) struct EvaluationCancelled;
 
 pub fn evaluate(
     tree: &Tree,
@@ -239,77 +245,15 @@ pub fn evaluate(
     strategies: &Strategies,
     boards: &[Board],
     (control, regression): (bool, bool),
-    (relative_reach, entry_profile, reference): (
-        RelativeReach,
-        Option<&Profile>,
-        Option<&Strategies>,
-    ),
 ) -> Result<Evaluation> {
-    evaluate_with_overrides(
-        tree,
-        profile,
-        model,
-        strategies,
-        boards,
-        control,
-        regression,
-        &[],
-        relative_reach,
-        entry_profile,
-        reference,
+    evaluate_cancel(
+        tree, profile, model, strategies, boards, control, regression, false, None,
     )
-}
-
-type OverrideMap<'a> = std::collections::BTreeMap<(usize, usize), &'a [Option<f64>; 169]>;
-
-pub(super) fn override_map<'a>(
-    tree: &Tree,
-    overrides: &'a [LeafOverride],
-) -> Result<OverrideMap<'a>> {
-    let mut replacements = std::collections::BTreeMap::new();
-    for entry in overrides {
-        let subtree = tree
-            .nodes
-            .get(entry.terminal)
-            .and_then(|n| n.terminal.as_ref())
-            .and_then(|t| t.joint());
-        ensure!(
-            subtree.is_some(),
-            "node {} is not an L1 leaf",
-            entry.terminal
-        );
-        ensure!(
-            subtree.unwrap().active.contains(&entry.seat),
-            "seat {} is not at leaf {}",
-            entry.seat,
-            entry.terminal
-        );
-        ensure!(
-            replacements
-                .insert((entry.terminal, entry.seat), &entry.values)
-                .is_none(),
-            "duplicate override for leaf {} seat {}",
-            entry.terminal,
-            entry.seat
-        );
-    }
-    Ok(replacements)
-}
-
-pub(super) fn class_mass(
-    board: &Board,
-    opponent: &[f64],
-    ones: &[Vec<f64>],
-    seat: usize,
-    scale: &[f64; NUM_COMBOS],
-    mass: &mut [f64],
-) -> [f64; 169] {
-    terminal_values(board, opponent, ones, seat, 0, mass);
-    class_values(mass, scale)
+    .map(|(evaluation, _)| evaluation)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn evaluate_with_overrides(
+pub(super) fn evaluate_cancel(
     tree: &Tree,
     profile: &Profile,
     model: &Model<'_>,
@@ -317,48 +261,9 @@ pub fn evaluate_with_overrides(
     boards: &[Board],
     control: bool,
     regression: bool,
-    overrides: &[LeafOverride],
-    relative_reach: RelativeReach,
-    entry_profile: Option<&Profile>,
-    reference: Option<&Strategies>,
-) -> Result<Evaluation> {
-    evaluate_with_overrides_cancel(
-        tree,
-        profile,
-        model,
-        strategies,
-        boards,
-        control,
-        regression,
-        overrides,
-        relative_reach,
-        entry_profile,
-        reference,
-        None,
-    )
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("evaluation cancelled")]
-pub(super) struct EvaluationCancelled;
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn evaluate_with_overrides_cancel(
-    tree: &Tree,
-    profile: &Profile,
-    model: &Model<'_>,
-    strategies: &Strategies,
-    boards: &[Board],
-    control: bool,
-    regression: bool,
-    overrides: &[LeafOverride],
-    relative_reach: RelativeReach,
-    entry_profile: Option<&Profile>,
-    reference: Option<&Strategies>,
+    action_values: bool,
     cancel: Option<&std::sync::atomic::AtomicBool>,
-) -> Result<Evaluation> {
-    let replacements = override_map(tree, overrides)?;
-    let ones = (!overrides.is_empty()).then(|| vec![vec![1.0; tree.seats]]);
+) -> Result<(Evaluation, Option<ActionValues>)> {
     ensure!(
         !regression || control,
         "regression needs the control variate"
@@ -374,16 +279,6 @@ pub(super) fn evaluate_with_overrides_cancel(
     );
     let start = Instant::now();
     let reach = reaches(tree, profile, model);
-    let fixed = fixed_reaches(tree, model, relative_reach, entry_profile, reference)?;
-    let fixed_rows: Vec<_> = strategies
-        .leaves
-        .iter()
-        .map(|storage| {
-            let z = storage.terminal;
-            let subtree = tree.nodes[z].terminal.as_ref().unwrap().joint().unwrap();
-            reference_rows(relative_reach, reference, storage, subtree)
-        })
-        .collect::<Result<_>>()?;
     // K4/T3 is computed exactly once, shared by all primary/auxiliary halves.
     let base = leaf_values(
         tree,
@@ -458,6 +353,7 @@ pub(super) fn evaluate_with_overrides_cancel(
         .collect();
     let mut seats = Vec::new();
     let mut half_best_responses = [Vec::new(), Vec::new()];
+    let mut action_values = action_values.then(|| ActionValues::new(tree));
     for (p, base) in base.into_iter().enumerate() {
         if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
             return Err(EvaluationCancelled.into());
@@ -484,19 +380,10 @@ pub(super) fn evaluate_with_overrides_cancel(
                             }
                         }
                     }
-                    return Some((
-                        z,
-                        values.clone(),
-                        values,
-                        vec![[[0.0; 169]; 2]; 4],
-                        [[0.0; 169]; 2],
-                    ));
+                    return Some((z, values.clone(), values, vec![[[0.0; 169]; 2]; 4]));
                 }
                 let rows = storage.profile(subtree, true);
                 let (opponent, own, scale) = inputs(tree, model, &reach[z], z, p);
-                let mapping_inputs = fixed.as_ref().map(|r| inputs(tree, model, &r[z], z, p));
-                let overridden = replacements.contains_key(&(z, p));
-                let mut masses = [[0.0; 169]; 2];
                 // Per half; on the heap like inputs(). moments holds the sums of
                 // checkdown, its square, and its products with the primary and
                 // auxiliary differences.
@@ -511,8 +398,6 @@ pub(super) fn evaluate_with_overrides_cancel(
                             let mut sigma = vec![[0.0; 169]; 2];
                             let mut beta = vec![[0.0; 169]; 2];
                             let mut moments = vec![[[0.0; 169]; 2]; 4];
-                            let mut masses = [[0.0; 169]; 2];
-                            let mut mass = overridden.then(|| vec![0.0; NUM_COMBOS]);
                             for (k, board) in chunk.iter().enumerate() {
                                 if cancel
                                     .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
@@ -531,16 +416,7 @@ pub(super) fn evaluate_with_overrides_cancel(
                                         own: &own,
                                         scale: &scale,
                                         auxiliary: true,
-                                        mapping: mapping_inputs.as_ref().map(
-                                            |(opponent, own, _)| Mapping {
-                                                opponent,
-                                                own,
-                                                rows: fixed_rows[index].as_ref().map(|r| &r[..]),
-                                                normalize: relative_reach
-                                                    == RelativeReach::Reference,
-                                            },
-                                        ),
-                                        own_reach_regret: false,
+                                        mapping: None,
                                     },
                                     None,
                                 );
@@ -552,19 +428,6 @@ pub(super) fn evaluate_with_overrides_cancel(
                                     [0.0; 169]
                                 };
                                 let half = (boards.len() / 2) as f64;
-                                if let Some(mass) = &mut mass {
-                                    let m = class_mass(
-                                        board,
-                                        opponent.as_slice(),
-                                        ones.as_ref().unwrap(),
-                                        p,
-                                        &scale,
-                                        mass,
-                                    );
-                                    for c in 0..169 {
-                                        masses[j % 2][c] += m[c] / half;
-                                    }
-                                }
                                 for c in 0..169 {
                                     sigma[j % 2][c] += (s[c] - checkdown[c]) / half;
                                     beta[j % 2][c] += (b[c] - checkdown[c]) / half;
@@ -580,17 +443,16 @@ pub(super) fn evaluate_with_overrides_cancel(
                                     }
                                 }
                             }
-                            (sigma, beta, moments, masses)
+                            (sigma, beta, moments)
                         })
                         .collect();
                     let mut chunks = chunks.into_iter();
-                    (sigma, beta, moments, masses) = chunks.next().unwrap();
-                    for (s, b, m, mass) in chunks {
+                    (sigma, beta, moments) = chunks.next().unwrap();
+                    for (s, b, m) in chunks {
                         for h in 0..2 {
                             for c in 0..169 {
                                 sigma[h][c] += s[h][c];
                                 beta[h][c] += b[h][c];
-                                masses[h][c] += mass[h][c];
                                 for k in 0..4 {
                                     moments[k][h][c] += m[k][h][c];
                                 }
@@ -598,18 +460,14 @@ pub(super) fn evaluate_with_overrides_cancel(
                         }
                     }
                 }
-                Some((z, sigma, beta, moments, masses))
+                Some((z, sigma, beta, moments))
             })
             .collect();
         if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
             return Err(EvaluationCancelled.into());
         }
         let n = (boards.len() / 2) as f64;
-        let mut override_masses = Vec::new();
-        for (z, s, b, m, masses) in output.into_iter().flatten() {
-            if let Some(values) = replacements.get(&(z, p)) {
-                override_masses.push((z, values, masses));
-            }
+        for (z, s, b, m) in output.into_iter().flatten() {
             for h in 0..2 {
                 if control {
                     // leaf_values left the exact checkdown value (T2) here.
@@ -634,16 +492,6 @@ pub(super) fn evaluate_with_overrides_cancel(
                 }
             }
         }
-        for (z, values, masses) in override_masses {
-            for (c, value) in values.iter().enumerate() {
-                if let Some(value) = value {
-                    for h in 0..2 {
-                        sigma[h][z][c] = value * masses[h][c];
-                        beta[h][z][c] = sigma[h][z][c];
-                    }
-                }
-            }
-        }
         if let Some(solve) = tree.solve_values() {
             let [sa, sb] = &mut sigma;
             let [ba, bb] = &mut beta;
@@ -656,7 +504,7 @@ pub(super) fn evaluate_with_overrides_cancel(
                 .map(|(a, b)| std::array::from_fn(|c| (a[c] + b[c]) * 0.5))
                 .collect::<Slab>()
         };
-        let sa = all([&sigma[0], &sigma[1]]);
+        let mut sa = all([&sigma[0], &sigma[1]]);
         let ba = all([&beta[0], &beta[1]]);
         let primary = backward(tree, profile, model, &reach, p, &sa, &sa)?;
         let auxiliary = backward(tree, profile, model, &reach, p, &sa, &ba)?;
@@ -700,16 +548,22 @@ pub(super) fn evaluate_with_overrides_cancel(
         });
         half_best_responses[0].push(a.actions);
         half_best_responses[1].push(b.actions);
+        if let Some(output) = &mut action_values {
+            collect_action_values(tree, profile, &model.support[p], &reach, p, &mut sa, output);
+        }
     }
-    Ok(Evaluation {
-        nash_conv: seats.iter().map(|s| s.gain).sum(),
-        held_nash_conv: seats.iter().map(|s| s.held_gain).sum(),
-        auxiliary_nash_conv: seats.iter().map(|s| s.auxiliary_gain).sum(),
-        auxiliary_held_nash_conv: seats.iter().map(|s| s.auxiliary_held_gain).sum(),
-        seats,
-        seconds: start.elapsed().as_secs_f64(),
-        half_best_responses,
-    })
+    Ok((
+        Evaluation {
+            nash_conv: seats.iter().map(|s| s.gain).sum(),
+            held_nash_conv: seats.iter().map(|s| s.held_gain).sum(),
+            auxiliary_nash_conv: seats.iter().map(|s| s.auxiliary_gain).sum(),
+            auxiliary_held_nash_conv: seats.iter().map(|s| s.auxiliary_held_gain).sum(),
+            seats,
+            seconds: start.elapsed().as_secs_f64(),
+            half_best_responses,
+        },
+        action_values,
+    ))
 }
 
 /// One L1 leaf's per-class values for one hero, summed over `boards`: the
@@ -736,11 +590,6 @@ pub fn leaf_diagnostic(
     strategies: &Strategies,
     boards: &[Board],
     (terminal, hero): (usize, usize),
-    (relative_reach, entry_profile, reference): (
-        RelativeReach,
-        Option<&Profile>,
-        Option<&Strategies>,
-    ),
 ) -> Result<LeafDiagnostic> {
     profile.validate(tree)?;
     let storage = strategies
@@ -752,11 +601,6 @@ pub fn leaf_diagnostic(
     let subtree = leaf.joint().unwrap();
     ensure!(subtree.active.contains(&hero), "seat {hero} is not at leaf");
     let reach = reaches(tree, profile, model);
-    let fixed = fixed_reaches(tree, model, relative_reach, entry_profile, reference)?;
-    let mapping_inputs = fixed
-        .as_ref()
-        .map(|r| inputs(tree, model, &r[terminal], terminal, hero));
-    let mapping_rows = reference_rows(relative_reach, reference, storage, subtree)?;
     let rows = storage.profile(subtree, true);
     let (opponent, own, scale) = inputs(tree, model, &reach[terminal], terminal, hero);
     let ones = vec![vec![1.0; tree.seats]];
@@ -777,13 +621,7 @@ pub fn leaf_diagnostic(
                         own: &own,
                         scale: &scale,
                         auxiliary: true,
-                        mapping: mapping_inputs.as_ref().map(|(opponent, own, _)| Mapping {
-                            opponent,
-                            own,
-                            rows: mapping_rows.as_ref().map(|r| &r[..]),
-                            normalize: relative_reach == RelativeReach::Reference,
-                        }),
-                        own_reach_regret: false,
+                        mapping: None,
                     },
                     None,
                 );
@@ -909,11 +747,6 @@ pub fn leaf_strategy(
     strategies: &Strategies,
     boards: &[Board],
     (terminal, hero): (usize, usize),
-    (relative_reach, entry_profile, reference): (
-        RelativeReach,
-        Option<&Profile>,
-        Option<&Strategies>,
-    ),
 ) -> Result<LeafStrategyDump> {
     profile.validate(tree)?;
     let storage = strategies
@@ -928,11 +761,6 @@ pub fn leaf_strategy(
     let reach = reaches(tree, profile, model);
     let rows = storage.profile(subtree, true);
     let (opponent, own, _) = inputs(tree, model, &reach[terminal], terminal, hero);
-    let fixed = fixed_reaches(tree, model, relative_reach, entry_profile, reference)?;
-    let mapping_inputs = fixed
-        .as_ref()
-        .map(|r| inputs(tree, model, &r[terminal], terminal, hero));
-    let mapping_rows = reference_rows(relative_reach, reference, storage, subtree)?;
     let nodes = &subtree.nodes;
     let width = |z: usize| 169 * nodes[z].children.len();
     // [root weight, then per node weight [169] followed by frequencies [169 * k]].
@@ -957,15 +785,6 @@ pub fn leaf_strategy(
             |mut sums, board| {
                 let mut own_slab = vec![0.0; nodes.len() * NUM_COMBOS];
                 let mut opponent_slab = vec![0.0; nodes.len() * NUM_COMBOS];
-                let mut mapping_slabs = mapping_inputs.as_ref().map(|(opponent, own, _)| {
-                    let mut own_slab = vec![0.0; nodes.len() * NUM_COMBOS];
-                    let mut opponent_slab = vec![0.0; nodes.len() * NUM_COMBOS];
-                    for &h in board.tracked(0) {
-                        own_slab[h] = own[h];
-                        opponent_slab[h] = opponent[h];
-                    }
-                    (own_slab, opponent_slab)
-                });
                 for &h in board.tracked(0) {
                     own_slab[h] = own[h];
                     opponent_slab[h] = opponent[h];
@@ -979,20 +798,14 @@ pub fn leaf_strategy(
                     let at = z * NUM_COMBOS;
                     let street = n.street.index() - 1;
                     let map: &[u32] = if let Some(strength) = &board.relative {
-                        let (mapping_own, mapping_opponent) = mapping_slabs
-                            .as_ref()
-                            .map_or((&own_slab, &opponent_slab), |(own, opponent)| {
-                                (own, opponent)
-                            });
                         let (slab, other) = if mine {
-                            (mapping_own, mapping_opponent)
+                            (&own_slab, &opponent_slab)
                         } else {
-                            (mapping_opponent, mapping_own)
+                            (&opponent_slab, &own_slab)
                         };
                         // The actor's and the opponent's reach at the node.
                         relative_leaf_buckets(
                             &strength[street],
-                            subtree.flop_spr,
                             storage.variant,
                             &slab[at..at + NUM_COMBOS],
                             Some(&other[at..at + NUM_COMBOS]),
@@ -1058,29 +871,6 @@ pub fn leaf_strategy(
                             let (o, m) = (opponent_slab[at + h], own_slab[at + h]);
                             opponent_slab[to + h] = if mine { o } else { o * p };
                             own_slab[to + h] = if mine { m * p } else { m };
-                            if let Some((map_own, map_opponent)) = &mut mapping_slabs {
-                                let probability = mapping_rows
-                                    .as_ref()
-                                    .map_or(1.0, |r| r[offset + map[h] as usize * k + a]);
-                                let (o, m) = (map_opponent[at + h], map_own[at + h]);
-                                map_opponent[to + h] = if mine { o } else { o * probability };
-                                map_own[to + h] = if mine { m * probability } else { m };
-                            }
-                        }
-                        if let Some((map_own, map_opponent)) = &mut mapping_slabs
-                            && mapping_rows.is_some()
-                        {
-                            let slab = if mine { map_own } else { map_opponent };
-                            let tracked = board.tracked(street);
-                            // The mass the mapping reach entered the leaf with.
-                            let target: f64 = tracked.iter().map(|&h| slab[h]).sum();
-                            let mass: f64 = tracked.iter().map(|&h| slab[to + h]).sum();
-                            if mass > 0.0 {
-                                let scale = target / mass;
-                                for &h in tracked {
-                                    slab[to + h] *= scale;
-                                }
-                            }
                         }
                         stack.push(child);
                     }

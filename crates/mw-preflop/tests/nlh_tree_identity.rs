@@ -54,7 +54,7 @@ fn identity(raw: &str) -> (u64, String) {
     (nodes, blake3::Hash::from(hash).to_hex().to_string())
 }
 
-fn check(raw: &str, expected_nodes: u64, expected_hash: &str) {
+fn assert_normalizes_idempotently(raw: &str) {
     let doc = spot::Document::parse(raw, Path::new("fixture.toml")).unwrap();
     let effective = doc.normalize(&P2Sections).unwrap();
     assert_eq!(
@@ -64,6 +64,10 @@ fn check(raw: &str, expected_nodes: u64, expected_hash: &str) {
             .unwrap(),
         effective
     );
+}
+
+fn check(raw: &str, expected_nodes: u64, expected_hash: &str) {
+    assert_normalizes_idempotently(raw);
     let (nodes, hash) = identity(raw);
     assert_eq!(nodes, expected_nodes);
     println!("nodes={nodes} hash={hash}");
@@ -128,6 +132,7 @@ fn bench_selector() {
 #[test]
 fn full_surface_has_an_explicit_unrepresentable_first_actor_boundary() {
     let raw = include_str!("fixtures/preflop_multiway_v1_full_surface.toml");
+    assert_normalizes_idempotently(raw);
     let new = lowered(raw);
     assert_eq!(
         new.game.forced_bets.as_ref().unwrap().first_to_act.index(),
@@ -141,37 +146,8 @@ fn full_surface_has_an_explicit_unrepresentable_first_actor_boundary() {
             .to_string()
             .contains("NLH002")
     );
-    assert_eq!(new.solver.seed, 19);
-    assert_eq!(new.solver.sweep_batch, 3);
     assert_eq!(
         new.output.probability_encoding,
         mw_preflop::input::ProbabilityEncoding::F32
     );
-}
-
-#[test]
-fn fixtures_keep_the_previously_proven_full_abstraction_config() {
-    let snapshots: serde_json::Value =
-        serde_json::from_str(include_str!("fixtures/tree_abstractions.json")).unwrap();
-    let crate_directory = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for (filename, expected) in snapshots.as_object().unwrap() {
-        let path = if filename.starts_with("preflop_multiway_v1_") {
-            crate_directory.join("tests/fixtures").join(filename)
-        } else {
-            crate_directory.join("../../examples/bench").join(filename)
-        };
-        let raw = std::fs::read_to_string(&path).unwrap();
-        let expected: mw_preflop::config::AbstractionConfig =
-            serde_json::from_value(expected.clone()).unwrap();
-        assert_eq!(lowered(&raw).game.abstraction, expected, "{filename}");
-        let document = spot::Document::parse(&raw, &path).unwrap();
-        let effective = document.normalize(&P2Sections).unwrap();
-        assert_eq!(
-            spot::Document::parse(&effective, Path::new("effective.toml"))
-                .unwrap()
-                .normalize(&P2Sections)
-                .unwrap(),
-            effective
-        );
-    }
 }

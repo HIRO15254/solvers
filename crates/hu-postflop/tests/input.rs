@@ -478,9 +478,7 @@ fn dcfr_coefficients_defaults_and_explicit_values_survive_all_input_paths() {
 fn strict_sections_codes_and_other_product_diagnostics() {
     for (extra, code, other) in [
         ("[solver]\nunknown = 1", Code::NLH002, false),
-        ("[solver]\nseed = 0", Code::NLH002, true),
-        ("[solver.abstraction]\nbuckets = 128", Code::NLH002, true),
-        ("[solver.stop]\nmax_sweeps = 1", Code::NLH002, true),
+        ("[solver]\nkind = 'trunk'", Code::NLH002, true),
         ("[output]\nprobability_encoding = 'u16'", Code::NLH002, true),
         (
             "[solver.algorithm]\nschedule = 'dcfr'\nunknown = 1",

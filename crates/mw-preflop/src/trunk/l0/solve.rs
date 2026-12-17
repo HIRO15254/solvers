@@ -9,7 +9,6 @@ use super::{
     eval::{solver_reaches, update_reach},
     leaves::{K4Plan, leaf_values},
 };
-use crate::ExternalSamplingGame;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct SolveOptions {

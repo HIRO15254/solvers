@@ -1,7 +1,4 @@
-use crate::{
-    BettingState, ExternalSamplingGame, FeatureHashAbstraction, HoldemGame, SeatVec, Street,
-    betting::HandPhase,
-};
+use crate::{BettingState, HoldemGame, SeatVec, Street, betting::HandPhase};
 use anyhow::{Result, ensure};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -113,16 +110,12 @@ impl Subtree {
             && (street < Street::River || river == StreetProvider::Joint)
     }
 
-    pub(crate) fn build(
-        game: &HoldemGame<FeatureHashAbstraction>,
-        root: BettingState,
-        active: [usize; 2],
-    ) -> Result<Self> {
+    pub(crate) fn build(game: &HoldemGame, root: BettingState, active: [usize; 2]) -> Result<Self> {
         Self::build_with_streets(game, root, active, [StreetProvider::Joint; 2])
     }
 
     pub(super) fn build_with_streets(
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         root: BettingState,
         active: [usize; 2],
         street_providers: [StreetProvider; 2],
@@ -168,7 +161,7 @@ impl Subtree {
 
     fn visit(
         &mut self,
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         state: BettingState,
         parent: Option<(usize, usize)>,
     ) -> Result<usize> {
@@ -187,7 +180,7 @@ impl Subtree {
             None
         };
         let actions = if actor.is_some() {
-            game.node_actions(&state)
+            game.legal_actions(&state)
         } else {
             Vec::new()
         };
@@ -216,10 +209,7 @@ impl Subtree {
             parent,
             actor,
             street: state.street,
-            labels: actions
-                .iter()
-                .map(HoldemGame::<FeatureHashAbstraction>::action_label)
-                .collect(),
+            labels: actions.iter().map(HoldemGame::action_label).collect(),
             children: Vec::new(),
             payoffs,
         });

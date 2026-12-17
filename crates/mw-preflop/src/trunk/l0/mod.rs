@@ -30,31 +30,9 @@ pub use solve::{
 pub use tree::{DecisionExport, Node, Terminal, Tree, TreeExport};
 pub use values::{FlopProvider, FlopValues, SolveValueOptions};
 
-/// Rebuild a legacy artifact's game without loading its production abstraction.
-pub fn game_from_solution(
-    metadata: &crate::mwsol::MultiwaySolutionMetadata,
-) -> anyhow::Result<crate::HoldemGame<crate::FeatureHashAbstraction>> {
-    use crate::ExternalSamplingGame;
-    crate::prepare::require_artifact_config(&metadata.config_toml)?;
-    let game = game_from_config(&metadata.config_toml, std::path::Path::new("embedded.toml"))?;
-    anyhow::ensure!(
-        game.game_fingerprint() == metadata.game_fingerprint,
-        "solution game fingerprint mismatch"
-    );
-    Ok(game)
-}
-
-pub fn game_from_config(
-    raw: &str,
-    path: &std::path::Path,
-) -> anyhow::Result<crate::HoldemGame<crate::FeatureHashAbstraction>> {
+pub fn game_from_config(raw: &str, path: &std::path::Path) -> anyhow::Result<crate::HoldemGame> {
     let p = crate::prepare::prepare(raw, path)?;
-    let game = crate::HoldemGame::new(
-        &p.lowered.game,
-        &p.lowered.utility,
-        &p.lowered.rake,
-        crate::FeatureHashAbstraction::default(),
-    )?;
+    let game = crate::HoldemGame::new(&p.lowered.game, &p.lowered.utility, &p.lowered.rake)?;
     Ok(game)
 }
 

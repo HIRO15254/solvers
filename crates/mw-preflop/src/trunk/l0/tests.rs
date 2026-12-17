@@ -1,6 +1,6 @@
 use super::*;
 use crate::trunk::classes::{Classes, Ordering3};
-use crate::{ExternalSamplingGame, FeatureHashAbstraction, HoldemGame, SeatVec};
+use crate::{HoldemGame, SeatVec};
 use anyhow::Result;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -548,16 +548,16 @@ fn config(players: usize, rake: bool, limp: bool) -> String {
     raw
 }
 
-fn game(raw: &str) -> HoldemGame<FeatureHashAbstraction> {
+fn game(raw: &str) -> HoldemGame {
     game_from_config(raw, Path::new("unit.toml")).unwrap()
 }
 
 /// Five seats with tournament prizes, where an unopened pot may be called.
-fn icm_five() -> HoldemGame<FeatureHashAbstraction> {
+fn icm_five() -> HoldemGame {
     icm_five_paying(vec![0.5, 0.3, 0.15, 0.05, 0.0])
 }
 
-fn icm_five_paying(payouts: Vec<f64>) -> HoldemGame<FeatureHashAbstraction> {
+fn icm_five_paying(payouts: Vec<f64>) -> HoldemGame {
     let raw = config(4, false, false)
         .replace("remove call", "")
         .replace("players = 4", "players = 5")
@@ -570,7 +570,6 @@ fn icm_five_paying(payouts: Vec<f64>) -> HoldemGame<FeatureHashAbstraction> {
             payouts,
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap()
 }
@@ -874,7 +873,6 @@ fn three_handed_icm_jam_fold_matches_tuple_tree_reference() {
             payouts: vec![0.65, 0.35, 0.0],
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap();
     let tree = Tree::build(&game).unwrap();
@@ -899,7 +897,6 @@ fn heads_up_icm_and_chip_ev_solve_same_strategy() {
         &prepared.lowered.game,
         &economics::UtilityConfig::ChipEv,
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap();
     let icm = HoldemGame::new(
@@ -909,7 +906,6 @@ fn heads_up_icm_and_chip_ev_solve_same_strategy() {
             payouts: vec![1.0, 0.0],
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap();
     let chip_tree = Tree::build(&chip).unwrap();
@@ -1068,14 +1064,14 @@ fn real_deal_reference(
     tree: &Tree,
     profile: &Profile,
     responses: &[Vec<u8>],
-    game: &HoldemGame<FeatureHashAbstraction>,
+    game: &HoldemGame,
     world: &crate::SampledWorld,
 ) -> (Vec<f64>, BySeatAndCount, Vec<f64>, BySeatAndCount) {
     struct Reference<'a> {
         tree: &'a Tree,
         profile: &'a Profile,
         responses: &'a [Vec<u8>],
-        game: &'a HoldemGame<FeatureHashAbstraction>,
+        game: &'a HoldemGame,
         world: &'a crate::SampledWorld,
         values: Vec<f64>,
         by_count: Vec<Vec<f64>>,
@@ -2018,11 +2014,8 @@ fn mwsol_paged_import_without_running_solver() {
         algorithm_fingerprint: [1; 32],
         abstraction_fingerprint: [2; 32],
         configuration_fingerprint: [3; 32],
-        stop_status: "completed".into(),
+        stop_status: "max-iterations".into(),
         bb_chips: 1000,
-        sweeps: 0,
-        approximate_profile: true,
-        seats: Vec::new(),
         histories: Vec::new(),
         public_states: vec![MultiwayPublicState {
             history: root.history.0,
@@ -2031,7 +2024,7 @@ fn mwsol_paged_import_without_running_solver() {
             pot_chips: 1500,
             remaining_stacks_chips: vec![2500, 1000],
             legal_actions: game
-                .node_actions(&game.root_state())
+                .legal_actions(&game.root_state())
                 .iter()
                 .map(|a| match a {
                     crate::Action::Fold => MultiwayPublicAction::Fold,
@@ -2048,18 +2041,29 @@ fn mwsol_paged_import_without_running_solver() {
                 })
                 .collect(),
         }],
-        strategy_weights: vec![MultiwayStrategyWeight { key, weight: 1.0 }],
         strategies: vec![MultiwayStrategyBlock {
             key,
             actions: root.labels.clone(),
             probabilities: vec![0.2, 0.8],
+            action_ev: Vec::new(),
         }],
     };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("small.mwsol");
-    write_mwsol_with(&path, &solution, MwsolStorage::U16).unwrap();
+    write_trunk_mwsol_with(
+        &path,
+        &solution,
+        &crate::mwsol::tests::test_trunk_metadata(0),
+        MwsolStorage::U16,
+    )
+    .unwrap();
     let mut reader = MwSolReader::open(&path).unwrap();
-    let restored = game_from_solution(reader.metadata()).unwrap();
+    let restored =
+        game_from_config(&reader.metadata().config_toml, Path::new("embedded.toml")).unwrap();
+    assert_eq!(
+        restored.game_fingerprint(),
+        reader.metadata().game_fingerprint
+    );
     assert_eq!(restored.game_fingerprint(), tree.game_fingerprint);
     let mut profile = Profile::missing(&tree);
     let page = reader.read_strategy_page(0, 1).unwrap();
@@ -2102,9 +2106,6 @@ fn mwsol_paged_import_without_running_solver() {
     }
     close(result.seats[0].defaulted_mass, defaulted / total);
     close(result.seats[1].defaulted_mass, response / total);
-    let mut wrong = reader.metadata().clone();
-    wrong.game_fingerprint[0] ^= 1;
-    assert!(game_from_solution(&wrong).is_err());
     for change in 0..3 {
         let mut block = page.strategies[0].clone();
         match change {
@@ -2144,13 +2145,7 @@ fn accepts_icm_and_rejects_postflop_and_zero_deal_and_warns_on_suits() {
         outside_field: Vec::new(),
         payouts: vec![1.0, 0.0],
     };
-    let icm_game = HoldemGame::new(
-        &prepared.lowered.game,
-        &icm,
-        &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
-    )
-    .unwrap();
+    let icm_game = HoldemGame::new(&prepared.lowered.game, &icm, &prepared.lowered.rake).unwrap();
     let icm_tree = Tree::build(&icm_game).unwrap();
     let chip_tree = Tree::build(&valid_game).unwrap();
     let icm_model = Model::new(&icm_game, &Synthetic, EvaluationOptions::default()).unwrap();
@@ -2187,7 +2182,6 @@ fn accepts_icm_and_rejects_postflop_and_zero_deal_and_warns_on_suits() {
         &config,
         &economics::UtilityConfig::ChipEv,
         &economics::RakeConfig::None,
-        FeatureHashAbstraction::default(),
     )
     .unwrap();
     assert!(
@@ -2216,7 +2210,6 @@ fn icm_folded_showdowns_match_independent_ordering_contractions() {
             payouts: vec![0.55, 0.3, 0.15, 0.0],
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap();
     let tree = Tree::build(&game).unwrap();
@@ -3267,7 +3260,6 @@ fn fold_cards_leave_heads_up_unchanged_and_solve_three_players() {
             payouts: vec![0.65, 0.35],
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap();
     let tree = Tree::build(&prizes).unwrap();
@@ -3287,7 +3279,7 @@ fn fold_cards_leave_heads_up_unchanged_and_solve_three_players() {
 /// Three seats with tournament prizes that all decide, with every hand or with the same
 /// partial range. The stacks differ, so a folded seat's prize depends on which of the other
 /// two wins.
-fn prizes_three(partial: bool) -> HoldemGame<FeatureHashAbstraction> {
+fn prizes_three(partial: bool) -> HoldemGame {
     let raw = fold_cards_config(partial)
         .replace("BTN = 10\nSB = 10\nBB = 10", "BTN = 14\nSB = 6\nBB = 10");
     let prepared = crate::prepare::prepare(&raw, Path::new("unit.toml")).unwrap();
@@ -3298,7 +3290,6 @@ fn prizes_three(partial: bool) -> HoldemGame<FeatureHashAbstraction> {
             payouts: vec![0.5, 0.3, 0.2],
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap()
 }

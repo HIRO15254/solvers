@@ -53,9 +53,8 @@ struct Cli {
     cache_dir: Option<PathBuf>,
     /// How many runs may execute at once.
     ///
-    /// One by default: a Multiway Preflop run commits a policy arena of
-    /// several GiB before its first sweep, so the binding limit is memory,
-    /// and only the operator knows the budget.
+    /// One by default. Increase this only if the machine has enough memory
+    /// for multiple solves at once.
     #[arg(long, default_value_t = 1)]
     max_concurrent: usize,
     /// Bearer token clients must present. Falls back to `SOLVERSD_TOKEN`,

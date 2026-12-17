@@ -8,7 +8,7 @@ use crate::trunk::{
     },
     tables::HuShowdownTable,
 };
-use crate::{ExternalSamplingGame, FeatureHashAbstraction, HoldemGame, Street};
+use crate::{HoldemGame, Street};
 use anyhow::Result;
 use nlh::{Card, NUM_COMBOS};
 use rand::{Rng, SeedableRng};
@@ -63,7 +63,7 @@ pub(super) fn config(players: usize, checkdown: bool) -> String {
     raw
 }
 
-pub(super) fn game(raw: &str) -> HoldemGame<FeatureHashAbstraction> {
+pub(super) fn game(raw: &str) -> HoldemGame {
     l0::game_from_config(raw, Path::new("unit.toml")).unwrap()
 }
 pub(super) fn fixed(s: &str) -> [Card; 5] {
@@ -106,7 +106,6 @@ fn icm_folded_batch_matches_each_seat() {
             payouts: vec![1.0, 0.6, 0.3, 0.0],
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap();
     let tree = Tree::build_with(&game, FlopValues::JOINT).unwrap();
@@ -198,7 +197,6 @@ fn icm_folded_values_match_pairwise_strategy_enumeration() {
             payouts: vec![1.0, 0.5, 0.0],
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap();
     let tree = Tree::build_with(&game, FlopValues::JOINT).unwrap();
@@ -252,7 +250,6 @@ fn icm_folded_values_match_pairwise_strategy_enumeration() {
             scale: &scale,
             auxiliary: false,
             mapping: None,
-            own_reach_regret: false,
         },
         None,
     );
@@ -281,14 +278,11 @@ fn icm_folded_values_match_pairwise_strategy_enumeration() {
         counts: [8; 3],
         levels: 2,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::default(),
         runout: Runout::default(),
         opponent_levels: [true; 3],
-        population: Population::Public,
     };
     let mut relative_strategies = Strategies::new(&tree, &source);
     let relative_storage = relative_strategies
@@ -337,10 +331,8 @@ fn icm_folded_values_match_pairwise_strategy_enumeration() {
         mapping: Some(Mapping {
             opponent: &opponent,
             own: &own,
-            rows: Some(&relative_rows),
-            normalize: false,
+            rows: &relative_rows,
         }),
-        own_reach_regret: false,
     };
     scratch.pass_for_payoff(&pass, hero);
     let mapped = relative_board
@@ -407,18 +399,14 @@ fn joint_streets_preserve_training_bits() {
     );
 }
 
-fn flop_state(
-    game: &HoldemGame<FeatureHashAbstraction>,
-    tree: &Tree,
-    mut z: usize,
-) -> crate::BettingState {
+fn flop_state(game: &HoldemGame, tree: &Tree, mut z: usize) -> crate::BettingState {
     let mut path = Vec::new();
     while let Some((parent, action)) = tree.nodes[z].parent {
         path.push(action);
         z = parent;
     }
     path.into_iter().rev().fold(game.root_state(), |state, a| {
-        game.next_state_with(&state, &game.node_actions(&state), a)
+        game.next_state_with(&state, &game.legal_actions(&state), a)
     })
 }
 
@@ -557,7 +545,6 @@ fn checkdown_boundary(cut: Street, rule: &str) {
                                 scale,
                                 auxiliary: true,
                                 mapping: None,
-                                own_reach_regret: false,
                             },
                             training.then_some((&mut increments, &mut sums, 1.0)),
                         );
@@ -619,17 +606,7 @@ fn checkdown_boundary(cut: Street, rule: &str) {
             .joint()
             .unwrap();
         let hero = at.active[0];
-        let mapping = (RelativeReach::Current, None, None);
-        let actual = leaf_strategy(
-            &tree,
-            &profile,
-            &model,
-            &storage,
-            &boards,
-            (z, hero),
-            mapping,
-        )
-        .unwrap();
+        let actual = leaf_strategy(&tree, &profile, &model, &storage, &boards, (z, hero)).unwrap();
         let expected = leaf_strategy(
             &reference,
             &reference_profile,
@@ -637,7 +614,6 @@ fn checkdown_boundary(cut: Street, rule: &str) {
             &reference_storage,
             &boards,
             (z, hero),
-            mapping,
         )
         .unwrap();
         assert_bits(&actual.root, &expected.root);
@@ -1010,7 +986,6 @@ fn vector_matches_pairwise_values_responses_and_regrets() {
                     scale: &scale,
                     auxiliary: true,
                     mapping: None,
-                    own_reach_regret: false,
                 },
                 Some((&mut inc, &mut sums, 1.0)),
             );
@@ -1118,7 +1093,6 @@ fn check_only_matches_showdown_and_training_matches_evaluation() {
                 scale: &scale,
                 auxiliary: true,
                 mapping: None,
-                own_reach_regret: false,
             },
             None,
         );
@@ -1149,94 +1123,11 @@ fn check_only_matches_showdown_and_training_matches_evaluation() {
                 scale: &scale,
                 auxiliary: false,
                 mapping: None,
-                own_reach_regret: false,
             },
             Some((&mut inc, &mut sums, 1.0)),
         );
         assert_eq!(training, class_values(&scratch.values, &scale));
     }
-}
-
-#[test]
-fn own_reach_regret_weights_bucket_members_by_their_own_reach() {
-    let g = game(&config(2, false));
-    let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let m = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let reach = reaches(&t, &Profile::uniform(&t), &m);
-    let strategies = Strategies::new(&t, &Buckets);
-    let storage = &strategies.leaves[0];
-    let z = storage.terminal;
-    let subtree = t.nodes[z].terminal.as_ref().unwrap().joint().unwrap();
-    // Uniform rows keep every member of a bucket at the same own reach below the root.
-    let rows = storage.profile(subtree, false);
-    let board = Board::new(fixed("Ah Kd 2c 3s 7h"), &Buckets);
-    let hero = subtree.active[0];
-    let (opponent, own, scale) = inputs(&t, &m, &reach[z], z, hero);
-    let increments = |own: &[f64; NUM_COMBOS], scale: &[f64; NUM_COMBOS], weighted: bool| {
-        let mut inc = vec![0.0; rows.len()];
-        let mut sums = inc.clone();
-        Scratch::default().pass(
-            &Pass {
-                tree: subtree,
-                storage,
-                rows: &rows,
-                board: &board,
-                hero,
-                opponent: &opponent,
-                own,
-                scale,
-                auxiliary: false,
-                mapping: None,
-                own_reach_regret: weighted,
-            },
-            Some((&mut inc, &mut sums, 1.0)),
-        );
-        inc
-    };
-    let uniform = Box::new([0.25; NUM_COMBOS]);
-    assert_eq!(
-        increments(&uniform, &scale, true),
-        increments(&uniform, &scale, false)
-    );
-    // Only one class reaches the leaf: its bucket learns from it alone, scaled
-    // to the bucket's live combos, and the other buckets keep plain regret.
-    let reached = (0..169)
-        .find(|&c| own[Classes::get().representative(c)] > 0.0)
-        .unwrap();
-    let mut single = Box::new([0.0; NUM_COMBOS]);
-    let mut only = Box::new([0.0; NUM_COMBOS]);
-    for h in 0..NUM_COMBOS {
-        if class(h) == reached {
-            single[h] = own[h];
-            only[h] = scale[h];
-        }
-    }
-    let weighted = increments(&single, &scale, true);
-    let plain = increments(&single, &scale, false);
-    let members = increments(&single, &only, false);
-    let mut checked = 0;
-    for (node, n) in subtree.nodes.iter().enumerate() {
-        if n.actor != Some(0) {
-            continue;
-        }
-        let k = n.children.len();
-        let map = &board.buckets[n.street.index() - 1];
-        for b in 0..Buckets.count(n.street) {
-            let live = board.sorted.iter().filter(|&&h| map[h] as usize == b);
-            let count = live.clone().count() as f64;
-            let reaching = live.filter(|&&h| class(h) == reached).count() as f64;
-            let row = storage.offsets[node] + b * k;
-            for a in row..row + k {
-                if reaching > 0.0 {
-                    close(weighted[a], members[a] * count / reaching);
-                    checked += 1;
-                } else {
-                    assert_eq!(weighted[a], plain[a]);
-                }
-            }
-        }
-    }
-    assert!(checked > 0);
 }
 
 #[test]
@@ -1269,16 +1160,7 @@ fn evaluator_matches_training_leaf_values_with_folded_seat_masses() {
         }
         let board = fixed("As 4d 5h 6c 7s");
         let boards = [Board::new(board, &Buckets), Board::new(board, &Buckets)];
-        let evaluation = evaluate(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &boards,
-            (false, false),
-            (RelativeReach::Current, None, None),
-        )
-        .unwrap();
+        let evaluation = evaluate(&t, &profile, &m, &strategies, &boards, (false, false)).unwrap();
         let mut leaves = leaf_values(
             &t,
             &m,
@@ -1312,7 +1194,6 @@ fn evaluator_matches_training_leaf_values_with_folded_seat_masses() {
                         scale: &scale,
                         auxiliary: false,
                         mapping: None,
-                        own_reach_regret: false,
                     },
                     Some((&mut increments, &mut sums, 1.0)),
                 );
@@ -1337,7 +1218,7 @@ fn evaluator_matches_training_leaf_values_with_folded_seat_masses() {
     }
 }
 
-fn override_fixture(tree: &Tree) -> (Profile, Strategies, Vec<Board>) {
+fn nonuniform_evaluation_fixture(tree: &Tree) -> (Profile, Strategies, Vec<Board>) {
     let mut document = Profile::uniform(tree).export(tree);
     let mut rng = ChaCha8Rng::seed_from_u64(81);
     for node in &mut document.nodes {
@@ -1363,291 +1244,225 @@ fn override_fixture(tree: &Tree) -> (Profile, Strategies, Vec<Board>) {
 }
 
 #[test]
-fn override_with_own_class_values_reproduces_evaluation() {
-    for players in [2, 3] {
-        let g = game(&config(players, false));
-        let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-        let m = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-        let (profile, strategies, boards) = override_fixture(&t);
-        let expected = evaluate(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &boards,
-            (false, false),
-            (RelativeReach::Current, None, None),
-        )
-        .unwrap();
-        let mut overrides = Vec::new();
-        for storage in &strategies.leaves {
-            let terminal = storage.terminal;
-            for &seat in &t.nodes[terminal].terminal.as_ref().unwrap().active {
-                let d = leaf_diagnostic(
-                    &t,
-                    &profile,
-                    &m,
-                    &strategies,
-                    &boards,
-                    (terminal, seat),
-                    (RelativeReach::Current, None, None),
-                )
-                .unwrap();
-                overrides.push(LeafOverride {
-                    terminal,
-                    seat,
-                    values: std::array::from_fn(|c| {
-                        (d.mass[c] > 0.0).then(|| d.profile[c] / d.mass[c])
-                    }),
-                });
-            }
-        }
-        let actual = evaluate_with_overrides(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &boards,
-            false,
-            false,
-            &overrides,
-            RelativeReach::Current,
-            None,
-            None,
-        )
-        .unwrap();
-        for (a, e) in actual.seats.iter().zip(&expected.seats) {
-            assert!((a.value - e.value).abs() < 1e-9);
-            assert!((a.best_response - e.best_response).abs() < 1e-9);
-            assert!((a.gain - e.gain).abs() < 1e-9);
-        }
-        assert!((actual.nash_conv - expected.nash_conv).abs() < 1e-9);
-    }
-}
-
-#[test]
-fn override_is_linear_in_leaf_values() {
-    let g = game(&config(3, false));
-    let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let m = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let (profile, strategies, boards) = override_fixture(&t);
-    let terminal = strategies.leaves[0].terminal;
-    let active = &t.nodes[terminal].terminal.as_ref().unwrap().active;
-    let seat = active[0];
-    let d = leaf_diagnostic(
-        &t,
+fn action_values_without_postflop_match_l0_profile_values() {
+    let g = game(&config(3, true));
+    let tree = Tree::build_with(&g, FlopValues::CHECKDOWN).unwrap();
+    let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
+    let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
+    let reach = reaches(&tree, &profile, &model);
+    let (_, values) = super::eval::evaluate_cancel(
+        &tree,
         &profile,
-        &m,
+        &model,
         &strategies,
         &boards,
-        (terminal, seat),
-        (RelativeReach::Current, None, None),
+        false,
+        false,
+        true,
+        None,
     )
     .unwrap();
-    let values = std::array::from_fn(|c| (d.mass[c] > 0.0).then(|| d.profile[c] / d.mass[c]));
-    let value = |values| {
-        evaluate_with_overrides(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &boards,
-            true,
-            true,
-            &[LeafOverride {
-                terminal,
-                seat,
-                values,
-            }],
-            RelativeReach::Current,
-            None,
-            None,
-        )
-        .unwrap()
-        .seats[seat]
-            .value
-    };
-    let e = value(values);
-    let shifted = value(values.map(|v| v.map(|v| v + 0.5)));
-    let one = value([Some(1.0); 169]);
-    let zero = value([Some(0.0); 169]);
-    assert!(((shifted - e) - 0.5 * (one - zero)).abs() < 1e-9);
-    assert!(one - zero > 0.0);
-    let inactive = (0..t.seats).find(|p| !active.contains(p)).unwrap();
-    assert!(
-        evaluate_with_overrides(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &boards,
-            true,
-            true,
-            &[LeafOverride {
-                terminal,
-                seat: inactive,
-                values
-            }],
-            RelativeReach::Current,
-            None,
-            None,
-        )
-        .is_err()
-    );
-}
+    let values = values.unwrap();
 
-fn train_override_fixture(tree: &Tree) -> (usize, usize, LeafOverride) {
-    for (parent, node) in tree.nodes.iter().enumerate() {
-        if let Some(seat) = node.actor {
-            for (action, &terminal) in node.children.iter().enumerate() {
-                if tree.nodes[terminal]
-                    .terminal
-                    .as_ref()
-                    .is_some_and(|t| t.joint().is_some() && t.active.contains(&seat))
-                {
-                    return (
-                        parent,
-                        action,
-                        LeafOverride {
-                            terminal,
-                            seat,
-                            values: [Some(50.0); 169],
-                        },
-                    );
+    for p in 0..tree.seats {
+        let v = l0::profile_values(&tree, &profile, &model, &reach, p, &[]).unwrap();
+        for (z, node) in tree
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.actor == Some(p))
+        {
+            for c in 0..169 {
+                let row = values.row(&tree, z, c);
+                if !model.support[p].contains(&c) {
+                    assert!(row.iter().all(|v| v.is_nan()));
+                    continue;
+                }
+                let mass = (0..tree.seats)
+                    .filter(|&j| j != p)
+                    .map(|j| reach[z].mass(j, c))
+                    .product::<f64>();
+                for (&value, &child) in row.iter().zip(&node.children) {
+                    // Compare after the required f32 rounding.
+                    near(f64::from(value), f64::from((v[child][c] / mass) as f32));
                 }
             }
         }
     }
-    panic!("fixture has no direct L1 decision");
 }
 
 #[test]
-fn train_override_steers_the_trunk_toward_the_overridden_leaf() {
-    let g = game(&config(2, false));
-    let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let (parent, action, replacement) = train_override_fixture(&tree);
-    let seat = replacement.seat;
-    let solution = solve(
+fn bunching_action_values_preserve_the_chip_ev_cost_of_folding() {
+    let raw = config(3, true);
+    let g = game(&format!(
+        "{}{}",
+        &raw[..raw.find("[ranges]").unwrap()],
+        &raw[raw.find("[tree]").unwrap()..]
+    ));
+    let tree = Tree::build_with(&g, FlopValues::CHECKDOWN).unwrap();
+    let model = Model::new(&g, &Disjoint, fold_cards()).unwrap();
+    let (profile, strategies, boards) = folding_fixture(&tree);
+    let (_, values) = super::eval::evaluate_cancel(
         &tree,
+        &profile,
         &model,
-        &Buckets,
-        Options {
-            trunk: SolveOptions {
-                iterations: 100,
-                eval_every: 0,
-                ..Default::default()
-            },
-            l1_boards: 2,
-            l1_train_overrides: &[replacement],
-            ..Default::default()
-        },
-        |_| {},
+        &strategies,
+        &boards,
+        false,
+        false,
+        true,
+        None,
     )
     .unwrap();
-    let reach = reaches(&tree, &solution.average, &model);
-    let mut checked = 0;
-    for &c in &model.support[seat] {
-        if reach[parent].pi(seat, c) > 0.0 {
-            assert!(solution.average.row(&tree, parent, c)[action] >= 0.95);
-            checked += 1;
+    let values = values.unwrap();
+    let mut checked_paid_fold = false;
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let Some(a) = node.labels.iter().position(|label| label == "fold") else {
+            continue;
+        };
+        let p = node.actor.unwrap();
+        let mut child = node.children[a];
+        while tree.nodes[child].terminal.is_none() {
+            child = tree.nodes[child].children[0];
+        }
+        let seat = &tree.nodes[child]
+            .terminal
+            .as_ref()
+            .unwrap()
+            .state
+            .seats
+            .as_slice()[p];
+        let cost = -(seat.total_committed().raw() as f64) / 1000.0;
+        for &c in &model.support[p] {
+            near(f64::from(values.row(&tree, z, c)[a]), cost);
+            checked_paid_fold |= cost < 0.0;
         }
     }
-    assert!(checked > 0);
+    assert!(checked_paid_fold);
 }
 
 #[test]
-fn train_override_checkpoint_matches_evaluation_with_the_same_override() {
+fn action_values_with_postflop_reconstruct_profile_ev_without_changing_metrics() {
     let g = game(&config(2, false));
     let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
     let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let (_, _, replacement) = train_override_fixture(&tree);
-    let overrides = [replacement];
-    let options = Options {
-        trunk: SolveOptions {
-            iterations: 2,
-            eval_every: 2,
-            ..Default::default()
-        },
-        l1_boards: 2,
-        l1_eval_boards: 4,
-        l1_train_overrides: &overrides,
-        ..Default::default()
-    };
-    let solution = solve(&tree, &model, &Buckets, options, |_| {}).unwrap();
-    let boards = evaluation_boards(&Buckets, &options);
-    let evaluation = evaluate_with_overrides(
+    let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
+    let (mut with_values, values) = super::eval::evaluate_cancel(
         &tree,
-        &solution.average,
+        &profile,
         &model,
-        &solution.postflop,
+        &strategies,
         &boards,
-        options.l1_eval_control,
-        options.l1_eval_regression,
-        &overrides,
-        RelativeReach::Current,
-        None,
+        true,
+        true,
+        true,
         None,
     )
     .unwrap();
+    let mut without_values =
+        evaluate(&tree, &profile, &model, &strategies, &boards, (true, true)).unwrap();
+    assert!(!strategies.leaves.is_empty());
+    let values = values.unwrap();
+    let p = tree.nodes[0].actor.unwrap();
+    let reach = reaches(&tree, &profile, &model);
+    let mut value = 0.0;
+    let mut rounding = 0.0;
+    for &c in &model.support[p] {
+        let weight = Classes::get().n(c) as f64 * model.weights[p][c] / model.normalizers[p]
+            * reach[0].others(tree.seats, p, c);
+        for (&probability, &ev) in profile.row(&tree, 0, c).iter().zip(values.row(&tree, 0, c)) {
+            let ev = f64::from(ev);
+            value += weight * probability * ev;
+            rounding += weight * probability * ev.abs() * f64::from(f32::EPSILON) / 2.0;
+        }
+    }
+    let expected = with_values.seats[p].value;
     assert!(
-        (solution.checkpoints.last().unwrap().evaluation.nash_conv - evaluation.nash_conv).abs()
-            < 1e-9
+        (value - expected).abs() <= 1e-9 * expected.abs() + rounding,
+        "{value} != {expected}"
+    );
+    with_values.seconds = 0.0;
+    without_values.seconds = 0.0;
+    assert_eq!(
+        serde_json::to_string(&with_values).unwrap(),
+        serde_json::to_string(&without_values).unwrap()
+    );
+    assert_eq!(
+        with_values.half_best_responses,
+        without_values.half_best_responses
     );
 }
 
+/// The experimental per-node tool (`node_ev_cards`) values a leaf with one
+/// `leaf_diagnostic` per seat and runs L0's backward pass. Without the control
+/// variate the evaluator's leaf estimate is the same board mean, so the stored
+/// values must equal that route's.
 #[test]
-fn train_override_is_part_of_the_state_identity() {
-    let g = game(&config(2, false));
-    let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let (_, _, replacement) = train_override_fixture(&tree);
-    let overrides = [replacement];
-    let options = Options {
-        trunk: SolveOptions {
-            iterations: 1,
-            eval_every: 0,
-            ..Default::default()
-        },
-        l1_boards: 2,
-        l1_train_overrides: &overrides,
-        ..Default::default()
-    };
-    let mut bytes = Vec::new();
-    solve(&tree, &model, &Buckets, options, |p| {
-        if p.finished {
-            p.write_state(&mut bytes).unwrap();
+fn action_values_with_postflop_match_the_leaf_diagnostic_route() {
+    for players in [2, 3] {
+        let g = game(&config(players, false));
+        let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
+        let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
+        let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
+        assert!(!strategies.leaves.is_empty());
+        let reach = reaches(&tree, &profile, &model);
+        let (_, values) = super::eval::evaluate_cancel(
+            &tree,
+            &profile,
+            &model,
+            &strategies,
+            &boards,
+            false,
+            false,
+            true,
+            None,
+        )
+        .unwrap();
+        let values = values.unwrap();
+        for p in 0..tree.seats {
+            let leaves: Vec<(usize, [f64; 169])> = strategies
+                .leaves
+                .iter()
+                .map(|storage| storage.terminal)
+                .filter(|&z| {
+                    let leaf = tree.nodes[z].terminal.as_ref().unwrap();
+                    leaf.joint().unwrap().active.contains(&p)
+                })
+                .map(|z| {
+                    let d = leaf_diagnostic(&tree, &profile, &model, &strategies, &boards, (z, p))
+                        .unwrap();
+                    (
+                        z,
+                        std::array::from_fn(|c| d.profile[c] / boards.len() as f64),
+                    )
+                })
+                .collect();
+            assert!(!leaves.is_empty());
+            let v = l0::profile_values(&tree, &profile, &model, &reach, p, &leaves).unwrap();
+            for (z, node) in tree
+                .nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| n.actor == Some(p))
+            {
+                for &c in &model.support[p] {
+                    let mass = (0..tree.seats)
+                        .filter(|&j| j != p)
+                        .map(|j| reach[z].mass(j, c))
+                        .product::<f64>();
+                    for (&value, &child) in values.row(&tree, z, c).iter().zip(&node.children) {
+                        // The two routes add the boards in different orders; allow one f32 step.
+                        let expected = v[child][c] / mass;
+                        assert!(
+                            (f64::from(value) - expected).abs()
+                                <= f64::from(f32::EPSILON) * expected.abs().max(1.0),
+                            "{players} players, node {z}, class {c}: {value} != {expected}"
+                        );
+                    }
+                }
+            }
         }
-    })
-    .unwrap();
-    let mut changed = overrides.clone();
-    changed[0].values[0] = Some(51.0);
-    let changed_options = Options {
-        l1_train_overrides: &changed,
-        ..options
-    };
-    assert!(
-        read_state(
-            &tree,
-            &model,
-            &Buckets,
-            changed_options,
-            &mut bytes.as_slice()
-        )
-        .is_err()
-    );
-    let state = read_state(&tree, &model, &Buckets, options, &mut bytes.as_slice()).unwrap();
-    assert!(
-        solve_with_state(
-            &tree,
-            &model,
-            &Buckets,
-            changed_options,
-            Some(state),
-            |_| Ok(())
-        )
-        .is_err()
-    );
+    }
 }
 
 #[test]
@@ -1689,16 +1504,7 @@ fn control_variate_with_check_only_postflop_reproduces_l0_checkdown() {
             &m,
         )
         .unwrap();
-        let observed = evaluate(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &boards,
-            (true, false),
-            (RelativeReach::Current, None, None),
-        )
-        .unwrap();
+        let observed = evaluate(&t, &profile, &m, &strategies, &boards, (true, false)).unwrap();
         for (o, e) in observed.seats.iter().zip(&expected.seats) {
             close(o.value, e.value);
             close(o.value_a, e.value);
@@ -1707,28 +1513,10 @@ fn control_variate_with_check_only_postflop_reproduces_l0_checkdown() {
             close(o.held_gain, e.gain);
         }
         close(observed.nash_conv, expected.nash_conv);
-        let plain = evaluate(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &boards,
-            (false, false),
-            (RelativeReach::Current, None, None),
-        )
-        .unwrap();
+        let plain = evaluate(&t, &profile, &m, &strategies, &boards, (false, false)).unwrap();
         // With check-only play L1 equals the checkdown on every board, so any
         // fitted coefficient leaves the exact baseline.
-        let fitted = evaluate(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &boards,
-            (true, true),
-            (RelativeReach::Current, None, None),
-        )
-        .unwrap();
+        let fitted = evaluate(&t, &profile, &m, &strategies, &boards, (true, true)).unwrap();
         close(fitted.nash_conv, expected.nash_conv);
         assert!((plain.nash_conv - expected.nash_conv).abs() > 1e-6);
     }
@@ -1997,10 +1785,17 @@ fn stratified_boards_cover_turns_and_rivers_uniformly() {
     assert_ne!(a[0].cards, b[0].cards);
 }
 
+fn parse_weighted_fixed_flops(text: &str) -> anyhow::Result<super::cards::WeightedFixedFlops> {
+    match FixedFlops::parse(text)? {
+        FixedFlops::Weighted(flops) => Ok(flops),
+        FixedFlops::RoundRobin(_) => anyhow::bail!("expected weighted flops"),
+    }
+}
+
 #[test]
-fn weighted_flop_subset_sampling_matches_weights_and_covers_runouts() {
-    use super::cards::subset_boards_into;
-    let subset = WeightedFlopSubset::parse("Ks 7h 2d 2\nAh Ac 3d 5\n8c 8d 8h 3").unwrap();
+fn weighted_fixed_flops_sampling_matches_weights_and_covers_runouts() {
+    use super::cards::weighted_runouts_into;
+    let subset = parse_weighted_fixed_flops("Ks 7h 2d 2\nAh Ac 3d 5\n8c 8d 8h 3").unwrap();
     let flops = [
         fixed("Ks 7h 2d 4c 5c")[..3].try_into().unwrap(),
         fixed("Ah Ac 3d 4c 5c")[..3].try_into().unwrap(),
@@ -2008,7 +1803,7 @@ fn weighted_flop_subset_sampling_matches_weights_and_covers_runouts() {
     ]
     .map(canonical_flop);
     let mut boards = Vec::new();
-    subset_boards_into(&Buckets, &subset, 7, 13, 10, &mut boards);
+    weighted_runouts_into(&Buckets, &subset, 7, 13, 10, &mut boards);
     let mut counts = [0; 3];
     for board in &boards {
         let flop = canonical_flop(board.cards[..3].try_into().unwrap());
@@ -2037,96 +1832,10 @@ fn weighted_flop_subset_sampling_matches_weights_and_covers_runouts() {
         seen.insert((board[3].index(), board[4].index()));
     }
     assert_eq!(seen.len(), 49 * 48);
-    let options = Options {
-        l1_eval_boards: 4,
-        l1_flop_subset: Some(&subset),
-        ..Options::default()
-    };
-    let subset_eval = evaluation_boards(&Buckets, &options);
-    let full_eval = evaluation_boards(
-        &Buckets,
-        &Options {
-            l1_flop_subset: None,
-            ..options
-        },
-    );
-    for (a, b) in subset_eval.iter().zip(full_eval) {
-        assert_eq!(a.cards, b.cards);
-    }
 }
 
 #[test]
-fn flop_subset_spr_routing_preserves_standard_boards() {
-    use super::solve::TrainingBoards;
-    let subset = WeightedFlopSubset::parse("Ks 7h 2d 2\nAh Ac 3d 5").unwrap();
-    let options = Options {
-        l1_boards: 8,
-        l1_seed: 17,
-        l1_flop_subset: Some(&subset),
-        l1_flop_subset_max_spr: Some(2.5),
-        ..Options::default()
-    };
-    for sampling in [Sampling::Random, Sampling::Stratified] {
-        let options = Options {
-            l1_sampling: sampling,
-            ..options
-        };
-        let mut routed = TrainingBoards::new(options, [2.5, 2.500001].into_iter());
-        routed.prepare(&Buckets, options, None, 13);
-        let plain = Options {
-            l1_flop_subset: None,
-            l1_flop_subset_max_spr: None,
-            ..options
-        };
-        let mut standard = TrainingBoards::new(plain, [2.500001].into_iter());
-        standard.prepare(&Buckets, plain, None, 13);
-        assert_eq!(routed.for_spr(2.500001).len(), 8);
-        for (a, b) in routed
-            .for_spr(2.500001)
-            .iter()
-            .zip(standard.for_spr(2.500001))
-        {
-            assert_eq!(a.cards, b.cards);
-        }
-        let flops = ["Ks 7h 2d 4c 5c", "Ah Ac 3d 4c 5c"]
-            .map(|s| canonical_flop(fixed(s)[..3].try_into().unwrap()));
-        assert_eq!(routed.for_spr(2.5).len(), 8);
-        for board in routed.for_spr(2.5) {
-            assert!(flops.contains(&canonical_flop(board.cards[..3].try_into().unwrap())));
-        }
-        // Fixed-profile weighted flops use the identical routing and runouts.
-        let fixed = FixedFlops::parse("Ks 7h 2d 2\nAh Ac 3d 5").unwrap();
-        let fixed_options = Options {
-            l1_flop_subset: None,
-            ..options
-        };
-        let mut fixed_boards = TrainingBoards::new(fixed_options, [2.5, 2.500001].into_iter());
-        fixed_boards.prepare(&Buckets, fixed_options, Some(&fixed), 13);
-        for spr in [2.5, 2.500001] {
-            for (a, b) in routed.for_spr(spr).iter().zip(fixed_boards.for_spr(spr)) {
-                assert_eq!(a.cards, b.cards);
-            }
-        }
-        let mut high_only = TrainingBoards::new(options, [2.500001].into_iter());
-        high_only.prepare(&Buckets, options, None, 13);
-        assert!(high_only.for_spr(2.5).is_empty());
-        let mut low_only = TrainingBoards::new(options, [2.5].into_iter());
-        low_only.prepare(&Buckets, options, None, 13);
-        assert!(low_only.for_spr(2.500001).is_empty());
-        let legacy = Options {
-            l1_flop_subset_max_spr: None,
-            ..options
-        };
-        let mut all_subset = TrainingBoards::new(legacy, [2.5, 100.0].into_iter());
-        all_subset.prepare(&Buckets, legacy, None, 13);
-        for (a, b) in all_subset.for_spr(100.0).iter().zip(routed.for_spr(2.5)) {
-            assert_eq!(a.cards, b.cards);
-        }
-    }
-}
-
-#[test]
-fn weighted_flop_subset_parsing_rejects_invalid_inputs() {
+fn weighted_fixed_flops_parsing_rejects_invalid_inputs() {
     for text in [
         "",
         "Ks 7h 2d",
@@ -2141,10 +1850,10 @@ fn weighted_flop_subset_parsing_rejects_invalid_inputs() {
         "Ks 7h 2d 1\n2d Ks 7h 2",
         "Ks 7h 2d 1\nKh 7s 2c 2",
     ] {
-        assert!(WeightedFlopSubset::parse(text).is_err(), "{text}");
+        assert!(parse_weighted_fixed_flops(text).is_err(), "{text}");
     }
-    let a = WeightedFlopSubset::parse("Ks 7h 2d 2").unwrap();
-    let b = WeightedFlopSubset::parse("2d Ks 7h 2.0").unwrap();
+    let a = parse_weighted_fixed_flops("Ks 7h 2d 2").unwrap();
+    let b = parse_weighted_fixed_flops("2d Ks 7h 2.0").unwrap();
     assert_eq!(a.state_identity(), b.state_identity());
     assert!(matches!(
         FixedFlops::parse("Ks 7h 2d\nAh Ac 3d").unwrap(),
@@ -2165,74 +1874,7 @@ fn weighted_flop_subset_parsing_rejects_invalid_inputs() {
 }
 
 #[test]
-fn weighted_flop_subset_state_identity_rejects_mismatch() {
-    let g = game(&config(2, false));
-    let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let storage = Strategies::new(&tree, &Buckets);
-    let subset = WeightedFlopSubset::parse("Ks 7h 2d 2\nAh Ac 3d 5").unwrap();
-    let changed = WeightedFlopSubset::parse("Ks 7h 2d 3\nAh Ac 3d 5").unwrap();
-    let other_flop = WeightedFlopSubset::parse("Ks 7h 3d 2\nAh Ac 3d 5").unwrap();
-    let options = Options {
-        l1_flop_subset: Some(&subset),
-        ..Options::default()
-    };
-    let identity = super::state::identity(&tree, &model, &Buckets, options, &storage).unwrap();
-    let threshold_identity = super::state::identity(
-        &tree,
-        &model,
-        &Buckets,
-        Options {
-            l1_flop_subset_max_spr: Some(2.5),
-            ..options
-        },
-        &storage,
-    )
-    .unwrap();
-    assert_ne!(identity, threshold_identity);
-    let other_threshold_identity = super::state::identity(
-        &tree,
-        &model,
-        &Buckets,
-        Options {
-            l1_flop_subset_max_spr: Some(3.0),
-            ..options
-        },
-        &storage,
-    )
-    .unwrap();
-    assert_ne!(threshold_identity, other_threshold_identity);
-    // Loading checks identity before arrays. A real-format state header is
-    // enough to exercise rejection without training or writing large arrays.
-    let mut header = Vec::new();
-    header.extend_from_slice(b"P2L1STA1");
-    header.extend_from_slice(&1_u32.to_le_bytes());
-    header.extend_from_slice(&tree.game_fingerprint);
-    header.extend_from_slice(&identity);
-    for l1_flop_subset in [None, Some(&changed), Some(&other_flop)] {
-        let changed_options = Options {
-            l1_flop_subset,
-            ..options
-        };
-        let error = read_state(&tree, &model, &Buckets, changed_options, &mut &header[..])
-            .err()
-            .unwrap();
-        assert!(error.to_string().contains("identity mismatch"));
-    }
-    let full_identity =
-        super::state::identity(&tree, &model, &Buckets, Options::default(), &storage).unwrap();
-    header[44..76].copy_from_slice(&full_identity);
-    assert!(
-        read_state(&tree, &model, &Buckets, options, &mut &header[..])
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("identity mismatch")
-    );
-}
-
-#[test]
-fn weighted_flop_subset_requires_one_representative_per_group() {
+fn weighted_fixed_flops_requires_one_representative_per_group() {
     let mut text = String::new();
     for (board, _) in nlh::iso::canonical_flops() {
         let flop = &board.flop;
@@ -2246,12 +1888,12 @@ fn weighted_flop_subset_requires_one_representative_per_group() {
         ));
     }
     let groups = FlopClusters::parse(&text).unwrap();
-    WeightedFlopSubset::parse("Ks 7h 2d 2\nAh Ac 3d 5")
+    parse_weighted_fixed_flops("Ks 7h 2d 2\nAh Ac 3d 5")
         .unwrap()
         .validate_groups(&groups)
         .unwrap();
     assert!(
-        WeightedFlopSubset::parse("Ks 7h 2d 2")
+        parse_weighted_fixed_flops("Ks 7h 2d 2")
             .unwrap()
             .validate_groups(&groups)
             .unwrap_err()
@@ -2259,7 +1901,7 @@ fn weighted_flop_subset_requires_one_representative_per_group() {
             .contains("no representative of group 1")
     );
     assert!(
-        WeightedFlopSubset::parse("Ks 7h 2d 2\nQc Jh 3d 1\nAh Ac 3d 5")
+        parse_weighted_fixed_flops("Ks 7h 2d 2\nQc Jh 3d 1\nAh Ac 3d 5")
             .unwrap()
             .validate_groups(&groups)
             .unwrap_err()
@@ -2338,26 +1980,8 @@ fn regression_control_matches_per_board_reference() {
             }
         }
         let sample = boards(&Buckets, b"regression", 5, None, 12, Sampling::Random);
-        let evaluation = evaluate(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &sample,
-            (true, true),
-            (RelativeReach::Current, None, None),
-        )
-        .unwrap();
-        let unit = evaluate(
-            &t,
-            &profile,
-            &m,
-            &strategies,
-            &sample,
-            (true, false),
-            (RelativeReach::Current, None, None),
-        )
-        .unwrap();
+        let evaluation = evaluate(&t, &profile, &m, &strategies, &sample, (true, true)).unwrap();
+        let unit = evaluate(&t, &profile, &m, &strategies, &sample, (true, false)).unwrap();
         assert!(
             evaluation
                 .seats
@@ -2400,7 +2024,6 @@ fn regression_control_matches_per_board_reference() {
                             scale: &scale,
                             auxiliary: false,
                             mapping: None,
-                            own_reach_regret: false,
                         },
                         None,
                     );
@@ -2490,26 +2113,8 @@ fn average_round_trip_is_bit_identical_and_evaluates_identically() {
             ..Default::default()
         },
     );
-    let a = evaluate(
-        &tree,
-        &profile,
-        &model,
-        &original,
-        &boards,
-        (true, true),
-        (RelativeReach::Current, None, None),
-    )
-    .unwrap();
-    let b = evaluate(
-        &tree,
-        &profile,
-        &model,
-        &loaded,
-        &boards,
-        (true, true),
-        (RelativeReach::Current, None, None),
-    )
-    .unwrap();
+    let a = evaluate(&tree, &profile, &model, &original, &boards, (true, true)).unwrap();
+    let b = evaluate(&tree, &profile, &model, &loaded, &boards, (true, true)).unwrap();
     assert_eq!(a.seats, b.seats);
     for (a, b) in [
         a.nash_conv,
@@ -2756,11 +2361,9 @@ fn relative_buckets_are_reach_percentiles_of_strength_groups_crossed_with_class(
         count: 2,
         classes: 2,
         prior: 0.0,
-        prior_fraction: 0.0,
         class,
         order: vec![0, 1, 2, 3],
         groups: vec![(0, 1), (1, 2), (2, 4)],
-        low_spr: None,
         variants: Vec::new(),
         opponent: None,
     };
@@ -2804,11 +2407,9 @@ fn relative_prior_regularizes_thin_ranges_and_preserves_group_classes() {
         count: 2,
         classes: 2,
         prior: 0.0,
-        prior_fraction: 0.0,
         class,
         order: vec![0, 1, 2, 3],
         groups: vec![(0, 1), (1, 2), (2, 4)],
-        low_spr: None,
         variants: Vec::new(),
         opponent: None,
     };
@@ -2858,54 +2459,17 @@ fn relative_prior_regularizes_thin_ranges_and_preserves_group_classes() {
 }
 
 #[test]
-fn relative_prior_fraction_scales_with_the_reach_total() {
-    use super::cards::Strength;
-    let mut strength = Strength {
-        count: 4,
-        classes: 1,
-        prior: 0.0,
-        prior_fraction: 1.0,
-        class: vec![0; NUM_COMBOS],
-        order: vec![0, 1, 2, 3],
-        groups: vec![(0, 1), (1, 2), (2, 3), (3, 4)],
-        low_spr: None,
-        variants: Vec::new(),
-        opponent: None,
-    };
-    let buckets = |strength: &Strength, scale: f64| {
-        let mut reach = [0.0; NUM_COMBOS];
-        reach[3] = scale;
-        let mut out = [u32::MAX; NUM_COMBOS];
-        super::pass::relative_buckets(strength, &reach, &mut out);
-        out[..4].to_vec()
-    };
-    // Mass s/4 per combo plus s on the strongest: midpoints 1/16, 3/16, 5/16, 11/16.
-    assert_eq!(buckets(&strength, 1.0), [0, 0, 1, 2]);
-    assert_eq!(buckets(&strength, 1e6), [0, 0, 1, 2]);
-    // The same mass in combos only matches at the scale it was sized for.
-    strength.prior_fraction = 0.0;
-    strength.prior = 1.0;
-    assert_eq!(buckets(&strength, 1.0), [0, 0, 1, 2]);
-    assert_eq!(buckets(&strength, 1e6), [0, 0, 0, 2]);
-    strength.prior = 1e6;
-    assert_eq!(buckets(&strength, 1e6), [0, 0, 1, 2]);
-}
-
-#[test]
 fn relative_mapping_matches_current_pass_bits_and_uses_separate_reaches_and_rows() {
     let source = Relative {
         strength: &Buckets,
         counts: [8; 3],
         levels: 2,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::default(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     let g = game(&config(2, false));
     let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
@@ -2946,7 +2510,6 @@ fn relative_mapping_matches_current_pass_bits_and_uses_separate_reaches_and_rows
                     scale: &scale,
                     auxiliary: true,
                     mapping: None,
-                    own_reach_regret: false,
                 };
                 // Nonzero initial updates check increments rather than just zeros.
                 let mut inc = vec![0.125; rows.len()];
@@ -2960,8 +2523,7 @@ fn relative_mapping_matches_current_pass_bits_and_uses_separate_reaches_and_rows
                 pass.mapping = Some(Mapping {
                     opponent: &opponent,
                     own: &own,
-                    rows: Some(&rows),
-                    normalize: false,
+                    rows: &rows,
                 });
                 scratch.values.fill(f64::NAN);
                 scratch.best.fill(f64::NAN);
@@ -2976,8 +2538,7 @@ fn relative_mapping_matches_current_pass_bits_and_uses_separate_reaches_and_rows
                 pass.mapping = Some(Mapping {
                     opponent: &map_opponent,
                     own: &map_own,
-                    rows: Some(&rows),
-                    normalize: false,
+                    rows: &rows,
                 });
                 scratch.pass(&pass, None);
                 assert!(
@@ -2989,39 +2550,13 @@ fn relative_mapping_matches_current_pass_bits_and_uses_separate_reaches_and_rows
                 pass.mapping = Some(Mapping {
                     opponent: &opponent,
                     own: &own,
-                    rows: Some(&average_rows),
-                    normalize: false,
+                    rows: &average_rows,
                 });
                 scratch.pass(&pass, None);
                 assert!(
                     bits(&scratch.values[..NUM_COMBOS]) != values,
                     "mapping must change values for hero {hero}, board {cards:?}"
                 );
-                pass.mapping = Some(Mapping {
-                    opponent: &opponent,
-                    own: &own,
-                    rows: None,
-                    normalize: false,
-                });
-                scratch.pass(&pass, None);
-                let entry = bits(&scratch.values[..NUM_COMBOS]);
-                let entry_map = scratch.mapped().to_vec();
-                pass.rows = &average_rows;
-                scratch.pass(&pass, None);
-                assert_eq!(scratch.mapped(), entry_map);
-                pass.rows = &rows;
-                pass.mapping = Some(Mapping {
-                    opponent: &opponent,
-                    own: &own,
-                    rows: Some(&average_rows),
-                    normalize: true,
-                });
-                scratch.pass(&pass, None);
-                assert_eq!(bits(&scratch.values[..NUM_COMBOS]), entry);
-                let reference_map = scratch.mapped().to_vec();
-                pass.rows = &average_rows;
-                scratch.pass(&pass, None);
-                assert_eq!(scratch.mapped(), reference_map);
             }
         }
     }
@@ -3029,7 +2564,7 @@ fn relative_mapping_matches_current_pass_bits_and_uses_separate_reaches_and_rows
 
 #[test]
 fn finished_iteration_state_resumes_bit_identically() {
-    check_finished_iteration_resume(&Buckets, None);
+    check_finished_iteration_resume(&Buckets);
 }
 
 #[test]
@@ -3109,9 +2644,9 @@ fn cancellation_stops_evaluation_and_saves_resumable_state() {
     let g = game(&config(2, false));
     let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
     let m = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let (profile, strategies, boards) = override_fixture(&t);
+    let (profile, strategies, boards) = nonuniform_evaluation_fixture(&t);
     let cancel = AtomicBool::new(true);
-    let err = super::eval::evaluate_with_overrides_cancel(
+    let err = super::eval::evaluate_cancel(
         &t,
         &profile,
         &m,
@@ -3119,10 +2654,7 @@ fn cancellation_stops_evaluation_and_saves_resumable_state() {
         &boards,
         false,
         false,
-        &[],
-        RelativeReach::Current,
-        None,
-        None,
+        true,
         Some(&cancel),
     )
     .err()
@@ -3164,26 +2696,20 @@ fn cancellation_stops_evaluation_and_saves_resumable_state() {
 
 #[test]
 fn relative_average_mapping_resumes_bit_identically_across_thread_counts() {
-    check_finished_iteration_resume(
-        &Relative {
-            strength: &Buckets,
-            counts: [4; 3],
-            levels: 2,
-            prior: 1.0,
-            prior_fraction: 0.0,
-            reach: RelativeReach::Average,
-            refinement: Refinement::NONE,
-            flops: None,
-            hand: HandSplit::default(),
-            runout: Runout::default(),
-            opponent_levels: [false; 3],
-            population: Population::Public,
-        },
-        None,
-    );
+    check_finished_iteration_resume(&Relative {
+        strength: &Buckets,
+        counts: [4; 3],
+        levels: 2,
+        prior: 1.0,
+        reach: RelativeReach::Average,
+        flops: None,
+        hand: HandSplit::default(),
+        runout: Runout::default(),
+        opponent_levels: [false; 3],
+    });
 }
 
-fn check_finished_iteration_resume(source: &dyn BucketSource, qre: Option<super::Qre>) {
+fn check_finished_iteration_resume(source: &dyn BucketSource) {
     let g = game(&config(2, false));
     let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
     let m = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
@@ -3196,8 +2722,6 @@ fn check_finished_iteration_resume(source: &dyn BucketSource, qre: Option<super:
         l1_boards: 10,
         l1_eval_boards: 10,
         l1_postflop_beta: 0.5,
-        qre,
-        l1_train_regression: qre.is_none(),
         ..Default::default()
     };
     let pool = |threads| {
@@ -3317,9 +2841,9 @@ fn check_finished_iteration_resume(source: &dyn BucketSource, qre: Option<super:
         read_state(
             &t2,
             &m2,
-            &Refined {
-                base: &Buckets,
-                refinement: Refinement::NONE
+            &Relative {
+                prior: 5.0,
+                ..table_level_cards().source(&Buckets)
             },
             options,
             &mut &bytes[..]
@@ -3335,14 +2859,11 @@ fn check_finished_iteration_resume(source: &dyn BucketSource, qre: Option<super:
                 counts: [4; 3],
                 levels: 1,
                 prior: 0.0,
-                prior_fraction: 0.0,
                 reach: RelativeReach::Current,
-                refinement: Refinement::NONE,
                 flops: None,
                 hand: HandSplit::default(),
                 runout: Runout::default(),
                 opponent_levels: [false; 3],
-                population: Population::Public,
             },
             options,
             &mut &bytes[..]
@@ -3402,21 +2923,18 @@ fn check_finished_iteration_resume(source: &dyn BucketSource, qre: Option<super:
             .contains("fingerprint")
     );
 
-    if source.relative() && source.relative_average() {
+    if source.relative() && source.relative_reach() == RelativeReach::Average {
         for (prior, reach) in [(0.0, RelativeReach::Average), (1.0, RelativeReach::Current)] {
             let changed = Relative {
                 strength: &Buckets,
                 counts: [4; 3],
                 levels: 2,
                 prior,
-                prior_fraction: 0.0,
                 reach,
-                refinement: Refinement::NONE,
                 flops: None,
                 hand: HandSplit::default(),
                 runout: Runout::default(),
                 opponent_levels: [false; 3],
-                population: Population::Public,
             };
             assert!(read_state(&t2, &m2, &changed, options, &mut &bytes[..]).is_err());
         }
@@ -3475,69 +2993,6 @@ fn check_finished_iteration_resume(source: &dyn BucketSource, qre: Option<super:
     .unwrap();
     assert_eq!(stopped.iterations, 3);
     assert!(stopped.stopped_by_stop_file);
-}
-
-#[test]
-fn fixed_relative_reaches_are_deterministic_and_uniform_reference_matches_entry() {
-    let g = game(&config(2, false));
-    let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let profile = Profile::uniform(&tree);
-    let source = Relative {
-        strength: &Buckets,
-        counts: [4; 3],
-        levels: 2,
-        prior: 10.0,
-        prior_fraction: 0.0,
-        reach: RelativeReach::Entry,
-        refinement: Refinement::NONE,
-        flops: None,
-        hand: HandSplit::default(),
-        runout: Runout::default(),
-        opponent_levels: [false; 3],
-        population: Population::Public,
-    };
-    let terminal = Strategies::new(&tree, &source).leaves[0].terminal;
-    let reference = Strategies::new_for(&tree, &source, Some(&[terminal]));
-    let run = |reach, threads| {
-        let source = Relative { reach, ..source };
-        let options = Options {
-            trunk: SolveOptions {
-                iterations: 2,
-                ..Default::default()
-            },
-            l1_boards: 2,
-            l1_relative_reference: (reach == RelativeReach::Reference).then_some(&reference),
-            ..Default::default()
-        };
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()
-            .unwrap()
-            .install(|| {
-                solve_postflop_fixed(
-                    &tree,
-                    &model,
-                    &source,
-                    &profile,
-                    options,
-                    Some(&[terminal]),
-                    None,
-                    |_, _| Ok(()),
-                )
-                .unwrap()
-            })
-    };
-    let bytes = |s: &Strategies| {
-        let mut out = Vec::new();
-        s.write_average(&tree, &mut out).unwrap();
-        out
-    };
-    let entry = bytes(&run(RelativeReach::Entry, 1));
-    assert_eq!(entry, bytes(&run(RelativeReach::Entry, 3)));
-    let reference = bytes(&run(RelativeReach::Reference, 1));
-    assert_eq!(reference, bytes(&run(RelativeReach::Reference, 3)));
-    assert_eq!(entry, reference);
 }
 
 #[test]
@@ -3813,14 +3268,11 @@ fn flop_groups_split_relative_classes_by_isomorphic_flop() {
         counts: [3; 3],
         levels: 2,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::default(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     let split = Relative {
         flops: Some(&groups),
@@ -3942,14 +3394,11 @@ fn hand_split_separates_made_hands_from_draws_within_a_class() {
         counts: [3; 3],
         levels: 1,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::default(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     let split = Relative {
         hand: HandSplit::parse("made:2,draws").unwrap(),
@@ -3990,14 +3439,11 @@ fn pairs_split_parses_and_counts_classes() {
         counts: [1; 3],
         levels: 1,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: split,
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     assert_eq!(source.hand_classes(Street::Flop), 8);
     assert_eq!(source.hand_classes(Street::Turn), 8);
@@ -4017,14 +3463,11 @@ fn pairs_class_bit_marks_pocket_pairs() {
         counts: [3; 3],
         levels: 1,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::parse("draws,pairs").unwrap(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     let cards = fixed("Kh 9h 2c 7s 3d");
     // Board stores classes only for combos live on the complete sampled runout.
@@ -4047,14 +3490,11 @@ fn pairs_change_the_relative_identity() {
         counts: [3; 3],
         levels: 1,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::default(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     let pairs = Relative {
         hand: HandSplit::parse("pairs").unwrap(),
@@ -4100,14 +3540,11 @@ fn backdoor_and_gutshot_add_flop_draw_levels_only() {
         counts: [3; 3],
         levels: 1,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::parse("draws,pairs,backdoor,gutshot").unwrap(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     assert_eq!(source.hand_classes(Street::Flop), 18);
     assert_eq!(source.hand_classes(Street::Turn), 8);
@@ -4167,14 +3604,11 @@ fn category_split_classes_combos_by_made_hand_and_draw_on_every_street() {
         counts: [1; 3],
         levels: 1,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::default(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     let split = Relative {
         hand: HandSplit::parse("category:2").unwrap(),
@@ -4223,14 +3657,11 @@ fn runout_split_classes_the_turn_and_river_card_by_its_first_matching_kind() {
         counts: [3; 3],
         levels: 1,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::default(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     let all = Relative {
         runout: Runout::parse("flush,pair,straight,over").unwrap(),
@@ -4306,14 +3737,11 @@ fn potential_split_ranks_combos_by_the_variance_of_their_next_card_strength() {
         counts: [3; 3],
         levels: 1,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::default(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     let split = Relative {
         hand: HandSplit::parse("potential:2").unwrap(),
@@ -4392,100 +3820,6 @@ fn table_level_cards() -> CardSpec {
     }
 }
 
-#[test]
-fn low_spr_mapping_matches_finer_source_and_preserves_higher_spr_bits() {
-    let spec = LowSprSpec::parse("2.5:16x4:recommended").unwrap();
-    let cards = table_level_cards();
-    let base = cards.source(&Buckets);
-    let source = LowSprCards::new(base, &spec).unwrap();
-    let (_, finer) = source.low_spr().unwrap();
-    let runout = fixed("Kh 9h 2c 7s 3d");
-    let plain = Board::new(runout, &base);
-    let refined = Board::new(runout, &source);
-    let fine = Board::new(runout, finer);
-    assert_eq!(plain.ranks, refined.ranks);
-    assert_eq!(plain.sorted, refined.sorted);
-    assert_eq!(plain.buckets, refined.buckets);
-    let reach = vec![0.01; NUM_COMBOS];
-    for s in 0..3 {
-        let mut expected = vec![u32::MAX; NUM_COMBOS];
-        let mut actual = expected.clone();
-        super::pass::relative_buckets(&fine.relative.as_ref().unwrap()[s], &reach, &mut expected);
-        super::pass::relative_leaf_buckets(
-            &refined.relative.as_ref().unwrap()[s],
-            2.5,
-            0,
-            &reach,
-            None,
-            &mut actual,
-        );
-        assert_eq!(expected, actual);
-        super::pass::relative_buckets(&plain.relative.as_ref().unwrap()[s], &reach, &mut expected);
-        super::pass::relative_leaf_buckets(
-            &refined.relative.as_ref().unwrap()[s],
-            2.500001,
-            0,
-            &reach,
-            None,
-            &mut actual,
-        );
-        assert_eq!(expected, actual);
-    }
-    assert_ne!(base.state_identity(), source.state_identity());
-    let changed = LowSprSpec::parse("2.4:16x4:recommended").unwrap();
-    assert_ne!(
-        source.state_identity(),
-        LowSprCards::new(base, &changed).unwrap().state_identity()
-    );
-}
-
-#[test]
-fn low_spr_storage_refines_only_selected_leaves_at_the_inclusive_boundary() {
-    let g = game(&config(3, false));
-    let mut tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let cards = table_level_cards();
-    let base = cards.source(&Buckets);
-    let spec = LowSprSpec::parse("2.5:32x2:recommended").unwrap();
-    let source = LowSprCards::new(base, &spec).unwrap();
-    let baseline = Strategies::new(&tree, &base);
-    assert!(baseline.leaves.len() >= 2);
-    for (i, leaf) in baseline.leaves.iter().enumerate() {
-        let subtree = tree.nodes[leaf.terminal]
-            .terminal
-            .as_mut()
-            .unwrap()
-            .joint_mut()
-            .unwrap();
-        assert!(subtree.flop_spr.is_finite() && subtree.flop_spr >= 0.0);
-        subtree.flop_spr = if i % 2 == 0 { 2.5 } else { 2.500001 };
-    }
-    let refined = Strategies::new(&tree, &source);
-    for (i, (plain, fine)) in baseline.leaves.iter().zip(&refined.leaves).enumerate() {
-        let factor = if i % 2 == 0 { 2 } else { 1 };
-        assert_eq!(fine.sums.len(), plain.sums.len() * factor);
-        assert_eq!(
-            fine.offsets,
-            plain.offsets.iter().map(|n| n * factor).collect::<Vec<_>>()
-        );
-    }
-    for invalid in [
-        "NaN:8x2:none",
-        "-1:8x2:none",
-        "2.5:0x2:none",
-        "2.5:8x0:none",
-        "2.5:8x2",
-        "2.5:4294967296x2:none",
-    ] {
-        assert!(LowSprSpec::parse(invalid).is_err(), "{invalid}");
-    }
-    let widened = LowSprSpec::parse("2.5:128x128:recommended").unwrap();
-    assert!(LowSprCards::new(base, &widened).is_ok());
-    let too_many = LowSprSpec::parse("2.5:65536x65536:none").unwrap();
-    assert!(LowSprCards::new(base, &too_many).is_err());
-}
-
-/// The bundled groups with every group id moved by `shift` (mod 49), so every
-/// flop is in another group than in the bundled ones.
 fn moved_groups(shift: u16) -> FlopClusters {
     let text: String = RECOMMENDED_FLOP_GROUPS
         .lines()
@@ -4520,21 +3854,21 @@ fn per_leaf_cards_train_and_evaluate_a_leaf_like_its_own_whole_tree_mapping() {
         ..Default::default()
     };
     let cards = table_level_cards();
-    let base = cards.source(&Buckets);
-    let runout = Runout::parse("flush,pair,straight,over").unwrap();
+    let base = Relative {
+        runout: Runout::parse("flush,pair,straight,over").unwrap(),
+        ..cards.source(&Buckets)
+    };
     // Lower and higher group ids than the bundled ones on most flops: the
     // class shift of a board takes both signs.
     for shift in [7, 42] {
         let moved = moved_groups(shift);
         let own = Relative {
             flops: Some(&moved),
-            runout,
             ..base
         };
         let z = Strategies::new(&t, &base).leaves[0].terminal;
         let spec = LeafCardSpec {
             flops: vec![(z, Some(&moved))],
-            runout: Some((runout, usize::MAX)),
             low_spr_levels: None,
         };
         let source = LeafCards::new(&t, base, &spec).unwrap();
@@ -4566,102 +3900,19 @@ fn per_leaf_cards_train_and_evaluate_a_leaf_like_its_own_whole_tree_mapping() {
         };
         let (per_leaf_boards, whole_boards) = (boards(&source), boards(&own));
         for &hero in &t.nodes[z].terminal.as_ref().unwrap().active {
-            let x = leaf_strategy(
-                &t,
-                &profile,
-                &m,
-                &per_leaf,
-                &per_leaf_boards,
-                (z, hero),
-                (RelativeReach::Current, None, None),
-            )
-            .unwrap();
-            let y = leaf_strategy(
-                &t,
-                &profile,
-                &m,
-                &whole,
-                &whole_boards,
-                (z, hero),
-                (RelativeReach::Current, None, None),
-            )
-            .unwrap();
+            let x =
+                leaf_strategy(&t, &profile, &m, &per_leaf, &per_leaf_boards, (z, hero)).unwrap();
+            let y = leaf_strategy(&t, &profile, &m, &whole, &whole_boards, (z, hero)).unwrap();
             assert_eq!(
                 serde_json::to_string(&x).unwrap(),
                 serde_json::to_string(&y).unwrap()
             );
-            let x = leaf_diagnostic(
-                &t,
-                &profile,
-                &m,
-                &per_leaf,
-                &per_leaf_boards,
-                (z, hero),
-                (RelativeReach::Current, None, None),
-            )
-            .unwrap();
-            let y = leaf_diagnostic(
-                &t,
-                &profile,
-                &m,
-                &whole,
-                &whole_boards,
-                (z, hero),
-                (RelativeReach::Current, None, None),
-            )
-            .unwrap();
+            let x =
+                leaf_diagnostic(&t, &profile, &m, &per_leaf, &per_leaf_boards, (z, hero)).unwrap();
+            let y = leaf_diagnostic(&t, &profile, &m, &whole, &whole_boards, (z, hero)).unwrap();
             assert_eq!((x.profile, x.best), (y.profile, y.best));
         }
     }
-}
-
-#[test]
-fn per_leaf_runout_split_follows_the_slot_limit_at_the_inclusive_boundary() {
-    let g = game(&config(3, false));
-    let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let cards = table_level_cards();
-    let base = cards.source(&Buckets);
-    let runout = Runout::parse("flush,pair").unwrap();
-    let plain = Strategies::new(&t, &base);
-    let split = Strategies::new(&t, &Relative { runout, ..base });
-    let limit = split.leaves[0].sums.len();
-    assert!(limit > plain.leaves[0].sums.len());
-    let mapping = |max_slots| {
-        let spec = LeafCardSpec {
-            flops: Vec::new(),
-            runout: Some((runout, max_slots)),
-            low_spr_levels: None,
-        };
-        LeafCards::new(&t, base, &spec).unwrap()
-    };
-    let (inside, outside) = (mapping(limit), mapping(limit - 1));
-    for (source, max_slots) in [(&inside, limit), (&outside, limit - 1)] {
-        let storage = Strategies::new(&t, source);
-        let mut splits = 0;
-        for ((leaf, p), s) in storage.leaves.iter().zip(&plain.leaves).zip(&split.leaves) {
-            let expected = if s.sums.len() <= max_slots { s } else { p };
-            assert_eq!(leaf.offsets, expected.offsets, "leaf {}", leaf.terminal);
-            assert_eq!(leaf.sums.len(), expected.sums.len());
-            splits += usize::from(s.sums.len() <= max_slots);
-        }
-        assert_eq!(source.changed_leaves(), (0, splits, 0));
-    }
-    assert!(inside.leaf_variant(split.leaves[0].terminal) > 0);
-    assert_eq!(outside.leaf_variant(split.leaves[0].terminal), 0);
-    assert_ne!(inside.state_identity(), outside.state_identity());
-    // The base must not split already, and a split needs kinds.
-    let doubled = LeafCardSpec {
-        flops: Vec::new(),
-        runout: Some((runout, limit)),
-        low_spr_levels: None,
-    };
-    assert!(LeafCards::new(&t, Relative { runout, ..base }, &doubled).is_err());
-    let empty = LeafCardSpec {
-        flops: Vec::new(),
-        runout: Some((Runout::default(), limit)),
-        low_spr_levels: None,
-    };
-    assert!(LeafCards::new(&t, base, &empty).is_err());
 }
 
 #[test]
@@ -4697,7 +3948,6 @@ fn low_spr_levels_train_and_evaluate_a_leaf_like_its_own_whole_tree_mapping() {
     let z = plain.leaves[0].terminal;
     let rule = |buckets, levels| LeafCardSpec {
         flops: Vec::new(),
-        runout: None,
         low_spr_levels: Some(LowSprLevels {
             max_spr: spr(z),
             buckets,
@@ -4726,7 +3976,7 @@ fn low_spr_levels_train_and_evaluate_a_leaf_like_its_own_whole_tree_mapping() {
             assert_eq!(leaf.sums.len(), if low { f } else { p }.sums.len());
             changed += usize::from(low);
         }
-        assert_eq!(source.changed_leaves(), (0, 0, changed));
+        assert_eq!(source.changed_leaves(), (0, changed));
         let solve = |source: &dyn BucketSource| {
             solve_postflop_fixed(
                 &t,
@@ -4754,50 +4004,17 @@ fn low_spr_levels_train_and_evaluate_a_leaf_like_its_own_whole_tree_mapping() {
         };
         let (per_leaf_boards, whole_boards) = (boards(&source), boards(&whole));
         for &hero in &t.nodes[z].terminal.as_ref().unwrap().active {
-            let x = leaf_strategy(
-                &t,
-                &profile,
-                &m,
-                &per_leaf,
-                &per_leaf_boards,
-                (z, hero),
-                (RelativeReach::Current, None, None),
-            )
-            .unwrap();
-            let y = leaf_strategy(
-                &t,
-                &profile,
-                &m,
-                &whole_tree,
-                &whole_boards,
-                (z, hero),
-                (RelativeReach::Current, None, None),
-            )
-            .unwrap();
+            let x =
+                leaf_strategy(&t, &profile, &m, &per_leaf, &per_leaf_boards, (z, hero)).unwrap();
+            let y = leaf_strategy(&t, &profile, &m, &whole_tree, &whole_boards, (z, hero)).unwrap();
             assert_eq!(
                 serde_json::to_string(&x).unwrap(),
                 serde_json::to_string(&y).unwrap()
             );
-            let x = leaf_diagnostic(
-                &t,
-                &profile,
-                &m,
-                &per_leaf,
-                &per_leaf_boards,
-                (z, hero),
-                (RelativeReach::Current, None, None),
-            )
-            .unwrap();
-            let y = leaf_diagnostic(
-                &t,
-                &profile,
-                &m,
-                &whole_tree,
-                &whole_boards,
-                (z, hero),
-                (RelativeReach::Current, None, None),
-            )
-            .unwrap();
+            let x =
+                leaf_diagnostic(&t, &profile, &m, &per_leaf, &per_leaf_boards, (z, hero)).unwrap();
+            let y =
+                leaf_diagnostic(&t, &profile, &m, &whole_tree, &whole_boards, (z, hero)).unwrap();
             assert_eq!((x.profile, x.best), (y.profile, y.best));
         }
     }
@@ -4827,89 +4044,6 @@ fn low_spr_levels_train_and_evaluate_a_leaf_like_its_own_whole_tree_mapping() {
 }
 
 #[test]
-fn late_training_boards_start_at_their_first_iteration() {
-    let late = Options {
-        l1_boards_late: Some(LateBoards::parse("128:1001").unwrap()),
-        ..Default::default()
-    };
-    assert_eq!(late.training_boards(1000), late.l1_boards);
-    assert_eq!(late.training_boards(1001), 128);
-    assert_eq!(late.training_boards(2000), 128);
-    let plain = Options::default();
-    assert_eq!(plain.training_boards(5000), plain.l1_boards);
-    for bad in ["128", "0:5", "128:0", "x:5", "128:x", "128:5:6"] {
-        assert!(LateBoards::parse(bad).is_err(), "{bad}");
-    }
-}
-
-#[test]
-fn leaf_flop_group_rows_resolve_files_beside_the_list_and_lines_to_leaves() {
-    let dir = std::env::temp_dir().join(format!("p2-leaf-groups-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("moved.txt"), {
-        let moved = moved_groups(7);
-        let mut text = String::new();
-        for l in RECOMMENDED_FLOP_GROUPS
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-        {
-            let parts: Vec<&str> = l.split_whitespace().collect();
-            let flop: Vec<Card> = parts[..3].iter().map(|c| c.parse().unwrap()).collect();
-            text += &format!(
-                "{} {} {} {}\n",
-                parts[0],
-                parts[1],
-                parts[2],
-                moved.group(&flop)
-            );
-        }
-        text
-    })
-    .unwrap();
-    let rows = parse_leaf_flop_groups(
-        "a/b moved.txt\n\n  c/d none\ne/f recommended:flop\ng/h moved.txt:flop\n",
-        &dir,
-    )
-    .unwrap();
-    let names: Vec<&str> = rows.iter().map(|(line, _)| line.as_str()).collect();
-    assert_eq!(names, ["a/b", "c/d", "e/f", "g/h"]);
-    let flop = fixed("Kh 9h 2c 7s 3d");
-    let moved = rows[0].1.as_ref().unwrap();
-    assert!(!moved.flop_only);
-    assert_eq!(moved.group(&flop[..3]), moved_groups(7).group(&flop[..3]));
-    assert!(rows[1].1.is_none());
-    assert!(rows[2].1.as_ref().unwrap().flop_only);
-    assert!(rows[3].1.as_ref().unwrap().flop_only);
-    assert!(parse_leaf_flop_groups("a/b", &dir).is_err());
-    assert!(parse_leaf_flop_groups("a/b moved.txt extra", &dir).is_err());
-    assert!(parse_leaf_flop_groups("a/b missing.txt", &dir).is_err());
-    std::fs::remove_dir_all(&dir).unwrap();
-
-    let g = game(&config(3, false));
-    let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let z = Strategies::new(&t, &Buckets).leaves[0].terminal;
-    let mut line = Vec::new();
-    let mut at = z;
-    while at != 0 {
-        let (parent, a) = (0..t.nodes.len())
-            .find_map(|p| {
-                t.nodes[p]
-                    .children
-                    .iter()
-                    .position(|&c| c == at)
-                    .map(|a| (p, a))
-            })
-            .unwrap();
-        line.push(t.nodes[parent].labels[a].clone());
-        at = parent;
-    }
-    line.reverse();
-    assert_eq!(leaf_of_line(&t, &line.join("/")).unwrap(), z);
-    assert!(leaf_of_line(&t, "").is_err());
-    assert!(leaf_of_line(&t, "no-such-action").is_err());
-}
-
-#[test]
 fn diagnostic_matchup_mass_preserves_heads_up_zero_sum_on_thin_ranges() {
     let g = game(&config(2, false));
     let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
@@ -4928,7 +4062,6 @@ fn diagnostic_matchup_mass_preserves_heads_up_zero_sum_on_thin_ranges() {
             &strategies,
             &boards,
             (terminal, hero),
-            (RelativeReach::Current, None, None),
         )
         .unwrap();
         let mut value = 0.0;
@@ -4966,7 +4099,6 @@ fn informed_best_response_sits_between_the_strategy_and_the_runout_seeing_best()
             &strategies,
             boards,
             (terminal, hero),
-            (RelativeReach::Current, None, None),
         )
         .unwrap();
         let informed = leaf_informed_best_response(
@@ -5021,45 +4153,32 @@ fn informed_best_response_sits_between_the_strategy_and_the_runout_seeing_best()
 }
 
 #[test]
-fn relative_flop_recall_persists_after_draws_complete_or_miss() {
+fn relative_flop_draw_split_persists_after_draws_complete_or_miss() {
     let cards = table_level_cards();
     let plain = Relative {
         hand: HandSplit::parse("draws").unwrap(),
         ..cards.source(&Buckets)
     };
-    let strength = Relative {
-        refinement: Refinement::parse("recall:2").unwrap(),
-        ..plain
-    };
     let draws = Relative {
         hand: HandSplit::parse("draws,flop-draws").unwrap(),
         ..plain
     };
-    let both = Relative {
-        hand: draws.hand,
-        ..strength
-    };
-    for variant in [&strength, &draws, &both] {
-        assert_eq!(variant.count(Street::Flop), plain.count(Street::Flop));
-        assert_ne!(variant.state_identity(), plain.state_identity());
-    }
-    assert_ne!(strength.state_identity(), draws.state_identity());
-    assert_eq!(strength.count(Street::Turn), 2 * plain.count(Street::Turn));
+    assert_eq!(draws.count(Street::Flop), plain.count(Street::Flop));
+    assert_ne!(draws.state_identity(), plain.state_identity());
+    assert_eq!(draws.count(Street::Turn), 2 * plain.count(Street::Turn));
     assert_eq!(draws.count(Street::River), 2 * plain.count(Street::River));
-    assert_eq!(both.count(Street::Turn), 4 * plain.count(Street::Turn));
     for cards in [fixed("Kh 9h 2c 7s 3d"), fixed("Kh 9h 2c 7h 3d")] {
-        let board = Board::new(cards, &both);
+        let board = Board::new(cards, &draws);
         let base = Board::new(cards, &plain);
         let later = board.relative.as_ref().unwrap();
         let base = base.relative.as_ref().unwrap();
         for &h in &board.sorted {
             let hole = Classes::get().cards(h);
-            let expected = (board.buckets[0][h] / 2) * 2
-                + u32::from(super::cards::draws(&cards[..3], hole) != 0);
+            let expected = u32::from(super::cards::draws(&cards[..3], hole) != 0);
             assert_eq!(later[0].class[h], base[0].class[h]);
             for s in [1, 2] {
-                assert_eq!(later[s].class[h] / 4, base[s].class[h]);
-                assert_eq!(later[s].class[h] % 4, expected);
+                assert_eq!(later[s].class[h] / 2, base[s].class[h]);
+                assert_eq!(later[s].class[h] % 2, expected);
                 assert!((later[s].class[h] as usize) < later[s].classes);
             }
         }
@@ -5067,70 +4186,6 @@ fn relative_flop_recall_persists_after_draws_complete_or_miss() {
     assert!(HandSplit::parse("category,flop-draws").is_err());
 }
 
-#[test]
-fn low_spr_mapping_preserves_persistent_flop_recall() {
-    let spec = table_level_cards();
-    let base = Relative {
-        refinement: Refinement::parse("recall:2").unwrap(),
-        hand: HandSplit::parse("draws,flop-draws").unwrap(),
-        ..spec.source(&Buckets)
-    };
-    let fine = LowSprSpec::parse("2.5:16x2:none").unwrap();
-    let source = LowSprCards::new(base, &fine).unwrap();
-    let board = Board::new(fixed("Kh 9h 2c 7s 3d"), &source);
-    for (s, row) in board.relative.as_ref().unwrap().iter().enumerate() {
-        let width = source.hand_classes([Street::Flop, Street::Turn, Street::River][s])
-            * source.flop_recall_classes([Street::Flop, Street::Turn, Street::River][s]);
-        let finer = row.low_spr.as_ref().unwrap();
-        for &h in &board.sorted {
-            assert_eq!(row.class[h] % width as u32, finer.class[h] % width as u32);
-            assert!((finer.class[h] as usize) < finer.classes);
-        }
-    }
-}
-
-#[test]
-fn qre_prior_resumes_bit_identically_across_thread_counts() {
-    check_finished_iteration_resume(
-        &Relative {
-            strength: &Buckets,
-            counts: [4; 3],
-            levels: 2,
-            prior: 10.0,
-            prior_fraction: 0.0,
-            reach: RelativeReach::Current,
-            refinement: Refinement::NONE,
-            flops: None,
-            hand: HandSplit::default(),
-            runout: Runout::default(),
-            opponent_levels: [false; 3],
-            population: Population::Public,
-        },
-        Some(super::Qre::parse("0.5").unwrap()),
-    );
-}
-
-#[test]
-fn qre_prior_preserves_mass_and_changes_the_class_distribution() {
-    let g = game(&config(2, false));
-    let m = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let (a, b) = (m.support[0][0], m.support[0][1]);
-    let mut path = [0.0; 169];
-    path[a] = 2.0_f64.ln();
-    let mut reach = [0.0; nlh::NUM_COMBOS];
-    super::qre::add_prior(&m, 0, &path, 10.0, &mut reach);
-    assert!((reach.iter().sum::<f64>() - 10.0).abs() < 1e-12);
-    let catalog = crate::trunk::classes::Classes::get();
-    let ratio = reach[catalog.representative(a)] / reach[catalog.representative(b)];
-    let expected = 2.0 * m.weights[0][a] / m.weights[0][b];
-    assert!((ratio - expected).abs() < 1e-12);
-    for bad in ["-1", "NaN", "inf", "0.5:0.1"] {
-        assert!(super::Qre::parse(bad).is_err());
-    }
-}
-
-/// Strength: 3 per board card of a hole card's rank, plus 1 for a pocket
-/// pair, so a class's mean strength on a flop follows the board's ranks.
 struct BoardPairs;
 
 impl BucketSource for BoardPairs {
@@ -5329,151 +4384,10 @@ fn leaf_flop_group_option_reads_counts_and_windows_profile_paths() {
             profile: "C:/runs/a.json".into()
         }
     );
-    assert_eq!(
-        LeafFlopGroups::parse("lists/own.txt").unwrap(),
-        LeafFlopGroups::Rows("lists/own.txt".into())
-    );
+    assert!(LeafFlopGroups::parse("lists/own.txt").is_err());
+    assert!(LeafFlopGroups::parse("alloc:49:profile.json").is_err());
     assert!(LeafFlopGroups::parse("own:").is_err());
     assert!(LeafFlopGroups::parse("own:25:").is_err());
-}
-
-#[test]
-fn allocated_flop_group_option_parses_windows_paths_and_rejects_malformed_values() {
-    assert_eq!(
-        LeafFlopGroups::parse("alloc:25:C:/runs/a.json").unwrap(),
-        LeafFlopGroups::Alloc {
-            mean: 25,
-            min: 9,
-            max: 392,
-            profile: "C:/runs/a.json".into(),
-        }
-    );
-    assert_eq!(
-        LeafFlopGroups::parse("alloc:50:12:120:C:/runs/a.json").unwrap(),
-        LeafFlopGroups::Alloc {
-            mean: 50,
-            min: 12,
-            max: 120,
-            profile: "C:/runs/a.json".into(),
-        }
-    );
-    for value in [
-        "alloc:",
-        "alloc:25:",
-        "alloc:x:profile.json",
-        "alloc:0:profile.json",
-        "alloc:25:10:profile.json",
-        "alloc:25:x:100:profile.json",
-        "alloc:25:10:x:profile.json",
-        "alloc:25:10:100:",
-        "alloc:25:8:100:profile.json",
-        "alloc:25:10:1756:profile.json",
-        "alloc:25:100:10:profile.json",
-    ] {
-        assert!(LeafFlopGroups::parse(value).is_err(), "{value}");
-    }
-}
-
-#[test]
-fn allocated_flop_group_counts_obey_budget_bounds_and_stable_ties() {
-    use super::spec::allocate_groups;
-
-    assert_eq!(allocate_groups(&[1.0, 1.0, 1.0], 25, 9, 392), [25, 25, 25]);
-    assert_eq!(allocate_groups(&[0.0, 0.0, 0.0], 25, 9, 392), [25, 25, 25]);
-    assert_eq!(allocate_groups(&[1.0, 1.0, 2.0], 25, 9, 392), [19, 19, 37]);
-    assert_eq!(
-        allocate_groups(&[1.0, 1.0, 1.0, 3.0], 10, 9, 392),
-        [9, 9, 9, 13]
-    );
-    assert_eq!(allocate_groups(&[1.0, 2.0, 100.0], 20, 9, 30), [10, 20, 30]);
-    assert_eq!(allocate_groups(&[0.0, 1.0], 25, 9, 30), [20, 30]);
-    assert_eq!(allocate_groups(&[1.0, 2.0], 5, 9, 30), [9, 9]);
-    assert_eq!(allocate_groups(&[1.0, 2.0], 50, 9, 30), [30, 30]);
-    assert!(allocate_groups(&[], 25, 9, 392).is_empty());
-
-    let weights = [0.0, 0.25, 1.0, 2.0, 10.0];
-    let counts = allocate_groups(&weights, 27, 9, 40);
-    assert_eq!(counts, allocate_groups(&weights, 27, 9, 40));
-    assert_eq!(counts.iter().sum::<usize>(), 27 * weights.len());
-    assert!(counts.iter().all(|&k| (9..=40).contains(&k)));
-    assert!(counts.windows(2).all(|pair| pair[0] <= pair[1]));
-}
-
-#[test]
-fn allocated_flop_groups_resolve_the_same_fixed_counts_as_own() {
-    let raw = config(2, false)
-        .replace("BTN = 3\nBB = 3", "BTN = 10\nBB = 10")
-        .replace(
-            "preflop { replace raise [a] }",
-            "preflop { replace raise [2.5bb] }",
-        );
-    let g = game(&raw);
-    let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
-    let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let profile = Profile::uniform(&tree);
-    let path = std::env::temp_dir().join(format!("p2-alloc-profile-{}.json", std::process::id()));
-    std::fs::write(&path, serde_json::to_vec(&profile.export(&tree)).unwrap()).unwrap();
-    let alloc = LeafFlopGroups::Alloc {
-        mean: 9,
-        min: 9,
-        max: 9,
-        profile: path.clone(),
-    };
-    let own = LeafFlopGroups::Own {
-        groups: 9,
-        profile: path.clone(),
-    };
-    let metadata = alloc.allocation(&tree, &model).unwrap().unwrap();
-    let allocated = alloc.resolve(&tree, &model, &BoardPairs).unwrap().unwrap();
-    let baseline = own.resolve(&tree, &model, &BoardPairs).unwrap().unwrap();
-    assert!(!metadata.is_empty());
-    assert_eq!(metadata.len(), allocated.len());
-    assert_eq!(allocated.len(), baseline.len());
-    for ((info, (node, groups)), (other_node, other_groups)) in
-        metadata.iter().zip(&allocated).zip(&baseline)
-    {
-        assert_eq!(leaf_of_line(&tree, &info.line).unwrap(), *node);
-        assert!(info.weight >= 0.0 && info.weight.is_finite());
-        assert_eq!(info.k, 9);
-        assert_eq!(node, other_node);
-        let groups = groups.as_ref().unwrap();
-        let other = other_groups.as_ref().unwrap();
-        assert_eq!(groups.count(), 9);
-        for a in 0..52_u8 {
-            for b in a + 1..52 {
-                for c in b + 1..52 {
-                    let flop = [a, b, c].map(Card::from_index);
-                    assert_eq!(groups.group(&flop), other.group(&flop));
-                }
-            }
-        }
-    }
-    let variable = LeafFlopGroups::Alloc {
-        mean: 25,
-        min: 9,
-        max: 50,
-        profile: path.clone(),
-    };
-    let allocations = variable.allocation(&tree, &model).unwrap().unwrap();
-    assert_eq!(allocations.len(), metadata.len());
-    assert_eq!(
-        allocations.iter().map(|a| a.k).sum::<usize>(),
-        25 * allocations.len()
-    );
-    assert!(allocations.iter().all(|a| (9..=50).contains(&a.k)));
-    assert!(
-        allocations
-            .iter()
-            .any(|a| allocations.iter().any(|b| a.weight > b.weight))
-    );
-    for a in &allocations {
-        for b in &allocations {
-            if a.weight > b.weight {
-                assert!(a.k >= b.k, "{} vs {}", a.line, b.line);
-            }
-        }
-    }
-    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -5493,14 +4407,11 @@ fn opponent_levels_follow_showdown_equity_against_the_opponent_reach() {
         counts: [1; 3],
         levels: 4,
         prior: 0.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::default(),
         runout: Runout::default(),
         opponent_levels: [false; 3],
-        population: Population::Public,
     };
     let river = Relative {
         opponent_levels: [false, false, true],
@@ -5515,14 +4426,7 @@ fn opponent_levels_follow_showdown_equity_against_the_opponent_reach() {
     opponent[combo("As Ad")] = 1.0;
     opponent[combo("Qs Qh")] = 3.0;
     let mut out = [u32::MAX; NUM_COMBOS];
-    super::pass::relative_leaf_buckets(
-        strength,
-        f64::INFINITY,
-        0,
-        &reach,
-        Some(&opponent),
-        &mut out,
-    );
+    super::pass::relative_leaf_buckets(strength, 0, &reach, Some(&opponent), &mut out);
     // Equity 0, 3/4, 3/4 (with an ace), 1 (As removes the aces), 0 (Qs removes
     // the queens), and (0 + 3/2) / 4 tying the queens.
     for (hand, level) in [
@@ -5563,14 +4467,7 @@ fn opponent_levels_follow_showdown_equity_against_the_opponent_reach() {
     let strength = &board.relative.as_ref().unwrap()[1];
     let mut opponent = [0.0; NUM_COMBOS];
     opponent[combo("As Ad")] = 1.0;
-    super::pass::relative_leaf_buckets(
-        strength,
-        f64::INFINITY,
-        0,
-        &reach,
-        Some(&opponent),
-        &mut out,
-    );
+    super::pass::relative_leaf_buckets(strength, 0, &reach, Some(&opponent), &mut out);
     for (hand, level, pair) in [
         ("3c 3h", 0, 1),
         ("9c 9d", 3, 1),
@@ -5619,7 +4516,6 @@ fn public_reference(
     let mut map = vec![u32::MAX; NUM_COMBOS];
     super::pass::relative_leaf_buckets(
         &board.relative.as_ref().unwrap()[street],
-        subtree.flop_spr,
         storage.variant,
         reach,
         Some(other),
@@ -5658,20 +4554,12 @@ fn public_cards_bucket_flop_and_turn_nodes_alike_on_every_runout() {
         counts: [8; 3],
         levels: 4,
         prior: 10.0,
-        prior_fraction: 0.0,
         reach: RelativeReach::Current,
-        refinement: Refinement::NONE,
         flops: None,
         hand: HandSplit::parse("draws,pairs").unwrap(),
         runout: Runout::default(),
         opponent_levels: [true; 3],
-        population: Population::Public,
     };
-    let whole_board = Relative {
-        population: Population::Board,
-        ..source
-    };
-    assert_ne!(whole_board.state_identity(), source.state_identity());
     let g = game(&config(2, false));
     let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
     let mut strategies = Strategies::new(&t, &source);
@@ -5730,7 +4618,6 @@ fn public_cards_bucket_flop_and_turn_nodes_alike_on_every_runout() {
                     scale: &scale,
                     auxiliary: false,
                     mapping: None,
-                    own_reach_regret: false,
                 },
                 None,
             );
@@ -5768,26 +4655,6 @@ fn public_cards_bucket_flop_and_turn_nodes_alike_on_every_runout() {
         }
         assert!(streets[0] > 0 && streets[1] > 0);
     }
-    // Bucketing among the combos live on the whole board instead lets the
-    // runout move a combo's flop bucket.
-    let mut flop = [Vec::new(), Vec::new()];
-    for (map, cards) in flop.iter_mut().zip([runouts[0], runouts[2]]) {
-        let board = Board::new(cards, &whole_board);
-        *map = vec![u32::MAX; NUM_COMBOS];
-        super::pass::relative_leaf_buckets(
-            &board.relative.as_ref().unwrap()[0],
-            subtree.flop_spr,
-            storage.variant,
-            &own,
-            Some(&opponent),
-            map,
-        );
-    }
-    let both: Vec<usize> = live(&runouts[0])
-        .into_iter()
-        .filter(|h| live(&runouts[2]).contains(h))
-        .collect();
-    assert!(both.iter().any(|&h| flop[0][h] != flop[1][h]));
 }
 
 const LEAF3_STANDARD_TREE: &str =
@@ -5872,7 +4739,7 @@ fn leaf3_three_preserves_checkdown_for_unvalued_leaves_and_classes() {
     assert!(changed);
 }
 
-fn leaf3_four_game(prizes: bool) -> HoldemGame<FeatureHashAbstraction> {
+fn leaf3_four_game(prizes: bool) -> HoldemGame {
     let raw = leaf3_four_config();
     if !prizes {
         return game(&raw);
@@ -5885,22 +4752,34 @@ fn leaf3_four_game(prizes: bool) -> HoldemGame<FeatureHashAbstraction> {
             payouts: vec![0.5, 0.3, 0.2, 0.0],
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap()
 }
 
-fn check_leaf3_three_constant_payoff(prizes: bool) {
+/// A table that holds one constant for every seat must give the values of a checkdown that
+/// pays the same constant: the reach of every other seat, the three left included.
+fn check_leaf3_three_constant_payoff(prizes: bool, fold_cards_model: bool) {
     let game = leaf3_four_game(prizes);
-    let model = Model::new(
-        &game,
-        &Disjoint,
-        EvaluationOptions {
-            k4_samples: 8,
-            board_cards: true,
-            ..fold_cards()
-        },
-    )
+    let model = if fold_cards_model {
+        Model::new(
+            &game,
+            &Disjoint,
+            EvaluationOptions {
+                k4_samples: 8,
+                board_cards: true,
+                ..fold_cards()
+            },
+        )
+    } else {
+        Model::new(
+            &game,
+            &Synthetic,
+            EvaluationOptions {
+                k4_samples: 8,
+                ..Default::default()
+            },
+        )
+    }
     .unwrap();
     let mut tree = Tree::build_with(&game, LEAF3_SOLVE_VALUES).unwrap();
     let mut profile = Profile::uniform(&tree);
@@ -5971,18 +4850,29 @@ fn check_leaf3_three_constant_payoff(prizes: bool) {
             differs_from_plain |= (k * plain - expected.values[p][z][c]).abs() > 1e-9;
             near(actual[z][c], expected.values[p][z][c]);
         }
-        assert!(differs_from_plain);
+        // Only the `fold_cards` model adds terminal factors to the plain product of masses.
+        assert_eq!(differs_from_plain, fold_cards_model);
     }
 }
 
 #[test]
 fn leaf3_three_fold_cards_active_constant_payoff() {
-    check_leaf3_three_constant_payoff(false);
+    check_leaf3_three_constant_payoff(false, true);
 }
 
 #[test]
 fn leaf3_three_fold_cards_prizes_constant_payoff() {
-    check_leaf3_three_constant_payoff(true);
+    check_leaf3_three_constant_payoff(true, true);
+}
+
+#[test]
+fn leaf3_three_plain_active_constant_payoff() {
+    check_leaf3_three_constant_payoff(false, false);
+}
+
+#[test]
+fn leaf3_three_plain_prizes_constant_payoff() {
+    check_leaf3_three_constant_payoff(true, false);
 }
 
 fn check_leaf3_three_resume(prizes: bool) {
@@ -6150,14 +5040,14 @@ fn fold_cards() -> EvaluationOptions {
 
 /// Three seats with tournament prizes, every hand and flop leaves. The stacks differ, so a
 /// folded seat's prize depends on which of the other two wins.
-fn prizes_three() -> HoldemGame<FeatureHashAbstraction> {
+fn prizes_three() -> HoldemGame {
     let raw = config(3, false).replace("BTN = 3\nBB = 3\nSB = 3\n", "BTN = 5\nBB = 3\nSB = 4\n");
     let (ranges, tree) = (raw.find("[ranges]").unwrap(), raw.find("[tree]").unwrap());
     let raw = format!("{}{}", &raw[..ranges], &raw[tree..]);
     prizes_game(&raw)
 }
 
-fn prizes_game(raw: &str) -> HoldemGame<FeatureHashAbstraction> {
+fn prizes_game(raw: &str) -> HoldemGame {
     let prepared = crate::prepare::prepare(raw, Path::new("unit.toml")).unwrap();
     HoldemGame::new(
         &prepared.lowered.game,
@@ -6166,15 +5056,14 @@ fn prizes_game(raw: &str) -> HoldemGame<FeatureHashAbstraction> {
             payouts: vec![0.5, 0.3, 0.2],
         },
         &prepared.lowered.rake,
-        FeatureHashAbstraction::default(),
     )
     .unwrap()
 }
 
-/// `override_fixture` where the seats mostly fold their weak hands, so a fold leaves strong
+/// `nonuniform_evaluation_fixture` where the seats mostly fold their weak hands, so a fold leaves strong
 /// cards behind.
 fn folding_fixture(tree: &Tree) -> (Profile, Strategies, Vec<Board>) {
-    let (mut profile, strategies, boards) = override_fixture(tree);
+    let (mut profile, strategies, boards) = nonuniform_evaluation_fixture(tree);
     let catalog = Classes::get();
     for (z, node) in tree.nodes.iter().enumerate() {
         let Some(fold) = node.labels.iter().position(|label| label == "fold") else {
@@ -6276,7 +5165,6 @@ fn fold_cards_with_prizes_keep_the_prize_pool_with_flop_leaves() {
             &strategies,
             &boards,
             (false, false),
-            (RelativeReach::Current, None, None),
         )
         .unwrap();
         evaluation.seats.iter().map(|s| s.value).sum::<f64>()
@@ -6343,7 +5231,6 @@ fn physical_deals_with_prizes_value_every_seat_at_a_flop_leaf() {
             &strategies,
             &boards,
             (false, false),
-            (RelativeReach::Current, None, None),
         )
         .unwrap();
         let real = evaluate_real(

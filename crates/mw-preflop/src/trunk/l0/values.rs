@@ -1,8 +1,8 @@
 //! Provider selection and stateless values at the preflop-to-flop boundary.
 use super::three::{ThreeBoards, ThreeOptions, ThreeTable};
 use super::{Model, Profile, Reach, Terminal, Tree, eval::solver_reaches, solve::average_profile};
+use crate::HoldemGame;
 use crate::trunk::classes::Classes;
-use crate::{FeatureHashAbstraction, HoldemGame};
 use anyhow::{Context, Result, ensure};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,7 @@ pub trait StatelessFlopProvider {
     /// `None` keeps checkdown values for the entire leaf.
     fn value(
         &self,
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         leaf: &Terminal,
         node: usize,
         ranges: &[[f64; 169]],
@@ -391,17 +391,10 @@ impl SolveValues {
             } else if !model.game().is_chip_ev()
                 && let Some(&(_, expected)) = table.folded().iter().find(|&&(s, _)| s == seat)
             {
-                if r.cards.is_some() {
-                    // A folded prize hero's `others` includes all active seats.
-                    for &c in &model.support[seat] {
-                        replace(c, r.others(tree.seats, seat, c) * expected);
-                    }
-                } else {
-                    let mapped =
-                        crate::trunk::l1::folded_class_values(tree, model, r, z, seat, expected);
-                    for &c in &model.support[seat] {
-                        replace(c, mapped[c]);
-                    }
+                // The table holds the mean over the hands of the three left, so the reach
+                // of a folded prize hero covers every other seat, the three included.
+                for &c in &model.support[seat] {
+                    replace(c, r.others(tree.seats, seat, c) * expected);
                 }
             }
         }

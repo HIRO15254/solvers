@@ -1,5 +1,5 @@
 # Six-max 20-BB benchmark applying rules selected by the last preflop aggressor position.
-# Fixed menus and solver settings provide a large public-tree regression baseline.
+# Fixed menus provide a large public-tree regression baseline.
 schema = "solvers.nlh/v1"
 
 [table]
@@ -45,34 +45,6 @@ flop when aggressions >= 1 { remove raise }
 turn when aggressions >= 1 { remove raise }
 river when aggressions >= 1 { remove raise }
 '''
-
-[solver]
-kind = "range-vector"
-seed = 0
-opponent_exploration = 0.0
-batch_sweeps = 1
-
-[solver.discount]
-kind = "none"
-
-[solver.pruning]
-kind = "none"
-
-[solver.abstraction]
-kind = "ehs2-percentile"
-
-[solver.abstraction.buckets]
-flop = 2
-turn = 2
-river = 2
-
-[solver.stop]
-target = 1000000000000.0
-check_every_sweeps = 1
-confirmations = 1
-evaluation_samples = 8
-deviator_traversals = 1
-max_sweeps = 1
 
 [run]
 threads = 1

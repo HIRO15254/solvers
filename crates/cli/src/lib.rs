@@ -81,22 +81,10 @@ pub fn error_exit_code(error: &anyhow::Error) -> i32 {
         return 75;
     }
     #[cfg(feature = "p2")]
-    if error.chain().any(|cause| {
-        cause.is::<mw_preflop::trunk_run::ResourceLimit>()
-            || cause.is::<mw_preflop::prepare::ResourceLimitError>()
-            || matches!(
-                cause.downcast_ref::<mw_preflop::TreeError>(),
-                Some(
-                    mw_preflop::TreeError::TooManyNodes { .. }
-                        | mw_preflop::TreeError::MemoryLimit { .. }
-                        | mw_preflop::TreeError::AllocationFailed { .. }
-                )
-            )
-            || matches!(
-                cause.downcast_ref::<mw_preflop::SolverError>(),
-                Some(mw_preflop::SolverError::ZeroMemoryLimit)
-            )
-    }) {
+    if error
+        .chain()
+        .any(|cause| cause.is::<mw_preflop::trunk_run::ResourceLimit>())
+    {
         return 75;
     }
     if error.chain().any(|cause| cause.is::<relock::InputError>()) {
@@ -145,7 +133,6 @@ pub fn error_exit_code(error: &anyhow::Error) -> i32 {
     let message = format!("{error:#}").to_ascii_lowercase();
     if message.contains("removed config family")
         || message.contains("unsupported .mw")
-        || message.contains("mwp004")
         || message.contains("bad magic")
         || message.contains("fingerprint mismatch")
         || message.contains("belongs to a different")
@@ -156,15 +143,10 @@ pub fn error_exit_code(error: &anyhow::Error) -> i32 {
         || message.contains("memory budget")
         || message.contains("exceeds memory")
         || message.contains("memory limit")
-        || message.contains("memory allocation failed")
-        || message.contains("arena preflight")
         || message.contains("node limit")
     {
         75
     } else if message.contains("parsing config")
-        || message.contains("mwp001")
-        || message.contains("mwp002")
-        || message.contains("mwp003")
         || message.contains("nlh00")
         || message.contains("validating")
         || message.contains("unknown field")
@@ -188,8 +170,6 @@ pub mod inspect;
 pub mod line;
 #[cfg(feature = "p2")]
 pub mod multiway_artifact;
-#[cfg(feature = "p2")]
-pub mod multiway_solve;
 pub mod nlh_v1;
 mod postflop_artifact;
 #[cfg(not(feature = "p2"))]
@@ -278,8 +258,7 @@ enum Command {
         /// Write the reparsable effective TOML configuration to this path.
         #[arg(long)]
         write_effective: Option<std::path::PathBuf>,
-        /// Also build the public tree without retaining it and report the
-        /// policy arena a real solve would need.
+        /// Also estimate the tree size and memory required for a solve.
         #[arg(long)]
         resources: bool,
     },
@@ -389,13 +368,7 @@ enum Command {
         /// Override worker threads.
         #[arg(long)]
         threads: Option<usize>,
-        /// Override memory (heads-up postflop auto: 80% physical RAM).
-        #[cfg_attr(
-            feature = "p2",
-            arg(
-                help = "Override memory (auto: 80% physical RAM; preflop range-vector/single-hand auto: 6GiB)."
-            )
-        )]
+        /// Override memory (auto: 80% physical RAM).
         #[arg(long)]
         memory: Option<String>,
         /// Override the v1 cumulative solve-time limit.
@@ -430,22 +403,11 @@ enum Command {
         #[cfg(feature = "p2")]
         #[arg(long)]
         max_iterations: Option<u64>,
-        /// Override the total sweep ceiling.
-        #[cfg(feature = "p2")]
-        #[arg(long)]
-        max_sweeps: Option<u64>,
-        /// Override the P2 stop target (unit string for trunk, number for legacy).
+        /// Override the preflop stop target with a unit (for example, 0.05bb or 0.01%prizes).
         #[cfg(feature = "p2")]
         #[arg(long)]
         stop_target: Option<String>,
-        /// Override samples per stopping evaluation.
-        #[cfg(feature = "p2")]
-        #[arg(long)]
-        evaluation_samples: Option<u64>,
-        /// Override evaluation and progress cadence in sweeps.
-        #[cfg(feature = "p2")]
-        #[arg(long)]
-        evaluation_cadence: Option<u64>,
+
         /// Override periodic checkpoint cadence (for example, 15m).
         #[arg(long)]
         checkpoint_interval: Option<String>,
@@ -488,10 +450,7 @@ enum Command {
         /// Override the acting seat by position name or numeric index.
         #[arg(long)]
         actor: Option<String>,
-        #[cfg(feature = "p2")]
-        /// Samples for on-demand EV/CI evaluation.
-        #[arg(long)]
-        samples: Option<u64>,
+
         #[cfg(feature = "p2")]
         /// Number of evaluation boards for trunk EV.
         #[arg(long)]
@@ -499,9 +458,6 @@ enum Command {
         #[cfg(feature = "p2")]
         #[arg(long)]
         seed: Option<u64>,
-        #[cfg(feature = "p2")]
-        #[arg(long = "br-traversals")]
-        br_traversals: Option<u64>,
         /// Overrides the config's iteration limit (live solve only).
         #[arg(long)]
         iterations: Option<u64>,
@@ -525,15 +481,11 @@ enum Command {
     /// Re-evaluate a saved preflop average profile.
     Evaluate {
         solution: std::path::PathBuf,
-        #[arg(long)]
-        samples: Option<u64>,
         /// Number of evaluation boards for trunk.
         #[arg(long)]
         eval_boards: Option<usize>,
         #[arg(long)]
         seed: Option<u64>,
-        #[arg(long = "br-traversals")]
-        br_traversals: Option<u64>,
     },
     /// Export a JSON/CSV view, or a heads-up postflop lock TOML fragment, from an artifact.
     Export {
@@ -773,13 +725,7 @@ pub fn main_impl() -> Result<()> {
             #[cfg(feature = "p2")]
             max_iterations,
             #[cfg(feature = "p2")]
-            max_sweeps,
-            #[cfg(feature = "p2")]
             stop_target,
-            #[cfg(feature = "p2")]
-            evaluation_samples,
-            #[cfg(feature = "p2")]
-            evaluation_cadence,
             checkpoint_interval,
         } => resume::run(
             &run,
@@ -800,37 +746,7 @@ pub fn main_impl() -> Result<()> {
             {
                 #[cfg(feature = "p2")]
                 {
-                    max_sweeps
-                }
-                #[cfg(not(feature = "p2"))]
-                {
-                    None
-                }
-            },
-            {
-                #[cfg(feature = "p2")]
-                {
                     stop_target.as_deref()
-                }
-                #[cfg(not(feature = "p2"))]
-                {
-                    None
-                }
-            },
-            {
-                #[cfg(feature = "p2")]
-                {
-                    evaluation_samples
-                }
-                #[cfg(not(feature = "p2"))]
-                {
-                    None
-                }
-            },
-            {
-                #[cfg(feature = "p2")]
-                {
-                    evaluation_cadence
                 }
                 #[cfg(not(feature = "p2"))]
                 {
@@ -855,13 +771,9 @@ pub fn main_impl() -> Result<()> {
             #[cfg(feature = "p2")]
             actor,
             #[cfg(feature = "p2")]
-            samples,
-            #[cfg(feature = "p2")]
             eval_boards,
             #[cfg(feature = "p2")]
             seed,
-            #[cfg(feature = "p2")]
-            br_traversals,
             iterations,
             target_nash_conv,
             sol,
@@ -883,9 +795,7 @@ pub fn main_impl() -> Result<()> {
                             &node,
                             view,
                             actor.as_deref(),
-                            samples,
                             seed,
-                            br_traversals,
                             eval_boards,
                         )
                     }
@@ -903,13 +813,11 @@ pub fn main_impl() -> Result<()> {
         #[cfg(feature = "p2")]
         Command::Evaluate {
             solution,
-            samples,
             eval_boards,
             seed,
-            br_traversals,
         } => {
             nlh_v1::require_current_artifact(&solution)?;
-            multiway_artifact::evaluate(&solution, samples, seed, br_traversals, eval_boards)
+            multiway_artifact::evaluate(&solution, seed, eval_boards)
         }
         Command::Export {
             solution,
@@ -1018,13 +926,6 @@ mod tests {
     }
 
     #[test]
-    fn policy_arena_allocation_failure_uses_the_resource_exit_code() {
-        let error =
-            anyhow::anyhow!("memory allocation failed for the complete regret buffer (123 bytes)");
-        assert_eq!(error_exit_code(&error), 75);
-    }
-
-    #[test]
     fn typed_diagnostics_override_untrusted_context_text() {
         for text in ["resource limit", "memory limit", "node limit", "bad magic"] {
             let error = anyhow::Error::new(spot::SpotError::new(
@@ -1043,20 +944,12 @@ mod tests {
         .context("NLH003: validating user config");
         assert_eq!(error_exit_code(&error), 75);
         #[cfg(feature = "p2")]
-        for error in [
-            mw_preflop::TreeError::TooManyNodes { limit: 1 },
-            mw_preflop::TreeError::MemoryLimit {
-                node_count: 1,
-                total_columns: 1,
+        {
+            let error = anyhow::Error::new(mw_preflop::trunk_run::ResourceLimit {
+                required: 2,
                 limit: 1,
-                needed: 2,
-            },
-            mw_preflop::TreeError::AllocationFailed {
-                buffer: "regret",
-                requested_bytes: 123,
-            },
-        ] {
-            let error = anyhow::Error::new(error).context("validating config");
+            })
+            .context("validating config");
             assert_eq!(error_exit_code(&error), 75);
         }
     }

@@ -1,21 +1,20 @@
 use super::{
-    Board, BucketSource, Evaluation, FixedFlops, LeafOverride, LeafStrategy, RelativeReach,
-    Sampling, Strategies, WeightedFlopSubset,
-    cards::{boards, boards_into, runouts_into, subset_boards_into},
-    eval::{EvaluationCancelled, class_mass, evaluate_with_overrides_cancel, override_map},
+    ActionValues, Board, BucketSource, Evaluation, FixedFlops, LeafStrategy, Sampling, Strategies,
+    cards::{boards, boards_into, runouts_into, weighted_runouts_into},
+    eval::{EvaluationCancelled, evaluate_cancel},
     pass::{
         CHUNK, FoldedSums, Mapping, Pass, class_values, discount, folded_expectations,
         folded_seat_values, inputs, scratch,
     },
 };
+use crate::Street;
 use crate::trunk::l0::{
     Model, Profile, SolveOptions, SolveTimings, Tree,
     eval::{Reach, solver_reaches, update_reach},
     leaves::leaf_values,
     solve::{Discounts, average_profile, backward_values, update_rows},
 };
-use crate::{ExternalSamplingGame, Street};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::{path::Path, sync::Mutex, time::Instant};
@@ -114,19 +113,15 @@ pub struct Options<'a> {
     /// Cooperative cancellation, checked at finished iteration boundaries.
     #[serde(skip)]
     pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
+    /// Collect Preflop per-class action values from the final checkpoint.
+    #[serde(skip)]
+    pub action_values: bool,
     /// Product phase is part of the resume identity.
     pub state_phase: u8,
     #[serde(flatten)]
     pub trunk: SolveOptions,
     pub l1_boards: u32,
     pub l1_seed: u64,
-    /// Restrict training to a weighted representative-flop game. Evaluation
-    /// still uses the full board distribution.
-    #[serde(skip)]
-    pub l1_flop_subset: Option<&'a WeightedFlopSubset>,
-    /// Apply the representative flops only to leaves with flop SPR <= this limit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub l1_flop_subset_max_spr: Option<f64>,
     pub l1_eval_boards: u32,
     pub l1_eval_seed: u64,
     /// Train on the exact L0 checkdown value plus the sampled boards' mean
@@ -136,9 +131,6 @@ pub struct Options<'a> {
     /// leaf, seat and class fitted on earlier iterations (requires
     /// `l1_train_control`).
     pub l1_train_regression: bool,
-    /// Fix selected L1 leaf class values during trunk training and checkpoints.
-    #[serde(skip)]
-    pub l1_train_overrides: &'a [LeafOverride],
     /// The same control variate for the evaluator's leaf estimates.
     pub l1_eval_control: bool,
     /// Scale the evaluator's control variate by each half's fitted regression
@@ -149,60 +141,6 @@ pub struct Options<'a> {
     /// DCFR's nonpositive-regret exponent for the postflop strategies; the
     /// trunk's `alpha` and `gamma` apply to both.
     pub l1_postflop_beta: f64,
-    /// Replace the uniform relative prior with a logit-shaped L1 training reach.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub qre: Option<super::Qre>,
-    /// Weight the postflop regret updates by each combo's own reach within
-    /// its bucket (see `Pass::own_reach_regret`). Experimental; off by default.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub l1_own_reach_regret: bool,
-    /// From iteration `from` on, train on `boards` boards per iteration
-    /// instead of `l1_boards`. Experimental; off by default.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub l1_boards_late: Option<LateBoards>,
-    /// Fixed preflop profile supplying relative bucket entry reaches.
-    #[serde(skip)]
-    pub l1_relative_entry_profile: Option<&'a Profile>,
-    /// Frozen postflop strategy supplying relative mapping rows.
-    #[serde(skip)]
-    pub l1_relative_reference: Option<&'a Strategies>,
-}
-
-/// The late part of a two-step training board schedule (`Options::l1_boards_late`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct LateBoards {
-    pub boards: u32,
-    pub from: u64,
-}
-
-impl LateBoards {
-    /// Parses `BOARDS:FROM` (both positive).
-    pub fn parse(spec: &str) -> Result<Self> {
-        let (boards, from) = spec
-            .split_once(':')
-            .context("late training boards are BOARDS:FROM")?;
-        let late = Self {
-            boards: boards.parse().context("late training boards")?,
-            from: from
-                .parse()
-                .context("first iteration of the late training boards")?,
-        };
-        ensure!(
-            late.boards > 0 && late.from > 0,
-            "late training boards and their first iteration must be positive"
-        );
-        Ok(late)
-    }
-}
-
-impl Options<'_> {
-    /// Training boards of iteration `t` (1-based).
-    pub(super) fn training_boards(&self, t: u64) -> u32 {
-        match self.l1_boards_late {
-            Some(late) if t >= late.from => late.boards,
-            _ => self.l1_boards,
-        }
-    }
 }
 
 /// The settings S4-2a measured on B6: 32 stratified boards per iteration, both
@@ -217,6 +155,7 @@ impl Default for Options<'_> {
             max_seconds: None,
             stop_file: None,
             cancel: None,
+            action_values: false,
             state_phase: 0,
             trunk: SolveOptions {
                 beta: 1.0,
@@ -224,23 +163,15 @@ impl Default for Options<'_> {
             },
             l1_boards: 32,
             l1_seed: 0,
-            l1_flop_subset: None,
-            l1_flop_subset_max_spr: None,
             l1_eval_boards: 1024,
             l1_eval_seed: 0,
             l1_train_control: true,
             l1_train_regression: true,
-            l1_train_overrides: &[],
             l1_eval_control: true,
             l1_eval_regression: true,
             l1_sampling: Sampling::Stratified,
             l1_eval_sampling: Sampling::Random,
             l1_postflop_beta: 0.0,
-            qre: None,
-            l1_own_reach_regret: false,
-            l1_boards_late: None,
-            l1_relative_entry_profile: None,
-            l1_relative_reference: None,
         }
     }
 }
@@ -291,6 +222,7 @@ pub struct Solution {
     pub average: Profile,
     pub postflop: Strategies,
     pub checkpoints: Vec<Checkpoint>,
+    pub action_values: Option<ActionValues>,
     pub timings: Timings,
 }
 
@@ -320,46 +252,6 @@ pub fn evaluation_boards(source: &dyn BucketSource, options: &Options) -> Vec<Bo
         .zip(odd)
         .flat_map(|(a, b)| [a, b])
         .collect()
-}
-
-fn reference_rows(
-    tree: &Tree,
-    storage: &Strategies,
-    reference: Option<&Strategies>,
-) -> Result<Option<Vec<Vec<f64>>>> {
-    let Some(reference) = reference else {
-        return Ok(None);
-    };
-    ensure!(
-        storage.leaves.len() == reference.leaves.len(),
-        "reference layout leaf count mismatch"
-    );
-    storage
-        .leaves
-        .iter()
-        .zip(&reference.leaves)
-        .map(|(target, source)| {
-            ensure!(
-                target.terminal == source.terminal
-                    && target.variant == source.variant
-                    && target.offsets == source.offsets
-                    && (target.sums.is_empty() || target.sums.len() == source.sums.len()),
-                "reference layout mismatch at leaf {}",
-                target.terminal
-            );
-            if target.sums.is_empty() {
-                return Ok(Vec::new());
-            }
-            let subtree = tree.nodes[target.terminal]
-                .terminal
-                .as_ref()
-                .unwrap()
-                .joint()
-                .unwrap();
-            Ok(source.profile(subtree, true).to_vec())
-        })
-        .collect::<Result<Vec<_>>>()
-        .map(Some)
 }
 
 pub fn solve(
@@ -437,10 +329,6 @@ pub(crate) fn solve_observed(
         "invalid solver K4 budget"
     );
     ensure!(
-        !model.evaluation_options().fold_cards || options.qre.is_none(),
-        "fold_cards excludes the QRE prior"
-    );
-    ensure!(
         tree.game_fingerprint == model.game().game_fingerprint(),
         "model/tree mismatch"
     );
@@ -454,36 +342,9 @@ pub(crate) fn solve_observed(
     );
     ensure!(options.l1_boards > 0, "l1_boards must be positive");
     ensure!(
-        options
-            .l1_boards_late
-            .is_none_or(|l| l.boards > 0 && l.from > 0),
-        "late training boards and their first iteration must be positive"
-    );
-    validate_subset_routing(options, None)?;
-    ensure!(
         source.relative_prior().is_finite() && source.relative_prior() >= 0.0,
         "relative prior must be finite and nonnegative"
     );
-    let replacements = override_map(tree, options.l1_train_overrides)?;
-    ensure!(
-        replacements.is_empty() || options.qre.is_none(),
-        "--l1-train-override cannot be combined with --l1-qre-prior"
-    );
-    let override_ones = (!replacements.is_empty()).then(|| vec![vec![1.0; tree.seats]]);
-    let mut override_mass = (!replacements.is_empty()).then(|| vec![0.0; nlh::NUM_COMBOS]);
-    if let Some(qre) = options.qre {
-        qre.validate()?;
-        ensure!(
-            source.relative()
-                && source.relative_prior() > 0.0
-                && source.relative_reach() == RelativeReach::Current,
-            "QRE needs current relative buckets and a positive prior"
-        );
-        ensure!(
-            options.l1_train_control && !options.l1_train_regression,
-            "QRE needs training control and disables training regression"
-        );
-    }
     ensure!(
         !options.l1_train_regression || options.l1_train_control,
         "l1_train_regression needs l1_train_control"
@@ -516,7 +377,6 @@ pub(crate) fn solve_observed(
         mut regrets,
         mut sums,
         mut postflop,
-        mut logit,
         mut reach,
         mut regression,
         mut checkpoints,
@@ -542,7 +402,6 @@ pub(crate) fn solve_observed(
             state.regrets,
             state.sums,
             state.postflop,
-            state.logit,
             state.reach,
             state.regression,
             state.checkpoints,
@@ -582,7 +441,6 @@ pub(crate) fn solve_observed(
             regrets,
             sums,
             postflop,
-            options.qre.map(|_| Profile::uniform(tree)),
             reach,
             regression,
             Vec::new(),
@@ -591,24 +449,6 @@ pub(crate) fn solve_observed(
             identity,
         )
     };
-    let relative_reach = source.relative_reach();
-    let fixed_reach = if matches!(
-        relative_reach,
-        RelativeReach::Entry | RelativeReach::Reference
-    ) {
-        let profile = options
-            .l1_relative_entry_profile
-            .context("entry or reference reach requires a fixed entry profile")?;
-        profile.validate(tree)?;
-        Some(solver_reaches(tree, profile, model))
-    } else {
-        None
-    };
-    ensure!(
-        relative_reach != RelativeReach::Reference || options.l1_relative_reference.is_some(),
-        "reference reach requires a postflop reference"
-    );
-    let fixed_rows = reference_rows(tree, &postflop, options.l1_relative_reference)?;
     // The average carries no learning state: this pure, fixed-order function
     // of sums reconstructs exactly the same rows as a saved checkpoint.
     let mut average = if iterations == 0 {
@@ -616,12 +456,15 @@ pub(crate) fn solve_observed(
     } else {
         average_profile(tree, &sums, model)
     };
-    let checkpoint = |iteration,
-                      average: &Profile,
-                      postflop: &Strategies,
-                      timings: &mut Timings|
+    let mut action_values = None;
+    let mut checkpoint = |iteration,
+                          average: &Profile,
+                          postflop: &Strategies,
+                          timings: &mut Timings|
      -> Result<Option<Checkpoint>> {
-        let result = evaluate_with_overrides_cancel(
+        // Only the last evaluation's values are kept; free the earlier ones first.
+        action_values = None;
+        let result = evaluate_cancel(
             tree,
             average,
             model,
@@ -629,18 +472,16 @@ pub(crate) fn solve_observed(
             &eval_boards,
             options.l1_eval_control,
             options.l1_eval_regression,
-            options.l1_train_overrides,
-            source.relative_reach(),
-            options.l1_relative_entry_profile,
-            options.l1_relative_reference,
+            options.action_values,
             options.cancel,
         );
-        let e = match result {
+        let (e, values) = match result {
             Ok(e) => e,
             Err(e) if e.is::<EvaluationCancelled>() => return Ok(None),
             Err(e) => return Err(e),
         };
         timings.trunk.evaluation += e.seconds;
+        action_values = values;
         Ok(Some(Checkpoint {
             iteration,
             evaluation: e,
@@ -652,6 +493,7 @@ pub(crate) fn solve_observed(
             .is_some_and(|x| c.evaluation.nash_conv <= x)
     };
     let mut reached_target = checkpoints.last().is_some_and(target_met);
+    let restored_iteration = checkpoints.last().map(|c| c.iteration);
     if iterations == 0 && checkpoints.is_empty() && o.eval_every > 0 {
         if let Some(evaluation) = checkpoint(0, &profile, &postflop, &mut timings)? {
             reached_target = target_met(&evaluation);
@@ -677,7 +519,6 @@ pub(crate) fn solve_observed(
                 profile: &profile,
                 regrets: &regrets,
                 sums: &sums,
-                logit: logit.as_ref(),
                 reach: &reach,
                 postflop: &postflop,
                 regression: &regression,
@@ -707,13 +548,9 @@ pub(crate) fn solve_observed(
                 .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
             || options.stop_file.is_some_and(Path::exists)
     };
-    let mut training_boards = TrainingBoards::new(
-        options,
-        postflop.leaves.iter().map(|s| leaf_spr(tree, s.terminal)),
-    );
-    let average_mapping = source.relative() && source.relative_average();
-    let mut qre_paths = Vec::new();
-    let mut qre_mass = Vec::new();
+    let mut training_boards = Vec::new();
+    let average_mapping =
+        source.relative() && source.relative_reach() == super::RelativeReach::Average;
     let update_pool = UpdatePool::default();
     let solve_values = tree.solve_values();
     for t in iterations.saturating_add(1)..=o.iterations {
@@ -744,19 +581,8 @@ pub(crate) fn solve_observed(
             },
         )?;
         let phase = Instant::now();
-        training_boards.prepare(source, options, None, t);
-        if options.qre.is_some() {
-            // The smoothed root ranges already include the entire prior.
-            for board in training_boards
-                .standard
-                .iter_mut()
-                .chain(&mut training_boards.restricted)
-            {
-                for strength in board.relative.as_mut().unwrap() {
-                    strength.prior = 0.0;
-                    strength.prior_fraction = 0.0;
-                }
-            }
+        if !postflop.leaves.is_empty() {
+            prepare_boards(source, options, None, t, &mut training_boards);
         }
         timings.board_preparation += phase.elapsed().as_secs_f64();
         // Folded-seat expectations depend only on the two active reaches and
@@ -778,9 +604,6 @@ pub(crate) fn solve_observed(
             // Sums include earlier players' updates in this iteration.
             let average_reach = average_mapping
                 .then(|| solver_reaches(tree, &average_profile(tree, &sums, model), model));
-            if let Some(logit) = &logit {
-                super::qre::paths(tree, model, logit, &mut qre_paths);
-            }
             let outputs: Vec<_> = postflop
                 .leaves
                 .par_iter_mut()
@@ -795,7 +618,7 @@ pub(crate) fn solve_observed(
                         }
                         let sums = cached.get_or_insert_with(|| {
                             let rows = storage.profile(subtree, true);
-                            let boards = training_boards.for_spr(leaf_spr(tree, z));
+                            let boards = &training_boards;
                             let chunks: Vec<_> = boards
                                 .par_chunks(CHUNK)
                                 .map_init(scratch, |scratch, chunk| {
@@ -824,24 +647,18 @@ pub(crate) fn solve_observed(
                         model,
                         storage,
                         &reach,
-                        fixed_reach.as_deref().or(average_reach.as_deref()),
-                        relative_reach,
-                        fixed_rows.as_ref().map(|rows| rows[i].as_slice()),
-                        options
-                            .qre
-                            .map(|_| (&qre_paths[..], source.relative_prior())),
+                        average_reach.as_deref(),
                         p,
-                        training_boards.for_spr(leaf_spr(tree, z)),
+                        &training_boards,
                         options.l1_train_control,
                         options.l1_train_regression,
                         &postflop_dcfr,
-                        options.l1_own_reach_regret,
                         &update_pool,
                     )?;
                     Some((i, z, values, moments))
                 })
                 .collect();
-            let n = f64::from(options.training_boards(t));
+            let n = f64::from(options.l1_boards);
             for (i, z, v, moments) in outputs.into_iter().flatten() {
                 if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
                     leaves.values[p][z].copy_from_slice(&v);
@@ -880,32 +697,6 @@ pub(crate) fn solve_observed(
                     leaves.values[p][z].copy_from_slice(&v);
                 }
             }
-            for (&(z, seat), replacement) in &replacements {
-                if seat != p {
-                    continue;
-                }
-                let (opponent, _, scale) = inputs(tree, model, &reach[z], z, p);
-                let boards = training_boards.for_spr(leaf_spr(tree, z));
-                let mut mass = [0.0; 169];
-                for board in boards {
-                    let board_mass = class_mass(
-                        board,
-                        opponent.as_slice(),
-                        override_ones.as_ref().unwrap(),
-                        p,
-                        &scale,
-                        override_mass.as_mut().unwrap(),
-                    );
-                    for (total, value) in mass.iter_mut().zip(board_mass) {
-                        *total += value / boards.len() as f64;
-                    }
-                }
-                for (c, value) in replacement.iter().enumerate() {
-                    if let Some(value) = value {
-                        leaves.values[p][z][c] = value * mass[c];
-                    }
-                }
-            }
             timings.postflop += phase.elapsed().as_secs_f64();
             let phase = Instant::now();
             if let Some(solve) = solve_values {
@@ -913,19 +704,6 @@ pub(crate) fn solve_observed(
             }
             let values = &mut leaves.values[p];
             backward_values(tree, &profile, &model.support[p], p, values);
-            if let (Some(qre), Some(logit)) = (options.qre, &mut logit) {
-                super::qre::update(
-                    tree,
-                    model,
-                    &profile,
-                    &reach,
-                    p,
-                    values,
-                    qre,
-                    logit,
-                    &mut qre_mass,
-                );
-            }
             update_rows(
                 tree,
                 model,
@@ -999,7 +777,6 @@ pub(crate) fn solve_observed(
                 profile: &profile,
                 regrets: &regrets,
                 sums: &sums,
-                logit: logit.as_ref(),
                 reach: &reach,
                 postflop: &postflop,
                 regression: &regression,
@@ -1022,6 +799,12 @@ pub(crate) fn solve_observed(
                 stopped_by_cancel = true;
                 take = false;
             }
+        } else if options.action_values
+            && !stopped_by_cancel
+            && restored_iteration == Some(iterations)
+            && checkpoint(iterations, &average, &postflop, &mut timings)?.is_none()
+        {
+            stopped_by_cancel = true;
         }
         let seconds = elapsed + start.elapsed().as_secs_f64();
         observe(Observation::Progress(&Progress {
@@ -1040,7 +823,6 @@ pub(crate) fn solve_observed(
                 profile: &profile,
                 regrets: &regrets,
                 sums: &sums,
-                logit: logit.as_ref(),
                 reach: &reach,
                 postflop: &postflop,
                 regression: &regression,
@@ -1049,6 +831,11 @@ pub(crate) fn solve_observed(
             },
         }))?;
     }
+    let action_values = action_values.filter(|_| {
+        checkpoints
+            .last()
+            .is_some_and(|c| c.iteration == iterations)
+    });
     Ok(Solution {
         seconds: elapsed + start.elapsed().as_secs_f64(),
         iterations,
@@ -1058,6 +845,7 @@ pub(crate) fn solve_observed(
         average,
         postflop,
         checkpoints,
+        action_values,
         timings,
     })
 }
@@ -1078,15 +866,11 @@ fn train_leaf(
     storage: &mut LeafStrategy,
     reach: &[Reach],
     mapping: Option<&[Reach]>,
-    mapping_mode: RelativeReach,
-    reference_rows: Option<&[f64]>,
-    qre: Option<(&[Vec<[f64; 169]>], f64)>,
     p: usize,
     boards: &[Board],
     control: bool,
     regression: bool,
     dcfr: &Discounts,
-    own_reach_regret: bool,
     update_pool: &UpdatePool,
 ) -> Option<LeafTraining> {
     let z = storage.terminal;
@@ -1095,30 +879,18 @@ fn train_leaf(
     if !subtree.active.contains(&p) {
         return None;
     }
-    let (mut opponent, mut own, scale) = inputs(tree, model, &reach[z], z, p);
-    let factors = if let Some((paths, prior)) = qre {
-        let other = subtree.active[usize::from(subtree.active[0] == p)];
-        super::qre::add_prior(model, other, &paths[other][z], prior, &mut opponent);
-        super::qre::add_prior(model, p, &paths[p][z], prior, &mut own);
-        Some(super::qre::residual_factors(
-            model, other, &reach[z], &opponent,
-        ))
-    } else {
-        if opponent.iter().all(|&r| r == 0.0) {
-            return Some((vec![0.0; 169], None));
-        }
-        None
-    };
+    let (opponent, own, scale) = inputs(tree, model, &reach[z], z, p);
+    if opponent.iter().all(|&r| r == 0.0) {
+        return Some((vec![0.0; 169], None));
+    }
     let phase = Instant::now();
     let rows = storage.profile(subtree, false);
-    let mapping_inputs = mapping.map(|reach| inputs(tree, model, &reach[z], z, p));
-    let average_rows =
-        (mapping_mode == RelativeReach::Average).then(|| storage.profile(subtree, true));
-    let mapping_rows = match mapping_mode {
-        RelativeReach::Average => average_rows.as_deref().map(|rows| rows.as_slice()),
-        RelativeReach::Reference => reference_rows,
-        _ => None,
-    };
+    let mapping = mapping.map(|reach| {
+        (
+            inputs(tree, model, &reach[z], z, p),
+            storage.profile(subtree, true),
+        )
+    });
     let profile_seconds = phase.elapsed().as_secs_f64();
     let phase = Instant::now();
     let weight = 1.0 / boards.len() as f64;
@@ -1143,13 +915,11 @@ fn train_leaf(
                         own: &own,
                         scale: &scale,
                         auxiliary: false,
-                        mapping: mapping_inputs.as_ref().map(|(opponent, own, _)| Mapping {
+                        mapping: mapping.as_ref().map(|((opponent, own, _), rows)| Mapping {
                             opponent,
                             own,
-                            rows: mapping_rows,
-                            normalize: mapping_mode == RelativeReach::Reference,
+                            rows,
                         }),
-                        own_reach_regret,
                     },
                     Some((&mut increments, &mut additions, weight)),
                 );
@@ -1219,129 +989,42 @@ fn train_leaf(
             phase.elapsed().as_secs_f64()
         );
     }
-    if let Some(factors) = factors {
-        for (value, factor) in values.iter_mut().zip(factors) {
-            *value *= factor;
-        }
-    }
     Some((values, Some(moments)))
 }
 
-fn leaf_spr(tree: &Tree, terminal: usize) -> f64 {
-    tree.nodes[terminal]
-        .terminal
-        .as_ref()
-        .unwrap()
-        .joint()
-        .unwrap()
-        .flop_spr
-}
-
-fn validate_subset_routing(options: Options, flops: Option<&FixedFlops>) -> Result<()> {
-    if let Some(max_spr) = options.l1_flop_subset_max_spr {
-        ensure!(
-            max_spr.is_finite() && max_spr >= 0.0,
-            "subset MAX_SPR must be finite and nonnegative"
-        );
-        ensure!(
-            options.l1_flop_subset.is_some() || matches!(flops, Some(FixedFlops::Weighted(_))),
-            "l1_flop_subset_max_spr requires l1_flop_subset or weighted fixed flops"
-        );
-    }
-    Ok(())
-}
-
-/// Prepare only the distributions actually used by the selected leaves.
-pub(super) struct TrainingBoards {
-    standard: Vec<Board>,
-    restricted: Vec<Board>,
-    max_spr: Option<f64>,
-    need_standard: bool,
-    need_restricted: bool,
-}
-
-impl TrainingBoards {
-    pub(super) fn new(options: Options, sprs: impl Iterator<Item = f64>) -> Self {
-        let mut result = Self {
-            standard: Vec::new(),
-            restricted: Vec::new(),
-            max_spr: options.l1_flop_subset_max_spr,
-            need_standard: false,
-            need_restricted: false,
-        };
-        for spr in sprs {
-            if result.max_spr.is_none_or(|max| spr <= max) {
-                result.need_restricted = true;
-            } else {
-                result.need_standard = true;
-            }
-        }
-        result
-    }
-
-    pub(super) fn for_spr(&self, spr: f64) -> &[Board] {
-        if self.max_spr.is_none_or(|max| spr <= max) {
-            &self.restricted
-        } else {
-            &self.standard
-        }
-    }
-
-    pub(super) fn prepare(
-        &mut self,
-        source: &dyn BucketSource,
-        options: Options,
-        flops: Option<&FixedFlops>,
-        iteration: u64,
-    ) {
-        let standard_into = |output: &mut Vec<Board>| {
-            boards_into(
-                source,
-                b"solvers.p2.trunk.l1.board.v1",
-                options.l1_seed,
-                Some(iteration),
-                options.training_boards(iteration),
-                options.l1_sampling,
-                output,
-            );
-        };
-        if self.need_standard {
-            standard_into(&mut self.standard);
-        }
-        if self.need_restricted {
-            match flops {
-                Some(FixedFlops::RoundRobin(flops)) => runouts_into(
-                    source,
-                    flops,
-                    options.l1_seed,
-                    iteration,
-                    options.training_boards(iteration),
-                    &mut self.restricted,
-                ),
-                Some(FixedFlops::Weighted(subset)) => subset_boards_into(
-                    source,
-                    subset,
-                    options.l1_seed,
-                    iteration,
-                    options.training_boards(iteration),
-                    &mut self.restricted,
-                ),
-                None => {
-                    if let Some(subset) = options.l1_flop_subset {
-                        subset_boards_into(
-                            source,
-                            subset,
-                            options.l1_seed,
-                            iteration,
-                            options.training_boards(iteration),
-                            &mut self.restricted,
-                        );
-                    } else {
-                        standard_into(&mut self.restricted);
-                    }
-                }
-            }
-        }
+fn prepare_boards(
+    source: &dyn BucketSource,
+    options: Options,
+    flops: Option<&FixedFlops>,
+    iteration: u64,
+    output: &mut Vec<Board>,
+) {
+    match flops {
+        Some(FixedFlops::RoundRobin(flops)) => runouts_into(
+            source,
+            flops,
+            options.l1_seed,
+            iteration,
+            options.l1_boards,
+            output,
+        ),
+        Some(FixedFlops::Weighted(flops)) => weighted_runouts_into(
+            source,
+            flops,
+            options.l1_seed,
+            iteration,
+            options.l1_boards,
+            output,
+        ),
+        None => boards_into(
+            source,
+            b"solvers.p2.trunk.l1.board.v1",
+            options.l1_seed,
+            Some(iteration),
+            options.l1_boards,
+            options.l1_sampling,
+            output,
+        ),
     }
 }
 
@@ -1401,20 +1084,9 @@ pub fn solve_postflop_fixed_with_state(
     );
     ensure!(options.l1_boards > 0, "l1_boards must be positive");
     ensure!(
-        options
-            .l1_boards_late
-            .is_none_or(|l| l.boards > 0 && l.from > 0),
-        "late training boards and their first iteration must be positive"
-    );
-    ensure!(
         !matches!(flops, Some(FixedFlops::RoundRobin(f)) if f.is_empty()),
         "no flops"
     );
-    ensure!(
-        flops.is_none() || options.l1_flop_subset.is_none(),
-        "fixed flops and l1_flop_subset cannot be combined"
-    );
-    validate_subset_routing(options, flops)?;
     ensure!(
         tree.game_fingerprint == model.game().game_fingerprint(),
         "model/tree mismatch"
@@ -1451,23 +1123,12 @@ pub fn solve_postflop_fixed_with_state(
         (0, 0.0)
     };
     let reach = solver_reaches(tree, profile, model);
-    let relative_reach = source.relative_reach();
-    ensure!(
-        relative_reach != RelativeReach::Reference || options.l1_relative_reference.is_some(),
-        "reference reach requires a postflop reference"
-    );
-    let fixed_rows = reference_rows(tree, &postflop, options.l1_relative_reference)?;
-    let mapping = (relative_reach != RelativeReach::Current).then_some(&reach[..]);
     let start = Instant::now();
+    let mapping = (source.relative_reach() == super::RelativeReach::Average).then_some(&reach[..]);
     let mut last_save = Instant::now();
-    let mut boards = TrainingBoards::new(
-        options,
-        postflop
-            .leaves
-            .iter()
-            .filter(|s| leaves.is_none_or(|l| l.contains(&s.terminal)))
-            .map(|s| leaf_spr(tree, s.terminal)),
-    );
+    let train_leaves =
+        !postflop.leaves.is_empty() && leaves.is_none_or(|leaves| !leaves.is_empty());
+    let mut boards = Vec::new();
     let update_pool = UpdatePool::default();
     for t in iteration.saturating_add(1)..=o.iterations {
         let dcfr = Discounts::new(
@@ -1478,7 +1139,9 @@ pub fn solve_postflop_fixed_with_state(
             },
         )?;
         let phase = Instant::now();
-        boards.prepare(source, options, flops, t);
+        if train_leaves {
+            prepare_boards(source, options, flops, t, &mut boards);
+        }
         if trace_phases() {
             eprintln!(
                 "l1_board_prepare iteration={t} seconds={:.6}",
@@ -1489,25 +1152,19 @@ pub fn solve_postflop_fixed_with_state(
             postflop
                 .leaves
                 .par_iter_mut()
-                .enumerate()
-                .filter(|(_, s)| leaves.is_none_or(|l| l.contains(&s.terminal)))
-                .for_each(|(i, storage)| {
-                    let leaf_boards = boards.for_spr(leaf_spr(tree, storage.terminal));
+                .filter(|s| leaves.is_none_or(|l| l.contains(&s.terminal)))
+                .for_each(|storage| {
                     train_leaf(
                         tree,
                         model,
                         storage,
                         &reach,
                         mapping,
-                        relative_reach,
-                        fixed_rows.as_ref().map(|rows| rows[i].as_slice()),
-                        None,
                         p,
-                        leaf_boards,
+                        &boards,
                         false,
                         false,
                         &dcfr,
-                        options.l1_own_reach_regret,
                         &update_pool,
                     );
                 });

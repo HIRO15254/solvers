@@ -1,11 +1,8 @@
 //! Compare L0 profiles and their best responses against physical deals.
 use anyhow::{Context, Result, bail, ensure};
-use mw_preflop::{
-    mwsol::{MWSOL_MAX_PAGE_LIMIT, MwSolReader},
-    trunk::{
-        l0::{self, ClassProfileDocument, EvaluationOptions, Model, Profile, Tree},
-        tables::{BoardRankTable, HuShowdownTable, OpponentDeal, ThreeWayTable},
-    },
+use mw_preflop::trunk::{
+    l0::{self, ClassProfileDocument, EvaluationOptions, Model, Profile, Tree},
+    tables::{BoardRankTable, HuShowdownTable, OpponentDeal, ThreeWayTable},
 };
 use serde_json::json;
 use std::{
@@ -20,7 +17,6 @@ fn write_json(path: &Path, value: &impl serde::Serialize) -> Result<()> {
 
 fn main() -> Result<()> {
     let mut config = None;
-    let mut solution = None;
     let mut profile_kind = None;
     let mut tables_dir = PathBuf::from(".cache/p2-trunk");
     let mut t3_samples = 4096;
@@ -38,7 +34,7 @@ fn main() -> Result<()> {
     while let Some(arg) = args.next() {
         if arg == "--help" {
             println!(
-                "l0_real (--config TOML | --mwsol FILE) [--profile uniform|mwsol|json:FILE] [--tables-dir PATH] [--t3-samples 4096] [--t3-seed 0] [--k4-samples 2048] [--seed 0] [--fold-cards true|false] [--disjoint-hands true|false (requires --fold-cards true)] [--threads N] [--top-infosets 20] [--output JSON] [--deals 4194304] [--deal-seed 0] [--fit-deals 0] [--fit-seed 1] [--fit-thresholds 1,2,3|none]"
+                "l0_real --config TOML [--profile uniform|json:FILE] [--tables-dir PATH] [--t3-samples 4096] [--t3-seed 0] [--k4-samples 2048] [--seed 0] [--fold-cards true|false] [--disjoint-hands true|false (requires --fold-cards true)] [--threads N] [--top-infosets 20] [--output JSON] [--deals 4194304] [--deal-seed 0] [--fit-deals 0] [--fit-seed 1] [--fit-thresholds 1,2,3|none]"
             );
             println!(
                 "--board-cards true|false (experimental, default false; requires --fold-cards true; the cards that folded seats hold do not come on the board of a two-player showdown either; builds t2-ranks-v1.bin where missing)"
@@ -50,7 +46,6 @@ fn main() -> Result<()> {
             .with_context(|| format!("missing value for {arg}"))?;
         match arg.as_str() {
             "--config" => config = Some(PathBuf::from(value)),
-            "--mwsol" => solution = Some(PathBuf::from(value)),
             "--profile" => profile_kind = Some(value),
             "--tables-dir" => tables_dir = value.into(),
             "--t3-samples" => t3_samples = value.parse()?,
@@ -85,10 +80,7 @@ fn main() -> Result<()> {
             _ => bail!("unknown argument {arg}"),
         }
     }
-    ensure!(
-        config.is_some() != solution.is_some(),
-        "supply exactly one of --config or --mwsol"
-    );
+    let source = config.context("supply --config")?;
     ensure!(threads != Some(0), "threads must be positive");
     ensure!(
         real_options.deals >= 2,
@@ -102,16 +94,7 @@ fn main() -> Result<()> {
         fit_options.deals == 0 || fit_options.deals >= 2,
         "fit needs at least two deals"
     );
-    let mut reader = solution
-        .as_ref()
-        .map(|p| MwSolReader::open(p))
-        .transpose()?;
-    let source = config.as_ref().or(solution.as_ref()).unwrap();
-    let game = if let Some(reader) = &reader {
-        l0::game_from_solution(reader.metadata())?
-    } else {
-        l0::game_from_config(&std::fs::read_to_string(source)?, source)?
-    };
+    let game = l0::game_from_config(&std::fs::read_to_string(&source)?, &source)?;
     let start = Instant::now();
     let tree = Tree::build(&game)?;
     let tree_seconds = start.elapsed().as_secs_f64();
@@ -121,30 +104,9 @@ fn main() -> Result<()> {
         tree.terminal_counts().iter().sum::<usize>()
     );
     let start = Instant::now();
-    let kind = profile_kind.unwrap_or_else(|| {
-        if reader.is_some() {
-            "mwsol".into()
-        } else {
-            "uniform".into()
-        }
-    });
+    let kind = profile_kind.unwrap_or_else(|| "uniform".into());
     let (profile, profile_path) = if kind == "uniform" {
         (Profile::uniform(&tree), None)
-    } else if kind == "mwsol" {
-        let reader = reader
-            .as_mut()
-            .context("--profile mwsol requires --mwsol")?;
-        let mut profile = Profile::missing(&tree);
-        let mut cursor = 0;
-        loop {
-            let page = reader.read_strategy_page(cursor, MWSOL_MAX_PAGE_LIMIT)?;
-            profile.apply_blocks(&tree, &page.strategies)?;
-            match page.next_cursor {
-                Some(next) => cursor = next,
-                None => break,
-            }
-        }
-        (profile, solution.clone())
     } else if let Some(path) = kind.strip_prefix("json:") {
         let document: ClassProfileDocument = serde_json::from_slice(&std::fs::read(path)?)?;
         (

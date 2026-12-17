@@ -1,6 +1,8 @@
 //! Product-level trunk contracts. Table-building tests require a release build.
 #![cfg(feature = "p2")]
 
+mod common;
+
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -59,6 +61,7 @@ fn trunk_default_validation_and_preflight() {
     ]);
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(value["effectiveConfig"]["solver"]["kind"], "trunk");
+    assert_eq!(value["effectiveConfig"]["output"]["action_ev"], true);
     assert_eq!(
         value["effectiveConfig"]["solver"]["stop"]["max_iterations"],
         2
@@ -141,13 +144,13 @@ fn oversized_three_way_tree_is_rejected_before_solving() {
 }
 
 #[test]
-fn retired_trunk_checkpoints_explain_the_required_resolve() {
+fn retired_checkpoints_explain_the_required_resolve() {
     let dir = tempfile::tempdir().unwrap();
     let checkpoint = dir.path().join("checkpoint.mwckpt");
     let mut header = [0u8; 50];
     header[..8].copy_from_slice(b"SLVRMWCP");
     let out = dir.path().join("resumed");
-    for version in [8u16, 9] {
+    for version in [5u16, 7, 8, 9] {
         header[8..10].copy_from_slice(&version.to_le_bytes());
         std::fs::write(&checkpoint, header).unwrap();
         let failed = cli(&["resume", text(&checkpoint), "--out", text(&out)]);
@@ -155,7 +158,7 @@ fn retired_trunk_checkpoints_explain_the_required_resolve() {
         assert_eq!(failed.status.code(), Some(3), "{message}");
         assert!(
             message.contains(&format!(
-                "trunk checkpoint version {version} is no longer supported; re-solve from the current configuration"
+                "checkpoint version {version} is no longer supported; re-solve from the current configuration"
             )),
             "{message}"
         );
@@ -164,12 +167,12 @@ fn retired_trunk_checkpoints_explain_the_required_resolve() {
 }
 
 #[test]
-fn retired_trunk_solutions_explain_the_required_resolve() {
+fn retired_solutions_explain_the_required_resolve() {
     let dir = tempfile::tempdir().unwrap();
     let solution = dir.path().join("solution.mwsol");
     let mut header = [0u8; mw_preflop::mwsol::MWSOL_HEADER_LEN];
     header[..8].copy_from_slice(b"SLVRMWSL");
-    for version in [6u16, 7] {
+    for version in [2u16, 5, 6, 7, 8] {
         header[8..10].copy_from_slice(&version.to_le_bytes());
         std::fs::write(&solution, header).unwrap();
         let failed = cli(&["inspect", text(&solution)]);
@@ -177,7 +180,7 @@ fn retired_trunk_solutions_explain_the_required_resolve() {
         assert_eq!(failed.status.code(), Some(3), "{message}");
         assert!(
             message.contains(&format!(
-                "trunk .mwsol version {version} is no longer supported; re-solve from the current configuration"
+                ".mwsol version {version} is no longer supported; re-solve from the current configuration"
             )),
             "{message}"
         );
@@ -185,10 +188,101 @@ fn retired_trunk_solutions_explain_the_required_resolve() {
 }
 
 #[test]
-#[ignore = "requires release trunk tables and potentially a cold table build"]
+fn export_and_inspect_action_values_follow_the_acting_seat() {
+    let dir = tempfile::tempdir().unwrap();
+    let solution = dir.path().join("solution.mwsol");
+    common::write_uniform_trunk_solution(&solution, common::PREFLOP);
+    let path = text(&solution);
+    let json =
+        |args: &[&str]| serde_json::from_slice::<serde_json::Value>(&ok(args).stdout).unwrap();
+    for (node, actor) in [("root", "BTN"), ("f", "SB")] {
+        let rows = json(&["export", path, "ev", "--node", node]);
+        let rows = rows.as_array().unwrap();
+        assert_eq!(rows.len(), 3 * 169);
+        let inspected = json(&["inspect", path, "--view", "ev", "--node", node]);
+        assert_eq!(inspected["unit"], "BB");
+        assert_eq!(inspected["actor"], actor);
+        if node == "root" {
+            assert_eq!(inspected["stored_evaluation"]["nash_conv"], 0.0);
+        } else {
+            assert!(inspected.get("stored_evaluation").is_none());
+        }
+        let legal = inspected["node"]["legal_actions"].as_array().unwrap();
+        for (combo, grid_index, offset) in [("AA", 0, -1.0), ("KK", 1, 2.0)] {
+            let row = rows
+                .iter()
+                .find(|row| row["seat"] == actor && row["combo"] == combo)
+                .unwrap();
+            let expected = (0..legal.len())
+                .map(|a| a as f64 + offset)
+                .collect::<Vec<_>>();
+            assert_eq!(row["action_ev"], serde_json::json!(expected));
+            let mean = expected.iter().sum::<f64>() / expected.len() as f64;
+            assert!((row["ev"].as_f64().unwrap() - mean).abs() < 2e-7);
+            let cell = &inspected["grid"][grid_index][grid_index];
+            assert_eq!(cell["hand"], combo);
+            assert_eq!(cell["ev"], row["ev"]);
+            for (action, value) in legal.iter().zip(&expected) {
+                assert_eq!(cell["action_ev"][action.as_str().unwrap()], *value);
+            }
+        }
+        for row in rows
+            .iter()
+            .filter(|row| row["seat"] != actor || (row["combo"] != "AA" && row["combo"] != "KK"))
+        {
+            assert!(row["ev"].is_null());
+            assert_eq!(row["action_ev"], serde_json::json!([]));
+        }
+        let strategy = json(&["inspect", path, "--view", "strategy", "--node", node]);
+        assert_eq!(strategy["grid"], inspected["grid"]);
+        let inspected_node = json(&["inspect", path, "--view", "node", "--node", node]);
+        assert_eq!(inspected_node["strategy13x13"], inspected["grid"]);
+    }
+    let csv =
+        String::from_utf8(ok(&["export", path, "ev", "--node", "f", "--format", "csv"]).stdout)
+            .unwrap();
+    assert_eq!(
+        csv.lines().next(),
+        Some("history,seat,combo,weight,ev,action_ev")
+    );
+    let aa = csv.lines().find(|row| row.starts_with("f,SB,AA,")).unwrap();
+    assert!(
+        aa.split(',')
+            .nth(5)
+            .unwrap()
+            .starts_with("-1.000000|0.000000")
+    );
+    let non_actor = csv.lines().find(|row| row.starts_with("f,BB,AA,")).unwrap();
+    assert_eq!(non_actor.split(',').nth(5), Some(""));
+    assert_eq!(json(&["export", path, "summary"])["action_ev"], true);
+
+    let tournament = format!(
+        "{}\n[economics]\nkind = 'tournament'\npayouts = [100, 60, 0]\n",
+        common::PREFLOP
+    );
+    common::write_uniform_trunk_solution(&solution, &tournament);
+    let prize_ev = json(&["inspect", path, "--view", "ev", "--node", "root"]);
+    assert_eq!(prize_ev["unit"], "prizes");
+    assert_eq!(prize_ev["grid"][0][0]["action_ev"]["fold"], -1.0);
+
+    common::write_uniform_trunk_solution_without_evaluation(&solution, common::PREFLOP);
+    assert_eq!(json(&["export", path, "summary"])["action_ev"], false);
+    let rows = json(&["export", path, "ev", "--node", "f"]);
+    assert!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .all(|row| { row["ev"].is_null() && row["action_ev"] == serde_json::json!([]) })
+    );
+    let inspected = json(&["inspect", path, "--view", "ev", "--node", "f"]);
+    let aa = &inspected["grid"][0][0];
+    assert!(aa["ev"].is_null() && aa["action_ev"].is_null());
+}
+
+#[test]
+#[ignore = "requires prebuilt trunk tables; run explicitly with --release --ignored"]
 fn l0_resume_and_artifact_commands() {
     let dir = tempfile::tempdir().unwrap();
-    let cache = dir.path().join("cache");
     let config = input(dir.path(), "partial.toml", L0);
     let direct_config = input(
         dir.path(),
@@ -199,15 +293,48 @@ fn l0_resume_and_artifact_commands() {
     let resumed = dir.path().join("resumed");
     let direct = dir.path().join("direct");
     for (cfg, out) in [(&config, &partial), (&direct_config, &direct)] {
-        ok(&[
-            "--cache-dir",
-            text(&cache),
-            "solve",
-            text(cfg),
-            "--out",
-            text(out),
-        ]);
+        ok(&["solve", text(cfg), "--out", text(out)]);
     }
+    let with_ev = partial.join("solution.mwsol");
+    let same = dir.path().join("same");
+    ok(&[
+        "resume",
+        text(&partial),
+        "--out",
+        text(&same),
+        "--max-iterations",
+        "2",
+    ]);
+    let without_config = input(
+        dir.path(),
+        "without.toml",
+        &format!("{L0}\n[output]\naction_ev = false\n"),
+    );
+    let without = dir.path().join("without");
+    ok(&["solve", text(&without_config), "--out", text(&without)]);
+    let load = |path: &Path| {
+        let mut reader = mw_preflop::mwsol::MwSolReader::open(path).unwrap();
+        let metadata = reader.metadata().trunk.clone();
+        let page = reader.read_strategy_page(0, 4096).unwrap();
+        (metadata, page.strategies)
+    };
+    let (with_metadata, with_rows) = load(&with_ev);
+    let (same_metadata, same_rows) = load(&same.join("solution.mwsol"));
+    assert!(with_metadata.action_ev && same_metadata.action_ev);
+    assert!(with_rows.iter().any(|block| !block.action_ev.is_empty()));
+    assert_eq!(with_rows, same_rows);
+    let (without_metadata, without_rows) = load(&without.join("solution.mwsol"));
+    assert!(
+        !without_metadata.action_ev && without_rows.iter().all(|block| block.action_ev.is_empty())
+    );
+    let mut with_metrics = with_metadata.evaluation.unwrap();
+    let mut without_metrics = without_metadata.evaluation.unwrap();
+    with_metrics.seconds = 0.0;
+    without_metrics.seconds = 0.0;
+    assert_eq!(
+        serde_json::to_string(&with_metrics).unwrap(),
+        serde_json::to_string(&without_metrics).unwrap()
+    );
     let rejected_fork = dir.path().join("rejected");
     let rejected = cli(&[
         "resume",
@@ -227,8 +354,6 @@ fn l0_resume_and_artifact_commands() {
         manifest_before
     );
     ok(&[
-        "--cache-dir",
-        text(&cache),
         "resume",
         text(&partial),
         "--out",
@@ -252,19 +377,14 @@ fn l0_resume_and_artifact_commands() {
     }
     ok(&["inspect", text(&sol)]);
     ok(&["compare", text(&sol), text(&sol)]);
-    for args in [
-        vec!["inspect", text(&sol), "--samples", "4"],
-        vec!["inspect", text(&sol), "--br-traversals", "4"],
-        vec!["inspect", text(&sol), "--eval-boards", "2"],
-        vec!["evaluate", text(&sol), "--samples", "4"],
-        vec!["evaluate", text(&sol), "--br-traversals", "4"],
-    ] {
-        assert_eq!(cli(&args).status.code(), Some(2), "{args:?}");
-    }
+    assert_eq!(
+        cli(&["inspect", text(&sol), "--eval-boards", "2"])
+            .status
+            .code(),
+        Some(2)
+    );
     ok(&["status", text(&resumed), "--format", "json"]);
     ok(&[
-        "--cache-dir",
-        text(&cache),
         "evaluate",
         text(&resumed),
         "--eval-boards",
@@ -297,40 +417,21 @@ fn l0_resume_and_artifact_commands() {
 }
 
 #[test]
-#[ignore = "requires release trunk and EHS² tables"]
+#[ignore = "requires prebuilt trunk and EHS² tables; run explicitly with --release --ignored"]
 fn tiny_l1_evaluates_from_checkpoint_and_stored_solution() {
     let dir = tempfile::tempdir().unwrap();
     let config = L0.replace("flop, turn, river { checkdown }", "flop { replace bet [50%] } turn, river { checkdown }")
         .replace("leaf_groups = 'none'", "leaf_groups = 'none'\nbuckets = 1\nlevels = 1\nlow_spr_levels = 'none'\nflop_groups = 'none'\nhand = 'none'\nopponent_levels = 'none'");
     let config = input(dir.path(), "l1.toml", &config);
-    let cache = dir.path().join("cache");
     let run = dir.path().join("run");
-    ok(&[
-        "--cache-dir",
-        text(&cache),
-        "solve",
-        text(&config),
-        "--out",
-        text(&run),
-    ]);
+    ok(&["solve", text(&config), "--out", text(&run)]);
     let checkpoint = run.join("checkpoint.mwckpt");
     let solution = run.join("solution.mwsol");
     assert!(checkpoint.is_file());
     assert!(solution.is_file());
     assert!(!run.join("postflop.mwpost").exists());
+    ok(&["evaluate", text(&run), "--eval-boards", "2", "--seed", "7"]);
     ok(&[
-        "--cache-dir",
-        text(&cache),
-        "evaluate",
-        text(&run),
-        "--eval-boards",
-        "2",
-        "--seed",
-        "7",
-    ]);
-    ok(&[
-        "--cache-dir",
-        text(&cache),
         "evaluate",
         text(&checkpoint),
         "--eval-boards",
@@ -340,8 +441,6 @@ fn tiny_l1_evaluates_from_checkpoint_and_stored_solution() {
     ]);
     ok(&["evaluate", text(&solution)]);
     let bare = cli(&[
-        "--cache-dir",
-        text(&cache),
         "evaluate",
         text(&solution),
         "--eval-boards",

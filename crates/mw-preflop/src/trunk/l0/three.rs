@@ -11,10 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::tree::Terminal;
 use super::values::{FlopTable, StatelessFlopProvider};
-use crate::{
-    BettingState, ExternalSamplingGame, FeatureHashAbstraction, HoldemGame, SeatStatus,
-    betting::HandPhase, trunk::classes::Ordering3,
-};
+use crate::{BettingState, HoldemGame, SeatStatus, betting::HandPhase, trunk::classes::Ordering3};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct ThreeOptions {
@@ -129,7 +126,7 @@ impl StatelessFlopProvider for ThreeProvider<'_> {
 
     fn value(
         &self,
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         leaf: &Terminal,
         node: usize,
         ranges: &[[f64; NUM_CLASSES]],
@@ -348,10 +345,7 @@ struct ThreeTree {
     children: Vec<usize>,
 }
 
-pub(crate) fn validate_tree(
-    game: &HoldemGame<FeatureHashAbstraction>,
-    leaf: &Terminal,
-) -> Result<()> {
+pub(crate) fn validate_tree(game: &HoldemGame, leaf: &Terminal) -> Result<()> {
     ThreeTree::build(game, leaf).map(|_| ()).with_context(|| {
         "three-player flop solve exceeds the script limits or cannot build its tree; \
          simplify [tree] script, for example: \
@@ -360,7 +354,7 @@ pub(crate) fn validate_tree(
 }
 
 impl ThreeTree {
-    fn build(game: &HoldemGame<FeatureHashAbstraction>, terminal: &Terminal) -> Result<Self> {
+    fn build(game: &HoldemGame, terminal: &Terminal) -> Result<Self> {
         let mut tree = Self {
             nodes: Vec::new(),
             children: Vec::new(),
@@ -384,7 +378,7 @@ impl ThreeTree {
                 .iter()
                 .position(|&s| s == seat)
                 .context("three-player actor outside the active seats")?;
-            let actions = game.node_actions(&state);
+            let actions = game.legal_actions(&state);
             let len = actions.len();
             ensure!(len > 0, "three-player decision without actions");
             ensure!(
@@ -487,7 +481,7 @@ fn moments(sum: f64, squares: f64, n: usize) -> [f64; 2] {
     [mean, (variance / (n - 1.0).max(1.0)).sqrt()]
 }
 struct Engine<'a> {
-    game: &'a HoldemGame<FeatureHashAbstraction>,
+    game: &'a HoldemGame,
     terminal: &'a Terminal,
     boards: &'a ThreeBoards,
     options: &'a ThreeOptions,
@@ -948,7 +942,7 @@ pub fn trunk_values(
 /// Train one leaf and evaluate every hero class against the other ranges.
 /// `None` when deals from the ranges find no compatible combination.
 pub fn solve_leaf(
-    game: &HoldemGame<FeatureHashAbstraction>,
+    game: &HoldemGame,
     terminal: &Terminal,
     ranges: &[[f64; NUM_CLASSES]; 3],
     boards: &ThreeBoards,
@@ -1205,7 +1199,7 @@ mod tests {
                 panic!("expected a flop decision");
             };
             assert_eq!(start.len, 1 + bets);
-            let actions = game.node_actions(root);
+            let actions = game.legal_actions(root);
             assert!(matches!(actions[0], Action::Check));
             assert!(
                 actions[1..]
@@ -1217,7 +1211,7 @@ mod tests {
                 panic!("expected a decision facing the bet");
             };
             assert_eq!(facing_node.len, 2 + raises);
-            let actions = game.node_actions(&facing);
+            let actions = game.legal_actions(&facing);
             assert!(matches!(
                 actions.as_slice(),
                 [Action::Fold, Action::Call { .. }, ..]
@@ -1241,7 +1235,7 @@ mod tests {
                 assert_eq!(chips(&state), initial);
                 match &tree.nodes[node] {
                     Node::Decision(decision) => {
-                        let actions = game.node_actions(&state);
+                        let actions = game.legal_actions(&state);
                         assert_eq!(decision.len, actions.len());
                         assert_eq!(terminal.active[decision.actor], game.actor(&state).unwrap());
                         for a in 0..actions.len() {
@@ -1317,11 +1311,7 @@ mod tests {
     }
 
     /// A 2bb open can be called by two seats, with a fourth seat on request.
-    fn fixture(
-        players: usize,
-        [btn, sb, bb]: [u64; 3],
-        script: &str,
-    ) -> (HoldemGame<FeatureHashAbstraction>, Tree) {
+    fn fixture(players: usize, [btn, sb, bb]: [u64; 3], script: &str) -> (HoldemGame, Tree) {
         let (stack, range) = if players == 4 {
             ("CO = 6\n", "CO = '72o'\n")
         } else {

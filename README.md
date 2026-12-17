@@ -68,8 +68,9 @@ closing it stops the solver. Your results stay in `runs/` inside the extracted f
 
 - [User guide](docs/user-guide.jp.md) (Japanese): requirements, verifying downloads
   with `SHA256SUMS`, the CLI, and how to read results.
-- Release downloads contain only the HU Postflop solver (P1). The 2–9 player
-  Preflop solver (P2) is available only when you build from source.
+- The v0.2.1 downloads contain only the HU Postflop solver (P1). To use the
+  2–9 player Preflop solver (P2), build from source with the default features
+  and start with [the Preflop walkthrough](docs/user-guide.jp.md#保存した解を見る).
 - For developers: [docs/README.md](docs/README.md) and the
   [development guide](docs/development.md).
 

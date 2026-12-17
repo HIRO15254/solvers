@@ -11,7 +11,7 @@ fn every_user_example_validates_and_normalizes_idempotently() {
     #[cfg(not(feature = "p2"))]
     let products = ["hu-postflop"];
     #[cfg(feature = "p2")]
-    let products = ["hu-postflop", "mw-preflop"];
+    let products = ["hu-postflop", "mw-preflop", "bench"];
     for product in products {
         let mut examples = 0;
         for entry in std::fs::read_dir(root().join("examples").join(product)).unwrap() {
@@ -35,7 +35,7 @@ fn every_user_example_validates_and_normalizes_idempotently() {
             let normalize = |doc: &spot::Document| match product {
                 "hu-postflop" => doc.normalize(&hu_postflop::input::P1Sections).unwrap(),
                 #[cfg(feature = "p2")]
-                "mw-preflop" => doc.normalize(&mw_preflop::input::P2Sections).unwrap(),
+                "mw-preflop" | "bench" => doc.normalize(&mw_preflop::input::P2Sections).unwrap(),
                 _ => unreachable!("only enabled products are enumerated"),
             };
             let effective = normalize(&doc);
@@ -81,27 +81,27 @@ fn small_p1_user_examples_solve() {
 
 #[cfg(feature = "p2")]
 #[test]
-fn small_p2_user_examples_solve_with_one_bucket_per_street() {
-    use mw_preflop::abstraction::{FeatureHashAbstraction, FeatureHashParams};
-    // With k=1 every live hand maps to bucket 0, exactly as production EHS².
-    // Supply that mapping directly so this unit test needs no global cache build.
-    for name in ["3max_smoke", "tournament_icm", "selectors_checkdown"] {
+#[ignore = "requires prebuilt trunk tables; run explicitly with --release --ignored"]
+fn small_preflop_examples_solve() {
+    let temp = tempfile::tempdir().unwrap();
+    for name in ["3max_smoke", "selectors_checkdown", "tournament_icm"] {
         let path = root().join(format!("examples/mw-preflop/{name}.toml"));
-        let doc = spot::Document::parse(&std::fs::read_to_string(&path).unwrap(), &path).unwrap();
-        let settings =
-            mw_preflop::input::Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap();
-        let input = mw_preflop::input::lower(&doc.spot, &settings).unwrap();
-        let abstraction = FeatureHashAbstraction::new(FeatureHashParams {
-            flop_buckets: 1,
-            turn_buckets: 1,
-            river_buckets: 1,
-        })
-        .unwrap();
-        let effective = doc.normalize(&mw_preflop::input::P2Sections).unwrap();
-        let mut session =
-            mw_preflop::input::build_session(input, abstraction, effective, None).unwrap();
-        session.solver.run_sweeps(2).unwrap();
-        assert_eq!(session.solver.metrics().sweeps, 2, "{name}");
+        let run = temp.path().join(name);
+        let output = Command::new(env!("CARGO_BIN_EXE_solvers"))
+            .arg("solve")
+            .arg(path)
+            .arg("--out")
+            .arg(&run)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let reader = mw_preflop::mwsol::MwSolReader::open(&run.join("solution.mwsol")).unwrap();
+        let metadata = &reader.metadata().trunk;
+        assert_eq!(metadata.iterations - metadata.pass1_iterations, 2, "{name}");
     }
 }
 

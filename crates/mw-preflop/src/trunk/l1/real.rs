@@ -21,7 +21,7 @@
 //!
 //! The Postflop strategy is the saved average with the model's own card
 //! mapping, which is a strategy of the input game when the mapping reads only
-//! the public cards (`Population::Public`). Only the Preflop classes respond.
+//! the public cards. Only the Preflop classes respond.
 //!
 //! With prizes a seat that folded before a leaf is paid by how the two left
 //! play it out: the deals pay it at the leaf's terminals, and its model value
@@ -33,6 +33,7 @@ use super::{
         relative_leaf_buckets, scratch,
     },
 };
+use crate::SampledWorld;
 use crate::trunk::{
     classes::Classes,
     l0::{
@@ -46,7 +47,6 @@ use crate::trunk::{
     },
     scratch::Reused,
 };
-use crate::{ExternalSamplingGame, SampledWorld};
 use anyhow::{Result, ensure};
 use nlh::NUM_COMBOS;
 use rand::SeedableRng;
@@ -171,7 +171,6 @@ impl Leaf<'_> {
         match &board.relative {
             Some(strength) => relative_leaf_buckets(
                 &strength[street],
-                self.subtree.flop_spr,
                 self.storage.variant,
                 &reach[actor][at[actor]..at[actor] + NUM_COMBOS],
                 Some(&reach[1 - actor][at[1 - actor]..at[1 - actor] + NUM_COMBOS]),
@@ -506,7 +505,6 @@ impl<'a> Plan<'a> {
                         scale: &leaf.scale,
                         auxiliary: false,
                         mapping: None,
-                        own_reach_regret: false,
                     },
                     None,
                 );
@@ -1140,7 +1138,6 @@ mod tests {
                 &strategies,
                 &boards,
                 (false, false),
-                (RelativeReach::Current, None, None),
             )
             .unwrap();
             let average = AverageRows::new(&tree, strategies).unwrap();

@@ -35,7 +35,7 @@ P2D1〜P2D6は2026-10-06、P2D7とP2D8は2026-10-07、P2D9は2026-10-11、P2D10�
 | P2D10 | L1の抽象化（カードの組・Postflopのmenu）の案を採るかどうかは、L1のleafの値と、同じ木を複数のbet sizeで解いたP1の値とのclass単位の差を、各解の自分のPreflopのrangeで測って決める（KPI。[物差しの一覧](../../experiments/p2-method-2026-10/metrics.md)の`m-kpi`）。GTO WizardのPreflopの解との損失は、大きな悪化の警報にだけ使う。P2D8の主指標はsolverの停止と完了条件に使う収束の値で、抽象化の精度の物差しではない |
 | P2D11 | 第3.4節の推奨値を、E2（各street 8 × level 2、同梱の25群、`draws`）から`r16g49q`（各street 16 × level 2、同梱の49群、`draws`と`pairs`）に替える。P2D10のKPIで3betの帯が小さくなり、4bet・5betの帯は同等だったため。SRPの帯のKPIは未測定のまま、暫定の推奨とする |
 | P2D12 | 第3.4節の推奨値に、leafごとのflopの群を加える。各L1 leafで、そのleafに届く2人のrangeで重みを付けて49群を作り、同梱の49群の代わりに使う。leafのPreflopのrangeを固定して各lineのL1を学習し直した比較で、P2D10のKPI（3bet・4bet・5betの帯）が1.440から1.162 bbに小さくなり（差−0.278 ± 0.096）、戦略のslot数は変わらないため。全体の解でのKPIは未測定のまま、暫定の推奨とする |
-| P2D13 | これからのL1の改善のうち、メモリや計算時間と精度を交換するもの（turn・riverの分割など）は、利用者が選ぶ部分とする。選ぶ材料として、測った費用（slot数・時間・メモリ）と精度（KPI）を添える。2026-11-05に利用者は、このような設定が増えたため、今後は同程度の計算資源で最良の解を出す手法を、資源の水準ごとに推奨設定として残していく方針を示した。`--l1-boards-late 128:1001`（1001 iteration目から学習のboardを128枚にする）と、Postflopのslot数が約半分の案`own-o84h`（`experiments/p2-method-2026-10/gtow-fixed/results/abs-level/eval-grid-all.md`）の採用は、この方針の中で決めるため保留している |
+| P2D13 | これからのL1の改善のうち、メモリや計算時間と精度を交換するもの（turn・riverの分割など）は、利用者が選ぶ部分とする。選ぶ材料として、測った費用（slot数・時間・メモリ）と精度（KPI）を添える。2026-11-05に利用者は、このような設定が増えたため、今後は同程度の計算資源で最良の解を出す手法を、資源の水準ごとに推奨設定として残していく方針を示した。`--l1-boards-late 128:1001`（1001 iteration目から学習のboardを128枚にする）と、Postflopのslot数が約半分の案`own-o84h`（`experiments/p2-method-2026-10/gtow-fixed/results/abs-level/eval-grid-all.md`）の採用は、この方針の中で決めるため保留していた。2026-12-17に、`--l1-boards-late`は採らないまま、実験CLIとsolverから削除した（[配布計画](release-preflop.jp.md)の手順5）。`own-o84h`の採否は決めていない |
 | P2D14 | 第3.4節の推奨値の強さのlevelを、128組のEHS²表の2等分から、flop・turn・riverとも相手のreachに対するshowdownのequityの4等分にし、flopのSPRが2.5以下のL1 leafだけ2等分にする（2026-11-04、利用者の決定）。leafのPreflopのrangeを固定して36本のlineのL1を学習し直した比較で、1 sizeのP1との差が2.67から1.56 % pot、複数sizeのP1とのKPIが3.77から1.92 % potに小さくなり、Postflopのslot数は1.35倍になるため。全体の解での確認は未測定のまま、暫定の推奨とする。turn・riverの分割は推奨値に入れない |
 | P2D15 | L1のflop・turnの地点で、順位bucketと相手のreachに対するequityを数えるcomboを、passが引いた5枚のboardと重ならないものから、その地点までに配られたcardと重ならないものに替える（2026-11-28、利用者の決定）。前の決め方では、まだ配られていないcardによってflop・turnの組が変わり、実際には打てない戦略になっていたため。leafのPreflopのrangeを固定して12本のlineのL1を学習し直した比較で、1 sizeのP1との差は32 boardでは範囲内、128 boardでは少し小さく、悪くなったlineは無い。2人の木（B6）の全体の解では、Preflopの戦略の違いがseedの違いより小さい。3人以上の木の全体の解と計算時間は未測定である。製品は常にこの決め方を使い、入力のkeyは設けない。前の決め方のcheckpointは再開できない |
 | P2D16 | Postflopの値を、境界（PreflopからFlop、FlopからTurn、TurnからRiver）で切り、境界ごとに値を返す中身を差し替えられる形にする（2026-12-16、利用者の決定）。配布の時点の中身は、2人でFlopへ行くleafがL1（Preflopと同じ学習の中で更新する形）、3人でFlopへ行くleafが小さい3人のPostflopの解き直し（100 iterationごと。P2D2を改める）、4人以上がL0のままである。3人のleafの木は`[tree] script`から作る。3人の側の中をstreetごとに分けることは、将来の課題にする。軽いmodelへの置き換えを見込むためである。手順は[計画](../research/2026-12-16-p2-value-boundaries.jp.md)にある。製品の動きは、その手順Cで変わった（2026-12-16。入力の`[solver.values]`。`three_way = "checkdown"`で、前の動きになる） |
@@ -52,8 +52,7 @@ P2D1〜P2D6は2026-10-06、P2D7とP2D8は2026-10-07、P2D9は2026-10-11、P2D10�
     3人以上では第3.2節のcard removalの近似を含む。
   - L1: 2人でFlopへ行き、両者にstackが残るleafの抽象化Postflop。木は入力のPostflop menuで作る。戦略は第3.4節の
     カード抽象化の組で持つ（S4-2bの初回の記録は、暫定方式のEHS² percentile bucketで、boardを区別しない）。iterationごとに
-    5枚のboardを複数（既定は32枚。実験CLIの`--l1-boards`で替える。実験の`--l1-boards-late BOARDS:FROM`は、iteration
-    FROMからBOARDS枚にする）、層別に（flopを重みどおりに均等に、その中でturnとriverを均等に）sampleして全L1 leafで
+    5枚のboardを複数（既定は32枚。実験CLIの`--l1-boards`で替える）、層別に（flopを重みどおりに均等に、その中でturnとriverを均等に）sampleして全L1 leafで
     共有し、boardごとに両者の1,326 combo vectorでregretを更新する（trunkと同じDCFR）。trunkへ返すclassの値は、L0の
     checkdownの厳密な値（T2）に、sampleしたboardでのL1とcheckdownの差の平均を足したもの（control variate）とし、
     checkdownの標本平均とT2の差に、過去のiterationで当てはめた回帰係数を掛けて引く。L1を含む木では、trunkのDCFRの
@@ -106,7 +105,14 @@ S4-3までは`mw-preflop`の`trunk::l1::CardSpec`（`CardSpec::recommended()`、
 （過去の実験の再現のため）。leafごとのflopの群はleafのrangeから作るので、全体の解は2回に分けて解く（下）。
 2026-11-03までに`--l1-cards`で解いた実験（P2D14の前の推奨値）を再現するには、`--l1-relative 16x2:<表>
 --l1-relative-opponent-levels none --l1-relative-low-spr-levels none`を足す。
-2026-11-27までに解いた実験（P2D15の前）を再現するには、`--l1-relative-population board`を足す。
+2026-11-27までに解いた実験（P2D15の前）は、今のcodeでは再現できない（前の決め方を選ぶ`--l1-relative-population board`を、2026-12-17に削除した）。
+
+2026-12-17に、採らなかった実験用の部品を、実験CLIとsolverから削除した（[配布計画](release-preflop.jp.md)の手順5）。
+消したflagは、`--l1-relative-population`、`--l1-runout-max-slots`、`--l1-low-spr`、`--l1-flop-subset`・`--l1-flop-subset-max-spr`、
+`--l1-boards-late`、`--l1-leaf-flop-groups`の`alloc:`と`<file>`の形、`--l1-refine`、`--l1-relative-prior-fraction`、
+`--l1-relative-reach`の`entry`・`reference`と`--l1-relative-entry-profile`・`--l1-relative-reference`、`--l1-qre-prior`、
+`--l1-regret-weight`、`--l1-train-override`・`--l1-eval-override`である。これらを使った過去の実験は、今のcodeでは再現できない。
+再現するには、その実験の時点のcommitを使う。下の表と説明は、残っているflagだけを書く。
 
 | 部分 | 推奨値 | 手で替える（実験CLI） | 意味 |
 |---|---|---|---|
@@ -118,11 +124,10 @@ S4-3までは`mw-preflop`の`trunk::l1::CardSpec`（`CardSpec::recommended()`、
 | 手の分割 | `draws`と`pairs`（flopとturn） | `--l1-hand none\|made:N,draws,pairs,potential:N` | `draws`はflush drawとopen-ended straight drawの有無（4組）、`pairs`はpocket pairかどうか（2組）。`made:N`は役の順位、`potential:N`は次のcardでの強さの分散の順位を、生きているcombo全体でN等分する |
 | 手の分割（実験、非推奨） | 採用しない | `--l1-hand category[:N]` | hole cardがboardに加える役10種類×draw 6種類（riverは役だけ）。各種類の中の強さの順位を、reachで重み付けせずN等分する（省略時1）。`made`・`draws`・`pairs`・`potential`とは併用しない |
 | runoutの分割 | なし | `--l1-runout none\|flush,pair,straight,over` | turn・riverで落ちたcardを、flush（そのsuitが3枚以上）、pair、新たなstraightの可能性、最も高いcardの順に最初に当てはまる種類で分け、どれでもなければblank。推奨のlevel 4のままでは、`flush,pair`と4種類のどちらもturnの組の数が組の番号（`u16`）の上限を超えてerrorになる（levelを2にすれば使える） |
-| leafごとのflopの群 | 49群（各L1 leafの2人のrangeで重みを付けて作る） | `--l1-leaf-flop-groups none\|own[:K]:<profile>\|<file>` | `own`は、class profile（`--output-profile`の出力）の下で各L1 leafに届く2人のrangeから、そのleafだけのflopの群をK群（省略時49）作る（作り方は下）。どのseatも届かないleafと、`none`のときの全leafは`--l1-flop-groups`の群を使う。`<file>`（実験）は`LINE GROUPS`の行で、そのlineのleafだけ別の群を使う。GROUPSは`--l1-flop-groups`と同じ書き方で、fileはこの一覧のfolderからの相対path |
-| runoutの分割をleafの大きさで選ぶ（実験） | なし | `--l1-runout-max-slots N`（`--l1-runout`の種類と併用） | 分割した戦略のslot数がN以下のleafだけturn・riverを分割し、ほかのleafは分割しない。leafの後ろの木の大きさで決まり、potの種類では決めない。leafごとの群とこの分割は`--l1-low-spr`・`--l1-flop-subset`・重み付きの`--fixed-flops`とは併用しない |
-| 強さのlevelを相手のrangeで決める | flop・turn・river | `--l1-relative-opponent-levels none\|STREET[,STREET...]`（STREETは`flop`・`turn`・`river`） | 指定したstreetでは、強さのlevelを128組のEHS²表ではなく、そのnodeでの相手のreachに対するshowdownのequity（その時点のboardでの役で比べ、引き分けは半分、card除去を入れる）の等分で決める。順位bucketはそのまま。levelが2以上の組で使い、`--l1-low-spr`と`l1_leaf_diag --dump informed`とは併用しない |
-| 強さのlevelをSPRの低いleafだけ減らす | `2.5:2` | `--l1-relative-low-spr-levels MAX_SPR:[BUCKETSx]LEVELS\|none`（`--l1-relative-opponent-levels flop,turn,river`と併用） | flopのSPRがMAX_SPR以下のL1 leafだけ、強さのlevelを`--l1-relative`のLではなくLEVELS（Lの約数）にし、相手のreachに対するequityをLEVELS等分する。BUCKETSを与えると、そのleafの順位bucketもNではなくBUCKETSにする（実験）。potの種類ではなくSPRで決める。leafごとの群・`--l1-runout-max-slots`と併用でき、ほかの条件はleafごとの群と同じ（`--l1-low-spr`・`--l1-flop-subset`とは併用しない）。`--l1-cards`で相手のrangeを使わないときは`none`も与える |
-| 順位と勝率を数える手の範囲 | `public`（製品では固定） | `--l1-relative-population public\|board` | `public`は、その地点までに配られたcardと重ならない手の中で、flop・turnの順位bucketと相手のreachに対するequityを数える。flop・turnの組はrunoutに依らない（P2D15）。`board`はP2D15の前の決め方で、passが引いた5枚のboardと重ならない手の中で数える。まだ配られていないcardと重なる手が抜けるので、同じflop・同じrangeでも、runoutによって手の組が変わる。`board`は、2026-11-27までの記録を再現するためだけに実験CLIに残す。riverはどちらも同じ。2つはabstraction identityが異なり、一方のstateを他方で再開することはできない。Postflopの平均だけを保存したfileはidentityを持たないので、評価のときは学習と同じ値を与える。実験記録は`experiments/p2-verify-2026-11/public-cards-20261127/` |
+| leafごとのflopの群 | 49群（各L1 leafの2人のrangeで重みを付けて作る） | `--l1-leaf-flop-groups none\|own[:K]:<profile>` | `own`は、class profile（`--output-profile`の出力）の下で各L1 leafに届く2人のrangeから、そのleafだけのflopの群をK群（省略時49）作る（作り方は下）。どのseatも届かないleafと、`none`のときの全leafは`--l1-flop-groups`の群を使う。重み付きの`--fixed-flops`とは併用しない |
+| 強さのlevelを相手のrangeで決める | flop・turn・river | `--l1-relative-opponent-levels none\|STREET[,STREET...]`（STREETは`flop`・`turn`・`river`） | 指定したstreetでは、強さのlevelを128組のEHS²表ではなく、そのnodeでの相手のreachに対するshowdownのequity（その時点のboardでの役で比べ、引き分けは半分、card除去を入れる）の等分で決める。順位bucketはそのまま。levelが2以上の組で使い、`l1_leaf_diag --dump informed`とは併用しない |
+| 強さのlevelをSPRの低いleafだけ減らす | `2.5:2` | `--l1-relative-low-spr-levels MAX_SPR:[BUCKETSx]LEVELS\|none`（`--l1-relative-opponent-levels flop,turn,river`と併用） | flopのSPRがMAX_SPR以下のL1 leafだけ、強さのlevelを`--l1-relative`のLではなくLEVELS（Lの約数）にし、相手のreachに対するequityをLEVELS等分する。BUCKETSを与えると、そのleafの順位bucketもNではなくBUCKETSにする（実験）。potの種類ではなくSPRで決める。leafごとの群と併用できる。`--l1-cards`で相手のrangeを使わないときは`none`も与える |
+| 順位と勝率を数える手の範囲 | その地点までに配られたcardと重ならない手（固定） | なし | flop・turnの順位bucketと相手のreachに対するequityを、その地点までに配られたcardと重ならない手の中で数える。flop・turnの組はrunoutに依らない（P2D15）。前の決め方（passが引いた5枚のboardと重ならない手の中で数える）を選ぶ`--l1-relative-population board`は、2026-12-17に削除した。実験記録は`experiments/p2-verify-2026-11/public-cards-20261127/` |
 
 同梱の49群（`crates/mw-preflop/src/trunk/l1/flop_groups_k49.txt`、sha256 `716633b11178fb31…`）は、各flopを
 169 classの128組EHS²の平均の強さのvectorとし、suit（monotone・two-tone・rainbow）とpair（なし・pair・trips）の層ごとに、
@@ -136,13 +141,6 @@ leafごとの群（P2D12）は、各L1 leafで次のように作る（`trunk::l1
 flopの間の距離は、169 classの平均の強さ（同梱の群と同じ128組のEHS²の組の、生きているcomboの平均）の差に`sqrt(w_c)`を掛けたものとする。
 同梱の群と同じ層ごとに、raw flop数で重み付けしたk-medoids（k-means++の初期値、8回やり直して最良を取る、leafごとにseed 0）で25群を作り、各群の2-medoidsによる分割のうちmedoidまでの重み付き距離の合計が最も減るものを繰り返し選ぶ。
 25群以上では群数を1増やすと1群だけが分割されるが、25群未満では指定した群数で層別k-medoidsを作るため入れ子とは限らない。群は解を始めるたびにprofileから同じものを作り直し、abstraction identityは群そのものを含むので、別のprofileから作った群ではstateを再開に使えない。
-
-実験用の `--l1-leaf-flop-groups alloc:MEAN[:MIN:MAX]:<profile>` は、同じprofileからleafごとの群を作り、
-群数をleafごとに配分する。重みは全seat（fold済みも含む）のclass重み付きline到達確率の積 × flop pot。
-平均MEANの総数を、各leafのMIN〜MAX（省略時9〜392）の範囲でこの重みに比例して配分し、
-整数への端数は最大剰余法で決定する。重みがすべて0ならMEANを範囲に収めて使う。
-`trunk_solve`のmetadataにはprofileとそのhash、各leafのline・weight・Kを記録する。
-`l1_leaf_diag`でも解いたときと同じ指定を使う。`own`と同じ併用制限がある。
 
 leafのrangeは解の結果なので、全体の解は2回に分けて解く。
 
@@ -192,7 +190,7 @@ leafごとの群は2026-10-30に推奨値に加えた（P2D12）。根拠（実�
 1 sizeのP1との差がさらに−0.015 ± 0.004（KPI −0.029 ± 0.012）変わり、全体のslotは4.08倍になる。後ろの木が大きいleaf
 （分割後7M slot超）だけ分けると、差は同じ−0.015 ± 0.004（KPI −0.026 ± 0.009）で、slotは2.21倍になる（この境は結果を見てから決めた）。
 メモリの増え方に対して精度の差が小さいので、推奨値には入れず、P2D13の利用者が選ぶ部分とする。今の実験CLIで選べるのは
-全leafの`--l1-runout`と、slotが上限以下のleafだけを分ける`--l1-runout-max-slots`（効かなかった形）で、大きいleafだけを分ける形はまだない。
+全leafの`--l1-runout`だけで、大きいleafだけを分ける形は無い（slotが上限以下のleafだけを分ける`--l1-runout-max-slots`は効かず、2026-12-17に削除した）。
 
 強さのlevelを相手のrangeで決めると（`--l1-relative-opponent-levels flop,turn,river`）、自分のrangeで解いた36本で、全帯の
 1 sizeのP1との差は2.67から2.02 % pot、複数sizeのP1とのKPIは3.77から2.36 % potになり、slot数は変わらない（学習時間は3betの
@@ -265,7 +263,7 @@ S4-2bで過去に用いたB4 SimpleのPostflopありの木も同様である。
 | **S4-2b** | 6maxのL1。B7とB4 Simpleの元の木を解く | P2D5の予算（L1の木で1〜数時間）で主指標の推移を記録。L0とL1の解の差を記録。B4 Simpleのopenのclass表を、GTO Wizard参照・L0の解・暫定方式の記録と並べる（sanity check）。合否の基準は、B7とB4 Simpleを予算内で解いた初回の記録を見て決める（2026-10-07の利用者判断） |
 | **S4-3** | 製品の切替 | `.mwsol` v6（Preflopだけ。v0.2.0のv5の次）、`[solver]`、evaluate・inspect・derive、規範・CLI reference・user guideの同期。CLIとdaemonの経路が新方式で通る |
 | **S4-4** | 9max ICMの規模、straddle、bunchingの補正、GUI | B5が予算内で解ける。bunchingの影響を暫定方式（同時配札）と比べて記録。ICMの基本対応はS4-1bおよびL1で行う |
-| **S4-5** | 暫定方式の削除 | B3（Postflopに判断の無い木）で、入力のゲームで測った新方式の`NashConv`が暫定方式以下。満たした（2026-10-06。[trunkのDCFR solver](../../experiments/p2-method-2026-10/trunk-solver/README.md)で、約1/3〜1/5）。Postflopに判断のある木での`NashConv`の比べは、行わない（2026-12-17の利用者判断。`NashConv`は収束の指標であり、leaf modelの精度を測らない。2つの方式は別のmodelを解くので、同じ評価器での比べは新方式に有利になる（推測））。新方式の精度は、[配布計画](release-preflop.jp.md)の手順6で確かめる |
+| **S4-5** | 暫定方式の削除 | B3（Postflopに判断の無い木）で、入力のゲームで測った新方式の`NashConv`が暫定方式以下。満たした（2026-10-06。[trunkのDCFR solver](../../experiments/p2-method-2026-10/trunk-solver/README.md)で、約1/3〜1/5）。Postflopに判断のある木での`NashConv`の比べは、行わない（2026-12-17の利用者判断。`NashConv`は収束の指標であり、leaf modelの精度を測らない。2つの方式は別のmodelを解くので、同じ評価器での比べは新方式に有利になる（推測））。新方式の精度は、[配布計画](release-preflop.jp.md)の手順6で確かめる。暫定方式（[配布計画](release-preflop.jp.md)でいう旧方式）は、2026-12-17に削除した。その入力、成果物、CLIのflagは、errorで断り、再solveを案内する（[P2規範](../mw-preflop.jp.md)の第1節と第6節） |
 
 S4-1aの評価器は暫定方式の解も測れるので、S4-1b以降の比較の基準になる。S4-2（S4-2a・S4-2b）はS4-1bの後、S4-3と並行してよい。
 S4-2bの初回の記録の後に残っている改善案と測定（未採用）は[S4-2b後の改善案](../research/2026-10-08-p2-s4-2b-improvements.jp.md)にある。
@@ -273,7 +271,7 @@ Linearの子Issueは着手が近い段階から作り、先の段階をまとめ
 
 ## 6. 実装の規則
 
-- S4-3の公開契約は既定`solver.kind = "trunk"`、Preflopのみの`.mwsol` v6、Postflop戦略累積を含むphase付きcheckpointとする。再評価はrun directoryまたはcheckpointから行い、裸のsolutionは保存済みmetricsを表示する。旧`range-vector` / `single-hand`と旧成果物経路はS4-5まで併存する。停止目標は`NashConv / 2`に単位付き文字列で指定し、公開leaf keyは[入力規範](../nlh-input-v1.jp.md#p2multiway-preflop)を正本とする。固定seed試験とGTO Wizard参照試験の結果を変えない。
+- S4-3の公開契約は既定`solver.kind = "trunk"`、Preflopのみの`.mwsol` v6、Postflop戦略累積を含むphase付きcheckpointとする。再評価はrun directoryまたはcheckpointから行い、裸のsolutionは保存済みmetricsを表示する。旧`range-vector` / `single-hand`と旧成果物経路はS4-5まで併存とし、2026-12-17にS4-5で削除した（今の`.mwsol`はv9、`.mwckpt`はv10である）。停止目標は`NashConv / 2`に単位付き文字列で指定し、公開leaf keyは[入力規範](../nlh-input-v1.jp.md#p2multiway-preflop)を正本とする。固定seed試験とGTO Wizard参照試験の結果を変えない。
 - crateの依存方向（`mw-preflop → nlh, economics, spot, runfiles`）を変えない。
 - 要件が明確な実装はCodexへ委譲し、メインループが差分レビューと必須検証の再実行を行う（[CLAUDE.md](../../CLAUDE.md)）。
 

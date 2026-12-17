@@ -278,7 +278,7 @@ fn action_sort_key(action: &Action) -> (u8, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AbstractionConfig, AnteConfig, BlindConfig, MultiwayConfig, SeatConfig};
+    use crate::config::{AnteConfig, BlindConfig, MultiwayConfig, SeatConfig};
     use crate::types::Street;
 
     fn state(stacks: &[f64], button: u8, ante: AnteConfig) -> (BettingState, BettingConfig) {
@@ -297,7 +297,6 @@ mod tests {
             ante,
             betting: BettingConfig::default(),
             forced_bets: None,
-            abstraction: AbstractionConfig::default(),
             bb_chips: 1000,
             chip_rounding: nlh::Rounding::Nearest,
         }

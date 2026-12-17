@@ -6,10 +6,7 @@
 //! --l1-leaf-flop-groups none|own[:K]:PROFILE --profile JSON --postflop BIN --output JSON
 //! [--min-reach 0] [--boards 1024] [--seed 0] [--tables-dir PATH]
 //! [--t3-samples 4096] [--t3-seed 0] [--k4-samples 2048] [--model-seed 0] [--threads N]
-//! [--actor-best-response false] [--l1-relative-population public|board]
-//!
-//! `--l1-relative-population` is the one the Postflop average was trained with: `public`
-//! (default) or `board`, the rule before 2026-11-28.
+//! [--actor-best-response false]
 //!
 //! With `--actor-best-response true`, each action value lets the actor play a best response at
 //! its own later Preflop decisions (opponents and the Postflop average unchanged), so a class
@@ -24,6 +21,10 @@
 //! and the bucket source's relative reach, with no entry profile or reference.
 //! `--fold-cards`, `--disjoint-hands` and `--board-cards` select the trunk model of
 //! `trunk_solve` (all three true is the product's default, `[solver] bunching`).
+//! The divisor of `ev` is the product of the opponents' masses at the node, without the
+//! terminal card factors of `--fold-cards`. With that flag the values are therefore scaled by
+//! a factor that depends on the class and the node; the product's stored `action_ev` divides
+//! each action by its own terminals' masses and has no such factor.
 use anyhow::{Context, Result, bail, ensure};
 use mw_preflop::{
     Street,
@@ -43,7 +44,7 @@ const USAGE: &str = "node_ev_cards --config TOML --ehs2-cache PATH \
     --profile JSON --postflop BIN --output JSON [--min-reach 0] [--boards 1024] \
     [--seed 0 (evaluation boards)] [--tables-dir PATH] [--t3-samples 4096] \
     [--t3-seed 0] [--k4-samples 2048] [--model-seed 0] [--threads N] [--l1-leaf3-transfer off|three] [--l1-leaf3-frozen FILE] \
-    [--actor-best-response false] [--l1-relative-population public|board (as the store was trained)] \
+    [--actor-best-response false] \
     [--fold-cards false] [--disjoint-hands false] [--board-cards false]";
 fn main() -> Result<()> {
     let mut leaf3_solve = false;
@@ -64,7 +65,6 @@ fn main() -> Result<()> {
     let mut model_options = EvaluationOptions::default();
     let mut threads = None;
     let mut actor_best_response = false;
-    let mut population = l1::Population::default();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let value = args
@@ -110,13 +110,6 @@ fn main() -> Result<()> {
             "--board-cards" => model_options.board_cards = value.parse()?,
             "--threads" => threads = Some(value.parse::<usize>()?),
             "--actor-best-response" => actor_best_response = value.parse()?,
-            "--l1-relative-population" => {
-                population = match value.as_str() {
-                    "public" => l1::Population::Public,
-                    "board" => l1::Population::Board,
-                    _ => bail!("--l1-relative-population must be public or board"),
-                }
-            }
             _ => bail!("unknown argument {arg}; {USAGE}"),
         }
     }
@@ -166,13 +159,8 @@ fn main() -> Result<()> {
         builder = builder.num_threads(threads);
     }
     let pool = builder.build()?;
-    let counts = &model.game().config().abstraction;
     let abstraction = Ehs2Abstraction::load_or_build(
-        Ehs2Params {
-            flop_buckets: u32::from(counts.flop_buckets),
-            turn_buckets: u32::from(counts.turn_buckets),
-            river_buckets: u32::from(counts.river_buckets),
-        },
+        Ehs2Params::STANDARD,
         &[Street::Flop, Street::Turn, Street::River],
         Some(&ehs2),
     );
@@ -197,14 +185,11 @@ fn main() -> Result<()> {
         counts: [recommended.buckets[0]; 3],
         levels: recommended.levels,
         prior: recommended.prior,
-        prior_fraction: 0.0,
         reach: recommended.reach,
-        refinement: l1::Refinement::NONE,
         flops: flop_groups.as_ref(),
         hand: recommended.hand,
         runout: recommended.runout,
         opponent_levels: recommended.opponent_levels,
-        population,
     };
     let started = std::time::Instant::now();
     let leaf_groups = pool.install(|| leaf_flop_groups.resolve(&tree, &model, &strength))?;
@@ -221,7 +206,6 @@ fn main() -> Result<()> {
                 .flatten()
                 .map(|(z, groups)| (*z, groups.as_ref()))
                 .collect(),
-            runout: None,
             low_spr_levels: recommended.low_spr_levels,
         };
         Some(l1::LeafCards::new(&tree, relative_source, &spec)?)
@@ -313,15 +297,7 @@ fn main() -> Result<()> {
                 continue;
             }
             let diagnostic = pool.install(|| {
-                l1::leaf_diagnostic(
-                    &tree,
-                    &profile,
-                    &model,
-                    &strategies,
-                    &boards,
-                    (z, hero),
-                    (buckets.relative_reach(), None, None),
-                )
+                l1::leaf_diagnostic(&tree, &profile, &model, &strategies, &boards, (z, hero))
             })?;
             let values = std::array::from_fn(|c| {
                 if diagnostic.mass[c] > 0.0 {

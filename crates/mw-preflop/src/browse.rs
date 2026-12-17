@@ -1,5 +1,4 @@
 //! Saved P2 preflop browsing, independent of terminal rendering.
-use crate::ExternalSamplingGame;
 use crate::trunk::l0::{self, ClassProfileDocument, FlopValues, Profile, Tree};
 use anyhow::{Context, Result, anyhow, ensure};
 use std::{
@@ -19,6 +18,7 @@ pub struct Node {
     pub children: Vec<Option<usize>>,
     pub parent: Option<(usize, usize)>,
     pub probabilities: Vec<Option<Vec<f64>>>,
+    pub action_ev: BTreeMap<usize, Vec<f32>>,
     pub pot_bb: Option<f64>,
     pub stacks_bb: Option<Vec<f64>>,
 }
@@ -31,10 +31,23 @@ impl Node {
             children: Vec::new(),
             parent: None,
             probabilities: vec![None; 169],
+            action_ev: BTreeMap::new(),
             pot_bb: None,
             stacks_bb: None,
         }
     }
+    /// The class value under its saved probabilities.
+    pub fn ev(&self, class: usize) -> Option<f64> {
+        Some(
+            self.probabilities[class]
+                .as_ref()?
+                .iter()
+                .zip(self.action_ev.get(&class)?)
+                .map(|(&p, &v)| p * f64::from(v))
+                .sum(),
+        )
+    }
+
     fn decision(actor: usize, stored_actions: Vec<String>, scale: nlh::ChipScale) -> Self {
         Self {
             actor: Some(actor),
@@ -66,15 +79,13 @@ fn display_label(label: &str, scale: nlh::ChipScale) -> String {
 /// In-memory index; loading and domain queries never depend on CLI state.
 pub struct Solution {
     pub kind: &'static str,
-    pub is_trunk: bool,
     pub nodes: Vec<Node>,
     pub root: usize,
     pub positions: Vec<String>,
     pub prior_combos: Vec<Vec<f64>>,
-    pub ev: Vec<crate::mwsol::MultiwaySeatResult>,
     pub trunk_evaluation: Option<crate::mwsol::TrunkEvaluation>,
     pub ev_unit: Option<&'static str>,
-    pub sweeps: Option<u64>,
+    pub iterations: Option<u64>,
     pub stop_status: Option<String>,
     histories: BTreeMap<String, usize>,
     scale: nlh::ChipScale,
@@ -200,15 +211,13 @@ impl Solution {
         }
         Ok(Self {
             kind: "p2-class-profile v1 (experimental; assumed full starting ranges and default bb_chips)",
-            is_trunk: false,
             nodes,
             root,
             positions: Vec::new(),
             prior_combos: vec![(0..169).map(class_combos).collect(); seats],
-            ev: Vec::new(),
             trunk_evaluation: None,
             ev_unit: None,
-            sweeps: None,
+            iterations: None,
             stop_status: None,
             histories: BTreeMap::new(),
             scale: nlh::ChipScale::DEFAULT,
@@ -253,7 +262,7 @@ impl Solution {
         let mut nodes = Vec::with_capacity(tree.nodes.len());
         for (i, node) in tree.nodes.iter().enumerate() {
             let state = if let Some((parent, action)) = node.parent {
-                let actions = game.node_actions(&states[parent]);
+                let actions = game.legal_actions(&states[parent]);
                 game.next_state_with(&states[parent], &actions, action)
             } else {
                 game.root_state()
@@ -276,6 +285,7 @@ impl Solution {
                 probabilities: (0..169)
                     .map(|c| node.actor.map(|_| profile.row(&tree, i, c).to_vec()))
                     .collect(),
+                action_ev: BTreeMap::new(),
                 pot_bb: Some(state.pot_size().0 as f64 / bb_chips),
                 stacks_bb: Some(
                     state
@@ -288,7 +298,6 @@ impl Solution {
         }
         Ok(Self {
             kind: "p2-class-profile v1 (experimental; config starting ranges)",
-            is_trunk: false,
             nodes,
             root: 0,
             positions: prepared
@@ -300,10 +309,9 @@ impl Solution {
                 .cloned()
                 .collect(),
             prior_combos: Self::config_prior(&prepared)?,
-            ev: Vec::new(),
             trunk_evaluation: None,
             ev_unit: None,
-            sweeps: None,
+            iterations: None,
             stop_status: None,
             histories: BTreeMap::new(),
             scale,
@@ -373,7 +381,7 @@ impl Solution {
                 nodes[child].parent = Some((parent, action));
             }
         }
-        for block in blocks.iter().filter(|b| b.key.street == 0) {
+        for block in blocks.into_iter().filter(|b| b.key.street == 0) {
             if let Some(&node) = ids.get(&block.key.history) {
                 let class = block.key.bucket_path[0] as usize;
                 ensure!(
@@ -392,28 +400,20 @@ impl Solution {
                     })
                     .collect();
                 nodes[node].probabilities[class] = Some(row);
+                if !block.action_ev.is_empty() {
+                    nodes[node].action_ev.insert(class, block.action_ev);
+                }
             }
         }
         Ok(Self {
-            is_trunk: metadata.trunk.is_some(),
-            kind: if metadata.trunk.is_some() {
-                "P2 .mwsol (trunk average)"
-            } else {
-                "P2 .mwsol (approximate average)"
-            },
+            kind: "P2 .mwsol (trunk average)",
             nodes,
             root,
             positions,
             prior_combos,
-            sweeps: Some(
-                metadata
-                    .trunk
-                    .as_ref()
-                    .map_or(metadata.sweeps, |trunk| trunk.iterations),
-            ),
+            iterations: Some(metadata.trunk.iterations),
             stop_status: Some(metadata.stop_status),
-            ev: metadata.seats,
-            trunk_evaluation: metadata.trunk.and_then(|trunk| trunk.evaluation),
+            trunk_evaluation: metadata.trunk.evaluation,
             ev_unit,
             histories,
             scale: nlh::ChipScale::new(metadata.bb_chips).context("invalid bb_chips")?,

@@ -206,7 +206,7 @@ pub enum Ordering2 {
 ///
 /// 0 H>A>B; 1 H>B>A; 2 A>H>B; 3 A>B>H; 4 B>H>A; 5 B>A>H;
 /// 6 H=A>B; 7 H=B>A; 8 A=B>H; 9 H>A=B; 10 A>H=B; 11 B>H=A;
-/// 12 H=A=B. These indices are part of the experimental cache format.
+/// 12 H=A=B. These indices are part of the table cache format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ordering3(u8);
 

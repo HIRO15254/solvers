@@ -134,7 +134,7 @@ daemonは隣の`solvers`を子processとして使う。build済みのUIをdaemon
 
 ### 3.4 重い試験（ignored）
 
-`#[ignore]`の試験は次の3種類である。release buildで実行する（`mw-preflop`のtrunk試験はdebug buildではpanicする）。
+`#[ignore]`の試験は次の3種類である。release buildで実行する（trunkの本番サイズのT2/T3とboard rank別T2の構築はrelease buildが必要である）。
 
 | 種類 | 例 | 扱い |
 |---|---|---|
@@ -154,6 +154,14 @@ cargo test --workspace --release -- --include-ignored
 
 GitHub Actionsの`Long-running acceptance`は同じ試験を`--no-fail-fast`で実行する。
 入力`skip`には、除外する試験を完全名で1件だけ指定する。除外するのは利用者が決めた場合に限り、理由とLinear Issueを受入の証拠に記録する。
+
+P2のCLI契約は通常の試験で確認する。browse・deriveの保存解を使う試験は
+[共通fixture](../crates/cli/tests/common/mod.rs)が作る均一profileの`.mwsol`を用い、showdown tableの構築を必要としない。
+実際にsolveするignored試験はtrunkのshowdown tableと、必要な例ではEHS² tableをあらかじめmachine cacheに用意してから実行する。
+
+```text
+cargo test --release -p cli --test browse --test cli_integration --test nlh_derive --test nlh_examples --test nlh_p2 --test trunk_product -- --ignored
+```
 
 領域を絞る場合はcrateと試験fileを指定する。例えばP2 tree identityの大規模例（意味は[architecture.md](architecture.md)第7節）は次である。
 
@@ -242,8 +250,7 @@ cargo run --release -p hu-postflop --example p1_bench -- CONFIG \
     [--threads N] [--warmup N] [--iters N] [--evals N] [--storage f32|i16|i16-f32avg] [--json PATH] [--bands]
 ```
 
-P2の時間はCLIの`solve`で計る。`.mwsol`の書換えは`mw-preflop`のexample`mwsol_rewrite_bench`で計る。
-`mw-preflop`のその他のexample（`trunk_*`、`l0_*`）は[P2方式の再設計](plans/p2-method-redesign.jp.md)の実験用である。
+P2の時間はCLIの`solve`で計る。`mw-preflop`の`trunk_*`、`l0_*` exampleは[P2方式の再設計](plans/p2-method-redesign.jp.md)の実験用である。
 
 ### 5.4 受入機
 

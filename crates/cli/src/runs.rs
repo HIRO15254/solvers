@@ -42,6 +42,8 @@ struct RunStatus {
     completion: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure: Option<String>,
+    // Keep the status/listing field name for current P1 and P2 consumers.
+    // Both products write the count as `iteration` in progress.jsonl.
     #[serde(skip_serializing_if = "Option::is_none")]
     sweeps: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]

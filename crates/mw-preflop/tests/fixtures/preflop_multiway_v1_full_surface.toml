@@ -46,34 +46,6 @@ preflop when aggressions >= 4 { remove raise }
 flop, turn, river when players >= 2 { checkdown }
 '''
 
-[solver]
-kind = "single-hand"
-seed = 19
-opponent_exploration = 0.125
-batch_sweeps = 3
-
-[solver.discount]
-kind = "none"
-
-[solver.pruning]
-kind = "none"
-
-[solver.abstraction]
-kind = "ehs2-percentile"
-
-[solver.abstraction.buckets]
-flop = 32
-turn = 48
-river = 96
-
-[solver.stop]
-target = 0.05
-check_every_sweeps = 2000
-confirmations = 5
-evaluation_samples = 8192
-deviator_traversals = 40000
-max_sweeps = 5000000
-
 [run]
 threads = "auto"
 memory = "auto"

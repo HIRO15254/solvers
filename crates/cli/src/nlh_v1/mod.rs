@@ -40,7 +40,22 @@ pub fn require_current_artifact(path: &Path) -> Result<()> {
     } else if path.is_dir() {
         let config = path.join(runfiles::RUN_CONFIG_FILE);
         if config.is_file() {
-            require_artifact_config(&std::fs::read_to_string(config)?)?;
+            let result = require_artifact_config(&std::fs::read_to_string(config)?);
+            #[cfg(feature = "p2")]
+            if result.is_err() {
+                // Report the artifact version before the incompatible config
+                // family in directories produced by an older P2 solver.
+                let solution = path.join(runfiles::RUN_SOLUTION_FILE);
+                if solution.is_file() {
+                    mw_preflop::mwsol::MwSolReader::open(&solution)?;
+                } else {
+                    let checkpoint = path.join(runfiles::RUN_CHECKPOINT_FILE);
+                    if checkpoint.is_file() {
+                        mw_preflop::checkpoint::TrunkCheckpoint::open(&checkpoint)?;
+                    }
+                }
+            }
+            result?;
         }
     } else if path.extension().is_some_and(|e| e == "ckpt") {
         let checkpoint = hu_postflop::checkpoint::CheckpointReader::open(path)?;
@@ -51,16 +66,8 @@ pub fn require_current_artifact(path: &Path) -> Result<()> {
     } else if path.extension().is_some_and(|e| e == "mwckpt") {
         #[cfg(feature = "p2")]
         {
-            if mw_preflop::checkpoint::checkpoint_version(path)? >= 8 {
-                let (metadata, _) = mw_preflop::checkpoint::TrunkCheckpoint::open(path)?;
-                require_artifact_config(&metadata.config_toml)?;
-            } else {
-                let checkpoint = mw_preflop::checkpoint::MultiwayCheckpoint::load_unchecked(path)?;
-                let raw = checkpoint.config_toml.as_deref().ok_or_else(|| anyhow::anyhow!(
-                    "removed config family solvers.multiway-preflop/v1 checkpoint: re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"
-                ))?;
-                require_artifact_config(raw)?;
-            }
+            let (metadata, _) = mw_preflop::checkpoint::TrunkCheckpoint::open(path)?;
+            require_artifact_config(&metadata.config_toml)?;
         }
     }
     Ok(())

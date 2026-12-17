@@ -9,7 +9,7 @@ Release tags use `v` followed by the workspace version, for example `v0.1.0`.
 The input schema, `solvers.nlh/v1`, is the compatibility unit. A 0.x minor
 release may remove `solvers.nlh/v1` keys: a removed key fails with the
 unknown-key error `NLH002`, and this changelog gives its migration. Binary
-artifact formats (`.sol` solutions and checkpoints) may change in any 0.x minor
+artifact formats (`.sol` and `.mwsol` solutions and their checkpoints) may change in any 0.x minor
 release; compatibility with older artifacts is not guaranteed. Unsupported
 older formats are rejected with guidance to re-solve from a current
 `solvers.nlh/v1` config.
@@ -24,21 +24,62 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ## [Unreleased]
 
+### Removed
+
+- Removed P2's External-Sampling MCCFR solver. `solver.kind = "range-vector"`
+  and `"single-hand"` fail with `NLH003` at `solver.kind` (exit 2). Omit the key
+  or set it to `"trunk"`, then re-solve.
+  - Omit `[solver]` keys `seed`, `opponent_exploration`, and `batch_sweeps`,
+    and the `[solver.abstraction]`, `[solver.discount]`, and `[solver.pruning]`
+    tables. Under `[solver.stop]`, omit `max_sweeps`, `check_every_sweeps`,
+    `confirmations`, `evaluation_samples`, and `deviator_traversals`. These
+    keys fail at their own paths with `NLH002: …: unknown key` (exit 2).
+    Use `max_iterations` for the iteration limit and `check_every` for the
+    evaluation interval; sweep counts do not carry over.
+  - Omit `[solver.stop] target` or give it a string with a unit, such as
+    `"0.05bb"` for chip EV or `"0.01%prizes"` for ICM. A bare TOML number fails
+    with `NLH002` (expected a string); `"default"` and unitless strings fail
+    with `NLH003` (`expected bb for chip EV or %prizes for ICM`). Both exit 2.
+  - `resume` rejects `--max-sweeps`, `--evaluation-samples`, and
+    `--evaluation-cadence`; `inspect` and `evaluate` reject `--samples` and
+    `--br-traversals` as unexpected arguments (exit 2). Use `resume
+    --max-iterations` for the final-pass iteration ceiling and put any
+    evaluation cadence in `solver.stop.check_every` for a new solve. `resume
+    --stop-target` requires a unit. For re-evaluation use a current run
+    directory or checkpoint with `--eval-boards` and `--seed` as needed.
+  - Only `.mwsol` v9 and `.mwckpt` v10 can be read. Earlier versions fail with
+    exit 3 and `is no longer supported; re-solve from the current configuration`.
+    Migrate the config and solve again rather than resuming. `status`,
+    `watch`, and `runs ls` can still read old run records.
+  - The trunk ICM example `examples/mw-preflop/tournament_icm_trunk.toml` is now
+    [tournament_icm.toml](examples/mw-preflop/tournament_icm.toml).
+  - The removed solver rejected trees deeper than 512 with `NLH003`. The trunk
+    solver does not check tree depth: an extremely long action line (for
+    example minimum raises repeated thousands of times) ends the process with
+    a stack overflow instead of an input error. Cap the raises in the script.
+
 ### Added
 - P2's `trunk` method uses L0 Preflop DCFR and L1 Postflop leaves. The
   Preflop-only `.mwsol` stores final metrics; the phase-aware `.mwckpt`
   stores the full state and resume configuration. Re-evaluation uses a run
   directory or checkpoint; a bare solution reports stored metrics. Own leaf
   groups use a first-pass profile and a fresh second pass.
-- Experimental P2 example flag `--l1-leaf-flop-groups
-  alloc:MEAN[:MIN:MAX]:PROFILE` allocates per-leaf flop groups by profile line
-  probability times flop pot, recording each leaf's allocation in solve metadata.
 - P2 trunk adds `[solver.leaves]`, optional unit-bearing stop targets, and the
   `resume --max-iterations` override. See the input and CLI references for
   defaults, resource requirements, and evaluation semantics.
 - Trunk resource validation reports the calibrated estimate even above the
   configured limit; solve and resume still refuse admission. Canceled runs
   omit stale final evaluations, and phase and iteration counts are explicit.
+- P2 stores the acting seat's value of each action, per Preflop decision node
+  and starting-hand class, in `.mwsol` v9. `export <solution> ev` returns `ev`
+  and the new `action_ev` column for the acting seat, `inspect` strategy cells
+  and `inspect --view ev` at any node carry both, and `browse` shows them with
+  `ev`, `ev <action>` and `combos`. A value is the seat's expected utility when
+  it takes the action and every seat then follows the stored average strategy;
+  it is not a best-response value. `[output] action_ev = false` skips the
+  computation and the storage; at the same iteration, strategies and
+  evaluation metrics are the same either way, while the effective config and
+  its hash differ. `validate --resources` counts the values in `treeBytes`.
 
 
 - P1 `profile.freeze_upstream.line = true` (`solvers relock --freeze-upstream
@@ -65,10 +106,23 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 - Preflop solver: `[solver.values]` selects how flop values are computed, and
   `[solver.values.solve]` configures the three-player solve. Three-player
   flops default to solving and refreshing values during the final pass;
-  `three_way = "checkdown"` uses checkdown values instead. Trunk `.mwckpt` v10
-  saves value tables for resume and re-evaluation. Trunk `.mwsol` v8 records the
-  providers; comparisons reject different provider combinations. Re-solve older
-  trunk artifacts from the current configuration.
+  `three_way = "checkdown"` uses checkdown values instead. P2 `.mwckpt` v10
+  saves value tables for resume and re-evaluation. P2 `.mwsol` v9 records the
+  providers; comparisons reject different provider combinations.
+- P2 checks its input and artifacts more strictly. `validate` rejects an odd
+  `solver.leaves.eval_boards`, and a `solver.leaves.opponent_levels` with
+  fewer than three streets unless `low_spr_levels = "none"` (`NLH003`); both
+  used to fail later, inside the solve. `none` in `opponent_levels` is valid
+  only on its own. A key of the other product (`solver.cfr_precision` in P2
+  input; `solver.bunching`, `solver.leaves`, `solver.values` and
+  `output.action_ev` in P1 input) gets the hint naming that product.
+  `inspect` refuses `--seed`, like `--eval-boards`, anywhere but the root of
+  `--view ev` (exit 2). `evaluate <RUN>` re-evaluates from the checkpoint
+  without reading the run's `solution.mwsol`. Reading and writing `.mwsol`
+  reject stored action values that disagree with their metadata flag or lack
+  a final evaluation, two rows for one decision and class, an acting seat
+  outside the table, `u16` rows that do not sum to the full denominator, and
+  stop statuses the solver no longer writes.
 - P2 resolves the tree-script sizes `e` and `Ne` against the stack the
   opponents can match (the `%effective` base: the actor's street all-in or the
   largest street total a non-folded opponent can reach, whichever is smaller)
@@ -100,12 +154,8 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   Windows solves, it no longer refuses a 16-thread 100bb six-player trunk on
   a 32 GB machine.
 
-- P2 defaults to `solver.kind = "trunk"` when kind is omitted. To retain
-  the previous MCCFR behavior, explicitly set `kind = "range-vector"` or
-  `kind = "single-hand"`; these legacy methods retain `.mwsol` v5,
-  `.mwckpt` v7 and their existing resume flags until S4-5. Trunk uses
-  `--max-iterations` and a unit-bearing `--stop-target`; legacy sweep and
-  evaluation overrides do not apply to trunk.
+- P2 accepts only `solver.kind = "trunk"` and uses it by default. `resume`
+  accepts `--max-iterations` and a unit-bearing `--stop-target`.
 - Speed up tournament ICM preflop solves by sharing heads-up terminal outcome
   calculations across folded seats without conditioning on their cards.
 - Heads-up postflop `report` ranks only the hands present in either root
@@ -132,19 +182,18 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   action order, and streets are named (`preflop`).
 - P2 tree `stored` means at least one strategy block exists at that history,
   not that every class was visited. Summary uses common names including
-  `iterations`, `nodes`, and `stored_nodes`; `effective_stack` and `wall_secs`
-  are null because a single effective stack and artifact elapsed time are not
-  available. Unavailable values are null in JSON or empty in CSV, not zero.
+  `iterations`, `nodes`, and `stored_nodes`. `effective_stack` is null, and
+  `wall_secs` reports saved elapsed time when available. Values a solution
+  does not hold (other seats and classes without values in `export ev`, or a
+  solution saved with `[output] action_ev = false`) are null in JSON or empty
+  cells in CSV, not zero.
 - P2 rejects rest-of-street expansion; decision and lock exports and river
   re-solving remain P1-only.
 - P2 run and progress metadata use the shared iteration and elapsed-time
   field names while retaining P2-specific metrics.
-- P2 game fingerprint scheme v3 identifies chip-based game configuration
-  independently of abstraction. Legacy game identities are incompatible;
-  re-solve their solutions and checkpoints from current configs.
-- P2 public trees deeper than 512 are rejected as input errors (NLH003,
-  exit 2), distinct from resource exhaustion. Unused-rule warning numbers
-  count expanded rules separately per street.
+- P2 game fingerprint scheme v3 identifies chip-based game configuration.
+- P2 `validate` reports that unused tree rules are not checked, with or
+  without `--resources`. Resource estimates cover the trunk solve.
 
 ### Fixed
 
@@ -157,8 +206,14 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   combos live on its whole five-card board, so cards not yet dealt changed a
   hand's flop and turn bucket. Trunk checkpoints written before this change
   have another identity and are refused on resume; re-solve from the config.
-  The experimental example flag `--l1-relative-population board` reproduces
-  results recorded under the old rule.
+- P2 with tournament prizes, `bunching = false`, `three_way = "solve"` and
+  four or more seats: at a flop reached by three players, a folded seat's
+  prize value is now weighted by the reach of the three seats still in the
+  hand. It was added without that weight, in learning, in evaluation and in
+  the stored action values. The default `bunching = true` was not affected.
+  Earlier solutions and checkpoints of such configs were computed with the
+  old weight. Their checkpoints still resume, so re-solve from the config
+  rather than resuming.
 
 ## [0.2.1] - 2026-11-03
 

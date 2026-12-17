@@ -35,7 +35,7 @@ Preflop solverの改善策の検証（2026-11）の目的、本線の方策、�
 | 4 | ほとんど打たない手の値 | 打たないactionのEVは、seedで大きく違う（UTGの72oのopenが−1.72 bbと−0.27 bb） | [seedの入れ替え](n6-crossplay-20261119/README.md) |
 | 5 | 収束とseed | NashConvは6席の和で約2 bb/100（10月の設定、2000 iteration）。seedの差は値で約0.05 bb/100。評価のboardが1024枚だと、評価のseedを替えるだけでNashConvが1.97から3.28に変わる | [まとめ](summary.md)の問い1、[seedの入れ替え](n6-crossplay-20261119/README.md) |
 | — | flopとturnの組が、まだ配られていない札の影響を受ける | 見えている札だけで組を決める方策で直した | [記録](public-cards-20261127/README.md) |
-| — | ICMでの札の配り方（補正の無いmodelは、foldした席の札を扱わず、3の、相手同士の札の重なりも見ない。降りた席の賞金の値を、その席自身の札で条件付けない近似は、補正を入れても残る） | flop以降を誰も賭けない6人の決勝卓（6-max Tournament ICM Preflop Asymmetric Checkdown）で、補正の無いmodelの席の値の誤差の絶対値の和は、100 handあたり賞金総額の3.43%（目安で約10 bb/100。300 iterationの戦略、12-09）。補正を入れると0.27〜0.30になる。補正の無いmodelの解は、実際の配りで、6席の和で1.13 ± 0.08以上付け込める。12-10に、補正をICMでも製品の既定にした（`[solver] bunching`）。flopのある木での大きさは、測っていない | [ICMの木を実際の配り方で採点する](icm-deal-20261209/README.md)、[札の配り方の補正をICMに入れる](icm-fold-cards-20261209/README.md)、[Preflop solverの仕様](../../docs/mw-preflop.jp.md#trunk方式) |
+| — | ICMでの札の配り方（補正の無いmodelは、foldした席の札を扱わず、3の、相手同士の札の重なりも見ない。降りた席の賞金の値を、その席自身の札で条件付けない近似は、補正を入れても残る） | flop以降を誰も賭けない6人の決勝卓（6-max Tournament ICM Preflop Asymmetric Checkdown）で、補正の無いmodelの席の値の誤差の絶対値の和は、100 handあたり賞金総額の3.43%（目安で約10 bb/100。300 iterationの戦略、12-09）。補正を入れると0.27〜0.30になる。補正の無いmodelの解は、実際の配りで、6席の和で1.13 ± 0.08以上付け込める。12-10に、補正をICMでも製品の既定にした（`[solver] bunching`）。flopのある木での大きさは、測っていない | [ICMの木を実際の配り方で採点する](icm-deal-20261209/README.md)、[札の配り方の補正をICMに入れる](icm-fold-cards-20261209/README.md)、[Preflop solverの仕様](../../docs/mw-preflop.jp.md) |
 
 - 2と2'を判断の損に直した見積りは、2.5〜6.2 bb/100である（[まとめ](summary.md)の問い1）。仮定を置いた試算で、実測ではない。
 - NashConvは、solverのmodelの中で、Preflopだけを変えて得する量である。上の1〜4は含まない。

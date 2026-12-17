@@ -13,9 +13,6 @@ use runfiles::{
     RunEventLog, RunEventPayload, RunManifest, RunState,
 };
 
-#[cfg(feature = "p2")]
-use crate::multiway_solve::MultiwayRunObservation;
-
 /// The artifact paths inside one run directory.
 ///
 /// The layout is the same for every game; only the two engine-specific
@@ -30,7 +27,7 @@ pub struct RunPaths {
 }
 
 impl RunPaths {
-    /// Layout for the sampled multiway engine (`.mwckpt` / `.mwsol`).
+    /// Layout for the multiway preflop solver (`.mwckpt` / `.mwsol`).
     pub fn multiway(directory: &Path) -> Self {
         Self {
             directory: directory.to_path_buf(),
@@ -219,40 +216,6 @@ impl RunRecorder {
     /// uses to detect a gap.
     pub fn events_mut(&mut self) -> &mut RunEventLog {
         &mut self.events
-    }
-
-    /// Turns solver observations into run events. Live and quality samples
-    /// are already in `progress.jsonl`, so only the discrete ones land here.
-    #[cfg(feature = "p2")]
-    pub fn observe(&mut self, observation: &MultiwayRunObservation) {
-        let payload = match observation {
-            MultiwayRunObservation::Abstraction(abstraction) => Some(RunEventPayload::Notice {
-                message: format!(
-                    "ehs2 tables {} in {:.2}s",
-                    if abstraction.cached {
-                        "loaded"
-                    } else {
-                        "built"
-                    },
-                    abstraction.secs
-                ),
-            }),
-            MultiwayRunObservation::Checkpoint(checkpoint) => Some(RunEventPayload::Checkpoint {
-                sweeps: checkpoint.sweeps,
-            }),
-            MultiwayRunObservation::Stop(stop) => Some(RunEventPayload::Stop {
-                reason: stop.reason.clone(),
-            }),
-            MultiwayRunObservation::Live(_)
-            | MultiwayRunObservation::Quality(_)
-            | MultiwayRunObservation::ProgressOpened
-            | MultiwayRunObservation::Progress { .. } => None,
-        };
-        if let Some(payload) = payload {
-            // A failed event write must not abort a solve that is otherwise
-            // fine; the run is still recoverable from its artifacts.
-            let _ = self.events.info(payload);
-        }
     }
 
     pub fn notice(&mut self, message: impl Into<String>) {
@@ -489,10 +452,13 @@ mod tests {
         let recorder =
             RunRecorder::start(&run, "mw-preflop", None, [0; 32], "", Vec::new()).unwrap();
         let error = recorder
-            .finish(Err(anyhow::anyhow!("policy arena allocation failed")), None)
+            .finish(
+                Err(anyhow::anyhow!("strategy table allocation failed")),
+                None,
+            )
             .unwrap_err()
             .to_string();
-        assert!(error.contains("policy arena"), "{error}");
+        assert!(error.contains("strategy table"), "{error}");
 
         let manifest = RunManifest::read(&run).unwrap();
         assert_eq!(manifest.state, RunState::Failed);
@@ -500,12 +466,12 @@ mod tests {
             manifest
                 .failure
                 .as_deref()
-                .is_some_and(|failure| failure.contains("policy arena"))
+                .is_some_and(|failure| failure.contains("strategy table"))
         );
         let (events, _) = runfiles::read_events(&RunEventLog::path_in(&run), 0).unwrap();
         assert!(events.iter().any(|event| matches!(
             &event.payload,
-            RunEventPayload::Failure { message } if message.contains("policy arena")
+            RunEventPayload::Failure { message } if message.contains("strategy table")
         )));
     }
 }

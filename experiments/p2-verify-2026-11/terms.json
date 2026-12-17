@@ -37,6 +37,8 @@
     {"name": "flopの近似", "group": "製品", "meaning": "Preflop solverが、2人でflopに行く所の値を出す近似。flopを数十枚選び、手を組に分けて、flop以降を学習の中で解く", "former": []},
     {"name": "3人以上のflopをcheckdownで終える決まり", "group": "製品", "meaning": "3人以上でflopに進んだら、flop以降は誰も賭けない値で終える製品の決まり", "former": []},
     {"name": "見えている札だけで組を決める決まり", "group": "製品", "meaning": "flopとturnで手を組に分けるとき、まだ配られていない札を使わない製品の決まり", "former": []},
+    {"name": "行動ごとの値", "group": "製品", "meaning": "Preflopの判断で、あるclassの手を持つ手番の席がその行動を選び、その後は全員が解の平均戦略どおりに打つときの、その席の値。解のfileに入る（`action_ev`）", "former": []},
+    {"name": "nodeの値", "group": "製品", "meaning": "行動ごとの値を、解がその行動を選ぶ確率で平均した値（`ev`）", "former": []},
     {"name": "製品の組の決め方", "group": "決め方", "meaning": "flopの近似で手を組に分ける、製品の決め方。学習中の戦略に合わせて、組を決め直す", "former": []},
     {"name": "固定の組", "group": "決め方", "meaning": "前もって決めた戦略から2人のrangeを出し、それで組を決める決め方。学習中は組が動かない。製品の組の決め方と比べる相手", "former": []},
     {"name": "手のまとめ方の誤差", "group": "物差し", "meaning": "flopの近似が出す各手の値と、1 sizeの正解との差の平均。flopのpotに対する%で表す。bet sizeを絞った影響は含まず、手を組にまとめた誤差だけを測る（前の作業の言葉）", "former": ["誤差A"]},

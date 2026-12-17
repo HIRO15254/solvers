@@ -5,7 +5,7 @@ use std::sync::RwLock;
 
 use super::values::{FlopProvider, FlopValues, SolveValueOptions, SolveValues};
 use crate::trunk::classes::Ordering3;
-use crate::{BettingState, ExternalSamplingGame, FeatureHashAbstraction, HistoryKey, HoldemGame};
+use crate::{BettingState, HistoryKey, HoldemGame};
 use crate::{SeatId, SeatStatus, SeatVec, Street, betting::HandPhase};
 
 /// DFS arena; every parent precedes its children. Ordering slots use ascending
@@ -51,11 +51,7 @@ impl Terminal {
         (self.provider == Some(FlopProvider::Joint)).then(|| self.l1.as_mut().unwrap())
     }
 
-    pub(crate) fn ranked(
-        &self,
-        game: &HoldemGame<FeatureHashAbstraction>,
-        ranks: &[u16],
-    ) -> Result<Vec<f64>> {
+    pub(crate) fn ranked(&self, game: &HoldemGame, ranks: &[u16]) -> Result<Vec<f64>> {
         let ranks = SeatVec::try_new(
             (0..self.state.seats.len())
                 .map(|i| self.active.iter().position(|&a| a == i).map(|a| ranks[a]))
@@ -113,19 +109,16 @@ impl Terminal {
 }
 
 impl Tree {
-    pub fn build(game: &HoldemGame<FeatureHashAbstraction>) -> Result<Self> {
+    pub fn build(game: &HoldemGame) -> Result<Self> {
         Self::build_mode(game, game.root_state(), None)
     }
 
-    pub fn build_with(
-        game: &HoldemGame<FeatureHashAbstraction>,
-        values: FlopValues,
-    ) -> Result<Self> {
+    pub fn build_with(game: &HoldemGame, values: FlopValues) -> Result<Self> {
         Self::build_with_options(game, values, SolveValueOptions::default())
     }
 
     pub fn build_with_options(
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         values: FlopValues,
         options: SolveValueOptions,
     ) -> Result<Self> {
@@ -146,15 +139,12 @@ impl Tree {
     }
 
     #[cfg(test)]
-    pub(super) fn build_root(
-        game: &HoldemGame<FeatureHashAbstraction>,
-        root: BettingState,
-    ) -> Result<Self> {
+    pub(super) fn build_root(game: &HoldemGame, root: BettingState) -> Result<Self> {
         Self::build_mode(game, root, None)
     }
 
     fn build_mode(
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         root: BettingState,
         flop_values: Option<FlopValues>,
     ) -> Result<Self> {
@@ -172,7 +162,7 @@ impl Tree {
 
     fn visit(
         &mut self,
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         mut state: BettingState,
         history: HistoryKey,
         parent: Option<(usize, usize)>,
@@ -211,7 +201,7 @@ impl Tree {
                 three_root = Some(Box::new(state.clone()));
             }
             while state.phase == HandPhase::Betting {
-                let actions = game.node_actions(&state);
+                let actions = game.legal_actions(&state);
                 let check = actions
                     .iter()
                     .position(|a| matches!(a, crate::betting::Action::Check))
@@ -235,7 +225,7 @@ impl Tree {
             state.street
         );
         let actions = if actor.is_some() {
-            game.node_actions(&state)
+            game.legal_actions(&state)
         } else {
             Vec::new()
         };
@@ -312,10 +302,7 @@ impl Tree {
             parent,
             history,
             actor,
-            labels: actions
-                .iter()
-                .map(HoldemGame::<FeatureHashAbstraction>::action_label)
-                .collect(),
+            labels: actions.iter().map(HoldemGame::action_label).collect(),
             children: Vec::new(),
             terminal,
         });

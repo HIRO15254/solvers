@@ -106,9 +106,7 @@ impl Strategies {
                 let source: &dyn BucketSource = if variant > 0 {
                     &source.variants()[variant - 1]
                 } else {
-                    source.low_spr().map_or(source, |(max_spr, finer)| {
-                        if t.flop_spr <= max_spr { finer } else { source }
-                    })
+                    source
                 };
                 let mut size = 0;
                 let offsets = t
@@ -151,14 +149,11 @@ impl Strategies {
                 continue;
             };
             let variant = source.leaf_variant(terminal);
-            let source: &dyn BucketSource =
-                if variant > 0 {
-                    &source.variants()[variant - 1]
-                } else {
-                    source.low_spr().map_or(source, |(max_spr, finer)| {
-                        if t.flop_spr <= max_spr { finer } else { source }
-                    })
-                };
+            let source: &dyn BucketSource = if variant > 0 {
+                &source.variants()[variant - 1]
+            } else {
+                source
+            };
             let mut leaf_slots = 0;
             for n in t.nodes.iter().filter(|n| n.actor.is_some()) {
                 layout.decisions += 1;
@@ -456,9 +451,6 @@ pub(crate) struct Scratch {
     fresh: Vec<bool>,
     /// Relative buckets per depth, `[depth][combo]`, for the node being visited.
     mapped: Vec<u32>,
-    /// The hero's own reach and live combo count per bucket, `[bucket][2]`,
-    /// at the node whose updates are being written.
-    bucket_reach: Vec<f64>,
 }
 
 /// Buckets each live combo by the mid-point of its equal-strength group in the
@@ -466,22 +458,21 @@ pub(crate) struct Scratch {
 /// crossed with the combo's class.
 #[cfg(test)]
 pub(crate) fn relative_buckets(strength: &Strength, reach: &[f64], out: &mut [u32]) {
-    relative_leaf_buckets(strength, f64::INFINITY, 0, reach, None, out);
+    relative_leaf_buckets(strength, 0, reach, None, out);
 }
 
-/// `relative_buckets` at a leaf with this flop SPR and card variant
+/// `relative_buckets` at a leaf with this card variant
 /// (`LeafStrategy::variant`). Where the street has opponent levels
 /// (`Strength::opponent`), `opponent` is the reach of the actor's opponent
 /// at the node, and each combo's level is its showdown equity against it.
 pub(crate) fn relative_leaf_buckets(
     strength: &Strength,
-    spr: f64,
     variant: usize,
     reach: &[f64],
     opponent: Option<&[f64]>,
     out: &mut [u32],
 ) {
-    percentile_buckets(strength, spr, variant, reach, out);
+    percentile_buckets(strength, variant, reach, out);
     if let Some(levels) = &strength.opponent {
         let opponent = opponent.expect("opponent levels need the opponent's reach at the node");
         equity_levels(strength, levels, variant, opponent, out);
@@ -544,30 +535,17 @@ fn equity_levels(
     }
 }
 
-fn percentile_buckets(
-    strength: &Strength,
-    spr: f64,
-    variant: usize,
-    reach: &[f64],
-    out: &mut [u32],
-) {
+fn percentile_buckets(strength: &Strength, variant: usize, reach: &[f64], out: &mut [u32]) {
     let (n, classes, class, shift) = if variant > 0 {
         let (count, classes, shift) = strength.variants[variant - 1];
         (count, classes, &strength.class, shift)
     } else {
-        strength
-            .low_spr
-            .as_ref()
-            .filter(|f| spr <= f.max_spr)
-            .map_or(
-                (strength.count, strength.classes, &strength.class, 0),
-                |f| (f.count, f.classes, &f.class, 0),
-            )
+        (strength.count, strength.classes, &strength.class, 0)
     };
     let total: f64 = strength.order.iter().map(|&h| reach[h]).sum();
     let count = n as f64;
     let live = strength.order.len() as f64;
-    let mass = strength.prior + strength.prior_fraction * total;
+    let mass = strength.prior;
     if mass > 0.0 && total > 0.0 {
         let prior = mass / live;
         let total = total + mass;
@@ -776,27 +754,15 @@ pub(crate) struct Pass<'a> {
     pub scale: &'a [f64; NUM_COMBOS],
     pub auxiliary: bool,
     pub mapping: Option<Mapping<'a>>,
-    /// Weight each combo's regret by its own reach relative to the mean own
-    /// reach of the combos sharing its bucket, instead of equally. With perfect
-    /// recall every combo in a bucket has the same own reach and this is plain
-    /// counterfactual regret; abstract buckets also hold combos the hero's
-    /// range does not contain, which otherwise shape the shared strategy.
-    pub own_reach_regret: bool,
 }
 
 pub(crate) struct Mapping<'a> {
     pub opponent: &'a [f64; NUM_COMBOS],
     pub own: &'a [f64; NUM_COMBOS],
-    pub rows: Option<&'a [f64]>,
-    pub normalize: bool,
+    pub rows: &'a [f64],
 }
 
 impl Scratch {
-    #[cfg(test)]
-    pub(crate) fn mapped(&self) -> &[u32] {
-        &self.mapped
-    }
-
     /// Class values of the leaf's checkdown line on one board: the control
     /// variate whose mean over all boards is the exact L0 (T2) value.
     pub(crate) fn checkdown(
@@ -935,7 +901,6 @@ impl Scratch {
             scale,
             auxiliary,
             ref mapping,
-            own_reach_regret,
             ..
         } = walk.pass;
         let local = walk.local;
@@ -976,11 +941,6 @@ impl Scratch {
             } else {
                 (&self.own, &self.opponent)
             };
-            let (own, opponent) = if MAPPING && mapping.as_ref().unwrap().rows.is_none() {
-                (0, 0)
-            } else {
-                (own, opponent)
-            };
             // The actor's and the opponent's reach at the node.
             let (reach, other) = if mine {
                 (
@@ -995,7 +955,6 @@ impl Scratch {
             };
             relative_leaf_buckets(
                 &strength[street],
-                tree.flop_spr,
                 storage.variant,
                 reach,
                 Some(other),
@@ -1023,7 +982,8 @@ impl Scratch {
             for &h in tracked {
                 slab[next + h] = slab[from + h] * rows[offset + map[h] as usize * k + a];
             }
-            if MAPPING && let Some(mapping_rows) = mapping.as_ref().unwrap().rows {
+            if MAPPING {
+                let mapping_rows = mapping.as_ref().unwrap().rows;
                 let (slab, from) = if mine {
                     (&mut self.map_own, own)
                 } else {
@@ -1032,16 +992,6 @@ impl Scratch {
                 for &h in tracked {
                     slab[next + h] =
                         slab[from + h] * mapping_rows[offset + map[h] as usize * k + a];
-                }
-                if mapping.as_ref().unwrap().normalize {
-                    let entry: f64 = tracked.iter().map(|&h| slab[h]).sum();
-                    let total: f64 = tracked.iter().map(|&h| slab[next + h]).sum();
-                    if total > 0.0 {
-                        let factor = entry / total;
-                        for &h in tracked {
-                            slab[next + h] *= factor;
-                        }
-                    }
                 }
             }
             if !mine {
@@ -1072,21 +1022,6 @@ impl Scratch {
         } else {
             &buckets[..]
         };
-        let weighted = mine && own_reach_regret && updates.is_some();
-        if weighted {
-            let end = storage
-                .offsets
-                .get(z + 1)
-                .copied()
-                .unwrap_or(storage.regrets.len());
-            self.bucket_reach.clear();
-            self.bucket_reach.resize(2 * ((end - offset) / k), 0.0);
-            for &h in &board.sorted {
-                let b = 2 * map[h] as usize;
-                self.bucket_reach[b] += self.own[own + h];
-                self.bucket_reach[b + 1] += 1.0;
-            }
-        }
         for &h in &board.sorted {
             let row = offset + map[h] as usize * k;
             let mut value = 0.0;
@@ -1104,23 +1039,8 @@ impl Scratch {
                     self.best[out + h] = best;
                 }
                 if let Some((regrets, sums, weight)) = updates.as_mut() {
-                    // The combo's own reach over its bucket's mean; a bucket
-                    // nobody reaches keeps plain counterfactual regret. At 1
-                    // the product is exact, so unweighted updates are unchanged.
-                    let share = if weighted {
-                        let b = 2 * map[h] as usize;
-                        let (total, count) = (self.bucket_reach[b], self.bucket_reach[b + 1]);
-                        if total > 0.0 {
-                            self.own[own + h] * count / total
-                        } else {
-                            1.0
-                        }
-                    } else {
-                        1.0
-                    };
                     for a in 0..k {
                         regrets[row + a] += *weight
-                            * share
                             * scale[h]
                             * (self.values[children + a * NUM_COMBOS + h] - value);
                         sums[row + a] += *weight * self.own[own + h] * rows[row + a];
@@ -1225,7 +1145,6 @@ pub(crate) fn folded_expectations(
         scale: &scale,
         auxiliary: false,
         mapping: None,
-        own_reach_regret: false,
     };
     let walk = Walk {
         pass: &pass,
@@ -1280,7 +1199,6 @@ impl Scratch {
             };
             relative_leaf_buckets(
                 &strength[street],
-                pass.tree.flop_spr,
                 pass.storage.variant,
                 actor,
                 Some(other),
@@ -1372,20 +1290,22 @@ impl Scratch {
     }
 }
 
-pub(crate) fn folded_class_values(
+/// A folded seat's class values in the plain model. `weighted` is its payoff summed over the
+/// hands of the seats left times their mass, so only the other folded seats' reach is missing.
+fn folded_class_values(
     tree: &Tree,
     model: &Model<'_>,
     reach: &Reach,
     terminal: usize,
     hero: usize,
-    expected: f64,
+    weighted: f64,
 ) -> [f64; 169] {
     let active = &tree.nodes[terminal].terminal.as_ref().unwrap().active;
     std::array::from_fn(|c| {
         if model.weights[hero][c] == 0.0 {
             return 0.0;
         }
-        expected
+        weighted
             * (0..tree.seats)
                 .filter(|&s| s != hero && !active.contains(&s))
                 .map(|s| reach.mass(s, c))
@@ -1476,7 +1396,6 @@ pub(crate) fn folded_values(
         scale: &scale,
         auxiliary: false,
         mapping: None,
-        own_reach_regret: false,
     };
     scratch.pass_for_payoff(&pass, hero);
     let expected = board
@@ -1591,7 +1510,6 @@ impl Informed<'_> {
                             // levels: the hero's reach is not tracked here.
                             relative_leaf_buckets(
                                 &strength[street],
-                                self.tree.flop_spr,
                                 self.storage.variant,
                                 slab,
                                 None,

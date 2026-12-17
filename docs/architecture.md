@@ -1,8 +1,8 @@
-# アーキテクチャ: HU vector engine と Multiway trunk / sampled engine
+# アーキテクチャ: HU vector engine と Multiway trunk
 
 本書は現行コードの責務、依存方向、計算と保存の境界を記す。
 公開入力は[共通Input規範](nlh-input-v1.jp.md)、計算と成果物は
-[P1規範](hu-postflop.jp.md)・[P2暫定規範](mw-preflop.jp.md)、操作は
+[P1規範](hu-postflop.jp.md)・[P2規範](mw-preflop.jp.md)、操作は
 [CLI reference](cli-reference.jp.md)を参照する。仕様や既定値を本書へ複製しない。
 移行の経緯と手順は[再構築計画](plans/two-product-restructure.jp.md)、
 作業状態の管理先は[status.jp.md](status.jp.md)、検証手順は[development.md](development.md)に置く。
@@ -16,9 +16,9 @@
 3. **HU の terminal utility は build 時に焼き込む。** rake と utility model から各 terminal の
    P0 win / tie / P1 win の両者の値を計算する。rake や大会効用を engine 内へ持ち込まない。
 4. **zero-sum は検証された場合だけ使う最適化。** 一般和では両者の payoff と BR を個別に計算する。
-   3 人以上の sampled profile の測定値を HU の全 BR や Nash 保証と同一視しない。
+   Multiway の近似モデルで測った最適応答の利得を、元のゲームの Nash 保証と同一視しない。
 5. **HU と Multiway は独立した計算経路。** `Player` / `PerPlayer<T>` は HU 専用を維持する。
-   Multiway は共有実カード world、2–9 seat の状態・精算、専用 policy arena と sampled traversal を使う。
+   Multiway は2–9 seatの状態・精算、Preflopのhand class、Postflopのleaf modelを使う。
 6. **再開用 state と閲覧用 artifact を分ける。** 平均戦略、保存時の値、未保存領域の再計算を区別し、
    config と実行 source の identity を検証証拠へ結び付ける。
 7. **oracle の独立性を守る。** `cfr-ref` は凍結し、hu-engine/hu-postflop と実装を共有しない。
@@ -37,7 +37,7 @@
 | `spot` | 共通Inputのparse・正規化・line再生・製品判定、Spot IR、tree方言 |
 | `hu-engine` | HUのpublic tree、vector CFR/BR、storage、discount schedule |
 | `hu-postflop` | P1のlower・木・payoff・資源preflight・solve/resume、checkpoint、`.sol`、typed queryとboard report。payoffを通すtoy gameはunit testまたは`test-support` feature限定 |
-| `mw-preflop` | P2のlower・session・資源preflight・EHS²・dense arena・sampled solve・停止評価、checkpoint、`.mwsol`、typed query |
+| `mw-preflop` | P2のlower・資源preflight・EHS²・trunk solve/resume・停止評価、checkpoint、`.mwsol`、typed query |
 | `runfiles` | run directoryの共通DTO・manifest・events・HU metrics・config hash |
 | `cli` | `solvers`の引数・dispatch・cache policy・signal、run lifecycle、符号化と表示、P1 REPL、P2 `browse` REPL、exit code |
 | `protocol` | daemonのHTTP request/responseとrun wire型 |
@@ -68,12 +68,12 @@ P2入力・成果物の拒否と移行案内はCLI境界で行う（[CLI referen
 
 製品crateは`cli`・`protocol`・`daemon`へ依存しない。CLIが公開APIで必要とする下位型は
 製品crateが個別にre-exportする。`Player`・`PerPlayer`はHU専用であり、P2のseat型へ一般化しない。
-P2固有のsweep・bucket・deviator CIは`mw-preflop`の型に残す。
+P2の反復phaseとleaf modelの設定は`mw-preflop`が持つ。
 
 ```text
 TOML → spot::Document → Spot IR + 製品別settings節
                           ├→ hu-postflop::prepare/input → P1 game → run/queries/report
-                          └→ mw-preflop::prepare/input  → P2 session → run/views
+                          └→ mw-preflop::prepare/input  → trunk_run → trunk_solution / views
 製品のtyped observation → CLI observer → runfiles progress/events/manifest
 製品のsummary/query     → CLI encoder  → run.json・stdout・CSV/JSON
 製品のstate/profile     → 製品codec     → checkpoint・solution
@@ -194,9 +194,6 @@ profile付きでも同じ走査を使う。lockは共有した戦略へ合成し
 `locked_best_response`で個別走査と同じ式・順序で求める。lockもincentiveも無い部分木だけをbatchで処理する。
 `exploitability()`はprofile付きまたはzero-sumのとき、従来のseat別の走査（`ev_and_br`）を使う。
 
-HUのchance-sampled driverは未使用のため、2026-10-13の利用者決定で削除した。
-Multiwayのexternal-sampling MCCFR経路は変更しない。
-
 SIMD は compiler の自動 vectorization を基本とする。hot loop の変更は対象 hardware の
 linked binary と A/B 測定で検証する。
 
@@ -281,13 +278,9 @@ board行のOOP equityは両席のroot supportの和集合だけを順位付け�
 Preflopは169 hand class、Postflopはstreet別のbucketを使う。P1のexact combo経路とは分ける。
 cacheのbuild/loadと互換性検証は製品側にある。CLIはcache rootを渡し、診断だけを表示する。
 
-`trunk` module（P2の既定の方式。[P2規範](mw-preflop.jp.md#trunk方式)）は、
-169 hand classと、L0モデルの2人showdown表（厳密）・3人の順位表（Monte Carlo）を持つ。`trunk::l0`はPostflopに
-判断の無い木で、class単位のprofileに対するseat別の最適応答の利得と`NashConv`をL0モデルの中で計算する
-（example `l0_eval`）。`trunk::l1`はFlopで木を切り、leafにPostflopの抽象化木を付ける。
-入力のgameの配り方（全seatの手とboardが重ならない）でprofileを採点する実験用の評価は、`trunk::l0::real`と
-`trunk::l1::real`（2人のFlop leafを含む木。example `trunk_solve --real-deals`）にある。
-CLIは`browse --config`でclass-profile JSONをtrunk treeと照合するときだけ使う（第2節）。
+`trunk` module（[P2規範](mw-preflop.jp.md)）は、169 hand classと2人・3人のshowdown表を使う。
+`trunk::l0`がPreflopの木とclass単位の計算を、`trunk::l1`が2人でFlopへ進むleafのPostflopの木と計算を持つ。
+`trunk::l0::real`と`trunk::l1::real`は、全seatの手とboardが重ならない配りでprofileを採点する実験用の評価である。
 
 ## 7. 正当性検証
 
@@ -298,17 +291,15 @@ testは計算層と利用者境界を分けて置く。
 - `hu-postflop`: kernel、payoff、f32/i16/i16-f32avg、iso、保存coverageと値、River re-solve。
   [toy oracle差分](../crates/hu-postflop/tests/toy_oracle_diff.rs)と
   [postflop oracle差分](../crates/hu-postflop/tests/oracle_diff.rs)は凍結`cfr-ref`と独立に照合する。
-- `mw-preflop`: dense arena、固定seed、thread数独立のmerge、平均profile、停止評価、checkpointとviews。
+- `mw-preflop`: trunkのphase・再開、平均profile、checkpointとsolutionの読書き、views。
 - `cli/tests`: 公開入力、help、出力、run lifecycle、signal/resume、artifact dispatchとexit code。
 - `daemon`・`protocol`: HTTP、認証、queue、event offset、再起動とartifact配信。
 
 整数構造の回帰pinは[P1 tree identity](../crates/hu-postflop/tests/tree_identity.rs)と
 [P2 tree identity](../crates/mw-preflop/tests/nlh_tree_identity.rs)にある。
 P2 tree identityはv1 public treeのnode数・整数状態・action順のhashを固定し、正規化前後の同一性を確認する。
-小規模例とfirst-actor上書きの明示拒否は通常suiteに含む。multi-million nodeの4件はignoredで、
-深さ・node数で打ち切らずにreleaseで明示実行する。木の入力は性能用と共用の`examples/bench/`、
-その他のP2 fixtureは`crates/mw-preflop/tests/fixtures/`にある。
-P2のabstraction identityは`crates/mw-preflop/tests/fixtures/tree_abstractions.json`で固定する。
+小規模例とfirst-actor上書きの明示拒否は通常suiteに含む。multi-million nodeの`bench_selector`はignoredで、releaseで明示実行する。
+木の入力は`examples/bench/`と`crates/mw-preflop/tests/fixtures/`にある。
 浮動小数点の戦略・EVはhashで固定しない。移動の検証では保存済みbaselineと同条件の実行を比較する。
 必須checkとexpensive ignored testは[development.md](development.md)、品質基準は
 [products.jp.md](products.jp.md)、参照候補は[HU検証計画](plans/hu-postflop-validation/README.md)を参照する。
@@ -319,14 +310,14 @@ P2のabstraction identityは`crates/mw-preflop/tests/fixtures/tree_abstractions.
 `run.toml`は実行したeffective configであり、config hashがartifactと計算identityを結ぶ。
 額のkeyとlineの額は全卓で`Nc`に正規化し、tree scriptは本文を保持する。実効configの再正規化は同じbytesとなり、keyとlineの額の丸めwarningは生じない（丸めで変わるscriptのBB sizeは再読込でも警告する）。人向けhistory・action labelは卓の尺度に応じた表示表記を使う（[共通Input第5節](nlh-input-v1.jp.md#chip単位)）。
 HU resumeはhistorical/embedded configとcheckpointの互換hashを検証する。
-operational overrideは互換identityから分ける。P2はsessionのgame/abstraction/algorithm identityも検査する。
+operational overrideは互換identityから分ける。P2の再開はcheckpointのidentityを検査する。
 
 | 保存物 | 所有箇所 | 内容 |
 |---|---|---|
 | `.ckpt` | `hu_postflop::checkpoint`、`run` | HUの再開stateとconfig、累積solve時間 |
 | `.sol` | `hu_postflop::sol`、`artifact` | 量子化平均戦略・per-hand値、保存範囲、configとmetadata |
-| `.mwckpt` | `mw_preflop::checkpoint` | trunkのphase・state（Postflop戦略累積を含む）・config・identity、または旧方式のpolicy・RNG・停止確認 |
-| `.mwsol` | `mw_preflop::mwsol`、`views` | trunk v6のPreflop平均profileと評価metadata、または旧方式のprofile |
+| `.mwckpt` | `mw_preflop::checkpoint` | phase・state（Postflop戦略累積と3人の値の表を含む）・config・identity |
+| `.mwsol` | `mw_preflop::trunk_solution`、`mwsol`、`views` | Preflopの木と平均profile、手番の席のaction別の値（任意、f32）、最終評価のmetadata |
 | run記録 | `runfiles`とCLI | manifest、progress、event、結果summary |
 
 P1 checkpoint v5/v6はborrowしたstorage配列から64 KiB単位で逐次LE書込み・並列圧縮し、resumeは最終arenaへ直接展開する。頻度目標付きv6はcontrollerのλも保存する。metadataのbackendは3種類のenumで、Mixedの配列順はregrets（i16）、strategy_sum（f32）、regret_scales（f32）。backendと配列長は書込み前に検査し、v1〜4は再solveを案内して拒否する。
@@ -348,49 +339,12 @@ CLIのviewer queryは製品APIを使う。HTTP・job・画面状態はdomainへ�
 
 ## 10. Multiway Production経路
 
-`prepare`がSpot IRのlower・資源preflightを担う。既定のtrunk経路は`trunk::l0`のPreflop treeとDCFR、`trunk::l1`のheads-up Postflop leaf・評価器、`trunk::tables`のT2/T3（bunchingではboard rank別のT2も）を組み合わせる。foldした席のcardの近似は`trunk::l0::fold_cards`が持つ。own leaf groupsは第一passのclass profileから第二passを構築し、phaseをcheckpointする。EHS²とtablesはmachine cacheに置き、configにpathを持たせない。
+`prepare`が共通Inputを読み、`input`がSpot IRとP2の設定をlowerする。
+`trunk_run`が資源preflight、solve/resume、時間制限、協調cancel、checkpoint、評価を担う。
+`trunk::l0::three`は3人のFlopの値を求め、`trunk::l0::fold_cards`はfoldした席のcardの近似を持つ。
+own leaf groupsは第一passのclass profileから最終passを構築し、phaseをcheckpointへ保存する。
+EHS²と`trunk::tables`のT2/T3はmachine cacheに置く。
 
-run層はsolve/resume・時間制限・協調cancel・checkpoint・停止評価を所有し、progress/eventとJSON/CSV表示はCLIが担う。`views`がartifact query・比較・profile評価を、`derive`が保存済みPreflop平均戦略からP1用combo rangeを返す。P2固有量を`spot`・`runfiles`の共通DTOへ移さない。
-
-以下のarenaとcheckpointの詳細は明示指定された旧MCCFR方式に適用する。
-
-### 10.1 arena と通常の学習・停止評価
-
-Productionはpublic decision treeを列挙し、全Node × current-street bucket × actionの
-policy arenaを確保・page touchしてからsweep 0を開始する。new/resumeの資源admissionは
-直列・non-retainingで実施し、確認済みnode数の範囲内でpublic treeを構築する。
-materializationは解決済みrun thread数のprivate poolを使い、bounded frontierと順序付き
-mergeで直列と同じnode ID・arena配置を保つ。error時は並列一時領域を解放後に直列で
-再実行する。coreの既存直列constructorも残り、全game adapterへState: Sendを要求しない。
-Hot traversalはsampled
-world、legal action、regret update、Linear average strategy updateだけを行う。
-
-dense sweep mergeはseat/sample IDと進捗counterを事前検証し、消費済みdeltaの
-`Vec<f64>`へ更新前の有限`f32`値を退避する。全slotの加算が成功してからtouchedと
-進捗を確定し、途中のerrorでは処理済みslotを逆順に復元する。arena全体のcloneや
-追加のevent-sized journalは不要で、重複columnの加算順・丸め・prune floorは保つ。
-保証単位は1 sweepであり、同batch内の先行する成功sweepは取り消さない。
-cooperative cancelの判定単位は引き続きbatch境界である。
-
-進捗表示はcompleted sweep/traversal/hand-update counterをO(1)で読む。正式な
-profile EVとtrained deviationは設定された停止判定境界だけで評価する。
-
-### 10.2 checkpoint と strategy drift のメモリ境界
-
-Multiway checkpointの読込みは、検証済みchunkから所有型のstateを逐次復元する。
-全展開payloadを別のRAM bufferへ保持しない。stagingは圧縮chunk、展開chunk、
-chunk境界を跨ぐ単一field用の再利用bufferであり、復元後のpolicy/historyや
-solver arena自体のメモリは別に必要となる。codecが早く終了しても残りのchunkを
-検査してから戻るため、全payloadのchecksum・長さ検査を省略しない。
-
-production checkpoint書込みはlive solverを不変借用し、policyの値やaction labelを
-複製せず逐次serializeする。整列・祖先scratchはpublic node数に比例する。
-既存owned snapshot/capture APIを保持し、
-state 4/container 7のbytesを同じ順序で書く。raw一時fileと4MiB chunk圧縮は共通である。
-正式solutionを作る経路にはowned snapshotのstagingが引き続き必要となる。
-
-productionのstrategy driftは`StrategyDriftTracker`へ前回の正規化profileを保持する。
-column ID、action数、連続したf32確率を使い、InfoKeyごとのHashMapと
-小vectorを保持しない。初回・resume時のbaseline、初出columnのゼロ寄与、node順の
-f64集計は既存方式と同じである。tracker領域はarena予算外。
-solverはtoy testも含めてdense arenaのみを使い、full recallの構築・復元は明示errorで拒否する。
+`history::HistoryKey`はpublic historyを識別し、`trunk_solution`が保存する木と平均profile、action別の値を組み立てる。
+CLIの`nlh_v1::p2`が結果をrun directoryへ公開し、progress/event、JSON/CSV表示を担う。
+`views`はartifactの照会と比較、`derive`は保存済みPreflop平均戦略からP1用combo rangeを返す。

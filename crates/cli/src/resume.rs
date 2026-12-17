@@ -10,23 +10,18 @@ pub fn run(
     memory: Option<&str>,
     max_time: Option<&str>,
     max_iterations: Option<u64>,
-    max_sweeps: Option<u64>,
     stop_target: Option<&str>,
-    evaluation_samples: Option<u64>,
-    evaluation_cadence: Option<u64>,
     checkpoint_interval: Option<&str>,
 ) -> Result<()> {
     #[cfg(not(feature = "p2"))]
     crate::product_support::require_artifact(run_directory)?;
-    // Run config is also part of the artifact contract: an old directory
-    // cannot become a common-input run by replacing just its checkpoint.
-    if run_directory.is_dir() {
-        let config = run_directory.join(runfiles::RUN_CONFIG_FILE);
-        if config.is_file() {
-            crate::nlh_v1::require_artifact_config(&std::fs::read_to_string(config)?)?;
-        }
+    let checkpoint = resolve_checkpoint(run_directory);
+    // An incompatible P2 checkpoint takes precedence over the directory
+    // config. Without one, keep the directory's config-family diagnostic.
+    if !matches!(&checkpoint, Ok(path) if path.extension().is_some_and(|ext| ext == "mwckpt")) {
+        require_directory_config(run_directory)?;
     }
-    let checkpoint = resolve_checkpoint(run_directory)?;
+    let checkpoint = checkpoint?;
     if checkpoint
         .extension()
         .is_some_and(|extension| extension == "mwckpt")
@@ -35,30 +30,19 @@ pub fn run(
         return Err(crate::product_support::artifact_error());
         #[cfg(feature = "p2")]
         {
-            let raw = if mw_preflop::checkpoint::checkpoint_version(&checkpoint)? >= 8 {
-                let (metadata, _) = mw_preflop::checkpoint::TrunkCheckpoint::open(&checkpoint)
-                    .with_context(|| format!("reading {}", checkpoint.display()))?;
-                metadata.config_toml
-            } else {
-                let mut payload =
-                    mw_preflop::checkpoint::MultiwayCheckpoint::load_unchecked(&checkpoint)
-                        .with_context(|| format!("reading {}", checkpoint.display()))?;
-                payload.config_toml.take().ok_or_else(||
-                    anyhow!("removed config family solvers.multiway-preflop/v1 checkpoint without an embedded config; re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"))?
-            };
-            crate::nlh_v1::require_artifact_config(&raw)?;
+            let (metadata, _) = mw_preflop::checkpoint::TrunkCheckpoint::open(&checkpoint)
+                .with_context(|| format!("reading {}", checkpoint.display()))?;
+            require_directory_config(run_directory)?;
+            crate::nlh_v1::require_artifact_config(&metadata.config_toml)?;
             return crate::nlh_v1::p2::resume(
-                &raw,
+                &metadata.config_toml,
                 &checkpoint,
                 out,
                 threads,
                 memory,
                 max_time,
                 max_iterations,
-                max_sweeps,
                 stop_target,
-                evaluation_samples,
-                evaluation_cadence,
                 checkpoint_interval,
             );
         }
@@ -83,12 +67,7 @@ pub fn run(
     };
     drop(payload);
     crate::nlh_v1::require_artifact_config(&raw)?;
-    if max_iterations.is_some()
-        || max_sweeps.is_some()
-        || stop_target.is_some()
-        || evaluation_samples.is_some()
-        || evaluation_cadence.is_some()
-    {
+    if max_iterations.is_some() || stop_target.is_some() {
         return Err(anyhow!(
             "NLH003: solver overrides are not accepted for P1 resume; only [run] overrides are allowed"
         ));
@@ -103,6 +82,16 @@ pub fn run(
         max_time,
         checkpoint_interval,
     )
+}
+
+fn require_directory_config(path: &Path) -> Result<()> {
+    if path.is_dir() {
+        let config = path.join(runfiles::RUN_CONFIG_FILE);
+        if config.is_file() {
+            crate::nlh_v1::require_artifact_config(&std::fs::read_to_string(config)?)?;
+        }
+    }
+    Ok(())
 }
 
 /// Accepts either a run directory or a checkpoint file.
@@ -205,10 +194,7 @@ mod tests {
 
     fn refused(path: &Path, family: &str) {
         let errors = [
-            run(
-                path, None, None, None, None, None, None, None, None, None, None,
-            )
-            .unwrap_err(),
+            run(path, None, None, None, None, None, None, None).unwrap_err(),
             crate::nlh_v1::require_current_artifact(path).unwrap_err(),
         ];
         for error in errors {
@@ -256,42 +242,64 @@ mod tests {
     fn removed_family_multiway_checkpoint_is_refused() {
         let directory = tempfile::tempdir().unwrap();
         let checkpoint = directory.path().join("checkpoint.mwckpt");
-        let state = mw_preflop::solver::SolverState {
-            schema_version: mw_preflop::solver::SOLVER_STATE_VERSION,
-            config: mw_preflop::solver::SolverConfig::default(),
-            traversals: 0,
-            completed_sweeps: 0,
-            next_sample_id: 0,
-            total_deal_attempts: 0,
-            terminal_evaluations: 0,
-            hand_updates: 0,
-            histories: Vec::new(),
-            policies: Vec::new(),
+        use mw_preflop::checkpoint::{
+            TrunkCheckpoint, TrunkCheckpointMetadata, TrunkCheckpointPhase,
         };
+
         let family = "solvers.multiway-preflop/v1";
-        mw_preflop::checkpoint::MultiwayCheckpoint::new(state, [0; 32], [0; 32])
-            .with_runtime_metadata(format!("schema = '{family}'"), Default::default())
-            .write_atomic(&checkpoint)
-            .unwrap();
+        TrunkCheckpoint::write_atomic(
+            &checkpoint,
+            &TrunkCheckpointMetadata {
+                method: "trunk-dcfr".into(),
+                config_toml: format!("schema = '{family}'"),
+                phase: TrunkCheckpointPhase::FinalPass,
+                pass1_iterations: 0,
+                pass1_profile_hash: None,
+                pass1_profile_json: None,
+                t2_hash: [0; 32],
+                t3_hash: [0; 32],
+                elapsed_secs: 0.0,
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
         refused(&checkpoint, family);
     }
 
     #[test]
-    fn removed_family_run_directories_are_refused_before_loading_the_checkpoint() {
-        for (family, checkpoint) in [
-            ("solvers.postflop/v1", runfiles::RUN_HU_CHECKPOINT_FILE),
-            ("solvers.multiway-preflop/v1", runfiles::RUN_CHECKPOINT_FILE),
-        ] {
-            let directory = tempfile::tempdir().unwrap();
-            std::fs::write(
-                directory.path().join(runfiles::RUN_CONFIG_FILE),
-                format!("schema = '{family}'"),
-            )
-            .unwrap();
-            std::fs::write(directory.path().join(checkpoint), b"unused").unwrap();
-            refused(directory.path(), family);
-            std::fs::remove_file(directory.path().join(checkpoint)).unwrap();
-            refused(directory.path(), family);
+    fn removed_family_hu_run_directories_are_refused_before_loading_the_checkpoint() {
+        let directory = tempfile::tempdir().unwrap();
+        let family = "solvers.postflop/v1";
+        std::fs::write(
+            directory.path().join(runfiles::RUN_CONFIG_FILE),
+            format!("schema = '{family}'"),
+        )
+        .unwrap();
+        let checkpoint = directory.path().join(runfiles::RUN_HU_CHECKPOINT_FILE);
+        std::fs::write(&checkpoint, b"unused").unwrap();
+        refused(directory.path(), family);
+        std::fs::remove_file(checkpoint).unwrap();
+        refused(directory.path(), family);
+    }
+
+    #[cfg(feature = "p2")]
+    #[test]
+    fn retired_checkpoint_in_a_run_directory_reports_its_version() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(runfiles::RUN_CONFIG_FILE),
+            "schema = 'solvers.multiway-preflop/v1'",
+        )
+        .unwrap();
+        let checkpoint = dir.path().join(runfiles::RUN_CHECKPOINT_FILE);
+        std::fs::write(&checkpoint, b"SLVRMWCP\x07\x00").unwrap();
+        for path in [dir.path(), checkpoint.as_path()] {
+            let error = run(path, None, None, None, None, None, None, None).unwrap_err();
+            assert_eq!(crate::error_exit_code(&error), 3);
+            assert_eq!(
+                error.root_cause().to_string(),
+                "checkpoint version 7 is no longer supported; re-solve from the current configuration"
+            );
         }
     }
 }

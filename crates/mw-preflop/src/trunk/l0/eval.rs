@@ -4,17 +4,17 @@ use serde::Serialize;
 use std::time::Instant;
 
 use super::{Profile, Tree};
+use crate::HoldemGame;
 use crate::trunk::{
     classes::Classes,
     tables::{BoardRankTable, HuShowdownTable, OpponentDeal, ThreeWayTable},
 };
-use crate::{ExternalSamplingGame, FeatureHashAbstraction, HoldemGame};
 
 /// Lookups occur only while preparing class slabs, never in contraction loops.
 /// T2 is unnormalized (sums to K); T3 is hero/first/second oriented, including
 /// the opponent swap convention of `ThreeWayTable::p3`.
 pub trait Tables: Sync {
-    /// Stable identity of table semantics/data for experimental L1 resume.
+    /// Stable identity of table semantics/data for L1 resume.
     /// Stateful implementations must override this with a content identity.
     fn state_identity(&self) -> [u8; 32] {
         *blake3::hash(std::any::type_name::<Self>().as_bytes()).as_bytes()
@@ -117,7 +117,7 @@ impl Default for EvaluationOptions {
 }
 
 pub struct Model<'a> {
-    game: &'a HoldemGame<FeatureHashAbstraction>,
+    game: &'a HoldemGame,
     pub(crate) tables: &'a dyn Tables,
     pub(crate) options: EvaluationOptions,
     pub(crate) weights: Vec<[f64; 169]>,
@@ -140,7 +140,7 @@ impl<'a> Model<'a> {
         &self.weights
     }
 
-    pub fn game(&self) -> &HoldemGame<FeatureHashAbstraction> {
+    pub fn game(&self) -> &HoldemGame {
         self.game
     }
 
@@ -149,7 +149,7 @@ impl<'a> Model<'a> {
     }
 
     pub fn new(
-        game: &'a HoldemGame<FeatureHashAbstraction>,
+        game: &'a HoldemGame,
         tables: &'a dyn Tables,
         options: EvaluationOptions,
     ) -> Result<Self> {
@@ -343,7 +343,7 @@ pub struct PhaseTimings {
 pub struct Reach {
     pub(crate) pi: Vec<f64>,
     pub(crate) mass: Vec<f64>,
-    /// Terminal factors of the experimental `fold_cards` model; `None` in the plain model.
+    /// Terminal factors of the `fold_cards` model; `None` in the plain model.
     pub(crate) cards: Option<Box<super::fold_cards::FoldCards>>,
 }
 
@@ -717,7 +717,7 @@ pub fn evaluate(tree: &Tree, profile: &Profile, model: &Model<'_>) -> Result<Eva
             "local gains do not telescope for seat {p}: {residual}"
         );
         let reach_sum: f64 = reach_by_active_count.iter().sum();
-        // The experimental fold_cards factors do not keep the reach normalized: about
+        // The fold_cards factors do not keep the reach normalized: about
         // 1e-3 off with full ranges, percents with narrow ranges.
         ensure!(
             (reach_sum - 1.0).abs() <= if model.options.fold_cards { 0.1 } else { 1e-9 },

@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::{Profile, Tree};
 use crate::trunk::classes::{Ordering3, class};
-use crate::{ExternalSamplingGame, FeatureHashAbstraction, HoldemGame, SampledWorld, SeatId};
+use crate::{HoldemGame, SampledWorld, SeatId};
 
 pub(crate) const MAX_SEATS: usize = 9;
 const CHUNK_DEALS: u64 = 4096;
@@ -88,7 +88,7 @@ pub(crate) struct Prepared {
 }
 
 impl Prepared {
-    pub(crate) fn new(tree: &Tree, game: &HoldemGame<FeatureHashAbstraction>) -> Result<Self> {
+    pub(crate) fn new(tree: &Tree, game: &HoldemGame) -> Result<Self> {
         let mut ends: Vec<_> = (1..=tree.nodes.len()).collect();
         for z in (0..tree.nodes.len()).rev() {
             if let Some(&last) = tree.nodes[z].children.last() {
@@ -168,7 +168,7 @@ struct Stacks(FxHashMap<[u64; MAX_SEATS], [f64; MAX_SEATS]>);
 impl Stacks {
     fn payoff(
         &mut self,
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         stacks: [u64; MAX_SEATS],
         seats: usize,
     ) -> Result<&[f64; MAX_SEATS]> {
@@ -339,7 +339,7 @@ impl Scratch {
         tree: &Tree,
         profile: &Profile,
         responses: &[Vec<Vec<u8>>],
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         prepared: &Prepared,
         world: &SampledWorld,
     ) -> Result<()> {
@@ -565,7 +565,7 @@ pub fn evaluate_real(
     tree: &Tree,
     profile: &Profile,
     responses: &[Vec<Vec<u8>>],
-    game: &HoldemGame<FeatureHashAbstraction>,
+    game: &HoldemGame,
     options: RealOptions,
 ) -> Result<RealEvaluation> {
     validate(tree, profile, game, options)?;
@@ -638,12 +638,7 @@ pub fn evaluate_real(
     })
 }
 
-fn validate(
-    tree: &Tree,
-    profile: &Profile,
-    game: &HoldemGame<FeatureHashAbstraction>,
-    options: RealOptions,
-) -> Result<()> {
+fn validate(tree: &Tree, profile: &Profile, game: &HoldemGame, options: RealOptions) -> Result<()> {
     profile.validate(tree)?;
     ensure!(
         tree.game_fingerprint == game.game_fingerprint(),
@@ -724,7 +719,7 @@ impl FitScratch {
         &mut self,
         tree: &Tree,
         profile: &Profile,
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         prepared: &Prepared,
         (terminal_indices, terminals): (&[usize], usize),
         world: &SampledWorld,
@@ -778,7 +773,7 @@ impl FitScratch {
 pub fn fit_real_responses(
     tree: &Tree,
     profile: &Profile,
-    game: &HoldemGame<FeatureHashAbstraction>,
+    game: &HoldemGame,
     options: RealOptions,
     thresholds: &[f64],
 ) -> Result<FittedResponses> {
@@ -862,7 +857,7 @@ pub(crate) fn fit_terminals(tree: &Tree, thresholds: &[f64]) -> Result<(Vec<usiz
 pub(crate) fn fitted(
     tree: &Tree,
     profile: &Profile,
-    game: &HoldemGame<FeatureHashAbstraction>,
+    game: &HoldemGame,
     lanes: &[Vec<f64>],
     (terminal_indices, terminals): (&[usize], usize),
     options: RealOptions,

@@ -5,7 +5,7 @@
 //! the independent product distribution this way gives every legal tuple
 //! probability proportional to the product of its range weights.  Once a
 //! tuple is accepted, a single five-card runout is drawn from the remaining
-//! deck and shared by every branch of an external-sampling traversal.
+//! deck. The physical-deal diagnostics use that completed world.
 
 #[cfg(test)]
 use nlh::ALL_CARDS;
@@ -13,8 +13,6 @@ use nlh::{Card, CardSet, NUM_COMBOS, Range, combo_cards, combo_index};
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha20Rng;
-
-use crate::types::Street;
 
 /// The largest table supported by the multiway solver.
 pub const MAX_PLAYERS: usize = 9;
@@ -32,23 +30,6 @@ pub struct SampledWorld {
     hole_combos: [usize; MAX_PLAYERS],
     num_players: u8,
     runout: [Card; 5],
-}
-
-/// Construction-time evidence that a range set is both feasible and
-/// practical for independent-product rejection sampling.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SamplingDiagnostics {
-    /// True when the bounded narrow-range condition allowed the exact DFS
-    /// to prove that at least one disjoint joint tuple exists.
-    pub exact_feasibility_checked: bool,
-    pub pilot_samples: u32,
-    pub pilot_accepted: u32,
-}
-
-impl SamplingDiagnostics {
-    pub fn pilot_acceptance_rate(self) -> f64 {
-        f64::from(self.pilot_accepted) / f64::from(self.pilot_samples)
-    }
 }
 
 impl SampledWorld {
@@ -82,17 +63,6 @@ impl SampledWorld {
 
     pub fn runout(&self) -> &[Card; 5] {
         &self.runout
-    }
-
-    /// Public cards visible on `street`.
-    pub fn board(&self, street: Street) -> &[Card] {
-        let len = match street {
-            Street::Preflop => 0,
-            Street::Flop => 3,
-            Street::Turn => 4,
-            Street::River => 5,
-        };
-        &self.runout[..len]
     }
 }
 
@@ -138,19 +108,6 @@ impl WeightedRange {
         // also skips zero-weight plateaus correctly.
         self.cumulative.partition_point(|&x| x <= needle)
     }
-
-    /// Recovers `combo`'s range weight from the cumulative table (its build
-    /// invariant: `cumulative[c] - cumulative[c-1] == weight(c)`, `0.0` for
-    /// `c == 0`), avoiding a second, separate per-combo weight table.
-    fn weight_of(&self, combo: usize) -> f64 {
-        let upper = self.cumulative[combo];
-        let lower = if combo == 0 {
-            0.0
-        } else {
-            self.cumulative[combo - 1]
-        };
-        (upper - lower).max(0.0)
-    }
 }
 
 /// A sampled world together with the rejection work required to obtain it.
@@ -164,10 +121,8 @@ pub struct CountedSample {
 #[derive(Clone, Debug)]
 pub struct DealSampler {
     ranges: Vec<WeightedRange>,
-    range_fingerprint: [u8; 32],
     max_attempts: u32,
     uniform_full: bool,
-    diagnostics: SamplingDiagnostics,
 }
 
 impl DealSampler {
@@ -205,49 +160,26 @@ impl DealSampler {
         if exact_feasibility_checked && !has_feasible_joint_tuple(&ranges) {
             return Err(SampleError::IncompatibleRanges);
         }
-        let diagnostics = if uniform_full {
-            SamplingDiagnostics {
-                exact_feasibility_checked,
-                pilot_samples: DEFAULT_PILOT_SAMPLES,
-                // The physical-deck fast path never rejects.
-                pilot_accepted: DEFAULT_PILOT_SAMPLES,
-            }
+        let accepted = if uniform_full {
+            DEFAULT_PILOT_SAMPLES
         } else {
-            pilot_acceptance(&ranges, range_fingerprint, exact_feasibility_checked)
+            pilot_acceptance(&ranges, range_fingerprint)
         };
-        if diagnostics.pilot_accepted == 0 {
+        if accepted == 0 {
             return Err(SampleError::PilotAcceptanceTooLow {
-                samples: diagnostics.pilot_samples,
+                samples: DEFAULT_PILOT_SAMPLES,
             });
         }
 
         Ok(Self {
             ranges,
-            range_fingerprint,
             max_attempts,
             uniform_full,
-            diagnostics,
         })
     }
 
     pub fn num_players(&self) -> usize {
         self.ranges.len()
-    }
-
-    pub fn max_attempts(&self) -> u32 {
-        self.max_attempts
-    }
-
-    pub fn range_fingerprint(&self) -> [u8; 32] {
-        self.range_fingerprint
-    }
-
-    pub fn uses_uniform_fast_path(&self) -> bool {
-        self.uniform_full
-    }
-
-    pub fn diagnostics(&self) -> SamplingDiagnostics {
-        self.diagnostics
     }
 
     pub fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> Result<SampledWorld, SampleError> {
@@ -301,42 +233,6 @@ impl DealSampler {
         Err(SampleError::AttemptsExhausted {
             attempts: self.max_attempts,
         })
-    }
-
-    /// Feasible hole-combo set for `seat` in `world`, used by the dense
-    /// vector-traverser path: every positive-weight
-    /// combo in `seat`'s configured range that does not intersect any other
-    /// seat's sampled hole cards nor the sampled runout. `world`'s own dealt
-    /// combo for `seat` is deliberately not special-cased (it may or may not
-    /// appear in the returned set on its own merits); the deal stream that
-    /// produced `world` is otherwise unchanged by this query. Returned in
-    /// the range's deterministic support order, as `(combo, weight)` pairs.
-    pub fn feasible_combos(&self, seat: usize, world: &SampledWorld) -> Vec<(usize, f64)> {
-        let mut dead = CardSet::EMPTY;
-        for other in 0..world.num_players() {
-            if other == seat {
-                continue;
-            }
-            let (a, b) = world.hole_cards(other);
-            dead.insert(a);
-            dead.insert(b);
-        }
-        for &card in world.runout() {
-            dead.insert(card);
-        }
-        let range = &self.ranges[seat];
-        range
-            .support
-            .iter()
-            .filter_map(|&combo| {
-                let (a, b) = combo_cards(combo);
-                if dead.contains(a) || dead.contains(b) {
-                    None
-                } else {
-                    Some((combo, range.weight_of(combo)))
-                }
-            })
-            .collect()
     }
 
     fn sample_uniform_world<R: Rng + ?Sized>(&self, rng: &mut R) -> SampledWorld {
@@ -403,11 +299,7 @@ fn has_feasible_joint_tuple(ranges: &[WeightedRange]) -> bool {
     search(ranges, (1u16 << ranges.len()) - 1, 0)
 }
 
-fn pilot_acceptance(
-    ranges: &[WeightedRange],
-    range_fingerprint: [u8; 32],
-    exact_feasibility_checked: bool,
-) -> SamplingDiagnostics {
+fn pilot_acceptance(ranges: &[WeightedRange], range_fingerprint: [u8; 32]) -> u32 {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"solvers.multiway.deal-pilot.v1");
     hasher.update(&range_fingerprint);
@@ -420,11 +312,7 @@ fn pilot_acceptance(
         }
         accepted += u32::from(joint_tuple_is_legal(&combos));
     }
-    SamplingDiagnostics {
-        exact_feasibility_checked,
-        pilot_samples: DEFAULT_PILOT_SAMPLES,
-        pilot_accepted: accepted,
-    }
+    accepted
 }
 
 fn joint_tuple_is_legal(combos: &[usize]) -> bool {
@@ -597,7 +485,6 @@ mod tests {
     #[test]
     fn uniform_nine_way_world_has_twenty_three_unique_cards() {
         let sampler = DealSampler::new(vec![Range::full(); 9]).unwrap();
-        assert!(sampler.uses_uniform_fast_path());
         let mut rng = ChaCha20Rng::seed_from_u64(7);
         let sample = sampler.sample_counted(&mut rng).unwrap();
         assert_eq!(sample.attempts, 1);
@@ -612,17 +499,12 @@ mod tests {
             cards.insert(card);
         }
         assert_eq!(cards.len(), 23);
-        assert_eq!(sample.world.board(Street::Preflop).len(), 0);
-        assert_eq!(sample.world.board(Street::Flop).len(), 3);
-        assert_eq!(sample.world.board(Street::Turn).len(), 4);
-        assert_eq!(sample.world.board(Street::River).len(), 5);
     }
 
     #[test]
     fn seeded_sampling_is_reproducible() {
         let ranges = vec!["AA,AKs:0.25".parse().unwrap(); 3];
         let sampler = DealSampler::new(ranges).unwrap();
-        assert!(sampler.diagnostics().pilot_accepted > 0);
         let mut a = ChaCha20Rng::seed_from_u64(99);
         let mut b = ChaCha20Rng::seed_from_u64(99);
         for _ in 0..20 {

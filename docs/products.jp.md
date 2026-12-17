@@ -8,7 +8,7 @@
 再構築の手順と目標構成は[再構築計画](plans/two-product-restructure.jp.md)、
 共通Input形式は[`solvers.nlh/v1`規範](nlh-input-v1.jp.md)を参照する。
 
-公開契約は[共通Input規範](nlh-input-v1.jp.md)、[P1規範](hu-postflop.jp.md)、[P2暫定規範](mw-preflop.jp.md)に従う。
+公開契約は[共通Input規範](nlh-input-v1.jp.md)、[P1規範](hu-postflop.jp.md)、[P2規範](mw-preflop.jp.md)に従う。
 未対応の挙動は各規範の実装境界に記す。公開入力は`solvers.nlh/v1`だけである。
 
 ## 1. 利用者決定（2026-10-04）
@@ -72,9 +72,11 @@ table・economics・treeを引き継ぎ、P1用のtreeと計算設定は別の�
 
 ### 3.4 EVの基準
 
-両製品とも、あるseatのEVを**spot開始時点を基準とした最終stack（ICMでは賞金utility）の期待値の差**とする。
-P1では「potから持ち帰る額 − 開始後の追加投入額」と一致し、PioSOLVER・GTO Wizardと同じ基準である。
-chipEVでは全seatの和が `開始pot − E[rake]` になる。P2のPreflop rootではforced bet投入後を基準とする。
+chip EVの単位はBBである。P1はspot開始時点を基準とする。P1の値は「potから持ち帰る額 − 開始後の追加投入額」と一致し、
+PioSOLVER・GTO Wizardと同じ基準で、全seatの和は `開始pot − E[rake]` になる。
+P2はforced bet（blindとante）を出す前のhand開始stackを基準とし、全seatの和は、定義の上では `−E[rake]` になる
+（`bunching = true`の近似では、和はこの値からわずかにずれる）。
+ICMの賞金utilityの基準は[P1規範](hu-postflop.jp.md)と[P2規範](mw-preflop.jp.md)を参照する。
 
 ## 4. P1: NLH HU Postflop Solver
 
@@ -106,19 +108,19 @@ chipEVでは全seatの和が `開始pot − E[rake]` になる。P2のPreflop ro
 
 **目的**: 2〜9人のNLH卓について、Postflopを内部で近似しながらPreflop戦略を計算する。cashとtournament ICMを扱う。
 
-既定方式はPreflop trunkとPostflop leaf modelである。旧External-Sampling MCCFRは明示指定で併存する。方式の詳細と品質上の制約は[P2規範](mw-preflop.jp.md)を参照する。
+計算は、Preflopの木を解き、Flopから先を近似で扱う。詳細と品質上の制約は[P2規範](mw-preflop.jp.md)を参照する。
 
 | 項目 | 内容 |
 |---|---|
-| 計算 | L0 Preflop DCFRとL1 heads-up Postflop leaf。Preflopは169 class、leafはcard abstractionを使う |
+| 計算 | 169 classのPreflop DCFRと、card abstractionを使う2人のPostflop（Preflopと一緒に学習する）。3人でFlopへ進む地点の値は、既定では3人のPostflopの木を解いて求める。4人以上はcheckdownの値を使う |
 | 経済 | cash chipEV（rakeあり/なし、side pot）、tournament ICM（卓＋卓外field、最大10,000人） |
-| 入力 | 共通Input。spotはPreflop root（v1）。rangeは省略時random。`[solver]`で方式とleafを設定 |
-| 出力 | Preflopの全nodeの平均戦略（169 class）、停止評価のmetrics、export、P1へのderive |
+| 入力 | 共通Input。spotはPreflop root（v1）。rangeは省略時random。`[solver]`でPostflopの近似と停止条件などを設定 |
+| 出力 | Preflopの平均戦略（169 class）、手番の席のclass別・action別の値（`[output] action_ev = false`で省ける）、最終評価の指標、export、P1へのderive |
 | 対象外 | Postflop戦略の提供（P1へderiveする）、Multiway Postflop、ML近似 |
 
 ### 品質
 
-主指標はPostflop平均戦略を固定したPreflop逸脱のseat別利得`g_i`と`NashConv = Σ g_i`である。停止目標は`NashConv / 2`に適用するが、一般和では零和exploitabilityと呼ばない。held/auxiliary指標は補助である。
+主指標は、Flopから先を固定したうえで、各席がPreflopの戦略だけを最善に変えたときに増える利得`g_i`と、その和`NashConv = Σ g_i`である。停止目標は`NashConv / 2`に適用するが、2人の零和gameではないので、これをexploitabilityとは呼ばない。`held`と`auxiliary`は補助指標である（[P2規範第3節](mw-preflop.jp.md#3-評価と品質の意味)）。
 
 - 3人以上の結果は近似でありNash/GTO保証はない。2人でもcard abstractionを含むため元ゲームの厳密解とは扱わない。
 - 抽象化、有限tree、samplingの誤差は停止指標だけでは評価できず、pairの過小プレイも品質上の注意点である。

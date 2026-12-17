@@ -14,7 +14,7 @@
 | 担当・進捗・依存・ブロッカー・次の一手 | [Linear管理先](status.jp.md)。Markdownへ状態を複製しない |
 | 目標構成・移行手順・完了条件 | [再構築計画](plans/two-product-restructure.jp.md) |
 | 共通Input形式 | [`solvers.nlh/v1`規範](nlh-input-v1.jp.md) |
-| 製品の計算と成果物 | [P1規範](hu-postflop.jp.md)、[P2暫定規範](mw-preflop.jp.md) |
+| 製品の計算と成果物 | [P1規範](hu-postflop.jp.md)、[P2規範](mw-preflop.jp.md) |
 | P1の品質検証の参照候補 | [HU Postflop参照候補](plans/hu-postflop-validation/README.md) |
 | P1の速度・資源改善の段階と受入条件 | [P1性能計画](plans/p1-performance.jp.md)、[T26後の改善案](research/2026-10-08-p1-t26-improvements.jp.md)、[P1資源効率計画](plans/p1-efficiency.jp.md) |
 | P1の改善結果（時間・費用・解の誤差） | [2026年11月の総覧：製品への採否・適用条件・全実験と一次資料](../experiments/p1-improve-2026-11/README.md) |

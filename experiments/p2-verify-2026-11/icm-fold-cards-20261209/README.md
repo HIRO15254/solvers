@@ -188,7 +188,7 @@
 
 2bの採点が終わる前に、利用者から、3つ全部の補正を製品の既定にするよう指示を受けた（12-10。判断「ICMの補正の製品の既定」）。2bの結果は、その後に出た。
 
-- 仕様：`[solver] bunching`の既定を、ICMでも`true`にした。`true`は、`fold_cards`、`disjoint_hands`、`board_cards`の3つ全部である。`bunching = false`と書くと、前のmodelに戻る。ICMで`true`がerrorになる決まりは、無くした。仕様の文書（[Preflop solverの仕様](../../../docs/mw-preflop.jp.md#trunk方式)、[入力の仕様](../../../docs/nlh-input-v1.jp.md)、[CLIの説明](../../../docs/cli-reference.jp.md)、[使い方](../../../docs/user-guide.jp.md)）と、configのひな形の説明を合わせて直した。
+- 仕様：`[solver] bunching`の既定を、ICMでも`true`にした。`true`は、`fold_cards`、`disjoint_hands`、`board_cards`の3つ全部である。`bunching = false`と書くと、前のmodelに戻る。ICMで`true`がerrorになる決まりは、無くした。仕様の文書（[Preflop solverの仕様](../../../docs/mw-preflop.jp.md)、[入力の仕様](../../../docs/nlh-input-v1.jp.md)、[CLIの説明](../../../docs/cli-reference.jp.md)、[使い方](../../../docs/user-guide.jp.md)）と、configのひな形の説明を合わせて直した。
 - flopのある木：これまでは、賞金のある木で補正を入れると、flopのleafがある木はerrorで止まった。降りた席の値を、flopのleafでも、flopの無いshowdownと同じ形にした。重みは、降りた席の手から見た、ほかの全席が届く確率（補正の係数を含む）である。賞金は、配ったboardの上での、残った2席の手の平均である。残った2席の分は、chip EVと同じ経路をそのまま通る。
 - 前の解：`bunching`のkeyを持たないICMのcheckpointは、表のidentityが合わず、明示errorで止まる（解き直す）。`bunching = false`が入っているcheckpointは、そのまま使える。
 - memoryの見積り（`validate`）に、賞金のある木で補正が使う分を足した。

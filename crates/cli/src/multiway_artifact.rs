@@ -3,63 +3,54 @@ use crate::artifact_args::{ExportFormat, ExportView, InspectView};
 use anyhow::{Context, Result};
 use mw_preflop::views;
 use std::path::Path;
-impl From<InspectView> for views::InspectView {
-    fn from(value: InspectView) -> Self {
-        match value {
-            InspectView::Node => Self::Node,
-            InspectView::Summary => Self::Summary,
-            InspectView::Strategy => Self::Strategy,
-            InspectView::Range => Self::Range,
-            InspectView::Ev => Self::Ev,
-        }
-    }
-}
 
-#[allow(clippy::too_many_arguments)]
 pub fn inspect(
     path: &Path,
     requested_history: &str,
     view: InspectView,
     actor_override: Option<&str>,
-    samples: Option<u64>,
     seed: Option<u64>,
-    br_traversals: Option<u64>,
     eval_boards: Option<usize>,
 ) -> Result<()> {
     let solution = if path.is_dir() {
-        path.join("solution.mwsol")
+        path.join(runfiles::RUN_SOLUTION_FILE)
     } else {
         path.to_owned()
     };
-    let reader = mw_preflop::mwsol::MwSolReader::open(&solution)?;
-    let trunk = reader.metadata().trunk.is_some();
-    if trunk && (samples.is_some() || br_traversals.is_some()) {
-        anyhow::bail!("NLH003: --samples and --br-traversals are not supported for trunk");
+    if !matches!(view, InspectView::Ev)
+        && let Some(flag) = eval_boards
+            .map(|_| "--eval-boards")
+            .or_else(|| seed.map(|_| "--seed"))
+    {
+        mw_preflop::mwsol::MwSolReader::open(&solution)?;
+        anyhow::bail!("NLH003: {flag} requires trunk --view ev");
     }
-    if !matches!(view, InspectView::Ev) && (samples.is_some() || br_traversals.is_some()) {
-        anyhow::bail!("NLH003: --samples and --br-traversals require --view ev");
-    }
-    if eval_boards.is_some() && (!trunk || !matches!(view, InspectView::Ev)) {
-        anyhow::bail!("NLH003: --eval-boards requires trunk --view ev");
-    }
-    if trunk && matches!(view, InspectView::Ev) {
-        if views::parse_history(reader.metadata(), requested_history)? != [0; 16] {
-            anyhow::bail!("trunk EV evaluation is available only at the root");
+    let view = match view {
+        InspectView::Node => views::InspectView::Node,
+        InspectView::Summary => views::InspectView::Summary,
+        InspectView::Strategy => views::InspectView::Strategy,
+        InspectView::Range => views::InspectView::Range,
+        InspectView::Ev => {
+            if path.is_dir() || eval_boards.is_some() || seed.is_some() {
+                let reader = mw_preflop::mwsol::MwSolReader::open(&solution)?;
+                let root = views::parse_history(reader.metadata(), requested_history)? == [0; 16];
+                if root {
+                    return evaluate_trunk(path, reader.metadata(), eval_boards, seed);
+                }
+                if eval_boards.is_some() || seed.is_some() {
+                    anyhow::bail!("NLH003: trunk EV evaluation is available only at the root");
+                }
+            }
+            views::InspectView::Ev
         }
-        return evaluate_trunk(path, reader.metadata(), eval_boards, seed);
-    }
+    };
     let data = views::inspect(
         &solution,
         views::InspectRequest {
             history: requested_history,
-            view: view.into(),
+            view,
             actor: actor_override,
-            samples: samples.unwrap_or(4096),
-            seed: seed.unwrap_or(1),
-            br_traversals: br_traversals.unwrap_or(20_000),
         },
-        crate::cache::root().as_deref(),
-        &mut crate::multiway_solve::print_abstraction,
     )
     .map_err(|error| {
         if error
@@ -79,67 +70,21 @@ pub fn inspect(
 }
 
 pub fn compare(left: &Path, right: &Path, cross_game: bool) -> Result<()> {
-    let data = views::compare(
-        left,
-        right,
-        cross_game,
-        crate::cache::root().as_deref(),
-        &mut crate::multiway_solve::print_abstraction,
-    )?;
+    let data = views::compare(left, right, cross_game)?;
     println!("{}", serde_json::to_string_pretty(&data)?);
     Ok(())
 }
 
-pub fn evaluate(
-    path: &Path,
-    samples: Option<u64>,
-    seed: Option<u64>,
-    br_traversals: Option<u64>,
-    eval_boards: Option<usize>,
-) -> Result<()> {
-    if path
-        .extension()
-        .is_some_and(|extension| extension == "mwckpt")
+pub fn evaluate(path: &Path, seed: Option<u64>, eval_boards: Option<usize>) -> Result<()> {
+    if path.is_dir()
+        || path
+            .extension()
+            .is_some_and(|extension| extension == "mwckpt")
     {
-        if samples.is_some() || br_traversals.is_some() {
-            anyhow::bail!("NLH003: --samples and --br-traversals are not supported for trunk");
-        }
         return evaluate_checkpoint(path, eval_boards, seed);
     }
-    let solution = if path.is_dir() {
-        path.join("solution.mwsol")
-    } else {
-        path.to_owned()
-    };
-    if path.is_dir() && !solution.exists() {
-        if samples.is_some() || br_traversals.is_some() {
-            anyhow::bail!("NLH003: --samples and --br-traversals are not supported for trunk");
-        }
-        return evaluate_checkpoint(path, eval_boards, seed);
-    }
-    let reader = mw_preflop::mwsol::MwSolReader::open(&solution)?;
-    if reader.metadata().trunk.is_some() {
-        if samples.is_some() || br_traversals.is_some() {
-            anyhow::bail!("NLH003: --samples and --br-traversals are not supported for trunk");
-        }
-        return evaluate_trunk(path, reader.metadata(), eval_boards, seed);
-    }
-    if eval_boards.is_some() {
-        anyhow::bail!("NLH003: --eval-boards requires trunk");
-    }
-    let data = views::evaluate(
-        &solution,
-        samples.unwrap_or(4096),
-        seed.unwrap_or(1),
-        br_traversals.unwrap_or(20_000),
-        crate::cache::root().as_deref(),
-        &mut crate::multiway_solve::print_abstraction,
-    )?;
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&serde_json::to_value(data)?)?
-    );
-    Ok(())
+    let reader = mw_preflop::mwsol::MwSolReader::open(path)?;
+    evaluate_trunk(path, reader.metadata(), eval_boards, seed)
 }
 
 fn evaluate_trunk(
@@ -159,8 +104,8 @@ fn evaluate_trunk(
     }
     let evaluation = metadata
         .trunk
+        .evaluation
         .as_ref()
-        .and_then(|trunk| trunk.evaluation.as_ref())
         .context("solution contains no stored trunk evaluation")?;
     println!(
         "{}",
@@ -190,18 +135,10 @@ pub fn export(
     nodes: &[String],
     output: Option<&Path>,
 ) -> Result<()> {
-    let requested = match view {
-        ExportView::Strategy => views::ExportView::Strategy,
-        ExportView::Actions => views::ExportView::Actions,
-        ExportView::Range => views::ExportView::Range,
-        ExportView::Ev => views::ExportView::Ev,
-        ExportView::Tree => views::ExportView::Tree,
-        ExportView::Summary => views::ExportView::Summary,
-        ExportView::Lock | ExportView::Decision => {
-            anyhow::bail!("this view requires a postflop .sol artifact")
-        }
-    };
-    let data = views::export(path, requested)?;
+    if matches!(view, ExportView::Lock | ExportView::Decision) {
+        anyhow::bail!("this view requires a postflop .sol artifact");
+    }
+    let data = views::export(path)?;
     let metadata = &data.metadata;
     let positions = views::seat_positions(metadata)?;
     let stored_histories: std::collections::BTreeSet<_> = data
@@ -355,45 +292,55 @@ pub fn export(
         }
         ExportView::Ev => {
             for state in selected {
-                for seat in views::range_matrix(metadata, &data.strategies, state.history)? {
-                    for row in seat["grid"].as_array().into_iter().flatten() {
+                let mut values = [None; 169];
+                for block in data.strategies.iter().filter(|block| {
+                    block.key.history == state.history
+                        && Some(block.key.actor) == state.actor
+                        && block.key.street == 0
+                        && !block.action_ev.is_empty()
+                }) {
+                    values[block.key.bucket_path[0] as usize] = Some(block);
+                }
+                let history = views::display_history(metadata, state.history);
+                for (seat, range) in views::range_matrix(metadata, &data.strategies, state.history)?
+                    .into_iter()
+                    .enumerate()
+                {
+                    for row in range["grid"].as_array().into_iter().flatten() {
                         for cell in row.as_array().into_iter().flatten() {
+                            let block = if state.actor.map(usize::from) == Some(seat) {
+                                values[cell["bucket"].as_u64().expect("range bucket") as usize]
+                            } else {
+                                None
+                            };
                             rows.push(serde_json::json!({
-                                "history": views::display_history(metadata, state.history),
-                                "seat": positions[seat["seat"].as_u64().expect("range seat") as usize],
+                                "history": history,
+                                "seat": positions[seat],
                                 "combo": cell["hand"],
                                 "weight": class_weight(cell),
-                                "ev": null,
+                                "ev": block.and_then(|block| block.ev()),
+                                "action_ev": block.map_or(&[][..], |block| block.action_ev.as_slice()),
                             }));
                         }
                     }
                 }
             }
-            &["history", "seat", "combo", "weight", "ev"]
+            &["history", "seat", "combo", "weight", "ev", "action_ev"]
         }
         ExportView::Summary => {
-            let seats = if let Some(evaluation) =
-                metadata.trunk.as_ref().and_then(|t| t.evaluation.as_ref())
-            {
-                serde_json::json!(
-                    evaluation
-                        .seats
-                        .iter()
-                        .map(|seat| serde_json::json!({
-                            "seat": positions.get(seat.seat),
-                            "profile_ev": seat.value,
-                            "gain": seat.gain,
-                        }))
-                        .collect::<Vec<_>>()
-                )
-            } else {
-                let mut seats = serde_json::to_value(&metadata.seats)?;
-                for seat in seats.as_array_mut().expect("seat array") {
-                    let index = seat["seat"].as_u64().expect("seat index") as usize;
-                    seat["seat"] = serde_json::json!(positions[index]);
-                }
-                seats
-            };
+            let trunk = &metadata.trunk;
+            let seats: Vec<_> = trunk
+                .evaluation
+                .iter()
+                .flat_map(|e| &e.seats)
+                .map(|seat| {
+                    serde_json::json!({
+                        "seat": positions.get(seat.seat),
+                        "profile_ev": seat.value,
+                        "gain": seat.gain,
+                    })
+                })
+                .collect();
             let root = metadata
                 .public_states
                 .iter()
@@ -403,31 +350,29 @@ pub fn export(
                 .iter()
                 .filter(|state| state.actor.is_some() && stored_histories.contains(&state.history))
                 .count();
-            let mut summary = serde_json::json!({
+            let evaluation = trunk
+                .evaluation
+                .as_ref()
+                .map(|evaluation| views::trunk_evaluation_json(evaluation, &positions))
+                .transpose()?;
+            rows.push(serde_json::json!({
                 "schema_version": metadata.schema_version,
-                "iterations": metadata.trunk.as_ref().map_or(metadata.sweeps, |trunk| trunk.iterations),
-                "wall_secs": metadata.trunk.as_ref().map(|trunk| trunk.wall_secs),
+                "iterations": trunk.iterations,
+                "wall_secs": trunk.wall_secs,
                 "pot": root.map(|state| state.pot_chips as f64 / metadata.bb_chips as f64),
                 "effective_stack": null,
                 "nodes": metadata.public_states.len(),
                 "stored_nodes": stored_nodes,
-                "approximate_profile": metadata.approximate_profile,
+                "approximate_profile": true,
+                "action_ev": trunk.action_ev,
                 "visited_infosets": data.strategies.len(), "seats": seats,
-            });
-            if let Some(trunk) = &metadata.trunk {
-                let evaluation = trunk
-                    .evaluation
-                    .as_ref()
-                    .map(|evaluation| views::trunk_evaluation_json(evaluation, &positions))
-                    .transpose()?;
-                summary["trunk"] = serde_json::json!({
+                "trunk": {
                     "pass1_iterations": trunk.pass1_iterations,
                     "evaluation": evaluation,
                     "evaluation_boards": trunk.evaluation_boards,
                     "evaluation_seed": trunk.evaluation_seed,
-                });
-            }
-            rows.push(summary);
+                },
+            }));
             &[
                 "pot",
                 "effective_stack",
@@ -486,7 +431,10 @@ fn class_weight(cell: &serde_json::Value) -> Option<f64> {
 }
 
 fn csv_column(value: &serde_json::Value, column: &str) -> String {
-    if matches!(column, "weight" | "frequency" | "probabilities" | "ev") {
+    if matches!(
+        column,
+        "weight" | "frequency" | "probabilities" | "ev" | "action_ev"
+    ) {
         if let Some(values) = value.as_array() {
             return values
                 .iter()
@@ -519,5 +467,35 @@ fn csv_value(value: &serde_json::Value) -> String {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
         text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retired_solution_in_a_run_directory_reports_its_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        std::fs::write(
+            path.join(runfiles::RUN_CONFIG_FILE),
+            "schema = 'solvers.multiway-preflop/v1'",
+        )
+        .unwrap();
+        std::fs::write(path.join(runfiles::RUN_SOLUTION_FILE), b"SLVRMWSL\x05\x00").unwrap();
+        // `evaluate` reads only the checkpoint of a run directory; the artifact check
+        // that runs before it reports the retired solution.
+        for result in [
+            crate::nlh_v1::require_current_artifact(path),
+            inspect(path, "root", InspectView::Summary, None, None, None),
+        ] {
+            let error = result.unwrap_err();
+            assert_eq!(crate::error_exit_code(&error), 3);
+            assert_eq!(
+                error.root_cause().to_string(),
+                ".mwsol version 5 is no longer supported; re-solve from the current configuration"
+            );
+        }
     }
 }

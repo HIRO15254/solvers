@@ -2,13 +2,13 @@
 
 `solvers`は`solvers.nlh/v1`だけを入力として読む。table・line・boardからP1（HU Postflop）または
 P2（Multiway Preflop）を決める。入力は[共通Input規範](nlh-input-v1.jp.md)、
-計算・単位・成果物は[P1規範](hu-postflop.jp.md)・[P2暫定規範](mw-preflop.jp.md)を参照する。
+計算・単位・成果物は[P1規範](hu-postflop.jp.md)・[P2規範](mw-preflop.jp.md)を参照する。
 本書は`solvers`と`solversd`のコマンド、flag、終了code、HTTP APIを記す。
 
 ## build featureと配布範囲
 
 `cli`の`p2` featureは既定で有効で、optional dependencyの`mw-preflop`とderiveを含む。
-既定buildはすべてのcommandとflagを維持する。P1専用配布buildは次を使う。
+P1専用配布buildは次を使う。
 
 ```sh
 cargo build --release -p cli -p daemon --no-default-features
@@ -25,7 +25,7 @@ cargo build --release -p cli -p daemon --no-default-features
 | `line` | 製品のsolveに依存せず、P2卓のline再生も利用可能 |
 | `status` / `watch` / `runs ls` | 製品非依存。P2のrunも監視・一覧可能 |
 
-配布buildの`resume`はPreflop専用の`--max-sweeps`・`--stop-target`・`--evaluation-samples`・`--evaluation-cadence`を受け付けず、`inspect`はPreflop成果物専用の`--node`・`--view`・`--actor`・`--samples`・`--seed`・`--br-traversals`を受け付けない。`resume --help`は裸の`.ckpt`を案内し、既定buildでは`.mwckpt`も案内する。
+P1専用buildの`resume`は`--max-iterations`・`--stop-target`を受け付けず、`inspect`はPreflop成果物専用の`--node`・`--view`・`--actor`・`--eval-boards`・`--seed`を受け付けない。`resume --help`は裸の`.ckpt`を案内し、既定buildでは`.mwckpt`も案内する。
 
 拒否診断はP2（Multiway Preflop）が含まれないことと、`p2` feature付きbuildを使うことを示す。
 daemonはこの`solvers`を子processとして使い、P2のvalidate/solveも同じ拒否となる。
@@ -65,7 +65,11 @@ P2のminimalは6max/100bb cash、P1は小さいHU River spotである。
 P2はminimal・fullとも`[solver.values]`と`[solver.values.solve]`を明示し、3人のFlopを解く木を小さくするruleを含む。
 P1のDCFRは`alpha = 1.25`、`beta = 0.5`、`gamma = 4`が既定。`pow4_reset`未指定時は`[solver] storage = "i16"`ならtrue、`"auto"`・`"f32"`・`"i16-f32avg"`ならfalseで、明示値は常に優先する。full templateは既定storageのautoに対応する`pow4_reset = false`を明示するため、i16の既定resetを使う場合はこの行を削除するかtrueにする。
 P1の`[solver.stop] check_every`は`"auto"`が既定で、full templateにも明示する。target有りは3〜50 iterationの適応評価、target無しは固定25である。正の整数は従来の固定間隔で、旧版と同じ停止を得るには`check_every = 25`を明示する。
-書式の例は[examples索引](../examples/README.md)を参照する。
+P2の設定例は[3max_smoke.toml](../examples/mw-preflop/3max_smoke.toml)、
+[6max_100bb_cash.toml](../examples/mw-preflop/6max_100bb_cash.toml)、
+[selectors_checkdown.toml](../examples/mw-preflop/selectors_checkdown.toml)、
+[straddle.toml](../examples/mw-preflop/straddle.toml)、
+[tournament_icm.toml](../examples/mw-preflop/tournament_icm.toml)を参照する。他の例は[examples索引](../examples/README.md)にある。
 
 ## `solvers line`
 
@@ -151,7 +155,7 @@ solvers validate <CONFIG> [--format human|json] [--show-effective]
 | `--format` | `human` | 説明文またはJSON |
 | `--show-effective` | 無効 | 既定値を展開し、外部tree sourceをinline化した実効configも表示 |
 | `--write-effective PATH` | 無効 | 再parseできる実効TOMLを保存 |
-| `--resources` | 無効 | P1の木・storage見積り、P2のpublic tree・policy arena countを表示 |
+| `--resources` | 無効 | 木の規模とsolveに必要なmemoryの見積りを表示 |
 
 human表示は製品、開始状態、lineの行動、treeのparam・展開済みrule、警告を示す。
 BB指定値が丸めで変わった場合は、key、lineのaction、script位置または既定SBの位置、指定BB値、結果のchip数と丸め方式を警告に表示する。
@@ -183,7 +187,7 @@ JSONの主要fieldは次のとおり。共通診断IRのfieldはsnake_case、CLI
 | `warnings` | 警告文字列の配列 |
 | `amountUnit` / `utilityUnit` | `BB` / `BB`または`prizes` |
 | `table` / `economics` / `ranges` | P2の卓・経済条件・席別range診断 |
-| `ruleHitStatus` | P2のみ。`not-checked` / `complete` / `incomplete` |
+| `ruleHitStatus` | P2のみ。`not-checked` |
 | `resources` | `--resources`指定時のみ。下表を参照 |
 | `effectiveConfig` | `--show-effective`指定時のみ。実効configのobject |
 
@@ -192,19 +196,15 @@ JSONの主要fieldは次のとおり。共通診断IRのfieldはsnake_case、CLI
 | `nodes` / `terminals` / `f32Bytes` / `i16Bytes` / `i16F32avgBytes` | P1 | 木のnode・terminal数とstorage別bytes |
 | `storage` | P1 | 解決済みstorage名。human表示はautoから選択したことも示す |
 | `memoryEstimateBytes` / `memoryLimitBytes` / `withinLimit` | P1 | `max(storage + checkpointWorkspaceBytes, storage − regret + saveWorkspaceBytes + compressionWorkspaceBytes) + residentBytes`、解決済み上限、上限内か |
-| `complete` / `recall` | P2 | count完了か、`current-street` |
-| `decisionNodes` / `terminalEdges` / `policyColumns` / `policySlots` | P2 | arena count |
 | `saveWorkspaceBytes` / `compressionWorkspaceBytes` | P1 | full `.sol`のpacked値block・sref slot・保存対象/street配列＋上限付き1 batch分の並列戦略作業領域 / `.sol`のchunk圧縮・directory・metadataの書込み予算（thread数によらない） |
 | `checkpointWorkspaceBytes` | P1 | `threads`個のworkerで圧縮するcheckpointのzstd encoder |
 | `residentBytes` / `gameBytes` / `profileBytes` / `threads` / `threadWorkspaceBytes` | P1 | storage以外の常駐量（process領域32 MiB＋`gameBytes`×17/16＋`profileBytes`＋`threads`×`threadWorkspaceBytes`）、compiled game（公開木・終端評価器・viewer索引）、`[profile]`のnode slotと解決の残り、見積りに使うrun threads数、1 workerのengine作業領域。式は[P1規範第7節](hu-postflop.jp.md#7-solとcheckpoint) |
-| `solverStateBytes` / `memoryLimitBytes` / `withinLimit` | P2 | arena bytes、上限、countが上限内で完了したか |
-| `treeNodes` / `slots` / `trainingBufferSlots` / `strategyBytes` / `tableBytes` / `workspaceBytes` / `treeBytes` / `requiredBytes` / `limitBytes` / `withinLimit` | P2 trunk | L0 node数、最大phaseのL1 slot数、run threads数のworkerが同時に持つ学習bufferのslot数（leafごとに8 boardあたり2本と戦略の2行を、大きい順に`threads`個のleafで数え、passの大きい方）、各memory見積り、合計、上限、上限内か。`workspaceBytes`は学習buffer 1 slotあたり10 byte＋leaf数×boards×64 KiB＋threads×64 MiBで、threadsとboardsが大きいほど増える。`solver.bunching`では`tableBytes`にT2のboard rank表と、terminalごとのfoldした席のcardの係数（2組）を足し、ICMではfoldごとのfoldした席の係数も足す。見積りは実測による保守的な近似 |
+| `treeNodes` / `slots` / `trainingBufferSlots` / `strategyBytes` / `tableBytes` / `workspaceBytes` / `treeBytes` / `requiredBytes` / `limitBytes` / `withinLimit` | P2 | 順に、Preflopの木のnode数、一緒に学習するPostflopの戦略のslot数（passの大きい方）、run threads数のworkerが同時に持つ学習bufferのslot数（地点ごとに8 boardあたり2本と戦略の2行を、大きい順に`threads`個の地点で数え、passの大きい方）、戦略のbyte（1 slotあたり16 byte）、表のbyte、作業領域のbyte、木のbyte、この4つの合計、上限、上限内か。`workspaceBytes`は学習buffer 1 slotあたり10 byte＋地点数×boards×64 KiB＋threads×64 MiBで、threadsとboardsが大きいほど増える。`treeBytes`は1 nodeあたり4096 byteで、`output.action_ev = true`ではaction別の値の分（actionの総数×169×8 byte＋node数×169×8 byte）を足す。`solver.bunching`では`tableBytes`にT2のboard rank表と、terminalごとのfoldした席のcardの係数（2組）を足し、ICMではfoldごとのfoldした席の係数も足す。見積りは実測による保守的な近似 |
 | `icm` | P2 | cashならnull。ICMのfieldPlayers・paidPlaces・mode（15人以下`exact`、16人以上`quadrature`）・quadratureNodes（exactはnull） |
 
-P1は通常validateでも木の見積りで未使用ruleを確認する。P2の通常validateは木を走査せず、未使用rule未検査の警告と`not-checked`を返す。
-P2旧方式の`--resources`はarena count中にrule hitを測り、完了時だけ未一致ruleを警告する。上限による打切りは`incomplete`として未一致警告を出さない。
-P2 trunkは`--resources`でもrule hitを測らず`not-checked`のままである。通常validateの`--resources`を勧めるメッセージはtrunkには当てはまらない。
-未一致ruleの番号は展開後の各street内で1から数え、他streetのruleは含まない。
+P1は通常validateでも木の見積りで未使用ruleを確認する。未一致ruleの番号は展開後の各street内で1から数える。
+P2は`--resources`の有無にかかわらずrule hitを測らず、`rule hits: not-checked`と
+`warning: unused tree rules not checked by trunk preflight`を表示する。
 validateの正規化出力（`--show-effective` / `--write-effective`）はautoを維持する。autoで両方式が超過した場合、resourcesはi16-f32avgの必要量と`withinLimit: false`を返す。
 
 P1のregret bytesはf32で4L、i16・i16-f32avgで2L＋4N（L=storage要素数、N=action node数）。solve/resumeは最後のcheckpointを新たに書き、`storage + saveWorkspaceBytes + compressionWorkspaceBytes + checkpointWorkspaceBytes + residentBytes ≤ memory上限`ならregretを保持してcheckpointと`.sol`を並行生成する。それ以外はcheckpoint（指定時）→ regret配列とscaleの解放 → `.sol`の順とする。solve開始の見積り式は変わらない。
@@ -265,14 +265,14 @@ solvers solve <CONFIG> --out DIR [--threads N] [--memory SIZE] [--max-time DUR]
 | flag | 意味 |
 |---|---|
 | `--out DIR` | 必須。新しいrun directory。既存の非空directoryはqueued runのadoptを除き拒否 |
-| `--threads N` | `[run] threads`の上書き。P2ではtree構築にも使う |
+| `--threads N` | `[run] threads`の上書き |
 | `--memory SIZE` | `[run] memory`の上書き。bytes整数またはKiB/MiB/GiB、`auto` |
 | `--max-time DUR` | `[run] max_time`の上書き。累積solve時間の予算 |
 
-上書きは実効configに保存する。memoryのautoはP1とP2 trunkが物理RAMの80%、P2旧方式がarena予算6 GiBである。
-P1とP2 trunkの停止条件はNashConv / 2、P2旧方式は測定deviationの確認であり、規範の停止設定に従う。
+上書きは実効configに保存する。memoryのautoは両製品で物理RAMの80%である。
+停止目標を指定した場合は、各製品の規範に従って`NashConv / 2`を目標と比べる。
 P1の`check_every = "auto"`は初回25 iteration、以降は評価iterationとNashConv / 2の履歴から間隔を決める（[入力規範第10節](nlh-input-v1.jp.md#10-solver)）。progressは評価ごとに出すため、target有りでは不等間隔になる。autoの中断・max_time・定期checkpoint判定は25 iteration以下のsub-batch境界で行い、整数では指定間隔で行う。
-P1は構築前の見積り、P2旧方式はpublic tree構築でrule hitを確認し、未一致ruleを警告する。P2 trunkのsolve/resumeはrule hitを確認しない。
+P1は構築前の見積りでrule hitを確認し、未一致ruleを警告する。P2のsolve/resumeはrule hitを確認しない。
 
 | file | 内容 |
 |---|---|
@@ -282,10 +282,10 @@ P1は構築前の見積り、P2旧方式はpublic tree構築でrule hitを確認
 | `events.jsonl` / `progress.jsonl` | 状態・checkpoint等のevent / 評価境界の進捗 |
 | `run.json` | 終了区間のsummary |
 | `checkpoint.ckpt` / `solution.sol` | P1の再開state / 閲覧用戦略・値 |
-| `checkpoint.mwckpt` / `solution.mwsol` | P2の再開state / 閲覧用平均profile。trunk第一pass中の時間切れ・キャンセルではsolutionを生成しない |
-| `pass1.profile.json` | P2 trunkのown leaf groupsの第一pass profile |
+| `checkpoint.mwckpt` / `solution.mwsol` | P2の再開state / 閲覧用平均profile。第一pass中の時間切れ・キャンセルではsolutionを生成しない |
+| `pass1.profile.json` | P2を2つのpassで解くとき（`leaf_groups = "own"`で、一緒に学習するPostflopの判断がある）の、第一passのprofile |
 
-trunkのprogressは`phase`、`iteration`（両passの合計）、`phase_iteration`（各pass内）、`elapsed_secs`、`nash_conv`と補助指標を記録する。第一pass最終行と第二passのiteration 0（均一profileの評価）は同じ`iteration`を持ち得るため、chartでは`phase`と`phase_iteration`も区別する。`run.json`にはseat別EV・gain、NashConvと停止理由を記録する。停止理由は`max-iterations` / `target-reached` / `time-limit` / `cancelled`である。
+P2のprogressは`phase`（pass）、`iteration`（両passの合計）、`phase_iteration`（各pass内）、`elapsed_secs`、`nash_conv`と補助指標を記録する。第一pass最終行と最終passのiteration 0（均一profileの評価）は同じ`iteration`を持ち得るため、chartでは`phase`と`phase_iteration`も区別する。`run.json`にはseat別EV・gain、NashConvと停止理由を記録する。停止理由は`max-iterations` / `target-reached` / `time-limit` / `cancelled`である。
 3人のFlopの値を更新すると、最後のpass内のiteration、解いた地点の数、賭けない値へ戻した地点の数、所要秒数を表示し、`events.jsonl`にも記録する。
 P1のprofile付き`run.json`には`profile`を追加する。`summary`は一致node・hand数、
 iso制限とselector内訳、`frozen_nodes`は上流固定node IDの配列、`general_sum`は一般和の有無、
@@ -307,7 +307,7 @@ P1 storageは`auto`（既定）・`f32`・`i16`・`i16-f32avg`。autoは解決�
 P1 `.sol`は通常version 7、profile付きversion 8、no-riversのRiver制約付きversion 9、checkpointは通常version 5、木全体で頻度目標付きならversion 6、部分木modeならversion 8を受理する。旧`.sol`と旧buildのcheckpointはconfigを現行形式へ移行して再solveする。
 成果物の内容・version・互換性hashは[P1第6〜7節](hu-postflop.jp.md)・[P2第6節](mw-preflop.jp.md)を参照する。
 checkpointとsolutionは用途が異なる。P2のsolutionは未保存columnや量子化前の完全stateを復元できない。
-P2 trunkの`.mwckpt`はversion 10である。`.mwsol` v8と`run.json`にはFlopの人数別とTurn・Riverの値の出し方を記録する。trunkの`.mwckpt` v8・v9と`.mwsol` v6・v7はexit 3で拒否するため、現行configから再solveする。
+P2は`.mwckpt` version 10と`.mwsol` version 9を使う。`.mwsol`と`run.json`にはFlopの人数別とTurn・Riverの値の出し方を記録する。旧versionの診断は[拒否と終了code](#拒否と終了code)を参照する。
 
 ### 0.xの互換方針
 
@@ -362,7 +362,6 @@ profileに置く。停止条件はその線のexploitabilityで、`%pot`のtarge
 ```sh
 solvers resume <RUN> [--out DIR] [--threads N] [--memory SIZE] [--max-time DUR]
                      [--checkpoint-interval DUR] [--max-iterations N] [--stop-target X]
-                     [--max-sweeps N] [--evaluation-samples N] [--evaluation-cadence N]
 ```
 
 `RUN`はrun directoryまたは自己完結した`.ckpt` / `.mwckpt`である。
@@ -378,18 +377,15 @@ P1のautoはrun directoryの`progress.jsonl`からcheckpoint iteration以下の�
 | `--out DIR` | 両製品 | 新しい空directoryへfork。未指定なら元directoryを更新 |
 | `--threads` / `--memory` / `--max-time` | 両製品 | run設定の上書き。max_timeは再開前を含む累積予算 |
 | `--checkpoint-interval DUR` | 両製品 | wall-clock checkpoint間隔 |
-| `--max-iterations N` | P2 trunk | `solver.stop.max_iterations`の上書き。第二pass内の累積上限（第一passは別予算） |
-| `--stop-target X` | P2 | `solver.stop.target`。trunkは単位付き文字列、旧方式は旧形式 |
-| `--max-sweeps N` | P2旧方式 | `solver.stop.max_sweeps`の累積上限 |
-| `--evaluation-samples N` | P2旧方式 | `solver.stop.evaluation_samples` |
-| `--evaluation-cadence N` | P2旧方式 | `solver.stop.check_every_sweeps` |
+| `--max-iterations N` | P2 | `solver.stop.max_iterations`の上書き。最終pass内の累積上限（第一passがある場合は別予算） |
+| `--stop-target X` | P2 | `solver.stop.target`の上書き。chip EVは`0.05bb`、ICMは`0.01%prizes`のように単位を付ける |
 
 P1へP2専用overrideを渡すと`NLH003`で拒否する。P1の互換性hashは`[run]`・`[meta]`・`solver.cfr_precision`を除外する。その他の設定変更は互換性が必要である。
-P2のgame fingerprintはchip単位のgame設定を識別するscheme v3で、abstraction fingerprintとは別である。旧schemeのsolution/checkpoint identityは現行と互換にせず、再solveする。
-P2 trunkのidentityは、L1のflop・turnの組を決めるcomboの範囲（P2D15、2026-11-28）を含む。それより前のtrunk checkpointは再開を拒否するので、再solveする。
+P2のgame fingerprintはchip単位のgame設定を識別するscheme v3である。
+P2のcheckpointの識別情報は、FlopとTurnの手の組を決めるcomboの範囲（そこまでに配られたcardと重ならないcombo。2026-11-28から）を含む。それより前のcheckpointは再開を拒否するので、再solveする。
 同じdirectoryへの再開はmanifestのidentityを保ち、eventsのseqと進捗を追記する。
 events/progressのwriterは再開前に最後の改行以降の不完全な末尾だけを切り捨て、完全な行は保持する。P1の評価履歴も不完全な最終行だけを無視し、改行済みの不正JSONがあれば従来どおり履歴無しへ戻る。
-終了時にsolution、run.jsonを更新する。P1のcheckpointは`final_checkpoint = true`の場合だけ更新し、直前の保存と同じiterationの再保存・eventを省く。P2は終了時のcheckpointを更新する。trunkは保存phaseから再開し、旧方式は再構築中にrule hitも確認する。
+終了時にsolution、run.jsonを更新する。P1のcheckpointは`final_checkpoint = true`の場合だけ更新し、直前の保存と同じiterationの再保存・eventを省く。P2は保存したpassから再開し、終了時のcheckpointを更新する。第一passで止まる場合はsolutionを生成しない。
 
 ## `solvers status` / `solvers watch` / `solvers runs ls`
 
@@ -413,6 +409,7 @@ heads-up postflopの`completion`は`target-reached`、`max-iterations`、`time-l
 event追記の失敗時は警告を一度出し、そのsolveまたはresumeの残りの実行中は以後のevent追記を停止する。これはPreflop solverにも適用される。
 これらはconfigをparseせず、旧run directoryも読める。JSONの`configSchema` / `gameKind`は記録値を保つ。
 旧runの`resumable`表示は現行CLIの再開互換性を保証しない。
+P2のstatus・runs lsにある`sweeps`は、記録されたiteration数を表す。
 
 ## `solvers inspect`
 
@@ -420,7 +417,7 @@ event追記の失敗時は警告を一度出し、そのsolveまたはresumeの�
 solvers inspect <CONFIG> [--iterations N] [--target-nash-conv X]
 solvers inspect --sol PATH [--river-iterations N] [--river-target X]
 solvers inspect <RUN|SOLUTION.mwsol> [--node NODE] [--view VIEW] [--actor SEAT]
-                                    [--samples N] [--seed N] [--br-traversals N] [--eval-boards N]
+                                    [--seed N] [--eval-boards N]
 ```
 
 P1 configをその場で解いてREPLを開くか、P1の`.sol`、P2の`.mwsol`またはrun directoryを読む。
@@ -435,14 +432,21 @@ CONFIGと`--sol`は排他である。
 | `--river-target X` | 無し | その再解決のNashConv上限 |
 | `--node NODE` | `root` | P2。root、履歴token、32桁history key、`/`区切りaction label/index。額の表記と照合はexportと同じ |
 | `--view VIEW` | `node` | P2。`node` / `summary` / `strategy` / `range` / `ev` |
-| `--actor SEAT` | nodeのactor | P2 strategy gridのseat |
-| `--samples N` | `4096` | P2旧方式のEV/CI評価sample数 |
-| `--seed N` | trunk `0`、旧方式 `1` | P2評価seed |
-| `--br-traversals N` | `20000` | P2旧方式のtrained deviation学習予算 |
-| `--eval-boards N` | configの`eval_boards`（既定1024） | P2 trunkの再評価board数。2以上の偶数 |
+| `--actor SEAT` | nodeのactor | P2の`node`と`strategy`のgridのseat。`ev`では使わず、手番の席を返す |
+| `--seed N` | `0` | P2の再評価seed。`--view ev`のrootだけ |
+| `--eval-boards N` | configの`eval_boards`（既定1024） | P2の再評価board数。2以上の偶数。`--view ev`のrootだけ |
  
-trunkの`--view ev`はrootのみ。run directoryではcheckpointから再評価し、裸の`.mwsol`では保存済みmetricsを表示する。
-`--samples`と`--br-traversals`は旧方式のEV評価専用、`--eval-boards`はtrunkの`--view ev`専用で、対象外の指定はerrorとなる。
+P2の`--view ev`が返すものは、入力とnodeで変わる。
+
+| 入力 | node | 返すもの |
+|---|---|---|
+| run directory | root | `solution.mwsol`を開いたうえで、同じdirectoryのcheckpointから再評価した結果（`evaluate`と同じ形）。値の表は返さない |
+| `.mwsol`を直接指定 | root | 保存済みの最終評価`stored_evaluation`（最終評価がない解では`null`）と、`unit`（`"BB"`または`"prizes"`）、`node`、`actor`、`grid` |
+| どちらでも | root以外 | `unit`、`node`、`actor`、`grid`。`stored_evaluation`のkeyは無い |
+
+`grid`は手番の席のstrategy gridで、terminalでは`null`である。`node`は`pot`と`remaining_stacks`をBBで持つ。再評価の結果と`stored_evaluation`の`seats[].seat`は0始まりのseat indexで、`--view summary`の`seats[].seat`はposition名である。
+`--eval-boards`と`--seed`（再評価）は`--view ev`のrootでのみ指定できる。ほかのviewに付けると`NLH003: --eval-boards requires trunk --view ev`または`NLH003: --seed requires trunk --view ev`、`--view ev`のroot以外に付けると`NLH003: trunk EV evaluation is available only at the root`で、どれもexit 2である。`.mwsol`を直接指定して付けるとexit 1で、run directoryまたはcheckpointを案内する。
+P2のstrategy gridのcell（`--view strategy`、`--view node`の`strategy13x13`、`--view ev`の`grid`）は、`ev`（nodeの値。そのclassを持つ手番の席の値）と`action_ev`（action labelから値へのobject）を持つ。値の無いclassと、値を保存していない解（`[output] action_ev = false`）では、どちらも`null`である。値の定義と単位は[P2第7節](mw-preflop.jp.md)を参照する。
 
 P1のREPLは次を使う。
 
@@ -470,14 +474,14 @@ solvers browse <FILE> [--config TOML] [--color auto|always|never] [--node NODE]
 
 P2の保存解をstdin/stdoutのREPLで見る。pipeからのcommandも同じように読む。
 拡張子ではなく内容で`.mwsol`または`"format": "p2-class-profile"`、version 1のJSONを判別する。
-class-profile JSONは実験用trunk出力であり、headerにexperimentalと表示する。
+class-profile JSONは実験用の出力であり、headerにexperimentalと表示する。
 `.mwsol`の閲覧対象はPreflopだけであり、Postflopへ進むedgeはPreflop境界として表示する。
 P1の`.sol`やその他の入力、無効な開始nodeは入力error（exit 2）である。
 `.mwsol`の破損・非互換はexit 3である。
 
 | flag | 既定 | 意味 |
 |---|---|---|
-| `--config TOML` | なし | class-profile JSONに対応する設定。L1 trunk treeを構築しdecision数・path・actor・actionを検証。`.mwsol`との併用は入力error（exit 2） |
+| `--config TOML` | なし | class-profile JSONに対応する設定。設定からPreflopの木を構築しdecision数・path・actor・actionを検証。`.mwsol`との併用は入力error（exit 2） |
 | `--node NODE` | `root` | `export --node`と同じroot、history token（`r2.5c`）、`/`区切りaction label/index。額は表示表記・BB・`Nbb`・`Nc`。`.mwsol`は32桁history keyも受ける |
 | `--color` | `auto` | autoはstdoutがterminalかつ`NO_COLOR`未設定のときANSI truecolorを使う。alwaysは常に色を使い、neverはplain text |
 
@@ -489,8 +493,9 @@ P1の`.sol`やその他の入力、無効な開始nodeは入力error（exit 2）
 | `strat` / `mix` | pathとactorの1行headerに続くactorの13×13 class strategy。最大確率actionの短縮名と%。下に短縮名と集計頻度のlegend |
 | `grid <action\|index>` | 指定actionのclass別確率（%） |
 | `range [seat\|position]` | actor（既定）または指定seat indexまたは既知のposition名（例`range BTN`）の到達range。最大class weight比（%）と総combo数 |
-| `combos <class>` | AA、AKs、AKo等のclass単位のaction確率 |
-| `ev` | `.mwsol`の保存済みroot summary（node別EVではない）。JSONではnot available |
+| `combos <class>` | AA、AKs、AKo等のclass単位のaction確率。`.mwsol`に値が保存されていれば、action別の値も並べる |
+| `ev` | `.mwsol`の保存済みroot評価に続けて、手番のあるnodeでは、手番の席のnodeの値（class別）を13×13で表示する。値が保存されていなければ`per-node EV: not available`と表示する。class-profile JSONを開いたときは使えない |
+| `ev <action\|index>` | 指定actionのclass別の値を13×13で表示する（`.mwsol`のみ） |
 | `help` / `quit` / `exit` | help / 終了 |
 
 gridは行・列A〜2、対角にpair、上にsuited、下にoffsuitを置く。range外・確率未保存は`--`。
@@ -551,10 +556,13 @@ CSV・P2は使えない。既定のformat指定のままTOMLを出力する。�
 P2もP1と共通のexport field名・BB単位を使う。artifactに無い値はJSONのnull、CSVの空欄、
 無い配列は空配列であり、ゼロの測定値ではない。actionsの頻度はclassごとの当該seatの
 到達weightで加重し、未訪問等で到達量が不明なら頻度もnullとなる。
+solveが書くP2の解は、判断nodeごとに全classの行を持つ。開始rangeにないclassは、学習していない一様な確率と到達weight 0の行になり、値を持たない。
 P2のseat/actorは埋め込みInputの`table.positions`のseat順に対応するposition名（`BTN`、`SB`、`BB`など）であり、P1の`oop` / `ip`ではない。inspectのactor指定はposition名またはseat indexを受け付ける。
-`range`・`strategy`・`ev`の`combo`は個別comboではなく169 starting-hand classで、weightはclass内の全comboに対する平均per-combo weight（0..1）である。部分的なcombo指定は平均され、個別weightを復元できない。後続nodeの到達weightは自席の過去actionで条件付けたもので、他席のactionやcard removalを反映した正確な条件付き確率ではない。class別EVは保存されない。
-P2 `tree`の`stored`はそのnodeに保存strategy blockが1つ以上あることを示す。`summary`の`pot`はroot potのBB値、`iterations`はtrunkではiteration、旧方式ではsweep数である。未保存の値はnull（CSVでは空欄）であり、ゼロではない。
-P2 inspect JSONのstateには`bbChips`・`potChips`・`remainingStacksChips`を使う。
+`range`・`strategy`・`ev`の`combo`は個別comboではなく169 starting-hand classで、weightはclass内の全comboに対する平均per-combo weight（0..1）である。部分的なcombo指定は平均され、個別weightを復元できない。後続nodeの到達weightは自席の過去actionで条件付けたもので、他席のactionやcard removalを反映した正確な条件付き確率ではない。
+P2の`export ev`の列は`history`、`seat`、`combo`、`weight`、`ev`、`action_ev`で、行は`range`と同じである（nodeの全席・全class）。手番の席のclassのうち、値が保存されている行だけが値を持つ。`action_ev`はnodeのaction順（`actions`・`tree`と同じ順）の値の配列（CSVでは`|`区切り）、`ev`は保存確率で重みを付けた合計（Σ 確率×`action_ev`）である。`action_ev`は保存する前の平均戦略で計算した値で、`ev`は保存した（f32、既定ではu16に丸めた）確率で計算するので、丸めの分の差がある。他の席の行、値の無いclass、値を保存していない解（`[output] action_ev = false`）では、`ev`はnull（CSVでは空欄）、`action_ev`は空配列（CSVでは空欄）である。
+値は、そのclassを持つ手番の席がそのactionを選び、その後は全席が保存された平均戦略に従うときの期待値である。単位と基準はroot summaryの`profile_ev`と同じである（chip EVはBB、ICMは賞金単位で、hand開始時からの増減）。定義は[P2第7節](mw-preflop.jp.md)を参照する。P2 `summary`のJSONは、値を保存しているかを`action_ev`（bool）で示す。
+P2 `tree`の`stored`はそのnodeに保存strategy blockが1つ以上あることを示す。`summary`の`pot`はroot potのBB値、`iterations`は全passの合計iteration数である。
+P2 inspect JSONの`node`は、`pot`と`remaining_stacks`をBBで持つ。chip単位のfieldは持たない。
 
 P1のcombo照会・exportは開始rangeの正weight supportだけを対象とする。support外の照会は空結果またはrange外errorである。
 `ev`と`decision`のEV行は、自分または互換な相手の到達weightがゼロのhandを省く。
@@ -589,21 +597,17 @@ P1では両解のどちらかにprofileがある場合、`profile_conditions`に
 （無い側はnull）を表示し、異なる場合は`profile_changed: true`を付ける。
 P1は保存index checksumとconfigから復元したseat別comboリスト・root range・開始streetが全て一致する場合だけ木とindexを共有する。異なれば右indexも通常どおり読込・検証する。共有時も右indexのchecksumを検証し、config hashの一致だけでは共有しない。
 P2は通常game fingerprintの一致を要求する。`--cross-game`でもseat mappingとutility単位の一致は必要である。
-trunkではFlop・Turn・Riverの値の出し方が異なる解を比較できない。`--cross-game`を指定しても同じである。
+P2ではFlop・Turn・Riverの値の出し方が異なる解を比較できない。`--cross-game`を指定しても同じである。
 
 ## `solvers evaluate`
 
 ```sh
 solvers evaluate <RUN|CHECKPOINT.mwckpt|SOLUTION.mwsol> [--eval-boards N] [--seed N]
-solvers evaluate <SOLUTION.mwsol> [--samples N] [--seed N] [--br-traversals N]
 ```
 
-trunkのrun directoryまたは`.mwckpt`では、保存済みのPostflop平均と3人の値の表を復元し、解き直さずにseat別利得とNashConvを再評価する。`--eval-boards`は評価board数（既定はconfigの`eval_boards`、通常1024）、`--seed`は評価seed（既定0）である。裸のtrunk `.mwsol`は保存済みの最終指標を表示し、再評価が必要なoptionを指定するとerrorとなる。再評価にはrun directoryまたはcheckpointを使う。`--br-traversals`は旧方式のflagである。
-trunkでは`--samples`と`--br-traversals`を、旧方式では`--eval-boards`を指定できない。
-再評価は、checkpointに埋め込んだconfigの`solver.bunching`で行う。`bunching`のkeyを持たないcheckpoint（chip EVは`bunching`を入れる前のもの、ICMは`bunching`をICMの既定にする前にkeyなしで保存されたもの）はtableのidentityが一致せず、明示errorになる（現行configから解き直す）。
-ICMのtrunk評価は、foldした席の賞金価値を自身のcardで結果を条件付けずterminalごとに計算する。`bunching`では、その価値の重みにfoldした席のcardと残った席同士のcardの重なりを入れる。賞金単位のEVとNashConvには近似誤差が残る。
-
-旧方式は保存averageのbaseline utility、deviation gain・CI、candidate_policy_coverageを報告する。既定はsamples 4096、seed 1、br-traversals 20000。coverageは判断訪問の内訳であり、unique infoset網羅率ではない。CIは有限候補の推定区間であり、Nash/exploitability保証ではない。旧writerはPostflop blockも保存しうる。完全stateの監査にはcheckpointを使う。
+run directoryまたは`.mwckpt`では、保存済みのPostflop平均と3人の値の表を復元し、解き直さずにseat別利得とNashConvを再評価する。`--eval-boards`は評価board数（既定はconfigの`eval_boards`、通常1024）、`--seed`は評価seed（既定0）である。run directoryを渡したときは`solution.mwsol`を読まないので、solutionが読み込めない版でも、configが現行でcheckpointがversion 10なら再評価できる。`.mwsol`を直接指定すると保存済みの最終評価を表示し、再評価optionを付けるとerrorとなる。その場合はrun directoryまたはcheckpointを使う。出力の`seats[].seat`は0始まりのseat indexである。
+再評価は、checkpointに埋め込んだconfigの`solver.bunching`で行い、使う表のidentityを照合する。一致しないcheckpointは現行configから解き直す。
+ICMの評価では、foldした席の賞金の値をterminalごとに一度求め、その席がどのcardを持っていたかで、残った席の結果を変えない。`bunching = true`では、その値の重みに、foldした席のcardを山から抜く補正と、残った席どうしが同じcardを持たないという条件を入れる。賞金単位のEVとNashConvには近似誤差が残る。
 
 ## `solvers derive`
 
@@ -654,7 +658,16 @@ resume・inspect（`--sol`を含む）・export・evaluate・compareの読込み
 診断は`removed config family ...`と削除済みfamily名を示し、
 `solvers.nlh/v1`から再solveするよう[共通Input規範](nlh-input-v1.jp.md)を案内する。
 `--cross-game`でもこの拒否を外せない。旧configの自動変換は無い。
-旧runのstatus・watch・runs lsは引き続き利用できる。
+P2は`.mwsol` version 9と`.mwckpt` version 10だけを読む。それより古いversionはexit 3である。`.mwsol` version 2〜8と`.mwckpt` version 10未満は
+`.mwsol version {found} is no longer supported; re-solve from the current configuration`または
+`checkpoint version {found} is no longer supported; re-solve from the current configuration`
+と診断する。`.mwsol` version 0・1は`unsupported .mwsol version {found} (expected 9..=9)`と診断する。どれも現行configから再solveする。旧runのstatus・watch・runs lsは引き続き利用できるが、`resumable`は互換性を保証しない。
+
+`resume`の`--max-sweeps`・`--evaluation-samples`・`--evaluation-cadence`、`inspect` / `evaluate`の
+`--samples`・`--br-traversals`は`unexpected argument`（exit 2）で拒否する。
+`resume --stop-target`の値に必要な単位が無ければ
+`NLH003: solver.stop.target: expected bb for chip EV or %prizes for ICM`（exit 2）となる。
+旧入力の移行は[共通Input第13節](nlh-input-v1.jp.md#13-正規化診断error)を参照する。
 
 | code | 意味 |
 |---|---|
@@ -665,15 +678,14 @@ resume・inspect（`--sol`を含む）・export・evaluate・compareの読込み
 | `75` | memory・node等の資源上限 |
 | `130` | solve/resumeの協調停止 |
 
-型付き入力errorは診断に利用者由来の`resource limit`等を含んでもexit 2であり、資源上限はerror型でexit 75へ分類する。P2の資源診断は`NLH003`の表記を保つが入力errorとは区別する。
-P2 public treeの構造的深さが512（`MAX_TREE_DEPTH`）を超える場合は`NLH003`・exit 2であり、資源上限のexit 75ではない。
+型付き入力errorは診断に利用者由来の`resource limit`等を含んでもexit 2であり、資源上限はerror型でexit 75へ分類する。
 P1のOOP/IP互換comboの重みが計算精度上0以下になる場合も木構築時の入力error（exit 2）である。
 profileのselector解決errorと`freeze_upstream`のSHA-256不一致は入力error（exit 2）である。
 基準solution自体が破損・非互換なら通常の成果物error（exit 3）である。
 P1 exportのnode selector入力errorは履歴・label pathを解決できない場合と、`actions` / `strategy` / `ev` / `decision`へ非action nodeを指定した場合を含む。selector文字列に資源・成果物errorの語があってもexit 2であり、I/O等のexport失敗（exit 1）や破損・非互換（exit 3）と区別する。
 
 Ctrl-C / SIGINT（WindowsではCtrl-Breakも対応）の1回目は境界で停止してcheckpointを保存する（P1で`final_checkpoint = false`なら終了時の保存を省く）。
-P1のautoは25 iteration以下のsub-batch境界、整数は指定間隔の境界で判定する。2回目は即時終了する。P2は最大1 batch分遅れる。watchの停止はsolveを停止しない。
+P1のautoは25 iteration以下のsub-batch境界、整数は指定間隔の境界で判定する。P2はiteration境界と、3人の値の表を更新する地点の間で中断を判定する。2回目は即時終了する。watchの停止はsolveを停止しない。
 
 ## `solversd`
 
@@ -728,7 +740,7 @@ UI directoryは信頼できる配布物を使用し、信頼できない利用�
 `lastProgress`は最後の`progress.jsonl`行であり、無ければ省略する。P1では
 `iteration`・`elapsed_secs`・`expl_p0`・`expl_p1`・`nash_conv`を保持するため、
 一覧から追加のartifact取得なしで`nash_conv / 2`（Exploitability）を表示できる。
-P2の新しい`progress.jsonl`も`iteration`（完了sweep数）・`elapsed_secs`を使い、製品固有の評価fieldを併記する。
+P2の`progress.jsonl`は`iteration`（全passの合計）・`elapsed_secs`・`phase`（pass）・`phase_iteration`（pass内のiteration）と評価値を記録する。
 `run.json`は`iterations`と`wallSecs`を使う。旧runの記録値は書き換えない。
 
 `POST /v1/line`のbodyは`{"configToml":"...","moves":["r3","c"]}`。

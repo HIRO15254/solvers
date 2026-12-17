@@ -190,7 +190,7 @@ foldした席の札は、boardにも出ない。今のmodelは、2人のshowdown
 - checkpointとsolutionの`t3_hash`は、手が重ならない配りの3人のshowdownの表のものになる。flopの近似の学習の状態のidentityには、3つの表と3つのmodeが入る。`.mwsol`のalgorithm fingerprintには、`bunching`のときだけ印を足した（offの解のfingerprintは前と同じ）。
 - この変更の前に解いたchip EVのcheckpointは、表のidentityが合わないので、resumeも再評価も明示errorで止まる（現行configから解き直す）。ICMのcheckpointは、前と同じ表を使うので、そのまま使える。
 - memoryの見積り（`validate --resources`の`tableBytes`）に、rankごとの表と、補正の係数（terminalごと、nodeごと）を足した。
-- 仕様（[Preflop solver規範](../../../docs/mw-preflop.jp.md#trunk方式)、[共通Input](../../../docs/nlh-input-v1.jp.md#p2multiway-preflop)）、[CLI reference](../../../docs/cli-reference.jp.md)、[利用者guide](../../../docs/user-guide.jp.md)、CHANGELOG、`config new --template full`の説明を直した。
+- 仕様（[Preflop solver規範](../../../docs/mw-preflop.jp.md)、[共通Input](../../../docs/nlh-input-v1.jp.md#p2multiway-preflop)）、[CLI reference](../../../docs/cli-reference.jp.md)、[利用者guide](../../../docs/user-guide.jp.md)、CHANGELOG、`config new --template full`の説明を直した。
 - 実験用のexample（`trunk_solve`、`l0_real`）は、3つのmodeを別々のflag（`--fold-cards`、`--disjoint-hands`、`--board-cards`）で持つ。既定はoffのままである。
 
 ## 限界

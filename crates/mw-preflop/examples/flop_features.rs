@@ -1,7 +1,8 @@
-//! Experimental: one CSV row per strategically distinct flop (suit
-//! isomorphism) with its number of raw flops and, per hand class, the mean
-//! flop bucket of its live combos in an EHS2 table (the 128-bucket table of
-//! `--l1-relative`), for choosing representative flop subsets
+//! One CSV row per strategically distinct flop (suit isomorphism) with its
+//! number of raw flops and, per hand class, the mean flop bucket of its live
+//! combos in the 128-bucket EHS2 table (the table of `--l1-relative`). This is
+//! the input from which the bundled flop groups
+//! (`src/trunk/l1/flop_groups_k49.txt`) were made
 //! (experiments/p2-method-2026-10/gtow-fixed/flop_subset.py).
 use anyhow::{Context, Result};
 use mw_preflop::{

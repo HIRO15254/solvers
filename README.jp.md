@@ -62,7 +62,7 @@ GUIを使っている間は、起動したときに開いた黒いウィンド�
 ## 詳しく知りたいとき
 
 - [利用ガイド](docs/user-guide.jp.md): 動作要件、ダウンロードの確認（SHA256SUMS）、CLIの使い方、結果の読み方。
-- 配布版に入っているのはHU Postflop（P1）だけです。2〜9人のPreflop solver（P2）は、ソースからbuildした場合だけ使えます。
+- v0.2.1の配布版はHU Postflop（P1）専用です。2〜9人のPreflop solver（P2）を使うには、既定のfeatureでソースからbuildし、[利用ガイドのPreflopの例](docs/user-guide.jp.md#保存した解を見る)を参照してください。
 - 開発者向けの情報は[docs/README.md](docs/README.md)と[開発ガイド](docs/development.md)にあります。
 
 ## ライセンス

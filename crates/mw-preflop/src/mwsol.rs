@@ -1,15 +1,9 @@
-//! Indexed, read-only strategy artifacts for legacy and trunk multiway solves.
+//! Indexed, read-only strategy artifacts for multiway preflop solves.
 //!
-//! Unlike a `.mwckpt`, this format deliberately omits regrets and RNG state.
-//! Blocks are sorted by their complete infoset key, allowing a viewer or the
-//! bridge to binary-search one strategy without rebuilding a public tree.
-//!
-//! Version 4 bounds its fixed-width strategy index to 2 GiB (91 bytes per
-//! entry), or 23,598,721 strategy blocks. Metadata is bounded separately at
-//! 4 GiB uncompressed and strategy frames at 64 GiB total uncompressed.
-//! Writers stream metadata and index bytes to an atomic temporary file;
-//! readers retain metadata but page strategy frames in groups of at most
-//! [`MWSOL_MAX_PAGE_LIMIT`].
+//! The fixed-width strategy index is bounded at 2 GiB, metadata at 4 GiB
+//! uncompressed, and the complete uncompressed payload at 64 GiB. Writers
+//! stream metadata and the index to an atomic temporary file; readers page
+//! strategies in groups of at most [`MWSOL_MAX_PAGE_LIMIT`].
 
 use std::fs::File;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
@@ -17,21 +11,13 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::metrics::{Estimate, MULTIWAY_SCHEMA_VERSION};
+use crate::metrics::MULTIWAY_SCHEMA_VERSION;
 use runfiles::{config_hash, config_hash_hex};
 
 pub const MWSOL_HEADER_LEN: usize = 8 + 2 + 32 + 32 + 8 + 8 + 8 + 8 + 8 + 32 + 32;
-pub const MWSOL_FORMAT_VERSION: u16 = 8;
-const LEGACY_WRITE_VERSION: u16 = 5;
-/// Oldest on-disk version accepted during migration. Versions 2–5 are
-/// sampled-solver formats.
-pub const MWSOL_MIN_FORMAT_VERSION: u16 = 2;
+pub const MWSOL_FORMAT_VERSION: u16 = 9;
 pub const MWSOL_MAX_PAGE_LIMIT: usize = 4096;
-/// Denominator used by unsigned v4 probability quantization.
 const MWSOL_U16_DENOMINATOR: u16 = u16::MAX;
-/// Denominator used by i16 quantization (`i16::MAX`): quantized entries for
-/// a block always sum to exactly this value.
-const MWSOL_I16_DENOMINATOR: i16 = i16::MAX;
 const MWSOL_INDEX_ENTRY_LEN: usize = 16 + 1 + 1 + 1 + 4 * 4 + 8 + 8 + 8 + 32;
 /// An index entry is fixed-width and readers validate it without retaining
 /// the complete index. Keep the accepted index itself within a documented
@@ -137,182 +123,105 @@ pub struct MultiwayPublicState {
     pub legal_actions: Vec<MultiwayPublicAction>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct MultiwayStrategyWeight {
-    pub key: MultiwayStrategyKey,
-    /// Unnormalized accumulated average-strategy mass. Solver state 3 and later use
-    /// a fixed uniform opponent-action proposal, whose history-specific
-    /// visitation factor remains in this mass. Relative bucket weights at
-    /// one public history are meaningful; this is neither an actual profile
-    /// reach probability nor a comparable absolute mass across histories,
-    /// runs, or algorithm versions.
-    pub weight: f64,
-}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-
 pub struct MultiwayStrategyBlock {
     pub key: MultiwayStrategyKey,
     /// Structured labels such as `fold`, `call`, and `raise-to:2500`.
     pub actions: Vec<String>,
     pub probabilities: Vec<f32>,
+    /// Acting seat's values in action order, or empty if undefined.
+    pub action_ev: Vec<f32>,
 }
 
-/// Per-frame on-disk representation, selected by [`write_mwsol_with`].
-/// `MultiwayStrategyBlock` (the in-memory, always-`f32` type) never changes;
-/// this is purely a codec detail of the `.mwsol` version-3 frame payload.
+impl MultiwayStrategyBlock {
+    /// Value of the class under its saved (possibly quantized) probabilities.
+    pub fn ev(&self) -> Option<f64> {
+        (!self.action_ev.is_empty()).then(|| {
+            self.probabilities
+                .iter()
+                .zip(&self.action_ev)
+                .map(|(&p, &v)| f64::from(p) * f64::from(v))
+                .sum()
+        })
+    }
+}
+
+/// Per-frame representation used by [`write_trunk_mwsol_with`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MwsolStorage {
-    /// Store probabilities verbatim as `f32`.
     F32,
-    /// Quantize probabilities to `i16` fixed point (denominator
-    /// `i16::MAX`), roughly halving strategy payload size.
-    I16,
     /// Quantize probabilities to unsigned 16-bit fixed point.
     U16,
 }
 
-/// Version-3 frame payload. Version-2 files instead store a plain
-/// postcard-encoded `MultiwayStrategyBlock` per frame with no wrapping enum;
-/// `MwSolReader` branches on `format_version()` to pick the right decode.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-enum FrameBlock {
+#[derive(Serialize, Deserialize)]
+enum FrameBlock<P = Vec<f32>> {
     F32 {
         key: MultiwayStrategyKey,
-        actions: Vec<String>,
-        probabilities: Vec<f32>,
-    },
-    I16 {
-        key: MultiwayStrategyKey,
-        actions: Vec<String>,
-        quantized: Vec<i16>,
+        probabilities: P,
+        action_ev: P,
     },
     U16 {
         key: MultiwayStrategyKey,
-        actions: Vec<String>,
         quantized: Vec<u16>,
+        action_ev: P,
     },
+}
+
+impl<'a> FrameBlock<&'a [f32]> {
+    fn from_block(block: &'a MultiwayStrategyBlock, storage: MwsolStorage) -> Self {
+        match storage {
+            MwsolStorage::F32 => Self::F32 {
+                key: block.key,
+                probabilities: &block.probabilities,
+                action_ev: &block.action_ev,
+            },
+            MwsolStorage::U16 => Self::U16 {
+                key: block.key,
+                quantized: quantize_u16(&block.probabilities),
+                action_ev: &block.action_ev,
+            },
+        }
+    }
 }
 
 impl FrameBlock {
-    #[cfg(test)]
-    fn from_block(block: &MultiwayStrategyBlock, storage: MwsolStorage) -> Self {
-        match storage {
-            MwsolStorage::F32 => FrameBlock::F32 {
-                key: block.key,
-                actions: block.actions.clone(),
-                probabilities: block.probabilities.clone(),
-            },
-            MwsolStorage::I16 => FrameBlock::I16 {
-                key: block.key,
-                actions: block.actions.clone(),
-                quantized: quantize_i16(&block.probabilities),
-            },
-            MwsolStorage::U16 => FrameBlock::U16 {
-                key: block.key,
-                actions: block.actions.clone(),
-                quantized: quantize_u16(&block.probabilities),
-            },
-        }
-    }
-
-    fn into_block(self) -> MultiwayStrategyBlock {
-        match self {
-            FrameBlock::F32 {
+    fn into_block(self, actions: Vec<String>) -> Result<MultiwayStrategyBlock, MwSolError> {
+        let (key, probabilities, action_ev) = match self {
+            Self::F32 {
                 key,
-                actions,
                 probabilities,
-            } => MultiwayStrategyBlock {
-                key,
-                actions,
-                probabilities,
-            },
-            FrameBlock::I16 {
-                key,
-                actions,
-                quantized,
+                action_ev,
             } => {
-                let probabilities = quantized
-                    .iter()
-                    .map(|&q| f32::from(q) / f32::from(MWSOL_I16_DENOMINATOR))
-                    .collect();
-                MultiwayStrategyBlock {
-                    key,
-                    actions,
-                    probabilities,
-                }
+                validate_f32_probabilities(key, &probabilities)?;
+                (key, probabilities, action_ev)
             }
-
-            FrameBlock::U16 {
+            Self::U16 {
                 key,
-                actions,
                 quantized,
+                action_ev,
             } => {
-                let probabilities = quantized
-                    .iter()
-                    .map(|&q| f32::from(q) / f32::from(MWSOL_U16_DENOMINATOR))
-                    .collect();
-                MultiwayStrategyBlock {
-                    key,
-                    actions,
-                    probabilities,
+                let sum: u64 = quantized.iter().map(|&value| u64::from(value)).sum();
+                if sum != u64::from(MWSOL_U16_DENOMINATOR) {
+                    return Err(MwSolError::InvalidStrategy(key));
                 }
+                let probabilities = quantized
+                    .into_iter()
+                    .map(|value| f32::from(value) / f32::from(MWSOL_U16_DENOMINATOR))
+                    .collect();
+                (key, probabilities, action_ev)
             }
-        }
+        };
+        Ok(MultiwayStrategyBlock {
+            key,
+            actions,
+            probabilities,
+            action_ev,
+        })
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-enum FrameBlockV4 {
-    F32 {
-        key: MultiwayStrategyKey,
-        probabilities: Vec<f32>,
-    },
-    U16 {
-        key: MultiwayStrategyKey,
-        quantized: Vec<u16>,
-    },
-}
-
-impl FrameBlockV4 {
-    fn from_block(
-        block: &MultiwayStrategyBlock,
-        storage: MwsolStorage,
-    ) -> Result<Self, MwSolError> {
-        match storage {
-            MwsolStorage::F32 => Ok(Self::F32 {
-                key: block.key,
-                probabilities: block.probabilities.clone(),
-            }),
-            MwsolStorage::U16 => Ok(Self::U16 {
-                key: block.key,
-                quantized: quantize_u16(&block.probabilities),
-            }),
-            MwsolStorage::I16 => Err(MwSolError::UnsupportedStrategyEncoding),
-        }
-    }
-
-    fn into_block(self, actions: Vec<String>) -> MultiwayStrategyBlock {
-        match self {
-            Self::F32 { key, probabilities } => MultiwayStrategyBlock {
-                key,
-                actions,
-                probabilities,
-            },
-            Self::U16 { key, quantized } => MultiwayStrategyBlock {
-                key,
-                actions,
-                probabilities: quantized
-                    .iter()
-                    .map(|value| f32::from(*value) / f32::from(MWSOL_U16_DENOMINATOR))
-                    .collect(),
-            },
-        }
-    }
-}
-
-/// Largest-remainder quantization shared by the signed legacy codec and the
-/// unsigned v4 codec. Keeping the allocation and tie-breaking logic in one
-/// place prevents the two wire encodings from drifting apart.
+/// Largest-remainder quantization with stable index tie-breaking.
 fn quantize_largest_remainder(probabilities: &[f32], denominator: u64) -> Vec<u64> {
     let sum: f64 = probabilities.iter().map(|&p| f64::from(p)).sum();
     if probabilities.is_empty() || sum <= 0.0 || !sum.is_finite() {
@@ -346,36 +255,12 @@ fn quantize_largest_remainder(probabilities: &[f32], denominator: u64) -> Vec<u6
     quantized
 }
 
-/// Quantizes probabilities to `i16` fixed point with denominator
-/// `i16::MAX` (32767) using the largest-remainder method, so
-/// `sum(quantized) == 32767` exactly and every entry is `>= 0`. Input need
-/// not sum exactly to `1.0`; it is normalized by its own sum first, so this
-/// tolerates the same `1e-4` slack `validate_strategy_block` allows.
-#[cfg(test)]
-fn quantize_i16(probabilities: &[f32]) -> Vec<i16> {
-    quantize_largest_remainder(probabilities, MWSOL_I16_DENOMINATOR as u64)
-        .into_iter()
-        .map(|value| value.min(MWSOL_I16_DENOMINATOR as u64) as i16)
-        .collect()
-}
-
 /// Quantizes a distribution to unsigned fixed point with denominator 65,535.
-/// Largest-remainder assignment and stable index tie-breaks preserve an exact
-/// encoded sum while keeping the result deterministic.
 fn quantize_u16(probabilities: &[f32]) -> Vec<u16> {
     quantize_largest_remainder(probabilities, u64::from(MWSOL_U16_DENOMINATOR))
         .into_iter()
         .map(|value| value.min(u64::from(MWSOL_U16_DENOMINATOR)) as u16)
         .collect()
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct MultiwaySeatResult {
-    pub seat: u8,
-    pub profile_ev: Option<Estimate>,
-    pub average_positive_regret: f64,
-    pub strategy_drift_l1: f64,
-    pub deviation_gain_lower_bound: Option<Estimate>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -453,6 +338,7 @@ pub struct TrunkSolutionMetadata {
     pub beta: f64,
     pub gamma: f64,
     pub eval_every: u64,
+    pub action_ev: bool,
     /// Stored separately as the second element of the trunk metadata tuple.
     #[serde(skip)]
     pub value_providers: ValueProviders,
@@ -469,20 +355,13 @@ pub struct MultiwaySolutionMetadata {
     pub configuration_fingerprint: [u8; 32],
     pub stop_status: String,
     pub bb_chips: u64,
-    pub sweeps: u64,
-    pub approximate_profile: bool,
-    pub seats: Vec<MultiwaySeatResult>,
-    /// Strictly key-sorted compact trie; shared by all private buckets.
+    /// Strictly key-sorted compact trie; shared by all preflop classes.
     pub histories: Vec<MultiwayHistoryNode>,
     pub public_states: Vec<MultiwayPublicState>,
-    pub strategy_weights: Vec<MultiwayStrategyWeight>,
-    /// Present only for trunk formats; omitted from the legacy wire layout.
-    #[serde(skip)]
-    pub trunk: Option<TrunkSolutionMetadata>,
+    pub trunk: TrunkSolutionMetadata,
 }
 
-// Trunk metadata omits MCCFR-only fields. Keep its wire layout independent
-// of the public compatibility view and of the legacy postcard layout.
+// The v8 wire layout includes the method tag before the public metadata.
 #[derive(Serialize)]
 struct TrunkMetadataRef<'a> {
     method: &'static str,
@@ -554,62 +433,14 @@ impl TryFrom<TrunkMetadataWire> for MultiwaySolutionMetadata {
             configuration_fingerprint: wire.configuration_fingerprint,
             stop_status: wire.stop_status,
             bb_chips: wire.bb_chips,
-            sweeps: wire.trunk.iterations,
-            approximate_profile: true,
-            seats: Vec::new(),
             histories: wire.histories,
             public_states: wire.public_states,
-            strategy_weights: Vec::new(),
-            trunk: Some(wire.trunk),
+            trunk: wire.trunk,
         })
     }
 }
 
-/// Serialization-only view of current metadata. Serde encodes borrowed strings
-/// and slices identically to their owned counterparts, while this view lets
-/// the writer avoid cloning three potentially very large record vectors.
-#[derive(Serialize)]
-struct MultiwaySolutionMetadataRef<'a> {
-    schema_version: u16,
-    config_toml: &'a str,
-    config_fingerprint: [u8; 32],
-    game_fingerprint: [u8; 32],
-    algorithm_fingerprint: [u8; 32],
-    abstraction_fingerprint: [u8; 32],
-    configuration_fingerprint: [u8; 32],
-    stop_status: &'a str,
-    bb_chips: u64,
-    sweeps: u64,
-    approximate_profile: bool,
-    seats: &'a [MultiwaySeatResult],
-    histories: &'a [MultiwayHistoryNode],
-    public_states: &'a [MultiwayPublicState],
-    strategy_weights: &'a [MultiwayStrategyWeight],
-}
-
-impl<'a> From<&'a MultiwaySolution> for MultiwaySolutionMetadataRef<'a> {
-    fn from(solution: &'a MultiwaySolution) -> Self {
-        Self {
-            schema_version: solution.schema_version,
-            config_toml: &solution.config_toml,
-            config_fingerprint: solution.config_fingerprint,
-            game_fingerprint: solution.game_fingerprint,
-            algorithm_fingerprint: solution.algorithm_fingerprint,
-            abstraction_fingerprint: solution.abstraction_fingerprint,
-            configuration_fingerprint: solution.configuration_fingerprint,
-            stop_status: &solution.stop_status,
-            bb_chips: solution.bb_chips,
-            sweeps: solution.sweeps,
-            approximate_profile: solution.approximate_profile,
-            seats: &solution.seats,
-            histories: &solution.histories,
-            public_states: &solution.public_states,
-            strategy_weights: &solution.strategy_weights,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MultiwaySolution {
     pub schema_version: u16,
     pub config_toml: String,
@@ -620,123 +451,14 @@ pub struct MultiwaySolution {
     pub configuration_fingerprint: [u8; 32],
     pub stop_status: String,
     pub bb_chips: u64,
-    pub sweeps: u64,
-    pub approximate_profile: bool,
-    pub seats: Vec<MultiwaySeatResult>,
-    /// Strictly key-sorted compact trie; shared by all private buckets.
+    /// Strictly key-sorted compact trie; shared by all preflop classes.
     pub histories: Vec<MultiwayHistoryNode>,
     pub public_states: Vec<MultiwayPublicState>,
-    pub strategy_weights: Vec<MultiwayStrategyWeight>,
     /// Must be strictly sorted by `key`.
     pub strategies: Vec<MultiwayStrategyBlock>,
 }
 
-// V4 stored one internal unit as 0.001 BB, regardless of chip rounding.
-#[derive(Deserialize, Serialize)]
-struct V4MultiwaySolutionMetadata {
-    schema_version: u16,
-    config_toml: String,
-    config_fingerprint: [u8; 32],
-    game_fingerprint: [u8; 32],
-    algorithm_fingerprint: [u8; 32],
-    abstraction_fingerprint: [u8; 32],
-    configuration_fingerprint: [u8; 32],
-    stop_status: String,
-    chip_unit_bb: f64,
-    sweeps: u64,
-    approximate_profile: bool,
-    seats: Vec<MultiwaySeatResult>,
-    histories: Vec<MultiwayHistoryNode>,
-    public_states: Vec<MultiwayPublicState>,
-    strategy_weights: Vec<MultiwayStrategyWeight>,
-}
-
-impl TryFrom<V4MultiwaySolutionMetadata> for MultiwaySolutionMetadata {
-    type Error = MwSolError;
-
-    fn try_from(value: V4MultiwaySolutionMetadata) -> Result<Self, Self::Error> {
-        if value.chip_unit_bb.to_bits() != 0.001_f64.to_bits() {
-            return Err(MwSolError::InvalidSolutionMetadata);
-        }
-        Ok(Self {
-            schema_version: value.schema_version,
-            config_toml: value.config_toml,
-            config_fingerprint: value.config_fingerprint,
-            game_fingerprint: value.game_fingerprint,
-            algorithm_fingerprint: value.algorithm_fingerprint,
-            abstraction_fingerprint: value.abstraction_fingerprint,
-            configuration_fingerprint: value.configuration_fingerprint,
-            stop_status: value.stop_status,
-            bb_chips: 1000,
-            sweeps: value.sweeps,
-            approximate_profile: value.approximate_profile,
-            seats: value.seats,
-            histories: value.histories,
-            public_states: value.public_states,
-            strategy_weights: value.strategy_weights,
-            trunk: None,
-        })
-    }
-}
-
-#[derive(Deserialize, Serialize)]
-struct LegacyMultiwaySolutionMetadata {
-    schema_version: u16,
-    config_toml: String,
-    abstraction_fingerprint: [u8; 32],
-    sweeps: u64,
-    approximate_profile: bool,
-    seats: Vec<MultiwaySeatResult>,
-    histories: Vec<MultiwayHistoryNode>,
-}
-
-impl From<LegacyMultiwaySolutionMetadata> for MultiwaySolutionMetadata {
-    fn from(value: LegacyMultiwaySolutionMetadata) -> Self {
-        let config_fingerprint = config_hash(value.config_toml.as_bytes());
-        Self {
-            schema_version: value.schema_version,
-            config_toml: value.config_toml,
-            config_fingerprint,
-            game_fingerprint: [0; 32],
-            algorithm_fingerprint: [0; 32],
-            abstraction_fingerprint: value.abstraction_fingerprint,
-            configuration_fingerprint: [0; 32],
-            stop_status: "legacy".into(),
-            bb_chips: 1000,
-            sweeps: value.sweeps,
-            approximate_profile: value.approximate_profile,
-            seats: value.seats,
-            histories: value.histories,
-            public_states: Vec::new(),
-            strategy_weights: Vec::new(),
-            trunk: None,
-        }
-    }
-}
-
 impl MultiwaySolutionMetadata {
-    #[cfg(test)]
-    pub(crate) fn from_solution(solution: &MultiwaySolution) -> Self {
-        Self {
-            schema_version: solution.schema_version,
-            config_toml: solution.config_toml.clone(),
-            config_fingerprint: solution.config_fingerprint,
-            game_fingerprint: solution.game_fingerprint,
-            algorithm_fingerprint: solution.algorithm_fingerprint,
-            abstraction_fingerprint: solution.abstraction_fingerprint,
-            configuration_fingerprint: solution.configuration_fingerprint,
-            stop_status: solution.stop_status.clone(),
-            bb_chips: solution.bb_chips,
-            sweeps: solution.sweeps,
-            approximate_profile: solution.approximate_profile,
-            seats: solution.seats.clone(),
-            histories: solution.histories.clone(),
-            public_states: solution.public_states.clone(),
-            strategy_weights: solution.strategy_weights.clone(),
-            trunk: None,
-        }
-    }
-
     pub fn resolve_history(&self, key: [u8; 16]) -> Option<Vec<MultiwayHistoryAction>> {
         resolve_history(&self.histories, key)
     }
@@ -750,13 +472,12 @@ impl MultiwaySolutionMetadata {
     }
 
     fn validate(&self) -> Result<(), MwSolError> {
-        validate_metadata_fields(
-            self.schema_version,
-            self.approximate_profile,
-            &self.histories,
-        )?;
-        validate_v4_identity(
-            V4Identity {
+        if self.trunk.action_ev && self.trunk.evaluation.is_none() {
+            return Err(MwSolError::InvalidSolutionMetadata);
+        }
+        validate_metadata_fields(self.schema_version, &self.histories)?;
+        validate_identity(
+            SolutionIdentity {
                 config_toml: &self.config_toml,
                 config_fingerprint: self.config_fingerprint,
                 game_fingerprint: self.game_fingerprint,
@@ -765,14 +486,9 @@ impl MultiwaySolutionMetadata {
                 stop_status: &self.stop_status,
                 bb_chips: self.bb_chips,
             },
-            !self.public_states.is_empty() || !self.strategy_weights.is_empty(),
+            !self.public_states.is_empty(),
         )?;
-        validate_v4_metadata(
-            &self.histories,
-            &self.public_states,
-            &self.strategy_weights,
-            self.trunk.is_some(),
-        )
+        validate_public_states(&self.histories, &self.public_states)
     }
 }
 
@@ -799,19 +515,10 @@ impl MultiwaySolution {
         resolve_history(&self.histories, key)
     }
 
-    #[cfg(test)]
-    fn validate(&self) -> Result<(), MwSolError> {
-        self.validate_for(false)
-    }
-
-    fn validate_for(&self, trunk: bool) -> Result<(), MwSolError> {
-        validate_metadata_fields(
-            self.schema_version,
-            self.approximate_profile,
-            &self.histories,
-        )?;
-        validate_v4_identity(
-            V4Identity {
+    fn validate(&self, trunk: &TrunkSolutionMetadata) -> Result<(), MwSolError> {
+        validate_metadata_fields(self.schema_version, &self.histories)?;
+        validate_identity(
+            SolutionIdentity {
                 config_toml: &self.config_toml,
                 config_fingerprint: self.config_fingerprint,
                 game_fingerprint: self.game_fingerprint,
@@ -820,35 +527,21 @@ impl MultiwaySolution {
                 stop_status: &self.stop_status,
                 bb_chips: self.bb_chips,
             },
-            !self.public_states.is_empty() || !self.strategy_weights.is_empty(),
+            !self.public_states.is_empty(),
         )?;
-        validate_v4_metadata(
-            &self.histories,
-            &self.public_states,
-            &self.strategy_weights,
-            trunk,
-        )?;
-        if self
-            .strategies
-            .windows(2)
-            .any(|pair| pair[0].key >= pair[1].key)
-        {
-            return Err(MwSolError::UnsortedIndex);
-        }
-        if !trunk
-            && (self.strategy_weights.len() != self.strategies.len()
-                || self
-                    .strategy_weights
-                    .iter()
-                    .zip(&self.strategies)
-                    .any(|(weight, block)| weight.key != block.key))
-        {
-            return Err(MwSolError::InvalidStrategyWeights);
-        }
+        validate_public_states(&self.histories, &self.public_states)?;
+        let mut previous_key = None;
         let mut cached_public_node = None;
         let mut expected_actions = Vec::new();
+        let mut has_action_ev = false;
         for block in &self.strategies {
-            validate_strategy_block(block, &self.histories)?;
+            if !is_preflop_key(block.key) {
+                return Err(MwSolError::InvalidSolutionMetadata);
+            }
+            validate_strategy_order(previous_key, block.key)?;
+            validate_strategy_key(block.key, &self.histories)?;
+            validate_strategy_block(block)?;
+            validate_f32_probabilities(block.key, &block.probabilities)?;
             let public_node = (block.key.history, block.key.actor);
             if cached_public_node != Some(public_node) {
                 expected_actions.clear();
@@ -863,11 +556,16 @@ impl MultiwaySolution {
             if block.actions != expected_actions {
                 return Err(MwSolError::InvalidStrategy(block.key));
             }
+            previous_key = Some(block.key);
+            has_action_ev |= !block.action_ev.is_empty();
+        }
+        if trunk.action_ev != has_action_ev || (has_action_ev && trunk.evaluation.is_none()) {
+            return Err(MwSolError::InvalidSolutionMetadata);
         }
         Ok(())
     }
 }
-struct V4Identity<'a> {
+struct SolutionIdentity<'a> {
     config_toml: &'a str,
     config_fingerprint: [u8; 32],
     game_fingerprint: [u8; 32],
@@ -877,66 +575,51 @@ struct V4Identity<'a> {
     bb_chips: u64,
 }
 
-fn validate_v4_identity(identity: V4Identity<'_>, has_v4_content: bool) -> Result<(), MwSolError> {
-    if nlh::ChipScale::new(identity.bb_chips).is_none() {
+fn validate_identity(
+    identity: SolutionIdentity<'_>,
+    has_public_states: bool,
+) -> Result<(), MwSolError> {
+    if nlh::ChipScale::new(identity.bb_chips).is_none()
+        || !matches!(
+            identity.stop_status,
+            "max-iterations" | "cancelled" | "target-reached" | "time-limit"
+        )
+    {
         return Err(MwSolError::InvalidSolutionMetadata);
     }
-    if !has_v4_content {
+    if !has_public_states {
         return Ok(());
     }
     if identity.config_fingerprint != config_hash(identity.config_toml.as_bytes())
         || identity.game_fingerprint == [0; 32]
         || identity.algorithm_fingerprint == [0; 32]
         || identity.configuration_fingerprint == [0; 32]
-        || !matches!(
-            identity.stop_status,
-            "completed"
-                | "sweep-limit"
-                | "max-iterations"
-                | "cancelled"
-                | "target-reached"
-                | "time-limit"
-                | "converged"
-        )
     {
         return Err(MwSolError::InvalidSolutionMetadata);
     }
     Ok(())
 }
 
-fn validate_v4_metadata(
+fn validate_public_states(
     histories: &[MultiwayHistoryNode],
     public_states: &[MultiwayPublicState],
-    strategy_weights: &[MultiwayStrategyWeight],
-    trunk: bool,
 ) -> Result<(), MwSolError> {
-    if public_states.is_empty() && strategy_weights.is_empty() {
-        return Ok(());
-    }
-    if public_states.is_empty()
-        || public_states
-            .windows(2)
-            .any(|pair| pair[0].history >= pair[1].history)
+    if public_states
+        .windows(2)
+        .any(|pair| pair[0].history >= pair[1].history)
         || public_states.iter().any(|state| {
             (state.history != [0; 16]
                 && histories
                     .binary_search_by_key(&state.history, |entry| entry.key)
                     .is_err())
                 || state.remaining_stacks_chips.is_empty()
-                || (state.actor.is_some() && state.legal_actions.is_empty())
+                || state.actor.is_some_and(|actor| {
+                    usize::from(actor) >= state.remaining_stacks_chips.len()
+                        || state.legal_actions.is_empty()
+                })
         })
     {
         return Err(MwSolError::InvalidPublicStates);
-    }
-    if (!trunk && strategy_weights.is_empty())
-        || strategy_weights
-            .windows(2)
-            .any(|pair| pair[0].key >= pair[1].key)
-        || strategy_weights
-            .iter()
-            .any(|entry| !entry.weight.is_finite() || entry.weight <= 0.0)
-    {
-        return Err(MwSolError::InvalidStrategyWeights);
     }
     Ok(())
 }
@@ -962,7 +645,6 @@ fn resolve_history(
 
 fn validate_metadata_fields(
     schema_version: u16,
-    approximate_profile: bool,
     histories: &[MultiwayHistoryNode],
 ) -> Result<(), MwSolError> {
     if schema_version != MULTIWAY_SCHEMA_VERSION {
@@ -970,9 +652,6 @@ fn validate_metadata_fields(
             found: schema_version,
             expected: MULTIWAY_SCHEMA_VERSION,
         });
-    }
-    if !approximate_profile {
-        return Err(MwSolError::MissingApproximationMarker);
     }
     validate_histories(histories)
 }
@@ -1047,24 +726,47 @@ fn validate_strategy_key(
     Ok(())
 }
 
-fn validate_strategy_block(
-    block: &MultiwayStrategyBlock,
-    histories: &[MultiwayHistoryNode],
+fn validate_strategy_order(
+    previous: Option<MultiwayStrategyKey>,
+    key: MultiwayStrategyKey,
 ) -> Result<(), MwSolError> {
-    validate_strategy_key(block.key, histories)?;
-    if block.actions.is_empty() || block.actions.len() != block.probabilities.len() {
-        return Err(MwSolError::InvalidStrategy(block.key));
+    if let Some(previous) = previous {
+        if previous >= key {
+            return Err(MwSolError::UnsortedIndex);
+        }
+        // History is the first sort field, so a count change within a history
+        // is adjacent even if duplicate classes in different count groups are not.
+        if previous.history == key.history && previous.active_opponents != key.active_opponents {
+            return Err(MwSolError::InvalidStrategy(key));
+        }
     }
-    if block
-        .probabilities
-        .iter()
-        .any(|probability| !probability.is_finite() || *probability < 0.0)
+    Ok(())
+}
+
+fn validate_strategy_block(block: &MultiwayStrategyBlock) -> Result<(), MwSolError> {
+    if block.actions.is_empty()
+        || block.actions.len() != block.probabilities.len()
+        || (!block.action_ev.is_empty() && block.action_ev.len() != block.actions.len())
+        || block.action_ev.iter().any(|value| !value.is_finite())
     {
         return Err(MwSolError::InvalidStrategy(block.key));
     }
-    let sum: f32 = block.probabilities.iter().sum();
+    Ok(())
+}
+
+fn validate_f32_probabilities(
+    key: MultiwayStrategyKey,
+    probabilities: &[f32],
+) -> Result<(), MwSolError> {
+    if probabilities
+        .iter()
+        .any(|probability| !probability.is_finite() || *probability < 0.0)
+    {
+        return Err(MwSolError::InvalidStrategy(key));
+    }
+    let sum: f32 = probabilities.iter().sum();
     if (sum - 1.0).abs() > 1e-4 {
-        return Err(MwSolError::InvalidStrategy(block.key));
+        return Err(MwSolError::InvalidStrategy(key));
     }
     Ok(())
 }
@@ -1084,7 +786,7 @@ fn history_child(parent: [u8; 16], actor: u8, action_index: u32) -> [u8; 16] {
 pub(crate) struct MwSolHeader {
     pub config_hash: [u8; 32],
     pub abstraction_fingerprint: [u8; 32],
-    pub sweeps: u64,
+    pub iterations: u64,
     pub metadata_compressed_len: u64,
     pub metadata_uncompressed_len: u64,
     pub strategy_count: u64,
@@ -1117,7 +819,6 @@ pub struct MwSolReader {
     index_start: u64,
     frames_start: u64,
     strategy_count: usize,
-    format_version: u16,
 }
 
 struct CountingHashWriter<W> {
@@ -1169,20 +870,6 @@ fn checked_strategy_index_len(strategy_count: u64) -> Result<u64, MwSolError> {
         .ok_or(MwSolError::LengthOverflow)
 }
 
-/// Writes a legacy version-5 `.mwsol`, encoding each strategy frame as
-/// unsigned U16 or F32 according to `storage`. Signed I16 is rejected; the
-/// in-memory `MultiwaySolution` stays `f32` throughout.
-pub fn write_mwsol_with(
-    path: &Path,
-    solution: &MultiwaySolution,
-    storage: MwsolStorage,
-) -> Result<(), MwSolError> {
-    write_mwsol_frames(path, solution, LEGACY_WRITE_VERSION, |block| {
-        let frame = FrameBlockV4::from_block(block, storage)?;
-        Ok(postcard::to_allocvec(&frame)?)
-    })
-}
-
 /// Write a preflop trunk artifact with value-provider metadata.
 pub fn write_trunk_mwsol_with(
     path: &Path,
@@ -1190,53 +877,10 @@ pub fn write_trunk_mwsol_with(
     metadata: &TrunkSolutionMetadata,
     storage: MwsolStorage,
 ) -> Result<(), MwSolError> {
-    if solution.sweeps != metadata.iterations
-        || !solution.strategy_weights.is_empty()
-        || solution.strategies.iter().any(|b| {
-            b.key.street != 0
-                || b.key.bucket_path[0] >= 169
-                || b.key.bucket_path[1..] != [u32::MAX; 3]
-        })
-    {
-        return Err(MwSolError::InvalidSolutionMetadata);
-    }
-    write_mwsol_frames_inner(
-        path,
-        solution,
-        MWSOL_FORMAT_VERSION,
-        Some(metadata),
-        |block| {
-            Ok(postcard::to_allocvec(&FrameBlockV4::from_block(
-                block, storage,
-            )?)?)
-        },
-    )
-}
-
-/// Shared writer body parameterized over the on-disk format version and a
-/// per-block frame encoder, so tests can synthesize a version-2 file (plain
-/// `MultiwayStrategyBlock` frames) through the exact same machinery that
-/// production version-3 writes use.
-fn write_mwsol_frames(
-    path: &Path,
-    solution: &MultiwaySolution,
-    format_version: u16,
-    encode_frame: impl Fn(&MultiwayStrategyBlock) -> Result<Vec<u8>, MwSolError>,
-) -> Result<(), MwSolError> {
-    write_mwsol_frames_inner(path, solution, format_version, None, encode_frame)
-}
-
-fn write_mwsol_frames_inner(
-    path: &Path,
-    solution: &MultiwaySolution,
-    format_version: u16,
-    trunk: Option<&TrunkSolutionMetadata>,
-    encode_frame: impl Fn(&MultiwayStrategyBlock) -> Result<Vec<u8>, MwSolError>,
-) -> Result<(), MwSolError> {
     let strategy_count =
         u64::try_from(solution.strategies.len()).map_err(|_| MwSolError::LengthOverflow)?;
     let index_len = checked_strategy_index_len(strategy_count)?;
-    solution.validate_for(trunk.is_some())?;
+    solution.validate(metadata)?;
 
     let directory = path
         .parent()
@@ -1245,83 +889,37 @@ fn write_mwsol_frames_inner(
     let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
     temporary.write_all(&[0; MWSOL_HEADER_LEN])?;
 
-    let (metadata_uncompressed_len, metadata_compressed_len, metadata_checksum) =
-        if format_version >= 4 {
-            let legacy_metadata = MultiwaySolutionMetadataRef::from(solution);
-            let metadata = trunk.map(|trunk| {
-                (
-                    TrunkMetadataRef::new(solution, trunk),
-                    trunk.value_providers,
-                )
-            });
-            let uncompressed_len = u64::try_from(if let Some(metadata) = &metadata {
-                postcard::experimental::serialized_size(metadata)?
-            } else {
-                postcard::experimental::serialized_size(&legacy_metadata)?
-            })
-            .map_err(|_| MwSolError::LengthOverflow)?;
-            if uncompressed_len == 0 || uncompressed_len > MAX_METADATA_UNCOMPRESSED_BYTES {
-                return Err(MwSolError::MetadataTooLarge {
-                    declared: uncompressed_len,
-                    limit: MAX_METADATA_UNCOMPRESSED_BYTES,
-                });
-            }
-            let counting = CountingHashWriter::new(&mut temporary);
-            let encoder = zstd::stream::write::Encoder::new(counting, 3)?;
-            // Postcard emits many small writes for a metadata table. Buffer them
-            // before crossing into zstd so millions of fields do not each enter
-            // the compressor separately.
-            let buffered = BufWriter::with_capacity(MWSOL_INDEX_CHUNK_BYTES, encoder);
-            let buffered = if let Some(metadata) = &metadata {
-                postcard::to_io(metadata, buffered)?
-            } else {
-                postcard::to_io(&legacy_metadata, buffered)?
-            };
-            let encoder = buffered
-                .into_inner()
-                .map_err(|error| MwSolError::Io(error.into_error()))?;
-            let counting = encoder.finish()?;
-            let (_temporary, compressed_len, checksum) = counting.finish();
-            let compressed_limit = compression_bound(uncompressed_len)?;
-            if compressed_len == 0 || compressed_len > compressed_limit {
-                return Err(MwSolError::MetadataCompressedLengthInvalid {
-                    declared: compressed_len,
-                    limit: compressed_limit,
-                });
-            }
-            (uncompressed_len, compressed_len, checksum)
-        } else {
-            let metadata_raw = postcard::to_allocvec(&LegacyMultiwaySolutionMetadata {
-                schema_version: solution.schema_version,
-                config_toml: solution.config_toml.clone(),
-                abstraction_fingerprint: solution.abstraction_fingerprint,
-                sweeps: solution.sweeps,
-                approximate_profile: solution.approximate_profile,
-                seats: solution.seats.clone(),
-                histories: solution.histories.clone(),
-            })?;
-            let uncompressed_len =
-                u64::try_from(metadata_raw.len()).map_err(|_| MwSolError::LengthOverflow)?;
-            if uncompressed_len == 0 || uncompressed_len > MAX_METADATA_UNCOMPRESSED_BYTES {
-                return Err(MwSolError::MetadataTooLarge {
-                    declared: uncompressed_len,
-                    limit: MAX_METADATA_UNCOMPRESSED_BYTES,
-                });
-            }
-            let compressed = zstd::stream::encode_all(metadata_raw.as_slice(), 3)?;
-            let compressed_len =
-                u64::try_from(compressed.len()).map_err(|_| MwSolError::LengthOverflow)?;
-            let compressed_limit = compression_bound(uncompressed_len)?;
-            if compressed_len == 0 || compressed_len > compressed_limit {
-                return Err(MwSolError::MetadataCompressedLengthInvalid {
-                    declared: compressed_len,
-                    limit: compressed_limit,
-                });
-            }
-            let checksum = *blake3::hash(&compressed).as_bytes();
-            temporary.write_all(&compressed)?;
-            (uncompressed_len, compressed_len, checksum)
-        };
+    let wire = (
+        TrunkMetadataRef::new(solution, metadata),
+        metadata.value_providers,
+    );
+    let metadata_uncompressed_len = u64::try_from(postcard::experimental::serialized_size(&wire)?)
+        .map_err(|_| MwSolError::LengthOverflow)?;
+    if metadata_uncompressed_len == 0 || metadata_uncompressed_len > MAX_METADATA_UNCOMPRESSED_BYTES
+    {
+        return Err(MwSolError::MetadataTooLarge {
+            declared: metadata_uncompressed_len,
+            limit: MAX_METADATA_UNCOMPRESSED_BYTES,
+        });
+    }
+    let counting = CountingHashWriter::new(&mut temporary);
+    let encoder = zstd::stream::write::Encoder::new(counting, 3)?;
+    // Postcard emits many small writes for a metadata table. Buffer them
+    // before crossing into zstd so millions of fields do not each enter
+    // the compressor separately.
+    let buffered = BufWriter::with_capacity(MWSOL_INDEX_CHUNK_BYTES, encoder);
+    let encoder = postcard::to_io(&wire, buffered)?
+        .into_inner()
+        .map_err(|error| MwSolError::Io(error.into_error()))?;
+    let counting = encoder.finish()?;
+    let (_, metadata_compressed_len, metadata_checksum) = counting.finish();
+    let compressed_limit = compression_bound(metadata_uncompressed_len)?;
+    if metadata_compressed_len == 0 || metadata_compressed_len > compressed_limit {
+        return Err(MwSolError::MetadataCompressedLengthInvalid {
+            declared: metadata_compressed_len,
+            limit: compressed_limit,
+        });
+    }
     let index_start = (MWSOL_HEADER_LEN as u64)
         .checked_add(metadata_compressed_len)
         .ok_or(MwSolError::LengthOverflow)?;
@@ -1341,7 +939,7 @@ fn write_mwsol_frames_inner(
     let mut index_chunk = Vec::with_capacity(MWSOL_INDEX_CHUNK_BYTES);
     let mut index_chunk_start = index_start;
     for (index, block) in solution.strategies.iter().enumerate() {
-        let raw = encode_frame(block)?;
+        let raw = postcard::to_allocvec(&FrameBlock::from_block(block, storage))?;
         let uncompressed_len = u64::try_from(raw.len()).map_err(|_| MwSolError::LengthOverflow)?;
         if uncompressed_len > MAX_STRATEGY_BLOCK_UNCOMPRESSED_BYTES {
             return Err(MwSolError::StrategyBlockTooLarge {
@@ -1419,7 +1017,7 @@ fn write_mwsol_frames_inner(
     let header = MwSolHeader {
         config_hash: config_hash(solution.config_toml.as_bytes()),
         abstraction_fingerprint: solution.abstraction_fingerprint,
-        sweeps: solution.sweeps,
+        iterations: metadata.iterations,
         metadata_compressed_len,
         metadata_uncompressed_len,
         strategy_count,
@@ -1428,7 +1026,7 @@ fn write_mwsol_frames_inner(
         index_checksum: *index_hasher.finalize().as_bytes(),
     };
     temporary.seek(SeekFrom::Start(0))?;
-    temporary.write_all(&encode_header(header, format_version))?;
+    temporary.write_all(&encode_header(header))?;
     temporary.flush()?;
     temporary.as_file().sync_all()?;
     temporary
@@ -1437,17 +1035,26 @@ fn write_mwsol_frames_inner(
     Ok(())
 }
 
+fn is_preflop_key(key: MultiwayStrategyKey) -> bool {
+    key.street == 0 && key.bucket_path[0] < 169 && key.bucket_path[1..] == [u32::MAX; 3]
+}
+
 impl MwSolReader {
     pub fn open(path: &Path) -> Result<Self, MwSolError> {
         let mut file = File::open(path)?;
         let file_len = file.metadata()?.len();
-        if file_len < MWSOL_HEADER_LEN as u64 {
+        if file_len < 10 {
             return Err(MwSolError::Truncated);
         }
 
         let mut encoded_header = [0u8; MWSOL_HEADER_LEN];
-        file.read_exact(&mut encoded_header)?;
-        let (header, format_version) = decode_header(&encoded_header)?;
+        file.read_exact(&mut encoded_header[..10])?;
+        validate_header_prefix(&encoded_header[..10])?;
+        if file_len < MWSOL_HEADER_LEN as u64 {
+            return Err(MwSolError::Truncated);
+        }
+        file.read_exact(&mut encoded_header[10..])?;
+        let header = decode_header(&encoded_header);
         if header.metadata_uncompressed_len == 0
             || header.metadata_uncompressed_len > MAX_METADATA_UNCOMPRESSED_BYTES
         {
@@ -1496,26 +1103,13 @@ impl MwSolReader {
             header.metadata_uncompressed_len,
             MAX_METADATA_UNCOMPRESSED_BYTES,
         )?;
-        let is_trunk = format_version == MWSOL_FORMAT_VERSION;
-        let metadata: MultiwaySolutionMetadata = if is_trunk {
-            let (mut trunk, providers): (TrunkMetadataWire, ValueProviders) =
-                postcard::from_bytes(&metadata_raw)?;
-            trunk.trunk.value_providers = providers;
-            trunk.try_into()?
-        } else if format_version == 5 {
-            postcard::from_bytes(&metadata_raw)?
-        } else if format_version == 4 {
-            postcard::from_bytes::<V4MultiwaySolutionMetadata>(&metadata_raw)?.try_into()?
-        } else {
-            postcard::from_bytes::<LegacyMultiwaySolutionMetadata>(&metadata_raw)?.into()
-        };
+        let (mut wire, providers): (TrunkMetadataWire, ValueProviders) =
+            postcard::from_bytes(&metadata_raw)?;
+        wire.trunk.value_providers = providers;
+        let metadata = MultiwaySolutionMetadata::try_from(wire)?;
         metadata.validate()?;
-        if format_version >= 4
-            && ((!is_trunk && metadata.strategy_weights.len() != strategy_count)
-                || (is_trunk && !metadata.strategy_weights.is_empty())
-                || (strategy_count > 0 && metadata.public_states.is_empty()))
-        {
-            return Err(MwSolError::InvalidStrategyWeights);
+        if strategy_count > 0 && metadata.public_states.is_empty() {
+            return Err(MwSolError::InvalidPublicStates);
         }
 
         let computed = config_hash(metadata.config_toml.as_bytes());
@@ -1526,7 +1120,7 @@ impl MwSolReader {
             });
         }
         if metadata.abstraction_fingerprint != header.abstraction_fingerprint
-            || metadata.sweeps != header.sweeps
+            || metadata.trunk.iterations != header.iterations
         {
             return Err(MwSolError::HeaderMismatch);
         }
@@ -1544,30 +1138,12 @@ impl MwSolReader {
             let mut encoded_entry = [0u8; MWSOL_INDEX_ENTRY_LEN];
             file.read_exact(&mut encoded_entry)?;
             let entry = decode_index_entry(&encoded_entry);
-            if previous_key.is_some_and(|previous| previous >= entry.key) {
-                return Err(MwSolError::UnsortedIndex);
-            }
+            validate_strategy_order(previous_key, entry.key)?;
             validate_strategy_key(entry.key, &metadata.histories)?;
-            if is_trunk
-                && (entry.key.street != 0
-                    || entry.key.bucket_path[0] >= 169
-                    || entry.key.bucket_path[1..] != [u32::MAX; 3])
-            {
+            if !is_preflop_key(entry.key) {
                 return Err(MwSolError::InvalidStrategy(entry.key));
             }
-            if format_version >= 4
-                && !is_trunk
-                && metadata
-                    .strategy_weights
-                    .get(index)
-                    .map(|weight| weight.key)
-                    != Some(entry.key)
-            {
-                return Err(MwSolError::InvalidStrategyWeights);
-            }
-            if format_version >= 4 {
-                public_state_for_strategy(&metadata.public_states, entry.key)?;
-            }
+            public_state_for_strategy(&metadata.public_states, entry.key)?;
             if entry.offset != indexed_payload_len {
                 return Err(MwSolError::StrategyOffsetMismatch {
                     index,
@@ -1619,13 +1195,12 @@ impl MwSolReader {
             index_start,
             frames_start,
             strategy_count,
-            format_version,
         })
     }
 
     /// The on-disk format version of this file.
     pub fn format_version(&self) -> u16 {
-        self.format_version
+        MWSOL_FORMAT_VERSION
     }
 
     pub fn metadata(&self) -> &MultiwaySolutionMetadata {
@@ -1695,15 +1270,8 @@ impl MwSolReader {
                 entry.uncompressed_len,
                 MAX_STRATEGY_BLOCK_UNCOMPRESSED_BYTES,
             )?;
-            let block: MultiwayStrategyBlock = if self.format_version >= 4 {
-                let frame: FrameBlockV4 = postcard::from_bytes(&raw)?;
-                frame.into_block(self.metadata.actions_for_strategy(entry.key)?)
-            } else if self.format_version >= 3 {
-                let frame: FrameBlock = postcard::from_bytes(&raw)?;
-                frame.into_block()
-            } else {
-                postcard::from_bytes(&raw)?
-            };
+            let frame: FrameBlock = postcard::from_bytes(&raw)?;
+            let block = frame.into_block(self.metadata.actions_for_strategy(entry.key)?)?;
             if block.key != entry.key {
                 return Err(MwSolError::StrategyKeyMismatch {
                     index,
@@ -1711,7 +1279,10 @@ impl MwSolReader {
                     decoded: block.key,
                 });
             }
-            validate_strategy_block(&block, &self.metadata.histories)?;
+            validate_strategy_block(&block)?;
+            if !self.metadata.trunk.action_ev && !block.action_ev.is_empty() {
+                return Err(MwSolError::InvalidSolutionMetadata);
+            }
             strategies.push(block);
         }
 
@@ -1724,13 +1295,13 @@ impl MwSolReader {
     }
 }
 
-fn encode_header(header: MwSolHeader, format_version: u16) -> [u8; MWSOL_HEADER_LEN] {
+fn encode_header(header: MwSolHeader) -> [u8; MWSOL_HEADER_LEN] {
     let mut bytes = [0; MWSOL_HEADER_LEN];
     bytes[..8].copy_from_slice(MAGIC);
-    bytes[8..10].copy_from_slice(&format_version.to_le_bytes());
+    bytes[8..10].copy_from_slice(&MWSOL_FORMAT_VERSION.to_le_bytes());
     bytes[10..42].copy_from_slice(&header.config_hash);
     bytes[42..74].copy_from_slice(&header.abstraction_fingerprint);
-    bytes[74..82].copy_from_slice(&header.sweeps.to_le_bytes());
+    bytes[74..82].copy_from_slice(&header.iterations.to_le_bytes());
     bytes[82..90].copy_from_slice(&header.metadata_compressed_len.to_le_bytes());
     bytes[90..98].copy_from_slice(&header.metadata_uncompressed_len.to_le_bytes());
     bytes[98..106].copy_from_slice(&header.strategy_count.to_le_bytes());
@@ -1740,44 +1311,38 @@ fn encode_header(header: MwSolHeader, format_version: u16) -> [u8; MWSOL_HEADER_
     bytes
 }
 
-/// Decodes the fixed header, returning the on-disk format version alongside
-/// it so callers that need to branch on frame layout (`MwSolReader::open`)
-/// can use it directly.
-fn decode_header(bytes: &[u8; MWSOL_HEADER_LEN]) -> Result<(MwSolHeader, u16), MwSolError> {
+fn validate_header_prefix(bytes: &[u8]) -> Result<(), MwSolError> {
     if &bytes[..8] != MAGIC {
         return Err(MwSolError::BadMagic);
     }
-    let version = u16::from_le_bytes(bytes[8..10].try_into().expect("two bytes"));
-    if matches!(version, 6 | 7) {
-        return Err(MwSolError::RetiredTrunkVersion { found: version });
+    let version = u16::from_le_bytes([bytes[8], bytes[9]]);
+    if (2..MWSOL_FORMAT_VERSION).contains(&version) {
+        return Err(MwSolError::RetiredVersion { found: version });
     }
-    if !(MWSOL_MIN_FORMAT_VERSION..=MWSOL_FORMAT_VERSION).contains(&version) {
+    if version != MWSOL_FORMAT_VERSION {
         return Err(MwSolError::BadVersion {
             found: version,
-            min: MWSOL_MIN_FORMAT_VERSION,
+            min: MWSOL_FORMAT_VERSION,
             max: MWSOL_FORMAT_VERSION,
         });
     }
-    Ok((
-        MwSolHeader {
-            config_hash: bytes[10..42].try_into().expect("32 bytes"),
-            abstraction_fingerprint: bytes[42..74].try_into().expect("32 bytes"),
-            sweeps: u64::from_le_bytes(bytes[74..82].try_into().expect("eight bytes")),
-            metadata_compressed_len: u64::from_le_bytes(
-                bytes[82..90].try_into().expect("eight bytes"),
-            ),
-            metadata_uncompressed_len: u64::from_le_bytes(
-                bytes[90..98].try_into().expect("eight bytes"),
-            ),
-            strategy_count: u64::from_le_bytes(bytes[98..106].try_into().expect("eight bytes")),
-            strategy_payload_len: u64::from_le_bytes(
-                bytes[106..114].try_into().expect("eight bytes"),
-            ),
-            metadata_checksum: bytes[114..146].try_into().expect("32 bytes"),
-            index_checksum: bytes[146..178].try_into().expect("32 bytes"),
-        },
-        version,
-    ))
+    Ok(())
+}
+
+fn decode_header(bytes: &[u8; MWSOL_HEADER_LEN]) -> MwSolHeader {
+    MwSolHeader {
+        config_hash: bytes[10..42].try_into().expect("32 bytes"),
+        abstraction_fingerprint: bytes[42..74].try_into().expect("32 bytes"),
+        iterations: u64::from_le_bytes(bytes[74..82].try_into().expect("eight bytes")),
+        metadata_compressed_len: u64::from_le_bytes(bytes[82..90].try_into().expect("eight bytes")),
+        metadata_uncompressed_len: u64::from_le_bytes(
+            bytes[90..98].try_into().expect("eight bytes"),
+        ),
+        strategy_count: u64::from_le_bytes(bytes[98..106].try_into().expect("eight bytes")),
+        strategy_payload_len: u64::from_le_bytes(bytes[106..114].try_into().expect("eight bytes")),
+        metadata_checksum: bytes[114..146].try_into().expect("32 bytes"),
+        index_checksum: bytes[146..178].try_into().expect("32 bytes"),
+    }
 }
 
 fn encode_index_entry(entry: MwSolStrategyIndexEntry) -> [u8; MWSOL_INDEX_ENTRY_LEN] {
@@ -1873,9 +1438,9 @@ pub enum MwSolError {
     #[error("unsupported .mwsol version {found} (expected {min}..={max})")]
     BadVersion { found: u16, min: u16, max: u16 },
     #[error(
-        "trunk .mwsol version {found} is no longer supported; re-solve from the current configuration"
+        ".mwsol version {found} is no longer supported; re-solve from the current configuration"
     )]
-    RetiredTrunkVersion { found: u16 },
+    RetiredVersion { found: u16 },
     #[error("truncated .mwsol file")]
     Truncated,
     #[error(".mwsol length arithmetic overflow")]
@@ -1926,8 +1491,6 @@ pub enum MwSolError {
     HeaderMismatch,
     #[error("multiway schema version {found} is unsupported (expected {expected})")]
     SchemaVersion { found: u16, expected: u16 },
-    #[error("multiway results must be marked as an approximate profile")]
-    MissingApproximationMarker,
     #[error("multiway strategy index is not strictly sorted")]
     UnsortedIndex,
     #[error("multiway public-history trie is invalid")]
@@ -1936,10 +1499,6 @@ pub enum MwSolError {
     InvalidPublicStates,
     #[error("multiway solution identity/quality metadata is invalid")]
     InvalidSolutionMetadata,
-    #[error("multiway strategy-weight table is invalid")]
-    InvalidStrategyWeights,
-    #[error("signed i16 strategy encoding is unsupported in .mwsol v4")]
-    UnsupportedStrategyEncoding,
     #[error("invalid strategy block for {0:?}")]
     InvalidStrategy(MultiwayStrategyKey),
     #[error(".mwsol cursor {cursor} is past strategy count {total}")]
@@ -1961,7 +1520,7 @@ pub enum MwSolError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::fs::OpenOptions;
 
@@ -1980,7 +1539,7 @@ mod tests {
             cursor = page.next_cursor.unwrap_or(total);
         }
         let metadata = reader.metadata().clone();
-        let solution = MultiwaySolution {
+        Ok(MultiwaySolution {
             schema_version: metadata.schema_version,
             config_toml: metadata.config_toml,
             config_fingerprint: metadata.config_fingerprint,
@@ -1990,18 +1549,10 @@ mod tests {
             configuration_fingerprint: metadata.configuration_fingerprint,
             stop_status: metadata.stop_status,
             bb_chips: metadata.bb_chips,
-            sweeps: metadata.sweeps,
-            approximate_profile: metadata.approximate_profile,
-            seats: metadata.seats,
             histories: metadata.histories,
             public_states: metadata.public_states,
-            strategy_weights: metadata.strategy_weights,
             strategies,
-        };
-        if reader.format_version() >= 4 {
-            solution.validate()?;
-        }
-        Ok(solution)
+        })
     }
 
     /// Reads and decodes just the fixed header (the same steps the
@@ -2018,8 +1569,8 @@ mod tests {
                 MwSolError::Io(error)
             }
         })?;
-        let (header, _format_version) = decode_header(&bytes)?;
-        Ok(header)
+        validate_header_prefix(&bytes[..10])?;
+        Ok(decode_header(&bytes))
     }
 
     fn solution() -> MultiwaySolution {
@@ -2028,9 +1579,10 @@ mod tests {
             actor: 0,
             street: 0,
             active_opponents: 2,
-            bucket_path: [12 + index as u32, 0, 0, 0],
+            bucket_path: [12 + index as u32, u32::MAX, u32::MAX, u32::MAX],
         };
-        let config_toml = "[game]\nkind = \"preflop-multiway\"\n".to_string();
+        let config_toml =
+            include_str!("../tests/fixtures/preflop_multiway_v1_3max_smoke.toml").to_owned();
         MultiwaySolution {
             schema_version: MULTIWAY_SCHEMA_VERSION,
             config_fingerprint: config_hash(config_toml.as_bytes()),
@@ -2039,11 +1591,8 @@ mod tests {
             algorithm_fingerprint: [6; 32],
             abstraction_fingerprint: [7; 32],
             configuration_fingerprint: [8; 32],
-            stop_status: "completed".into(),
+            stop_status: "max-iterations".into(),
             bb_chips: 1000,
-            sweeps: 99,
-            approximate_profile: true,
-            seats: Vec::new(),
             histories: Vec::new(),
             public_states: vec![MultiwayPublicState {
                 history: [0; 16],
@@ -2059,17 +1608,12 @@ mod tests {
                     },
                 ],
             }],
-            strategy_weights: (0..5)
-                .map(|index| MultiwayStrategyWeight {
-                    key: key(index),
-                    weight: 10.0,
-                })
-                .collect(),
             strategies: (0..5)
                 .map(|index| MultiwayStrategyBlock {
                     key: key(index),
                     actions: vec!["fold".into(), "call:500".into()],
                     probabilities: vec![0.25, 0.75],
+                    action_ev: Vec::new(),
                 })
                 .collect(),
         }
@@ -2080,22 +1624,82 @@ mod tests {
     fn multi_chunk_solution() -> MultiwaySolution {
         let mut expected = solution();
         let count = MWSOL_INDEX_CHUNK_BYTES / MWSOL_INDEX_ENTRY_LEN + 2;
-        let strategies: Vec<_> = (0..count)
+        for action_index in 0..(count.div_ceil(169) - 1) as u32 {
+            let key = history_child([0; 16], 0, action_index);
+            expected.histories.push(MultiwayHistoryNode {
+                key,
+                parent: [0; 16],
+                actor: 0,
+                action_index,
+                action: format!("raise-to:{}", 2000 + action_index * 1000),
+            });
+            let mut state = expected.public_states[0].clone();
+            state.history = key;
+            expected.public_states.push(state);
+        }
+        expected.histories.sort_unstable_by_key(|node| node.key);
+        expected
+            .public_states
+            .sort_unstable_by_key(|state| state.history);
+        expected.strategies = (0..count)
             .map(|index| {
                 let mut block = expected.strategies[0].clone();
-                block.key.bucket_path[0] = 12 + index as u32;
+                block.key.history = expected.public_states[index / 169].history;
+                block.key.active_opponents = (index / 169 % 2) as u8 + 1;
+                block.key.bucket_path[0] = (index % 169) as u32;
                 block
             })
             .collect();
-        expected.strategy_weights = strategies
-            .iter()
-            .map(|block| MultiwayStrategyWeight {
-                key: block.key,
-                weight: 10.0,
-            })
-            .collect();
-        expected.strategies = strategies;
         expected
+    }
+
+    pub(crate) fn test_trunk_metadata(iterations: u64) -> TrunkSolutionMetadata {
+        TrunkSolutionMetadata {
+            iterations,
+            pass1_iterations: 0,
+            evaluation: None,
+            wall_secs: 1.0,
+            evaluation_boards: 8,
+            evaluation_seed: 9,
+            card_spec: "test".into(),
+            leaf_groups: "none".into(),
+            pass1_profile_hash: None,
+            flop_groups_id: "none".into(),
+            ehs2_hash: None,
+            source_identity: [4; 32],
+            t2_hash: [5; 32],
+            t3_hash: [6; 32],
+            t3_samples: 4096,
+            t3_seed: 0,
+            k4_samples: crate::trunk::K4_SAMPLES,
+            k4_min_samples: crate::trunk::K4_MIN_SAMPLES,
+            eval_seed: 9,
+            alpha: 1.5,
+            beta: 1.0,
+            gamma: 2.0,
+            eval_every: 10,
+            action_ev: false,
+            value_providers: Default::default(),
+        }
+    }
+
+    fn test_evaluation() -> TrunkEvaluation {
+        TrunkEvaluation {
+            nash_conv: 0.0,
+            held_nash_conv: 0.0,
+            auxiliary_nash_conv: 0.0,
+            auxiliary_held_nash_conv: 0.0,
+            seats: Vec::new(),
+            seconds: 0.0,
+        }
+    }
+
+    fn write_fixture(
+        path: &Path,
+        solution: &MultiwaySolution,
+        storage: MwsolStorage,
+    ) -> Result<(), MwSolError> {
+        write_trunk_mwsol_with(path, solution, &test_trunk_metadata(99), storage)
     }
 
     fn index_start(header: MwSolHeader) -> u64 {
@@ -2133,9 +1737,56 @@ mod tests {
         header.index_checksum =
             hash_file_region(&mut file, index_start(header), index_len).unwrap();
         file.seek(SeekFrom::Start(0)).unwrap();
-        file.write_all(&encode_header(header, LEGACY_WRITE_VERSION))
-            .unwrap();
+        file.write_all(&encode_header(header)).unwrap();
         file.sync_all().unwrap();
+    }
+
+    fn rewrite_metadata(
+        path: &Path,
+        solution: &MultiwaySolution,
+        metadata: &TrunkSolutionMetadata,
+    ) {
+        let mut header = peek_header(path).unwrap();
+        let original = std::fs::read(path).unwrap();
+        let index_and_frames = &original[index_start(header) as usize..];
+        let wire = (
+            TrunkMetadataRef::new(solution, metadata),
+            metadata.value_providers,
+        );
+        let raw = postcard::to_allocvec(&wire).unwrap();
+        let compressed = zstd::bulk::compress(&raw, 3).unwrap();
+        header.metadata_uncompressed_len = raw.len() as u64;
+        header.metadata_compressed_len = compressed.len() as u64;
+        header.metadata_checksum = *blake3::hash(&compressed).as_bytes();
+        let mut file = File::create(path).unwrap();
+        file.write_all(&encode_header(header)).unwrap();
+        file.write_all(&compressed).unwrap();
+        file.write_all(index_and_frames).unwrap();
+    }
+
+    fn rewrite_only_frame(path: &Path, key: MultiwayStrategyKey, raw: &[u8]) {
+        let compressed = zstd::bulk::compress(raw, 3).unwrap();
+        let mut header = peek_header(path).unwrap();
+        assert_eq!(header.strategy_count, 1);
+        header.strategy_payload_len = compressed.len() as u64;
+        let mut file = OpenOptions::new().write(true).open(path).unwrap();
+        file.seek(SeekFrom::Start(frames_start(header))).unwrap();
+        file.write_all(&compressed).unwrap();
+        file.set_len(frames_start(header) + header.strategy_payload_len)
+            .unwrap();
+        drop(file);
+        rewrite_index_entry(
+            path,
+            header,
+            0,
+            MwSolStrategyIndexEntry {
+                key,
+                offset: 0,
+                compressed_len: compressed.len() as u64,
+                uncompressed_len: raw.len() as u64,
+                checksum: *blake3::hash(&compressed).as_bytes(),
+            },
+        );
     }
 
     fn flip_byte(path: &Path, offset: u64) {
@@ -2153,41 +1804,133 @@ mod tests {
     }
 
     #[test]
-    fn v4_artifact_reads_millibb_as_chips() {
+    fn action_ev_round_trips_independently_of_probability_encoding() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("legacy-v4.mwsol");
-        let expected = solution();
-        write_mwsol_with(&path, &expected, MwsolStorage::F32).unwrap();
-        let original = std::fs::read(&path).unwrap();
-        let mut header = peek_header(&path).unwrap();
-        let index_offset = MWSOL_HEADER_LEN + header.metadata_compressed_len as usize;
-        let legacy = V4MultiwaySolutionMetadata {
-            schema_version: expected.schema_version,
-            config_toml: expected.config_toml.clone(),
-            config_fingerprint: expected.config_fingerprint,
-            game_fingerprint: expected.game_fingerprint,
-            algorithm_fingerprint: expected.algorithm_fingerprint,
-            abstraction_fingerprint: expected.abstraction_fingerprint,
-            configuration_fingerprint: expected.configuration_fingerprint,
-            stop_status: expected.stop_status.clone(),
-            chip_unit_bb: 0.001,
-            sweeps: expected.sweeps,
-            approximate_profile: expected.approximate_profile,
-            seats: expected.seats.clone(),
-            histories: expected.histories.clone(),
-            public_states: expected.public_states.clone(),
-            strategy_weights: expected.strategy_weights.clone(),
-        };
-        let raw = postcard::to_allocvec(&legacy).unwrap();
-        let compressed = zstd::stream::encode_all(raw.as_slice(), 3).unwrap();
-        header.metadata_uncompressed_len = raw.len() as u64;
-        header.metadata_compressed_len = compressed.len() as u64;
-        header.metadata_checksum = *blake3::hash(&compressed).as_bytes();
-        let mut bytes = encode_header(header, 4).to_vec();
-        bytes.extend_from_slice(&compressed);
-        bytes.extend_from_slice(&original[index_offset..]);
-        std::fs::write(&path, bytes).unwrap();
-        assert_eq!(decode_via_reader(&path).unwrap(), expected);
+        let path = directory.path().join("values.mwsol");
+        for storage in [MwsolStorage::F32, MwsolStorage::U16] {
+            for enabled in [false, true] {
+                let mut expected = solution();
+                if enabled {
+                    expected.strategies[0].action_ev = vec![-0.5, 1.234_567];
+                }
+                let mut metadata = test_trunk_metadata(99);
+                metadata.action_ev = enabled;
+                metadata.evaluation = enabled.then(test_evaluation);
+                write_trunk_mwsol_with(&path, &expected, &metadata, storage).unwrap();
+                let mut reader = MwSolReader::open(&path).unwrap();
+                assert_eq!(reader.metadata().trunk.action_ev, enabled);
+                let page = reader.read_strategy_page(0, 5).unwrap();
+                for (expected, actual) in expected.strategies.iter().zip(page.strategies) {
+                    assert_eq!(actual.action_ev, expected.action_ev);
+                    if enabled && !actual.action_ev.is_empty() {
+                        assert_eq!(
+                            actual.ev(),
+                            Some(
+                                actual
+                                    .probabilities
+                                    .iter()
+                                    .zip([-0.5f32, 1.234_567])
+                                    .map(|(&p, v)| f64::from(p) * f64::from(v))
+                                    .sum()
+                            )
+                        );
+                    } else {
+                        assert_eq!(actual.ev(), None);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn writer_rejects_inconsistent_action_ev_metadata() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("values.mwsol");
+        let mut solution = solution();
+        let mut metadata = test_trunk_metadata(99);
+        for (flag, values, evaluation) in [
+            (true, false, true),
+            (false, true, true),
+            (true, true, false),
+        ] {
+            metadata.action_ev = flag;
+            metadata.evaluation = evaluation.then(test_evaluation);
+            solution.strategies[0].action_ev = if values { vec![1.0, 2.0] } else { Vec::new() };
+            assert!(matches!(
+                write_trunk_mwsol_with(&path, &solution, &metadata, MwsolStorage::F32),
+                Err(MwSolError::InvalidSolutionMetadata)
+            ));
+        }
+    }
+
+    #[test]
+    fn reader_rejects_action_ev_flag_without_stored_evaluation_at_open() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("values.mwsol");
+        let solution = solution();
+        write_fixture(&path, &solution, MwsolStorage::F32).unwrap();
+        let mut metadata = test_trunk_metadata(99);
+        metadata.action_ev = true;
+        rewrite_metadata(&path, &solution, &metadata);
+
+        assert!(matches!(
+            MwSolReader::open(&path),
+            Err(MwSolError::InvalidSolutionMetadata)
+        ));
+    }
+
+    #[test]
+    fn reader_rejects_undeclared_action_ev_only_when_reading_its_page() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("values.mwsol");
+        let mut solution = solution();
+        solution.strategies[1].action_ev = vec![1.0, 2.0];
+        let mut metadata = test_trunk_metadata(99);
+        metadata.action_ev = true;
+        metadata.evaluation = Some(test_evaluation());
+        write_trunk_mwsol_with(&path, &solution, &metadata, MwsolStorage::F32).unwrap();
+        metadata.action_ev = false;
+        rewrite_metadata(&path, &solution, &metadata);
+
+        let mut reader = MwSolReader::open(&path).unwrap();
+        assert_eq!(
+            reader.read_strategy_page(0, 1).unwrap().strategies,
+            solution.strategies[..1]
+        );
+        assert!(matches!(
+            reader.read_strategy_page(1, 1),
+            Err(MwSolError::InvalidSolutionMetadata)
+        ));
+    }
+
+    #[test]
+    fn invalid_action_ev_frames_are_rejected_by_writer_and_reader() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("bad-values.mwsol");
+        for storage in [MwsolStorage::F32, MwsolStorage::U16] {
+            for invalid in [vec![1.0], vec![1.0, f32::NAN]] {
+                let mut solution = solution();
+                solution.strategies.truncate(1);
+                let mut metadata = test_trunk_metadata(99);
+                metadata.action_ev = true;
+                metadata.evaluation = Some(test_evaluation());
+                solution.strategies[0].action_ev = vec![1.0, 2.0];
+                write_trunk_mwsol_with(&path, &solution, &metadata, storage).unwrap();
+                let block = &mut solution.strategies[0];
+                block.action_ev = invalid;
+                let key = block.key;
+                let raw = postcard::to_allocvec(&FrameBlock::from_block(block, storage)).unwrap();
+                rewrite_only_frame(&path, key, &raw);
+                let mut reader = MwSolReader::open(&path).unwrap();
+                assert!(
+                    matches!(reader.read_strategy_page(0, 1), Err(MwSolError::InvalidStrategy(found)) if found == key)
+                );
+                drop(reader);
+                assert!(
+                    matches!(write_trunk_mwsol_with(&path, &solution, &metadata, storage), Err(MwSolError::InvalidStrategy(found)) if found == key)
+                );
+            }
+        }
     }
 
     #[test]
@@ -2196,23 +1939,8 @@ mod tests {
         let path = directory.path().join("chips.mwsol");
         let mut expected = solution();
         expected.bb_chips = 3;
-        write_mwsol_with(&path, &expected, MwsolStorage::F32).unwrap();
+        write_fixture(&path, &expected, MwsolStorage::F32).unwrap();
         assert_eq!(decode_via_reader(&path).unwrap(), expected);
-    }
-
-    #[test]
-    fn borrowed_v4_metadata_has_identical_postcard_wire_bytes() {
-        let value = solution();
-        let owned = MultiwaySolutionMetadata::from_solution(&value);
-        let borrowed = MultiwaySolutionMetadataRef::from(&value);
-        assert_eq!(
-            postcard::to_allocvec(&borrowed).unwrap(),
-            postcard::to_allocvec(&owned).unwrap()
-        );
-        assert_eq!(
-            postcard::experimental::serialized_size(&borrowed).unwrap(),
-            postcard::to_allocvec(&owned).unwrap().len()
-        );
     }
 
     #[test]
@@ -2286,13 +2014,12 @@ mod tests {
     fn oversized_header_count_is_rejected_before_index_access() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("oversized-count.mwsol");
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
         let mut header = peek_header(&path).unwrap();
         header.strategy_count = MAX_STRATEGY_BLOCKS + 1;
         let mut file = OpenOptions::new().write(true).open(&path).unwrap();
         file.seek(SeekFrom::Start(0)).unwrap();
-        file.write_all(&encode_header(header, LEGACY_WRITE_VERSION))
-            .unwrap();
+        file.write_all(&encode_header(header)).unwrap();
         file.sync_all().unwrap();
         drop(file);
         assert!(matches!(
@@ -2306,12 +2033,12 @@ mod tests {
     fn failed_write_preserves_existing_artifact() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("atomic.mwsol");
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
         let before = std::fs::read(&path).unwrap();
         let mut invalid = solution();
         invalid.strategies[0].probabilities[0] = f32::NAN;
         assert!(matches!(
-            write_mwsol_with(&path, &invalid, MwsolStorage::F32),
+            write_fixture(&path, &invalid, MwsolStorage::F32),
             Err(MwSolError::InvalidStrategy(_))
         ));
         assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -2322,20 +2049,20 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("profile.mwsol");
         let expected = solution();
-        write_mwsol_with(&path, &expected, MwsolStorage::F32).unwrap();
-        write_mwsol_with(&path, &expected, MwsolStorage::F32).unwrap();
+        write_fixture(&path, &expected, MwsolStorage::F32).unwrap();
+        write_fixture(&path, &expected, MwsolStorage::F32).unwrap();
 
         let header = peek_header(&path).unwrap();
-        assert_eq!(header.sweeps, 99);
+        assert_eq!(header.iterations, 99);
         assert_eq!(header.strategy_count, expected.strategies.len() as u64);
         assert!(header.metadata_compressed_len > 0);
         assert!(header.metadata_uncompressed_len > 0);
 
         let mut reader = MwSolReader::open(&path).unwrap();
         assert_eq!(peek_header(&path).unwrap(), header);
-        assert_eq!(reader.format_version(), LEGACY_WRITE_VERSION);
+        assert_eq!(reader.format_version(), MWSOL_FORMAT_VERSION);
         assert_eq!(reader.strategy_count(), expected.strategies.len());
-        assert_eq!(reader.metadata().sweeps, 99);
+        assert_eq!(reader.metadata().trunk.iterations, 99);
         let page = reader.read_strategy_page(1, 2).unwrap();
         assert_eq!(page.cursor, 1);
         assert_eq!(page.next_cursor, Some(3));
@@ -2367,14 +2094,13 @@ mod tests {
         let expected = multi_chunk_solution();
         assert!(expected.strategies.len() * MWSOL_INDEX_ENTRY_LEN > MWSOL_INDEX_CHUNK_BYTES);
 
-        write_mwsol_with(&f32_path, &expected, MwsolStorage::F32).unwrap();
-        write_mwsol_with(&u16_path, &expected, MwsolStorage::U16).unwrap();
+        write_fixture(&f32_path, &expected, MwsolStorage::F32).unwrap();
+        write_fixture(&u16_path, &expected, MwsolStorage::U16).unwrap();
 
         let f32_decoded = decode_via_reader(&f32_path).unwrap();
         let u16_decoded = decode_via_reader(&u16_path).unwrap();
         assert_eq!(f32_decoded, expected);
         assert_eq!(u16_decoded.config_toml, expected.config_toml);
-        assert_eq!(u16_decoded.strategy_weights, expected.strategy_weights);
         assert_eq!(u16_decoded.strategies.len(), expected.strategies.len());
         for ((f32_block, u16_block), expected_block) in f32_decoded
             .strategies
@@ -2412,7 +2138,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("selective.mwsol");
         let expected = solution();
-        write_mwsol_with(&path, &expected, MwsolStorage::F32).unwrap();
+        write_fixture(&path, &expected, MwsolStorage::F32).unwrap();
         let header = peek_header(&path).unwrap();
         let corrupt_index = expected.strategies.len() - 1;
         let entry = read_index_entry(&path, header, corrupt_index);
@@ -2440,7 +2166,7 @@ mod tests {
     fn metadata_and_index_corruption_are_detected_before_strategy_reads() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("regions.mwsol");
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
         let header = peek_header(&path).unwrap();
         flip_byte(
             &path,
@@ -2451,7 +2177,7 @@ mod tests {
             Err(MwSolError::MetadataChecksumMismatch)
         ));
 
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
         let header = peek_header(&path).unwrap();
         flip_byte(&path, index_start(header) + 1);
         assert!(matches!(
@@ -2464,7 +2190,7 @@ mod tests {
     fn truncation_and_trailing_bytes_are_rejected_by_exact_file_length() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("length.mwsol");
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
         let file = OpenOptions::new().write(true).open(&path).unwrap();
         let original_len = file.metadata().unwrap().len();
         file.set_len(original_len - 1).unwrap();
@@ -2475,7 +2201,7 @@ mod tests {
             Err(MwSolError::Truncated)
         ));
 
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
         let mut file = OpenOptions::new().append(true).open(&path).unwrap();
         file.write_all(&[0]).unwrap();
         file.sync_all().unwrap();
@@ -2489,14 +2215,13 @@ mod tests {
     fn declared_decompression_lengths_and_limits_are_enforced() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("limits.mwsol");
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
 
         let mut header = peek_header(&path).unwrap();
         header.metadata_uncompressed_len = MAX_METADATA_UNCOMPRESSED_BYTES + 1;
         let mut file = OpenOptions::new().write(true).open(&path).unwrap();
         file.seek(SeekFrom::Start(0)).unwrap();
-        file.write_all(&encode_header(header, LEGACY_WRITE_VERSION))
-            .unwrap();
+        file.write_all(&encode_header(header)).unwrap();
         file.sync_all().unwrap();
         drop(file);
         assert!(matches!(
@@ -2505,7 +2230,7 @@ mod tests {
                 if declared == MAX_METADATA_UNCOMPRESSED_BYTES + 1
         ));
 
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
         let header = peek_header(&path).unwrap();
         let mut entry = read_index_entry(&path, header, 0);
         entry.uncompressed_len += 1;
@@ -2517,7 +2242,7 @@ mod tests {
         ));
         drop(reader);
 
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
         let header = peek_header(&path).unwrap();
         let mut entry = read_index_entry(&path, header, 0);
         entry.uncompressed_len = MAX_STRATEGY_BLOCK_UNCOMPRESSED_BYTES + 1;
@@ -2532,7 +2257,7 @@ mod tests {
     fn index_offsets_are_checked_even_with_a_valid_index_checksum() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("offset.mwsol");
-        write_mwsol_with(&path, &solution(), MwsolStorage::F32).unwrap();
+        write_fixture(&path, &solution(), MwsolStorage::F32).unwrap();
         let header = peek_header(&path).unwrap();
         let mut entry = read_index_entry(&path, header, 0);
         entry.offset = 1;
@@ -2548,51 +2273,121 @@ mod tests {
     }
 
     #[test]
-    fn version_one_is_explicitly_unsupported() {
+    fn unknown_solution_versions_are_explicitly_unsupported() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("v1.mwsol");
-        let mut bytes = vec![0u8; MWSOL_HEADER_LEN];
-        bytes[..8].copy_from_slice(MAGIC);
-        bytes[8..10].copy_from_slice(&1u16.to_le_bytes());
-        std::fs::write(&path, bytes).unwrap();
-        assert!(matches!(
-            MwSolReader::open(&path),
-            Err(MwSolError::BadVersion {
-                found: 1,
-                min: MWSOL_MIN_FORMAT_VERSION,
-                max: MWSOL_FORMAT_VERSION,
-            })
-        ));
-    }
-
-    #[test]
-    fn retired_trunk_solution_versions_require_resolving() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("trunk.mwsol");
-        let mut header = [0u8; MWSOL_HEADER_LEN];
-        header[..8].copy_from_slice(MAGIC);
-        for version in [6u16, 7] {
-            header[8..10].copy_from_slice(&version.to_le_bytes());
-            std::fs::write(&path, header).unwrap();
+        let path = directory.path().join("unknown.mwsol");
+        let mut prefix = [0u8; 10];
+        prefix[..8].copy_from_slice(MAGIC);
+        for version in [1u16, 10] {
+            prefix[8..10].copy_from_slice(&version.to_le_bytes());
+            std::fs::write(&path, prefix).unwrap();
             assert!(matches!(
                 MwSolReader::open(&path),
-                Err(MwSolError::RetiredTrunkVersion { found }) if found == version
+                Err(MwSolError::BadVersion { found, .. }) if found == version
             ));
         }
     }
 
     #[test]
-    fn rejects_unsorted_or_unmarked_profiles() {
-        let mut value = solution();
-        value.approximate_profile = false;
-        assert!(matches!(
-            value.validate(),
-            Err(MwSolError::MissingApproximationMarker)
-        ));
+    fn retired_solution_versions_require_resolving() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("trunk.mwsol");
+        let mut prefix = [0u8; 10];
+        prefix[..8].copy_from_slice(MAGIC);
+        for version in [2u16, 5, 6, 7, 8] {
+            prefix[8..10].copy_from_slice(&version.to_le_bytes());
+            std::fs::write(&path, prefix).unwrap();
+            let error = MwSolReader::open(&path).unwrap_err();
+            assert!(matches!(error, MwSolError::RetiredVersion { found } if found == version));
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    ".mwsol version {version} is no longer supported; re-solve from the current configuration"
+                )
+            );
+        }
+    }
 
+    #[test]
+    fn rejects_unsorted_profiles() {
         let mut value = solution();
         value.strategies.swap(0, 1);
-        assert!(matches!(value.validate(), Err(MwSolError::UnsortedIndex)));
+        assert!(matches!(
+            value.validate(&test_trunk_metadata(99)),
+            Err(MwSolError::UnsortedIndex)
+        ));
+    }
+
+    #[test]
+    fn inconsistent_opponent_counts_are_rejected_by_writer_and_reader() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("opponents.mwsol");
+        for duplicate_class in [true, false] {
+            let mut solution = solution();
+            write_fixture(&path, &solution, MwsolStorage::F32).unwrap();
+            let last = solution.strategies.len() - 1;
+            let first_class = solution.strategies[0].key.bucket_path[0];
+            let key = &mut solution.strategies[last].key;
+            key.active_opponents += 1;
+            if duplicate_class {
+                key.bucket_path[0] = first_class;
+            }
+            let key = *key;
+            assert!(
+                matches!(write_fixture(&path, &solution, MwsolStorage::F32), Err(MwSolError::InvalidStrategy(found)) if found == key)
+            );
+
+            let header = peek_header(&path).unwrap();
+            let mut entry = read_index_entry(&path, header, last);
+            entry.key = key;
+            rewrite_index_entry(&path, header, last, entry);
+            assert!(
+                matches!(MwSolReader::open(&path), Err(MwSolError::InvalidStrategy(found)) if found == key)
+            );
+        }
+    }
+
+    #[test]
+    fn public_state_actor_must_index_a_stack() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("actor.mwsol");
+        let mut solution = solution();
+        solution.strategies.clear();
+        write_fixture(&path, &solution, MwsolStorage::F32).unwrap();
+        let state = &mut solution.public_states[0];
+        state.actor = Some(state.remaining_stacks_chips.len() as u8);
+        assert!(matches!(
+            write_fixture(&path, &solution, MwsolStorage::F32),
+            Err(MwSolError::InvalidPublicStates)
+        ));
+
+        rewrite_metadata(&path, &solution, &test_trunk_metadata(99));
+        assert!(matches!(
+            MwSolReader::open(&path),
+            Err(MwSolError::InvalidPublicStates)
+        ));
+    }
+
+    #[test]
+    fn removed_stop_statuses_are_rejected_by_writer_and_reader() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("status.mwsol");
+        let valid = solution();
+        write_fixture(&path, &valid, MwsolStorage::F32).unwrap();
+        let mut solution = valid;
+        for status in ["completed", "sweep-limit", "converged"] {
+            solution.stop_status = status.into();
+            assert!(matches!(
+                write_fixture(&path, &solution, MwsolStorage::F32),
+                Err(MwSolError::InvalidSolutionMetadata)
+            ));
+
+            rewrite_metadata(&path, &solution, &test_trunk_metadata(99));
+            assert!(matches!(
+                MwSolReader::open(&path),
+                Err(MwSolError::InvalidSolutionMetadata)
+            ));
+        }
     }
 
     #[test]
@@ -2610,21 +2405,22 @@ mod tests {
         for strategy in &mut value.strategies {
             strategy.key.history = key;
         }
-        for weight in &mut value.strategy_weights {
-            weight.key.history = key;
-        }
         let expected = vec![MultiwayHistoryAction {
             actor: 2,
             action_index: 1,
             action: "raise-to:2500".into(),
         }];
         assert_eq!(value.resolve_history(key).unwrap(), expected);
-        let metadata = MultiwaySolutionMetadata::from_solution(&value);
-        assert_eq!(metadata.resolve_history(key).unwrap(), expected);
-        value.validate().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("history.mwsol");
+        write_fixture(&file, &value, MwsolStorage::F32).unwrap();
+        let reader = MwSolReader::open(&file).unwrap();
+        assert_eq!(reader.metadata().resolve_history(key).unwrap(), expected);
+        let metadata = test_trunk_metadata(99);
+        value.validate(&metadata).unwrap();
         value.histories[0].action_index = 0;
         assert!(matches!(
-            value.validate(),
+            value.validate(&metadata),
             Err(MwSolError::InvalidHistoryTrie)
         ));
     }
@@ -2648,34 +2444,6 @@ mod tests {
         histories.sort_unstable_by_key(|node| node.key);
         validate_histories(&histories).unwrap();
     }
-    /// Synthesizes a version-2 `.mwsol` file: same layout as production
-    /// writes, but frames are plain postcard-encoded `MultiwayStrategyBlock`s
-    /// (no `FrameBlock` wrapper) and the header declares version 2, exactly
-    /// replicating the pre-i16 on-disk format.
-    fn write_legacy_v2(path: &Path, solution: &MultiwaySolution) -> Result<(), MwSolError> {
-        write_mwsol_frames(path, solution, 2, |block| Ok(postcard::to_allocvec(block)?))
-    }
-
-    fn write_legacy_v3(path: &Path, solution: &MultiwaySolution) -> Result<(), MwSolError> {
-        write_mwsol_frames(path, solution, 3, |block| {
-            Ok(postcard::to_allocvec(&FrameBlock::from_block(
-                block,
-                MwsolStorage::F32,
-            ))?)
-        })
-    }
-
-    #[test]
-    fn i16_storage_is_rejected_by_v4() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("signed.mwsol");
-        assert!(matches!(
-            write_mwsol_with(&path, &solution(), MwsolStorage::I16),
-            Err(MwSolError::UnsupportedStrategyEncoding)
-        ));
-        assert!(!path.exists());
-    }
-
     #[test]
     fn shared_quantizer_matches_the_previous_wire_algorithm() {
         let reference = |probabilities: &[f32], denominator: u64| {
@@ -2713,20 +2481,15 @@ mod tests {
                     .wrapping_add(1);
                 probabilities.push(((random >> 32) as u32 % 10_000 + 1) as f32);
             }
-            for denominator in [
-                MWSOL_I16_DENOMINATOR as u64,
-                u64::from(MWSOL_U16_DENOMINATOR),
-            ] {
-                assert_eq!(
-                    quantize_largest_remainder(&probabilities, denominator),
-                    reference(&probabilities, denominator)
-                );
-            }
+            let denominator = u64::from(MWSOL_U16_DENOMINATOR);
+            assert_eq!(
+                quantize_largest_remainder(&probabilities, denominator),
+                reference(&probabilities, denominator)
+            );
         }
     }
     #[test]
-    fn quantize_i16_sums_exactly_and_stays_non_negative() {
-        assert_eq!(quantize_i16(&[0.5, 0.5]), vec![16_384, 16_383]);
+    fn quantize_u16_sums_exactly_with_stable_ties() {
         assert_eq!(quantize_u16(&[0.5, 0.5]), vec![32_768, 32_767]);
         assert_eq!(quantize_u16(&[1.0 / 3.0; 3]), vec![21_845; 3]);
 
@@ -2742,20 +2505,38 @@ mod tests {
             &[2.0, 1.0, 1.0],
         ];
         for probabilities in cases {
-            let quantized = quantize_i16(probabilities);
+            let quantized = quantize_u16(probabilities);
             assert_eq!(quantized.len(), probabilities.len());
-            assert!(
-                quantized.iter().all(|&q| q >= 0),
-                "negative entry in {quantized:?} for input {probabilities:?}"
-            );
             let sum: i64 = quantized.iter().map(|&q| i64::from(q)).sum();
             assert_eq!(
                 sum,
-                i64::from(i16::MAX),
+                i64::from(u16::MAX),
                 "quantized {quantized:?} for input {probabilities:?} summed to {sum}, expected {}",
-                i16::MAX
+                u16::MAX
             );
         }
+    }
+
+    #[test]
+    fn u16_rows_require_the_exact_integer_denominator() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("unsigned.mwsol");
+        let mut solution = solution();
+        solution.strategies.truncate(1);
+        write_fixture(&path, &solution, MwsolStorage::U16).unwrap();
+        let key = solution.strategies[0].key;
+        let raw = postcard::to_allocvec(&FrameBlock::U16 {
+            key,
+            quantized: vec![32_767, 32_767],
+            action_ev: Vec::<f32>::new(),
+        })
+        .unwrap();
+        rewrite_only_frame(&path, key, &raw);
+
+        let mut reader = MwSolReader::open(&path).unwrap();
+        assert!(
+            matches!(reader.read_strategy_page(0, 1), Err(MwSolError::InvalidStrategy(found)) if found == key)
+        );
     }
 
     #[test]
@@ -2763,10 +2544,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("unsigned.mwsol");
         let expected = solution();
-        write_mwsol_with(&path, &expected, MwsolStorage::U16).unwrap();
+        write_fixture(&path, &expected, MwsolStorage::U16).unwrap();
 
         let reader = MwSolReader::open(&path).unwrap();
-        assert_eq!(reader.format_version(), LEGACY_WRITE_VERSION);
+        assert_eq!(reader.format_version(), MWSOL_FORMAT_VERSION);
         let decoded = decode_via_reader(&path).unwrap();
         for (got, want) in decoded.strategies.iter().zip(&expected.strategies) {
             assert_eq!(got.actions, want.actions);
@@ -2780,40 +2561,5 @@ mod tests {
         }
         let quantized = quantize_u16(&[1.0 / 3.0; 3]);
         assert_eq!(quantized.iter().map(|&q| u64::from(q)).sum::<u64>(), 65_535);
-    }
-
-    #[test]
-    fn legacy_versions_remain_readable_behind_the_migration_gate() {
-        let directory = tempfile::tempdir().unwrap();
-        let v2_path = directory.path().join("v2.mwsol");
-        let v3_path = directory.path().join("v3.mwsol");
-        let current_path = directory.path().join("current.mwsol");
-        let expected = solution();
-
-        write_legacy_v2(&v2_path, &expected).unwrap();
-        write_legacy_v3(&v3_path, &expected).unwrap();
-        write_mwsol_with(&current_path, &expected, MwsolStorage::F32).unwrap();
-
-        let mut v2_reader = MwSolReader::open(&v2_path).unwrap();
-        let mut v3_reader = MwSolReader::open(&v3_path).unwrap();
-        let current_reader = MwSolReader::open(&current_path).unwrap();
-        assert_eq!(v2_reader.format_version(), 2);
-        assert_eq!(v3_reader.format_version(), 3);
-        assert_eq!(current_reader.format_version(), LEGACY_WRITE_VERSION);
-
-        let v2_decoded = decode_via_reader(&v2_path).unwrap();
-        let v3_decoded = decode_via_reader(&v3_path).unwrap();
-        let current_decoded = decode_via_reader(&current_path).unwrap();
-        assert!(v2_decoded.public_states.is_empty());
-        assert!(v2_decoded.strategy_weights.is_empty());
-        assert!(v3_decoded.public_states.is_empty());
-        assert!(v3_decoded.strategy_weights.is_empty());
-        assert_eq!(v2_decoded.strategies, expected.strategies);
-        assert_eq!(v3_decoded.strategies, expected.strategies);
-        assert_eq!(current_decoded, expected);
-
-        let v2_page = v2_reader.read_strategy_page(0, 2).unwrap();
-        let v3_page = v3_reader.read_strategy_page(0, 2).unwrap();
-        assert_eq!(v2_page.strategies, v3_page.strategies);
     }
 }

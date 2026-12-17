@@ -3,14 +3,14 @@
 `solvers`は共通Input `solvers.nlh/v1`からP1（NLH HU Postflop）またはP2（NLH Multiway Preflop）を解く。
 P1は2人が残ったFlop/Turn/Riverのstreet開始、P2は2〜9人のPreflop rootを扱う。
 入力は[共通Input規範](nlh-input-v1.jp.md)、全flagは[CLI reference](cli-reference.jp.md)を参照する。
-P2はtrunkとPostflop leaf modelを用いる近似であり、3人以上の結果にNash/GTO保証は無い。
+P2は、Preflopの木を解き、Flopから先を近似で扱う方式であり、3人以上の結果にNash/GTO保証は無い。
 
 現行versionは`0.2.1`。`solvers --version`（`-V`）は`solvers 0.2.1 (<git-hash>)`、
 P1専用buildでは`solvers 0.2.1 (<git-hash>), heads-up postflop only`と表示する。
 `solversd --version`は`solversd 0.2.1 (<git-hash>)`で、Git情報が無いbuildのhashは`unknown`である。
 0.xでは入力schema `solvers.nlh/v1`を互換性単位とし、`.sol`・checkpointはminor releaseで変更し得る。
-minor releaseで`solvers.nlh/v1`のkeyを削除することがあり、削除したkeyはunknown-key errorになる（移行方法は変更履歴に記す）。
-P1の旧`.sol`と旧buildのcheckpointはconfigを現行形式へ移行して再solveする。特にv0.1.0のconfigには削除済みkeyが含まれるため、[変更履歴](../CHANGELOG.md)に従って移行する。
+minor releaseで`solvers.nlh/v1`のkeyを削除することがあり、削除したkeyはunknown-key errorになる。
+非対応の旧solutionやcheckpointは、[変更履歴](../CHANGELOG.md)に従ってconfigを現行形式へ移行し、再solveする。
 
 ## 1. インストールする
 
@@ -207,10 +207,10 @@ solvers validate spot.toml --resources
 実効configは全tableで額のkeyと`spot.line`の額を`Nc`文字列にし、stackが異なる場合は全positionを`[table.stacks]`に書く。script本文はそのまま保持する。`--show-effective`・`--write-effective`、`run.toml`、relockの`--print-config`、solution・checkpointに埋め込まれるconfigはこの形式である。再正規化は同じbytesになり、keyとlineの額の丸め警告は繰り返さない。scriptは書いたまま残るため、丸めで変わるscriptのBB sizeは再読込でも警告する。
 実効configのprofileはlock、incentive、frequency、freeze_upstreamの順に出力する。旧版の並びで保存したrunやcheckpointも互換性hashを維持して再開できる。
 ただしv0.2.0のconfigでbet sizeまたはrakeが小数の丸め境界にあった場合、額が1 chip変わり、木の形状も変わるとcheckpointのresumeは`storage backend or lengths mismatch`で失敗するため、そのspotを再solveする。
-P1は木と3種類のstorage bytes（JSON: `f32Bytes`・`i16Bytes`・`i16F32avgBytes`）を見積もる。P2の通常validateは木を歩かず、ruleHitStatusは`not-checked`となる。
-P2旧方式の`--resources`はpublic treeのarena countとrule hit測定を行うため、大きい木では時間が掛かる。`complete`なら未一致ruleの警告を確認する。`incomplete`なら未使用ruleの判定は保留である。
-P2 trunkは`--resources`でもrule hitを測らず`not-checked`のままで、solve/resumeでも未使用ruleを警告しない。
-警告のrule番号は各streetの展開後ruleを1から数える。
+P1は木と3種類のstorage bytes（JSON: `f32Bytes`・`i16Bytes`・`i16F32avgBytes`）を見積もる。
+P2の`--resources`は木の規模とmemoryを見積もる。rule hitは測らないため、`--resources`の有無にかかわらず
+`rule hits: not-checked`と表示する。`solve` / `resume`も個々の未使用ruleを警告しない。
+P1の警告のrule番号は各streetの展開後ruleを1から数える。
 `withinLimit`がfalseならmemoryまたはtreeを見直す。validateの成功はsolve可能なmemoryや品質を保証しない。
 
 lineを段階的に組み立てるときは、卓だけが有効な未完成configでも次の合法手を確認できる。
@@ -272,22 +272,27 @@ P1の`[solver] storage`は`auto`（既定）、`f32`（両arena f32）、`i16`�
 autoはmemory上限（`[run] memory` / `--memory`、未指定なら物理RAMの80%）にf32の必要量が収まればf32、次にi16-f32avgを選ぶ。i16は選ばず、両方超過なら両必要bytesと上限を示しexit 75となる。`validate --resources`は選択結果を表示し、両方超過ならi16-f32avgの必要量と`withinLimit: false`を返す。正規化はautoを維持し、solve表示とrun.toml・checkpoint・`.sol`のconfig / metadataは具体storageを保存する。既存runの明示storageは維持され、resume・照会は現在のmachine memoryで再選択しない。
 
 P1のmemory見積りは`max(storage + checkpoint encoder, storage − regret + 保存作業領域 + 圧縮予算) + 常駐量`。regret bytesはf32で4L、i16・i16-f32avgで2L＋4N。checkpoint encoderはrun threads数に比例するzstdの作業領域、常駐量はprocess・compiled木・rank table・profile slot・thread数分のengine作業領域で、`validate --format json --resources`の`checkpointWorkspaceBytes`・`residentBytes`に出る。solve/resumeは最後のcheckpointを新たに書き、並行peak `S + W + C + E + M`（S=選択storage、W=保存作業領域、C=圧縮予算、E=checkpoint encoder、M=常駐量）が上限以下ならregretを保持してcheckpointと`.sol`を並行生成する。その他は最後のcheckpoint（指定時）→ regret配列とscaleの解放 → `.sol`生成の順とする。全停止理由に適用し、solve開始の見積り式は変わらない。反復中のcheckpointでは解放しない。保存作業領域は保存用packed値block・sref slot・保存対象/street配列、上限付き1 batch分の並列戦略作業領域を含む。戦略blockは合計8,388,608要素以下のsref連続区間ごとにrun threadsで並列生成し、sref順に出力する。上限を超えるnodeは単独batchとし、同時に保持するbatchは1個。全node分は保持しない。NoRiversもfullの保守的な見積りを使う。常駐量とcheckpoint encoderは測定から較正した値で、RSSの上限保証ではない。threadsを減らすと見積りも減る。
-P1とP2 trunkのmemory autoは物理RAMの80%、P2旧方式はarena予算6 GiBである。いずれもRSS全体の厳密な上限ではない。
-P2 trunkの見積りは`[run] threads`と`[solver.leaves] boards`が大きいほど増える。上限を超えるときは、threadsを減らすと収まることがある。
+両製品のmemory autoは物理RAMの80%である。RSS全体の厳密な上限ではない。
+P2の見積りは`[run] threads`と`[solver.leaves] boards`が大きいほど増える。上限を超えるときは、threadsを減らすと収まることがある。
 P2のEHS² tableは初回に構築し、以後はmachine cacheを利用する。
 cache場所は`--cache-dir`または`SOLVERS_CACHE_DIR`で指定する。
 
-P1とP2 trunkはNashConv / 2の目標、P2旧方式は測定deviationの目標を検査する。
-反復・sweep・時間の上限で終わったことは品質目標の達成を意味しない。
+停止目標を指定した場合は、両製品とも`NashConv / 2`を目標と比べる。
+反復・時間の上限で終わったことは品質目標の達成を意味しない。
 保存物はrun.toml、manifest.json、events.jsonl、progress.jsonl、run.jsonと、
 P1のcheckpoint.ckpt / solution.solまたはP2のcheckpoint.mwckpt / solution.mwsolである。
-trunkでは2 passの場合に`pass1.profile.json`も保持する。第一pass中の時間切れ・キャンセルではcheckpointを保存するが`solution.mwsol`は生成しない。`.mwsol`はPreflopのみで、Postflop戦略の累積と3人の値の表は再開用の`.mwckpt`にある。再評価にはrun directoryまたはcheckpointを使う。
+P2は、2つのpassで解いた場合に`pass1.profile.json`も保持する。第一pass中の時間切れ・キャンセルではcheckpointを保存するが`solution.mwsol`は生成しない。`.mwsol`はPreflopのみで、Postflop戦略の累積と3人の値の表は再開用の`.mwckpt`にある。再評価にはrun directoryまたはcheckpointを使う。
 
-3人でFlopへ進むと、既定の`[solver.values] three_way = "solve"`では最後のpassで小さいPostflopの木を解いて値を更新する。第一passでは誰もそれ以上賭けないときの値を使う。従来と同じ値で解くには`three_way = "checkdown"`を指定する。更新間隔と最後に更新するiterationは`[solver.values.solve]`で調整する。木が大きいと`validate`と`solve`は解く前に拒否するため、`[tree] script`に `flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }` のようなruleを置く。値の出し方の違う解は比較できない。
+3人でFlopへ進むと、既定の`[solver.values] three_way = "solve"`では最終passで3人のPostflopの木を解いて値を更新する。第一passでは誰もそれ以上賭けないときの値を使う。従来と同じ値で解くには`three_way = "checkdown"`を指定する。更新間隔と最後に更新するiterationは`[solver.values.solve]`で調整する。木が大きいと`validate`と`solve`は解く前に拒否するため、`[tree] script`に `flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }` のようなruleを置く。値の出し方の違う解は比較できない。
 
-P2 trunkは`[solver] kind = "trunk"`（省略時も同じ）を使う。`[solver.stop] target = "0.05bb"`のように任意で目標を指定でき、ICMは`%prizes`を使う。目標未指定でも`max_iterations`や`max_time`で終了するが、予算終了は収束を意味しない。`leaf_groups = "own"`では第一pass（既定1000回、target判定なし）と第二pass（`max_iterations`、既定6000回）が実行され、報告iterationは合計となる。`max_time`は両passと再開を通した累積予算である。progressでは第一pass最終行と第二passの均一profileの初期評価が同じiterationになるため、`phase`と`phase_iteration`で区別する。T2/T3とEHS²の初回cache構築に時間とdisk容量が必要である。
-P2 trunkは、chip EVでもICMでも、foldした席のcardによるbunchingを既定でモデルに入れる（`[solver] bunching = true`）。foldした席が持っていそうなcardを見積もり、その後の席の手と、2人のall-in showdownで来るboardを動かす近似である。ICMでは、foldした席の賞金価値の重みにも入れる。Postflop（L1 leaf）で配るboardは動かさない。chip EVでは1 iterationが長くなり、実験では100bb 6人cashの木で約2%、20bb 6人の木で約3割、Postflopを見ない20bbの木で約9割だった。ICMでは、Postflopを見ない6人の決勝卓の木で、1 iterationの時間は変わらなかった。`bunching = false`で従来のmodelに戻せる。`bunching`のkeyを持たないcheckpoint（chip EVはこの設定を入れる前のもの）はresumeも再評価もできないので、現行configから解き直す。初回は、手が重ならない配りのT3とT2のboard rank表もcacheに作る。
-推奨設定の研究測定は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境・木・設定で変わる。`validate`とmemory上限を確認し、十分な空き領域を用意する。詳細は[P2規範](mw-preflop.jp.md)。
+P2は`[solver] kind = "trunk"`だけを受け付ける（省略時も同じ）。`[solver.stop] target = "0.05bb"`のように任意で目標を指定でき、ICMは`%prizes`を使う。目標未指定でも`max_iterations`や`max_time`で終了するが、予算終了は収束を意味しない。2人でFlopに進んで賭ける先を一緒に学習する木で、`leaf_groups = "own"`（既定）のときは、第一pass（既定1000回、target判定なし）と最終pass（`max_iterations`、既定6000回）が実行され、報告iterationは合計となる。そうした先のない木と`leaf_groups = "none"`では、passは1つである。`max_time`は両passと再開を通した累積予算である。progressでは第一pass最終行と最終passの均一profileの初期評価が同じiterationになるため、`phase`と`phase_iteration`で区別する。T2/T3とEHS²の初回cache構築に時間とdisk容量が必要である。
+P2はchip EVでもICMでも、foldした席のcardによるbunchingを既定で入れる（`[solver] bunching = true`）。
+後の席の手や、2人でall-inしたときに来るboardを調整する近似である。ICMでは、foldした席の賞金価値の重みにも使う。
+2人でFlopに進んだ先のPostflopで配るboardは変えない。`bunching = false`ではこの近似を使わない。
+chip EVでは1 iterationが長くなり、実験では100bb 6人cashの木で約2%、20bb 6人の木で約30%、Postflopを見ない20bbの木で約90%だった。ICMでは、Postflopを見ない6人の決勝卓の木で、1 iterationの時間は変わらなかった。
+bunchingを使う場合は、手が重ならない配りのT3とT2のboard rank表も初回にcacheへ作る。
+推奨設定の研究測定（3人は`checkdown`）は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境・木・設定で変わる。
+`validate --resources`で木とmemoryの見積りを確認し、cache用の空き領域を用意する。詳細は[P2規範](mw-preflop.jp.md)。
 heads-up postflopの停止理由はmanifestの`completion`に記録され、statusやruns lsで確認できる。目標達成、反復上限、時間上限、キャンセルはそれぞれ`target-reached`、`max-iterations`、`time-limit`、`cancelled`である。目標または反復上限への到達とキャンセルが同時なら到達を優先する。
 `run.lock`は排他OS lock用の共通fileであり、artifactではない。process終了・crashでlockは自動解放され、fileが残っていても妨げにならない。
 P1の`[solver] cfr_precision`は`"f32"`（既定）または`"f64"`（旧版とbit一致）。CFR終端とcurrent strategyだけに作用し、評価・平均戦略・保存EVはf64を使う。
@@ -413,12 +418,12 @@ solveのCtrl-Cは境界で停止し、checkpointを保存する（P1で`final_ch
 同じdirectoryへのresumeは累積進捗を引き継ぐ。max_timeも再開前を含む累積時間である。
 実行中の同じdirectoryへのresumeはexit 1で拒否され、directoryとmanifestのpidが表示される。止まるまで待つか、`--out`で別directoryへforkする。forkは実行中sourceを書き換えない。
 events/progressは改行の無い不完全な末尾だけをreaderが無視し、再開writerがその末尾だけを切り捨てて追記する。statusのeventsOffsetも最後の完全recordまでである。P1の評価履歴では改行済みの不正JSONがあると履歴無しへ戻る。
-P1ではrun設定とmeta以外を変更できない。P2では必要に応じて
-`--max-sweeps`・`--stop-target`・`--evaluation-samples`・`--evaluation-cadence`を上書きする。
+P1ではrun設定とmeta以外を変更できない。P2では`--max-iterations`で最終passの反復上限、
+`--stop-target`で停止目標を上書きできる。停止目標には`0.05bb`や`0.01%prizes`のように単位を付ける。
 裸の自己完結checkpointからの再開には`--out`で新directoryを指定できる。
 
 旧runのstatus・watch・runs lsも利用でき、JSONのconfigSchema / gameKindは記録値のままである。
-旧runのresumable表示はcheckpointの存在を示すだけで、現行CLIでは再開できない。
+旧runの`resumable`表示はcheckpointの互換性を保証しない。
 P1の`.sol`はversion 7〜9を受理し、version 1〜6は拒否する。旧solutionと旧buildのcheckpointは現行configから再solveする。
 
 ## 6. 結果を読む
@@ -427,7 +432,6 @@ P1の`.sol`はversion 7〜9を受理し、version 1〜6は拒否する。旧solu
 solvers export runs/my-spot/solution.sol summary
 solvers export runs/my-spot/solution.sol ev --node all --format csv --output ev.csv
 solvers export runs/my-spot/solution.sol strategy --node root --node x --format csv
-solvers export runs/preflop/solution.mwsol strategy --format csv --output strategy.csv
 ```
 
 summary、tree、actions、strategy、range、evをJSON/CSVで読む。`--node`はP1・P2とも繰り返せ、1回の読込みで複数nodeの行を指定順に出す。
@@ -438,7 +442,7 @@ P1の`.sol`はsolveした木を保存するため、読込みで木を再構築�
 P1は開始rangeでweightが正、かつ開始boardと矛盾しないhandだけを計算・保存する。weight 0のhandは出力しない。
 P1のcash EVはspot開始potを基準としたBB、ICM EVは賞金単位である。
 P2のcash utilityはhand開始stackからのBB増減であり、P1の基準とは異なる。
-field・単位・未保存値は[P1規範](hu-postflop.jp.md)・[P2暫定規範](mw-preflop.jp.md)を参照する。
+field・単位・未保存値は[P1規範](hu-postflop.jp.md)・[P2規範](mw-preflop.jp.md)を参照する。
 
 ### P1 viewerとboard比較
 
@@ -458,10 +462,16 @@ reportはlineに合うboardを指定し、board別root集計をCSVにする。
 
 ### 保存した解を見る
 
-P2の保存解は`solvers browse`で対話的に見る。stdinのpipeも使える。
+[3max_smoke.toml](../examples/mw-preflop/3max_smoke.toml)を解き、P2の保存解を`solvers browse`で対話的に見る。
+初回はtableの準備に時間が掛かる。stdinのpipeも使える。
+
+```sh
+solvers validate examples/mw-preflop/3max_smoke.toml --resources
+solvers solve examples/mw-preflop/3max_smoke.toml --out runs/preflop
+```
 
 ```text
-$ solvers browse runs/my-spot/solution.mwsol --color never
+$ solvers browse runs/preflop/solution.mwsol --color never
 browse> show
 browse> strat
 browse> go 1
@@ -473,11 +483,11 @@ browse> quit
 ```
 
 `grid 0`はaction 0の確率、`combos AKs`はclass単位のmix、`range 0`はseat 0の到達rangeを表示する。
-actionは`export`と同じ表記（`fold`、`call`、`raise to 2.5`）で、`go raise to 2.5`や`go 2`のように選ぶ。
+`.mwsol`を開いたときは、`ev`が保存済みの最終評価に続けて手番の席のnodeの値（class別）を、`ev 0`がaction 0の値を表示し、`combos AKs`はaction別の値も並べる。
+actionは`export`と同じ表記で、例のrootでは`go raise to 2`または`go 2`でraiseを選べる。
 `--node c`のように`path`が出すhistoryで同じnodeから開始できる。13×13はA〜2、suitedが対角の上である。
-実験用trunkの`p2-class-profile` version 1 JSONも内容判別で開ける。
-`solvers browse profile.json --config examples/bench/hu_pushfold_10bb.toml --color never`のように
-対応する設定を指定するとtrunk treeとのdecision数・path・actor・actionを検証し、設定のposition・開始rangeと各nodeのpot・残stack（BB）を表示する。
+実験用の`p2-class-profile` version 1 JSONも内容判別で開ける。
+`--config`で対応する設定を指定すると、設定から作ったPreflopの木とのdecision数・path・actor・actionを検証し、設定のposition・開始rangeと各nodeのpot・残stack（BB）を表示する。
 位置が分かる場合は`range BTN`のように指定できる。`strat`はpathとactorの1行headerに続けてgridを表示する。
 設定なしでは開始rangeをfullと仮定し、position・pot・stack・EVはnot availableである。
 設定ありでもEVはnot availableで、構造の一致だけでは生成元configの同一性は保証しない。`.mwsol`に`--config`を指定すると入力errorになる。詳細は[CLI reference](cli-reference.jp.md#solvers-browse)を参照する。
@@ -486,36 +496,39 @@ actionは`export`と同じ表記（`fold`、`call`、`raise to 2.5`）で、`go 
 
 ```sh
 solvers inspect runs/preflop/solution.mwsol --node root --view strategy
+solvers export runs/preflop/solution.mwsol strategy --format csv --output strategy.csv
+solvers export runs/preflop/solution.mwsol ev --node root --format csv --output ev.csv
+solvers inspect runs/preflop/solution.mwsol --node c --view ev
 solvers evaluate runs/preflop --eval-boards 1024 --seed 1
-solvers compare runs/a/solution.mwsol runs/b/solution.mwsol
+solvers resume runs/preflop --out runs/preflop-more --max-iterations 3
+solvers compare runs/preflop/solution.mwsol runs/preflop-more/solution.mwsol
 ```
-trunkの再評価はrun directoryまたは`.mwckpt`からPostflop平均と3人の値の表を復元し、解き直さない。裸の`.mwsol`は保存済み最終指標を表示し、再評価が必要なoptionにはrun directoryまたはcheckpointを案内して明示errorとなる。seat別`g_i`と`NashConv`は境界の値を固定したPreflop逸脱を表し、全ゲームの品質保証ではない。旧方式の再評価には従来の`--samples` / `--br-traversals`を使う。
+再評価はrun directoryまたは`.mwckpt`からPostflop平均と3人の値の表を復元し、解き直さない。run directoryを渡したときは`solution.mwsol`を読まず、checkpointから再評価する。`.mwsol`を直接指定すると保存済みの最終評価を表示し、再評価optionを付けるとrun directoryまたはcheckpointを案内してerrorとなる。出力の`seats[].seat`は0始まりのseat indexである。seat別`g_i`と`NashConv`は境界の値を固定したPreflop逸脱を表し、全ゲームの品質保証ではない。
 ICMでは、foldした席の賞金価値を自身のcardで結果を条件付けずに計算するため、賞金単位のEVとNashConvには近似誤差が残る。再評価は、解いたときの`bunching`（checkpointに埋め込んだconfig）で行う。
+
+`.mwsol`は、Preflopの各判断nodeについて、手番の席のclass別・action別の値を保存する。`export ev`、`inspect`のstrategy grid、`browse`の`ev`と`combos`で見られる。
+値は、そのclassを持つ手番の席がそのactionを選び、その後は全席が保存された平均戦略に従うときの期待値である。chip EVはBB、ICMは賞金単位で、hand開始時からの増減を表す。nodeの値`ev`は、action別の値を保存確率で平均したものである。action別の値は保存する前の平均戦略で計算し、`ev`は保存した（丸めた）確率で計算するので、丸めの分の差がある。
+平均戦略どうしを当てた評価であり、その後を最善に打つときの値ではない。評価用のboardのsampleや手のまとめ方による誤差は、最終評価と同じだけ含む。
+値が要らなければ`[output] action_ev = false`で計算と保存を省ける。同じiterationまで解けば、戦略と評価指標は変わらない（実効configとそのhashは変わる）。定義は[P2規範](mw-preflop.jp.md)の第7節を参照する。
 
 P2のexportとinspectはroot、履歴token、32桁history key、`/`区切りaction label/indexをnodeに使える。
 額は表示表記、BB、`Nbb`、`Nc`を受け、卓の丸め方式で照合する。exportのfield名とBB単位はP1と共通だが、
 保存されていない値はJSONのnull、CSVの空欄、無い配列は空配列であり、0とは異なる。
 actionsの頻度はclassごとの手番seatの到達weightで加重し、未訪問等で到達量が不明なら頻度も不明である。
-seat/actorは`table.positions`のseat順のposition名（`BTN`、`SB`、`BB`など）で、inspectのactor指定には名前またはseat indexを使える。`combo`は個別comboではなく169 class、weightはclass内全comboの平均per-combo weight（0..1）である。部分指定の個別combo weightは復元できず、後続nodeの到達weightも自席の過去actionだけで条件付けた近似で、他席のactionやcard removalは反映しない。class別EVは保存されない。
-`tree`の`stored`はそのnodeにstrategy blockが1つ以上保存されていることを示す。`summary`の`iterations`はtrunkではiteration、旧方式ではsweep数である。未保存の値はnull（CSVでは空欄）である。
+solveが書く解は、判断nodeごとに全classの行を持つ。開始rangeにないclassは、一様な確率と到達weight 0の行になり、値を持たない。これは学習した戦略ではない。
+seat/actorは`table.positions`のseat順のposition名（`BTN`、`SB`、`BB`など）で、inspectのactor指定には名前またはseat indexを使える。`inspect --view ev`はactor指定を使わず、手番の席の値を返す。`combo`は個別comboではなく169 class、weightはclass内全comboの平均per-combo weight（0..1）である。部分指定の個別combo weightは復元できず、後続nodeの到達weightも自席の過去actionだけで条件付けた近似で、他席のactionやcard removalは反映しない。
+`export ev`は、手番の席のclassの行に`ev`と`action_ev`（action順の配列。CSVでは`|`区切り）を出す。他の席の行と値のない行は、`ev`がnull（CSVでは空欄）、`action_ev`が空である。`tree`の`stored`はそのnodeにstrategy blockが1つ以上保存されていることを示す。`summary`の`iterations`は全passの合計iteration数である。
 P2では`--rest-of-street`を拒否し、`decision`・`lock`・`--resolve-rivers`はP1専用である。
 
-旧方式のevaluateは保存averageを復元し、deviation gainとCI、coverageを再測定する。未訪問columnと量子化前の値は復元できない。小さいgainをexploitability上界やNash保証として読まない。coverageは訪問内訳であり、全branchの学習率ではない。
-compareは通常同一gameを要求する。`--cross-game`でもseat mappingとutility単位は一致が必要である。
+P2のcompareは通常同一gameを要求する。`--cross-game`でもseat mapping・utility単位・値の出し方の一致が必要である。
 P1のsolution同士もcompareでき、木の接続・手番・chance branch、保存node集合、seat別comboリストとutility単位は`--cross-game`でも一致が必要である。
 通常はboard・pot・effective stackと各nodeのaction label（size込み）も一致させる。
 rangeの重みやalgorithmだけの違いは許す。両側で到達可能なhandだけを比較し、除外hand-node数を出す。比較可能なhandが全nodeにない指標はnullとなる。
-旧方式のartifactにはPostflop blockが含まれうる。trunkの`.mwsol` v8はPreflopのみの戦略を保存し、境界の値の出し方も記録する。trunkの`.mwsol` v6・v7は読み込めず、`.mwckpt` v8・v9からは再開できない。現行configから再solveする。
+P2の`.mwsol` v9はPreflopのみの戦略と、手番の席のclass別・action別の値、境界の値の出し方を保存する。再開用は`.mwckpt` v10である。それより古いversionはexit 3で拒否する。現行configから再solveする。
 
 ### P2からP1の入力を作る（derive）
 
-P2でPreflopの平均戦略を保存し、2人が残るlineとFlopの3枚を指定する。
-以下のexampleは旧方式用である。`3max_smoke.toml`の`[solver]`に`kind = "range-vector"`を明示し、追加sweepに旧方式のresume flagを使う。
-
-```sh
-solvers solve examples/mw-preflop/3max_smoke.toml --out runs/derive-preflop
-solvers resume runs/derive-preflop --max-sweeps 64 --evaluation-cadence 65
-```
+上の`runs/preflop`に保存した平均戦略から、2人が残るlineとFlopの3枚を指定してP1の入力を作る。
 
 P1用のbaseは単独で有効なspotでなくてよい。次を`p1-base.toml`へ保存する。
 これはFlopの最初の手番をall-inに限定する小さい動作確認用の木である。
@@ -529,11 +542,11 @@ script = 'flop when unopened { force bet [a] } turn, river { checkdown }'
 max_iterations = 2
 [run]
 threads = 1
-memory = "64MiB"
+memory = "256MiB"
 ```
 
 ```sh
-solvers derive runs/derive-preflop --line "BTN c, BB x" --board "Ks 7h 2d" \
+solvers derive runs/preflop --line "BTN c, BB x" --board "Ks 7h 2d" \
   --base p1-base.toml --out derived-flop.toml
 solvers validate derived-flop.toml
 solvers solve derived-flop.toml --out runs/derived-flop
@@ -716,20 +729,22 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
 |---|---|
 | `NLH001` / 2 | schemaを`solvers.nlh/v1`にした現行例から入力を書き直す |
 | `NLH002` / 2 | 未知key・型・製品に適用されないkeyを確認 |
-| `NLH003` / 2 | 値、range、tree条件・size・最終menuを確認。P2の木の深さ512超過ならtreeを簡素化する。script位置も読む |
+| `NLH003` / 2 | 値、range、tree条件・size・最終menuを確認。script位置も読む |
 | 互換comboの重みが計算精度上0 | OOP/IPの重なりを確認し、極端に小さい互換handの重みを見直す |
 | `NLH004` / 2 | lineの綴り、action順、合法min-raise・callを確認 |
 | `NLH005` / 2 | 開始street・board・残player数が製品の対象か確認 |
 | `removed config family ...` / 3 | 現行configから再solve。旧solution/checkpoint/runは照会・再開できない |
 | 非互換・破損 / 3 | embedded config、fingerprint、artifact version、fileの完全性を確認 |
-| P2旧game fingerprint | scheme v3以前のsolution/checkpoint identityは互換にせず、現行configから再solveする |
-| `trunk checkpoint version ... is no longer supported` / 3 | 現行configから再solveする。trunkの再開にはversion 10のcheckpointが必要 |
-| `trunk .mwsol version ... is no longer supported` / 3 | 現行configから再solveする。trunkの解の読み込みにはversion 8の`.mwsol`が必要 |
-| `L1 state options/source/layout identity mismatch` / 3 | P2 trunkのcheckpointが、現行と異なるL1の設定または決め方で作られている。現行configから再solveする |
+| `range-vector and single-hand were removed` / 2 | `solver.kind`を省くか`"trunk"`とし、[共通Input規範](nlh-input-v1.jp.md)に従って旧keyを省き、現行configから再solveする |
+| `unexpected argument` / 2 | [CLI reference](cli-reference.jp.md#拒否と終了code)に従って削除済みflagを省く |
+| `checkpoint version ... is no longer supported` / 3 | 現行configから再solveする。P2の再開にはversion 10のcheckpointが必要 |
+| `.mwsol version ... is no longer supported` / 3 | 現行configから再solveする。P2の解の読込みにはversion 9の`.mwsol`が必要 |
+| `L1 state options/source/layout identity mismatch` / 3 | P2のcheckpointが、現行と異なる学習の設定、手の組の決め方、またはstateの配置で作られている。現行configから再solveする |
 | 資源上限 / 75 | validate --resourcesで規模を確認し、treeやmemory予算を見直す |
+| `has overflowed its stack`で異常終了（P2） | 1本のlineが長すぎる。P2は木の深さを検査しないため、最小raiseを数千回続けられるようなscriptでは、errorにならずに止まる。`preflop when aggressions >= 4 { remove raise }`のようにraiseの回数を制限する |
 | 協調停止 / 130 | 保存checkpointからresume |
 | その他 / 1 | 使用中runへのresumeなら停止を待つか別directoryへfork。その他はfile path・権限・I/O診断を確認 |
 
-未一致ruleのwarningはerrorではない。P2のnot-checked/incompleteは測定未完了を示す。
+未一致ruleのwarningはerrorではない。P2の`not-checked`はrule hitを測定しないことを示す。
 型付き入力errorの診断に`resource limit`・`memory limit`・`node limit`等が含まれてもexit 2である。実際の資源上限errorだけがexit 75となる。
-P1の一般和設定やP2の暫定方式の品質制限は規範を読み、予算終了と収束を区別する。
+P1の一般和設定とP2の品質上の制約は製品規範を参照し、予算終了と収束を区別する。

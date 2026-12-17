@@ -4,7 +4,7 @@
 
 本書は現行の`solvers`・`solversd`・run directory・HTTPとviewerの境界を記す。
 公開操作は[CLI reference](cli-reference.jp.md)、入力は[共通Input規範](nlh-input-v1.jp.md)、
-計算と保存は[P1規範](hu-postflop.jp.md)・[P2暫定規範](mw-preflop.jp.md)、
+計算と保存は[P1規範](hu-postflop.jp.md)・[P2規範](mw-preflop.jp.md)、
 crateの構造は[architecture.md](architecture.md)を参照する。
 作業状態は[Linear](status.jp.md)、移行手順は[再構築計画](plans/two-product-restructure.jp.md)に置く。
 
@@ -34,13 +34,13 @@ hu-postflop / mw-preflop       runfiles
 ```
 
 CLIのnormal workspace依存は`spot`・`hu-postflop`・`runfiles`と、`p2` featureで有効になる`mw-preflop`である。
-`spot`が共通InputとSpot IRを、製品がgame/session・資源判定・solve/resume・成果物とtyped queryを持つ。
+`spot`が共通InputとSpot IRを、製品がgame・資源判定・solve/resume・成果物とtyped queryを持つ。
 P1のpayoff builderは`hu_postflop::input::NlhPayoff`であり、共通のrake/ICMは`economics`にある。
-P2のsession・abstraction・停止評価は`mw_preflop::{prepare,session,run,views}`にある。
+P2は`mw_preflop::prepare`で入力をlowerし、`trunk_run`で資源判定・solve/resume・評価を行い、`views`で保存解を照会する。
 
 製品APIはcancel flagを明示的に受け取り、typed observationとdiagnosticをcallbackへ渡す。
 cacheを使うP2のAPIはcache rootも受け取る。CLIは場所を選び、進捗を保存し、eventとexit codeを写す。
-checkpoint・solution・評価cacheの入出力は製品が所有する。CLIはrun directoryを作成/採用し、
+checkpointとsolutionの入出力は製品が所有する。CLIはrun directoryを作成/採用し、
 `run.toml`・manifest・events・progress・`run.json`のlifecycleとJSON/CSV/人向け表示を担う。
 
 `protocol`はHTTP DTOと`runfiles`の型を使う。`daemon`のworkspace依存は`runfiles`と`protocol`だけである。
@@ -220,7 +220,8 @@ wire name と optional field を変更するときは `runfiles` / `protocol` �
 {"seq":3,"unixMs":0,"level":"info","kind":"stop","reason":"target-reached"}
 ```
 
-1 行 1 JSON、追記のみ、`seq` は 0 から単調増加する。resume は既存 event の続きへ書く。
+1 行 1 JSON、追記のみ、`seq` は 0 から単調増加する。P2のcheckpoint eventの`sweeps`には保存iteration数を入れる。
+resume は既存 event の続きへ書く。
 reader は byte offset を保持し、未完了の最終行を次回へ残す。
 statusの`eventsOffset`も最後の改行までの完全record境界を返す。events/progressの再開writerは最後の改行以降の不完全なsuffixだけをtruncateして追記し、完全行を保持する。readerは不完全な最終行だけを無視する。P1の評価履歴では改行済みの不正JSONは履歴全体を従来どおりfail-closedとする。
 
@@ -273,13 +274,13 @@ P1の製品APIがsolveと共通の木/indexを構築し、exportと同じselecto
 artifact の名前は run directory 契約の allow-list に限る。任意の directory listing を
 file share として公開しない。solution view は `solution.sol` があればP1、それ以外では
 `solution.mwsol` があればP2をCLI `export`へ渡し、どちらも無ければ`unavailable`を返す。
-`format=csv`でCSVを選べる（既定JSON）。P1のみ`node=SELECTOR`を繰り返せ、percent encodingと
+`format=csv`でCSVを選べる（既定JSON）。両製品とも`node=SELECTOR`を繰り返せ、percent encodingと
 `+`をspaceへ復号して指定順で`--node`へ渡す。P1のみ`resolve=rivers`で`--resolve-rivers`を付け、
 no-riversで未保存のRiverを1 requestごとのCLI processで再solveする（request間のcacheは持たない）。
 Riverのprofileと固定祖先はsolutionに含まれる制約で再現し、frequencyには元runの最終λを固定する。基準solutionへのアクセスは不要で、返す値は再計算値である。
 P1のみの`decision` viewは`actions`・`strategy`・`ev`を1つのJSON objectで返し、再solveを1回に抑える。
 P1のみ`restOfStreet=true`で`--rest-of-street`を付け、各nodeの後にそのstreetの残りのaction nodeを返す。
-P2への`node`・`restOfStreet`・`resolve`・`decision`指定、`rivers`以外の`resolve`値、`true` / `false`以外の
+P2への`restOfStreet=true`・`resolve`・`decision`指定、`rivers`以外の`resolve`値、`true` / `false`以外の
 `restOfStreet`値と不正selectorは
 HTTP 400 `invalid-request`、その他のexport失敗は`internal`である。追加契約のためprotocol versionは1を保つ。
 event は SSE ではなく `nextOffset` と `terminal` を持つ page として返す。
@@ -398,7 +399,7 @@ TOMLはissueのkey pathを持つheader・keyの行（`tree.script`は文字列�
 
 ## 9. 研究経路と test 基盤の扱い
 
-P2の旧MCCFR方式とtoy testはcurrent-street recall/dense arenaを使う。trunkのL0/L1は別の経路である。旧方式のfull recallの構築・復元は明示errorで拒否する。
+P2の公開計算はtrunkのL0/L1を使う。実験用class-profile JSONはCLIで閲覧できるが、runの再開用stateではない。
 P1は独立の凍結`cfr-ref` oracleと差分試験を持つ。unit testは計算の所有crateに置き、
 CLI integration testは公開入力・run lifecycle・表示を、daemon testはHTTP/process境界を検証する。
 regression pinとtest層は[architecture.md §7](architecture.md#7-正当性検証)を参照する。
