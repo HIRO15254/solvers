@@ -490,6 +490,10 @@ fn solve_checkpoint_and_metrics_smoke() {
         })
         .expect("solver stop event");
     assert_eq!(manifest["completion"].as_str(), Some(reason));
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(run.join("run.json")).unwrap()).unwrap();
+    assert_eq!(result["status"], reason);
+    assert_eq!(done_line_field(&stdout, "status="), reason);
     assert!(matches!(
         reason,
         "target-reached" | "max-iterations" | "time-limit" | "cancelled"
@@ -679,11 +683,11 @@ fn resume_tampered_config_errors() {
     std::fs::write(run.join("run.toml"), tampered).unwrap();
 
     let output = run_solvers(&["resume", run.to_str().unwrap()]);
-    assert!(!output.status.success());
+    assert_eq!(output.status.code(), Some(3));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("hash") && stderr.contains("re-solve"),
-        "expected a hash-mismatch message with migration guidance, got: {stderr}"
+        stderr.contains("run.toml at table.stack") && stderr.contains("re-solve"),
+        "expected the changed key and migration guidance, got: {stderr}"
     );
 }
 
@@ -1754,6 +1758,9 @@ fn a_canceled_heads_up_solve_closes_as_canceled_and_resumes() {
         serde_json::from_str(&std::fs::read_to_string(run.join("manifest.json")).unwrap()).unwrap();
     assert_eq!(manifest["state"], "canceled");
     assert_eq!(manifest["completion"], "cancelled");
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(run.join("run.json")).unwrap()).unwrap();
+    assert_eq!(result["status"], "cancelled");
 
     let before = last_progress_iteration(&run);
 

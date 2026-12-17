@@ -1,6 +1,6 @@
 //! P2 common-input adapter. Game/session construction stays typed.
 use super::SCHEMA;
-use anyhow::{Result, bail};
+use anyhow::Result;
 use serde_json::json;
 use std::path::Path;
 
@@ -152,38 +152,15 @@ pub(crate) fn resume(
     interval: Option<&str>,
 ) -> Result<()> {
     let raw = super::p1::overrides(raw, threads, memory, max_time, interval)?;
-    let mut doc: toml_edit::DocumentMut = raw.parse()?;
-    if !doc.contains_key("solver") {
-        doc["solver"] = toml_edit::Item::Table(toml_edit::Table::new());
-    }
-    if doc["solver"].as_table_like().is_none() {
-        bail!("NLH002: solver: expected a table");
-    }
-    if doc["solver"].get("stop").is_none() {
-        doc["solver"]["stop"] = toml_edit::Item::Table(toml_edit::Table::new());
-    }
-    if doc["solver"]["stop"].as_table_like().is_none() {
-        bail!("NLH002: solver.stop: expected a table");
-    }
-    if let Some(value) = max_iterations {
-        doc["solver"]["stop"]["max_iterations"] = toml_edit::value(i64::try_from(value)?);
-    }
-    if let Some(value) = target {
-        doc["solver"]["stop"]["target"] = toml_edit::value(value);
-    }
-    let p = prepare(&doc.to_string(), Path::new("run.toml"))?;
+    let raw = crate::resume::stop_overrides(&raw, max_iterations, target)?;
+    let p = prepare(&raw, Path::new("run.toml"))?;
     let resources = mw_preflop::trunk_run::preflight(&p.lowered)?;
     mw_preflop::trunk_run::check_memory_limit(&resources)?;
     {
         let limit = p.lowered.trunk.stop.max_iterations;
         let (phase, iteration) = mw_preflop::trunk_run::checkpoint_iteration(checkpoint)?;
-        if phase == mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass && limit < iteration {
-            let key = if max_iterations.is_some() {
-                "--max-iterations"
-            } else {
-                "solver.stop.max_iterations"
-            };
-            bail!("NLH003: {key} is below the checkpoint iteration ({iteration})");
+        if phase == mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass {
+            crate::resume::check_iteration_limit(limit, iteration, max_iterations)?;
         }
     }
     let directory = out.unwrap_or_else(|| checkpoint.parent().unwrap_or(Path::new(".")));

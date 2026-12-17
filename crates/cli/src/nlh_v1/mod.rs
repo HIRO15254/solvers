@@ -6,8 +6,8 @@ pub(crate) mod p2;
 use anyhow::{Result, bail};
 use std::path::Path;
 pub const SCHEMA: &str = "solvers.nlh/v1";
-pub use p1::{compatibility_hash, resume};
-pub(crate) use p1::{print_artifact, print_done};
+pub use p1::compatibility_hash;
+pub(crate) use p1::{print_artifact, print_done, resume};
 
 /// Reject artifacts that require a removed input family before rebuilding a game.
 pub fn require_artifact_config(raw: &str) -> Result<()> {

@@ -1135,9 +1135,10 @@ fn economics(
         }
         "tournament" => {
             if raw.rake.is_some() {
-                return Err(value_error(
+                return Err(SpotError::new(
+                    Code::NLH002,
                     "economics.rake",
-                    "tournament economics cannot have rake",
+                    "key applies only to cash economics",
                 ));
             }
             let (field_key, outside) = either_list(

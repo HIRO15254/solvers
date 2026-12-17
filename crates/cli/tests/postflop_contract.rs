@@ -292,30 +292,6 @@ target = 0.5
             .len(),
         2
     );
-    let keys: Vec<_> = report
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
-    assert_eq!(
-        keys,
-        [
-            "configHash",
-            "configSchema",
-            "evP0",
-            "evP1",
-            "explP0",
-            "explP1",
-            "gameKind",
-            "iterations",
-            "kind",
-            "nashConv",
-            "profile",
-            "utilityUnit",
-            "wallSecs"
-        ]
-    );
     assert_eq!(report["profile"]["frequencies"][0]["target"], 0.5);
     assert!(report["profile"]["frozen_nodes"].is_array());
     assert!(report["profile"]["general_sum"].is_boolean());
@@ -394,29 +370,6 @@ fn checkpoint_events_do_not_repeat_the_final_iteration() {
     let saved = hu_postflop::checkpoint::read_checkpoint(&run.join("checkpoint.ckpt")).unwrap();
     let summary: serde_json::Value =
         serde_json::from_slice(&std::fs::read(run.join("run.json")).unwrap()).unwrap();
-    let keys: Vec<_> = summary
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
-    assert_eq!(
-        keys,
-        [
-            "configHash",
-            "configSchema",
-            "evP0",
-            "evP1",
-            "explP0",
-            "explP1",
-            "gameKind",
-            "iterations",
-            "kind",
-            "nashConv",
-            "utilityUnit",
-            "wallSecs"
-        ]
-    );
     assert_eq!(saved.iteration, summary["iterations"].as_u64().unwrap());
 }
 

@@ -834,12 +834,72 @@ fn range_rows(loaded: &LoadedSol) -> Vec<RangeRow> {
     rows
 }
 
+fn economics_difference(left: &spot::Economics, right: &spot::Economics) -> Option<&'static str> {
+    use economics::UtilityConfig::TournamentIcm;
+
+    if let (
+        TournamentIcm {
+            payouts: a_payouts,
+            outside_field: a_field,
+        },
+        TournamentIcm {
+            payouts: b_payouts,
+            outside_field: b_field,
+        },
+    ) = (&left.utility, &right.utility)
+    {
+        if a_payouts != b_payouts {
+            return Some("economics.payouts");
+        }
+        if !a_field
+            .iter()
+            .map(|player| player.stack_chips)
+            .eq(b_field.iter().map(|player| player.stack_chips))
+        {
+            return Some("economics.outside_field");
+        }
+    }
+
+    use economics::RakeConfig::{Generic, None as NoRake};
+    match (&left.rake, &right.rake) {
+        (NoRake, NoRake) => None,
+        (NoRake, Generic { .. }) | (Generic { .. }, NoRake) => Some("economics.rake"),
+        (
+            Generic {
+                rate: a_rate,
+                cap_chips: a_cap,
+                when: a_when,
+                allocation: a_allocation,
+                rounding: a_rounding,
+                rounding_unit: a_unit,
+            },
+            Generic {
+                rate: b_rate,
+                cap_chips: b_cap,
+                when: b_when,
+                allocation: b_allocation,
+                rounding: b_rounding,
+                rounding_unit: b_unit,
+            },
+        ) => [
+            ("economics.rake.rate", a_rate != b_rate),
+            ("economics.rake.cap", a_cap != b_cap),
+            ("economics.rake.when", a_when != b_when),
+            ("economics.rake.allocation", a_allocation != b_allocation),
+            ("economics.rake.rounding", a_rounding != b_rounding),
+            ("economics.rake.rounding_unit", a_unit != b_unit),
+        ]
+        .into_iter()
+        .find_map(|(key, differs)| differs.then_some(key)),
+    }
+}
+
 /// Compares two postflop artifacts node by node.
 ///
 /// Both store the tree they were solved on, so the same tree shape means
 /// corresponding `sref`s — the only basis on which strategies and values
-/// can be lined up. Artifacts of the same shape but a different spot are
-/// refused unless the caller says otherwise with `--cross-game`.
+/// can be lined up. Artifacts of the same shape but with different spot
+/// settings or economics are refused unless the caller uses `--cross-game`.
 pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<ComparisonReport> {
     let left = load_sol(left_path, 0, None)?;
     let right = crate::artifact::load_sol_sharing(right_path, &left)?;
@@ -927,6 +987,9 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
             if differs {
                 bail!("artifacts have different {name}; pass --cross-game to compare them anyway");
             }
+        }
+        if let Some(key) = economics_difference(&left.nlh.0.economics, &right.nlh.0.economics) {
+            bail!("artifacts have different {key}; pass --cross-game to compare them anyway");
         }
         // Hand supports and topology must match even for cross-game comparisons.
         for id in 0..left.game.tree.nodes.len() as NodeId {

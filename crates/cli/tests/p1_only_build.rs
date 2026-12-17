@@ -166,7 +166,7 @@ fn help_surfaces_only_supported_commands_and_options() {
     assert!(resume.contains(".ckpt"), "{resume}");
     assert!(!resume.contains(".mwckpt"), "{resume}");
     for flag in ["--max-iterations", "--stop-target"] {
-        assert!(!resume.contains(flag), "{resume}");
+        assert!(resume.contains(flag), "{resume}");
     }
     let inspect = String::from_utf8(cli(&["inspect", "--help"]).stdout).unwrap();
     for flag in ["--node", "--view", "--actor", "--seed", "--eval-boards"] {

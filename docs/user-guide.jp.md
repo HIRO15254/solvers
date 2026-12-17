@@ -295,7 +295,7 @@ chip EVでは1 iterationが長くなり、実験では100bb 6人cashの木で約
 bunchingを使う場合は、手が重ならない配りのT3とT2のboard rank表も初回にcacheへ作る。
 推奨設定の研究測定（3人は`checkdown`）は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境・木・設定で変わる。
 `validate --resources`で木とmemoryの見積りを確認し、cache用の空き領域を用意する。詳細は[P2規範](mw-preflop.jp.md)。
-両製品とも、停止理由はmanifestの`completion`に記録され、statusやruns lsで確認できる。
+両製品とも、停止理由は`run.json`の`status`と終了時の`done:`行に出る。manifestの`completion`にも記録され、statusやruns lsで確認できる。
 目標達成、反復上限、時間上限、キャンセルはそれぞれ`target-reached`、`max-iterations`、`time-limit`、`cancelled`である。
 目標または反復上限への到達とキャンセルが同時なら、両製品とも到達を優先する。P2では、キャンセルと時間上限が同時ならキャンセルを優先する。
 `run.lock`は排他OS lock用の共通fileであり、artifactではない。process終了・crashでlockは自動解放され、fileが残っていても妨げにならない。
@@ -426,10 +426,12 @@ P2は評価前にcheckpointを保存する。すでに評価中なら、その�
 同じdirectoryへのresumeは累積進捗を引き継ぐ。max_timeも再開前を含む累積時間である。
 実行中の同じdirectoryへのresumeはexit 1で拒否され、directoryとmanifestのpidが表示される。止まるまで待つか、`--out`で別directoryへforkする。forkは実行中sourceを書き換えない。
 events/progressは改行の無い不完全な末尾だけをreaderが無視し、再開writerがその末尾だけを切り捨てて追記する。statusのeventsOffsetも最後の完全recordまでである。P1の評価履歴では改行済みの不正JSONがあると履歴無しへ戻る。
-P1ではrun設定とmeta以外を変更できない。P2でも、`run.toml`で変えてよいのは`[run]`、`[meta]`、`solver.stop.max_iterations`、`solver.stop.target`だけである。ほかのkeyを書き換えた`run.toml`では、違うkeyを示してexit 3で断る。
+両製品とも、`--max-iterations`で累積反復上限を、`--stop-target`で停止目標を上書きできる。
+P2の反復上限は最終passに適用する。停止目標の単位は[共通の停止目標](nlh-input-v1.jp.md#共通の停止目標)を参照する。
+`run.toml`では`[run]`、`[meta]`、`solver.stop.max_iterations`、`solver.stop.target`を変更できる。P1では`solver.cfr_precision`も変更できる。
+checkpointの設定より`run.toml`が優先され、flagはさらに優先される。ほかの変更は違うkeyを示してexit 3で断る。
+反復上限は保存済みの反復数より低くできない。P1の`hs-dcfr`、頻度目標、`freeze_upstream`には[再開時の制限](cli-reference.jp.md#solvers-resume)がある。制限のある設定を変えるには、最初から解く。
 P2は、定期のcheckpointの保存に失敗しても、警告を出して解き続け、次の間隔でもう一度保存する。最後の保存に失敗したときは、`solution.mwsol`を書いたうえでrunを失敗にする。
-P2では`--max-iterations`で最終passの反復上限、
-`--stop-target`で停止目標を上書きできる。単位は[共通の停止目標](nlh-input-v1.jp.md#共通の停止目標)と同じである。
 裸の自己完結checkpointからの再開には`--out`で新directoryを指定できる。
 
 旧runのstatus・watch・runs lsも利用でき、JSONのconfigSchema / gameKindは記録値のままである。
@@ -534,7 +536,8 @@ P2では`--rest-of-street`を拒否し、`decision`・`lock`・`--resolve-rivers
 
 P2のcompareは通常同一gameを要求する。`--cross-game`でもseat mapping・utility単位・値の出し方の一致が必要である。
 P1のsolution同士もcompareでき、木の接続・手番・chance branch、保存node集合、seat別comboリストとutility単位は`--cross-game`でも一致が必要である。
-通常はboard・pot・effective stackと各nodeのaction label（size込み）も一致させる。
+通常はboard・pot・effective stack、各nodeのaction label（size込み）、実効`[economics]`も一致させる。
+賞金やrakeなどの経済条件が異なる解を比較するには`--cross-game`を指定する。
 rangeの重みやalgorithmだけの違いは許す。両側で到達可能なhandだけを比較し、除外hand-node数を出す。比較可能なhandが全nodeにない指標はnullとなる。
 P2の`.mwsol` v9はPreflopのみの戦略と、手番の席のclass別・action別の値、境界の値の出し方を保存する。再開用は`.mwckpt` v10である。それより古いversionはexit 3で拒否する。現行configから再solveする。
 

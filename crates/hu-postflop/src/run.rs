@@ -905,11 +905,25 @@ fn drive_ready<S: Storage>(
         mode,
     )
     .context("checkpoint metadata preflight")?;
+    let mut new_target = None;
     if let Some(state) = state {
         if state.mode != mode {
             bail!(
                 "checkpoint solve mode differs from this run; restart the solve rather than resuming an old whole-tree freeze checkpoint"
             );
+        }
+        if let Some(target) = p.target
+            && let Some(raw) = &state.config_toml
+        {
+            let config: toml_edit::DocumentMut = raw.parse()?;
+            let saved = config
+                .get("solver")
+                .and_then(|solver| solver.get("stop"))
+                .and_then(|stop| stop.get("target"))
+                .and_then(toml_edit::Item::as_str);
+            if saved != stop.target.as_deref() {
+                new_target = Some(target);
+            }
         }
         let iteration = state.iteration;
         solver
@@ -923,8 +937,24 @@ fn drive_ready<S: Storage>(
     let mut evaluated = None;
     let interval = Duration::try_from_secs_f64(p.document.spot.run.checkpoint_interval_seconds)?;
     let max_time = p.document.spot.run.max_time_seconds;
-    let mut canceled = false;
     let mut reason = StopReason::MaxIterations;
+    if let Some(target) = new_target {
+        // Check the new target even if the checkpoint is at the iteration
+        // limit. Reuse its evaluation if progress already recorded it.
+        let value = match history.last() {
+            Some(&(iteration, value)) if iteration == solver.iteration() => value,
+            _ => {
+                let (ev, expl) = subtree
+                    .as_ref()
+                    .map_or_else(|| solver.evaluate(), |subtree| subtree.evaluate(&solver));
+                evaluated = Some((ev, expl));
+                (expl[Player::P0] + expl[Player::P1]) / 2.0
+            }
+        };
+        if value <= target {
+            reason = StopReason::TargetReached;
+        }
+    }
     let mut next_check = next_evaluation(
         &history,
         p.target,
@@ -932,7 +962,7 @@ fn drive_ready<S: Storage>(
         stop.max_iterations,
         stop.check_every,
     );
-    while solver.iteration() < stop.max_iterations {
+    while reason != StopReason::TargetReached && solver.iteration() < stop.max_iterations {
         if matches!(stop.check_every, CheckEvery::Auto)
             && history.last().is_some_and(|&(t, v)| {
                 t == solver.iteration() && p.target.is_some_and(|target| v <= target)
@@ -946,7 +976,6 @@ fn drive_ready<S: Storage>(
             break;
         }
         if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-            canceled = true;
             reason = StopReason::Cancelled;
             break;
         }
@@ -1049,7 +1078,6 @@ fn drive_ready<S: Storage>(
             cancel.load(std::sync::atomic::Ordering::SeqCst),
             false,
         ) {
-            canceled = stop == StopReason::Cancelled;
             reason = stop;
             break;
         }
@@ -1062,8 +1090,9 @@ fn drive_ready<S: Storage>(
         }
     }
     let elapsed = elapsed_before + start.elapsed();
-    let reason = reason.as_str();
-    observer(Observation::Stop { reason })?;
+    observer(Observation::Stop {
+        reason: reason.as_str(),
+    })?;
     if let Some(base) = &base_cache {
         base.0.store.pin_strategies()?;
     }
@@ -1090,7 +1119,7 @@ fn drive_ready<S: Storage>(
     if let Some(profile) = &summary.profile {
         summary.frequencies.clone_from(&profile.frequencies);
     }
-    summary.canceled = canceled;
+    summary.stop_reason = Some(reason);
     diagnostics(Diagnostic::Done(summary.clone()));
     let final_checkpoint =
         p.document.spot.run.final_checkpoint && saved_iteration != Some(solver.iteration());
@@ -1306,9 +1335,8 @@ pub struct RunSummary {
     pub solve_scope: Option<crate::subtree::SolveScope>,
     /// `freeze_upstream.line` only: the lines this result is conditional on.
     pub lines: Vec<crate::subtree::LineReport>,
-    /// The run stopped on request at a checkpoint boundary, not because it
-    /// reached its budget or its convergence target.
-    pub canceled: bool,
+    /// Read-only queries do not report a run-directory completion reason.
+    pub stop_reason: Option<StopReason>,
 }
 
 #[cfg(test)]
@@ -1329,7 +1357,7 @@ pub(crate) fn summary_from_evaluation<E: TerminalEvaluator, S: Storage>(
 ) -> RunSummary {
     let nash_conv = expl[Player::P0] + expl[Player::P1];
     RunSummary {
-        canceled: false,
+        stop_reason: None,
         iterations: solver.iteration(),
         wall: elapsed,
         ev,
@@ -1505,7 +1533,7 @@ target = 0.5
                 &mut |_| {},
             )
             .unwrap();
-            assert!(!summary.canceled);
+            assert_eq!(summary.stop_reason.map(StopReason::as_str), Some(expected));
             assert_eq!(reason, Some(expected));
         }
     }
@@ -1598,7 +1626,7 @@ target = 0.5
         )
         .unwrap();
         let mut history = Vec::new();
-        let mut diagnostic_canceled = None;
+        let mut diagnostic_stop = None;
         let partial = run(
             request(&p, &cancel, &partial_ckpt, &partial_sol, None, Vec::new()),
             &mut |event| {
@@ -1612,13 +1640,13 @@ target = 0.5
             },
             &mut |event| {
                 if let Diagnostic::Done(summary) = event {
-                    diagnostic_canceled = Some(summary.canceled);
+                    diagnostic_stop = summary.stop_reason;
                 }
             },
         )
         .unwrap();
-        assert!(partial.canceled);
-        assert_eq!(diagnostic_canceled, Some(true));
+        assert_eq!(partial.stop_reason, Some(StopReason::Cancelled));
+        assert_eq!(diagnostic_stop, Some(StopReason::Cancelled));
         cancel.store(false, Ordering::SeqCst);
         let changed = p.effective.replace("target = 0.5", "target = 0.6");
         assert!(crate::prepare::restore(&changed, &partial_ckpt).is_err());

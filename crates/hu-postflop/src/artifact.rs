@@ -1405,7 +1405,7 @@ memory='1GiB'
         let offset = p.payoff.ev_offset();
         let expl = solver.exploitability();
         let summary = RunSummary {
-            canceled: false,
+            stop_reason: None,
             iterations: 8,
             wall: std::time::Duration::ZERO,
             ev: crate::run::subgame_ev(crate::run::solver_ev(&solver), offset),
@@ -1597,7 +1597,7 @@ memory = "1GiB"
         let expl = solver.exploitability();
         let nash_conv = expl[Player::P0] + expl[Player::P1];
         let summary = RunSummary {
-            canceled: false,
+            stop_reason: None,
             iterations: solver.iteration(),
             wall: elapsed,
             ev: crate::run::subgame_ev(crate::run::solver_ev(&solver), ev_offset),

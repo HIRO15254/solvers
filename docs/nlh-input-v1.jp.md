@@ -282,7 +282,8 @@ outside_field = [18, 26]     # 既定[]。この卓にいない残存playerのst
   補完後の全順位が同額なら`NLH003`である。賞金のある順位だけが同額のチケット型サテライトは書ける。
 - outside fieldのstackは丸め後に正でなければならない。
 - 旧版のMonte Carlo指定`samples`・`seed`は廃止した。指定すると未知keyの`NLH002`である。
-- rakeと同時に指定できない。
+- `economics.rake`はcash専用である。tournamentに指定すると`NLH002`になる。
+- `economics.payouts`と`economics.outside_field`はtournament専用である。cashに指定すると`NLH002`になる。
 
 ## 7. `[spot]`
 
@@ -718,6 +719,9 @@ P1は`NashConv / 2`、P2は`NashConv / 席数`が目標以下になった評価�
 一般和でも同じ式で判定するが、零和の収束保証は付けない。
 文字列でなければ`NLH002`である。数値の書き方、値、効用に合わない単位は`NLH003`である。
 `target`を書かなければ、`validate`と`solve` / `resume`で停止目標が無いと警告する。目標なしでも反復・時間の上限で止まる。
+両製品の`resume`では`solver.stop.target`と`solver.stop.max_iterations`を変更できる。
+`run.toml`の指定はcheckpointより優先され、`--stop-target`と`--max-iterations`はさらに優先される。
+P1の`hs-dcfr`、頻度目標、`freeze_upstream`を使うrunには[再開時の制限](cli-reference.jp.md#solvers-resume)がある。
 
 ### P1（HU Postflop）
 
@@ -931,7 +935,7 @@ P2の`[ranges]`は全positionを書く（書かなかったpositionは`"random"`
 | code | 意味 |
 |---|---|
 | `NLH001` | schemaが無い・未知。旧family schemaには移行先（本形式）を案内する |
-| `NLH002` | TOMLの構文・型error、未知key（第9節の削除済みtree keyを含む）、決定した製品に適用されないkey |
+| `NLH002` | TOMLの構文・型error、未知key（第9節の削除済みtree keyを含む）、決定した製品や経済条件の種類に適用されないkey |
 | `NLH003` | 値が範囲外・grid外、range/board/script/size literalの解析error、P2でのboard述語 |
 | `NLH004` | lineの解析error（別表記、`f`の記述を含む）、違法な行動、未知position、street境界やboard枚数との不一致 |
 | `NLH005` | 対象外のspot（第3節）、P1専用配布buildへのP2入力 |
@@ -945,7 +949,7 @@ CLIの型付き入力errorはexit 2であり、利用者由来のdiagnostic text
 | code | 代表例 |
 |---|---|
 | `NLH001` | schema省略、未知schema、旧familyを共通parserへ渡す |
-| `NLH002` | playersがstring、未知`table.foo`、旧単位付きkey`table.stack_bb`、額のkeyにboolean、削除済みtree key（第9節）、P1へP2の`solver.kind`、source/script同時指定 |
+| `NLH002` | playersがstring、未知`table.foo`、旧単位付きkey`table.stack_bb`、額のkeyにboolean、削除済みtree key（第9節）、P1へP2の`solver.kind`、source/script同時指定、tournamentに`economics.rake`、cashに`economics.payouts`や`economics.outside_field` |
 | `NLH003` | `stack = "2.5c"`、`stack = "100BB"`、丸めると0 chipになる`stack`、重複board、全0 range、未知条件変数、`force raise []`で最終menuが空、P2のboard述語 |
 | `NLH004` | `BTN R2.5`、`BTN f`、`r2.50`、call額0で`c`、違法min-raise、lineが空でboard指定 |
 | `NLH005` | lineありboard無し、3人以上のPostflop、行動可能なP1 playerが2人未満、`p2` featureなしでP2入力 |

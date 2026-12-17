@@ -95,8 +95,9 @@ P0はOOP、P1はIPである。ハンド別EVも元のspot開始基準であり�
 到達nodeのpotや投入額を足し戻さない。exploitabilityはbaselineの定数移動で変わらない。
 
 `compare`は木の接続・手番・chance branch、保存node集合・seat別comboリスト・utility単位の一致を常に要求する。
-通常はboard・pot・effective stack、node別action label（size込み）も一致を要求する。
-rangeの重みだけの違いは許す。`--cross-game`は通常のidentity条件を外すが、木・combo・単位の一致は外せない。
+通常はboard・pot・effective stack、node別action label（size込み）、実効`[economics]`も一致を要求する。
+rangeの重みの違いは許す。賞金・rake・卓外のstackなどが異なる解を比較するには`--cross-game`を指定する。
+`--cross-game`でも木・combo・単位の一致は外せない。
 両側で自分と互換な相手の到達weightが正のhandだけを比較し、除外したhand-node数を`excluded_strategy_hands`と`excluded_ev_hands`に出す。比較可能なhandがないnodeは平均から外し、全nodeで無い指標はnullである。
 `export ev`と`decision`のEV行は、自分または互換な相手の到達weightがゼロのhandを省く。
 
@@ -345,7 +346,7 @@ runningのpidが存在しないinterruptedは読み手が同一hostで導出す�
 Windowsはprocess creation timeがrun開始時刻より1秒超遅ければpid再利用としてinterruptedを導出する（access deniedはalive扱い）。
 eventsのcheckpointの`sweeps`はP1ではiteration数である。
 stop reasonは`max-iterations` / `target-reached` / `time-limit` / `cancelled`である。
-manifestの`completion`にも同じ停止理由を記録する。
+`run.json`の`status`、`done:`行の`status=`、manifestの`completion`に同じ停止理由を記録する。
 目標または反復上限に達した同じbatchでキャンセルが要求された場合は、到達した停止理由を優先する。
 時間上限とキャンセルは、batch前は時間上限、batch後はキャンセルを先に判定する。
 eventの追記に失敗した場合は警告を一度表示し、その実行中は同じlogへの追記を停止する。
@@ -367,6 +368,7 @@ progressが無い・読めない場合は履歴無しとしてcheckpoint iterati
 | `configSchema` | `solvers.nlh/v1` |
 | `configHash` | 実効config全文のblake3（hex） |
 | `utilityUnit` | cashは`BB`、ICMは`prizes` |
+| `status` | 停止理由 |
 | `iterations` | 完了した累積iteration数 |
 | `wallSecs` | 累積solve経過秒。木の準備を除く。最後の成果物出力前に計測する |
 | `evP0` / `evP1` | OOP / IPの第3節のEV |
@@ -401,6 +403,12 @@ checkpointは第7節のversion 5、6または8で保存し、backend種別と配
 checkpointのelapsed_secsはsolveの累積時間である。run.jsonの時刻値をprocess全体の壁時計と同一視しない。
 
 ## 7. `.sol`とcheckpoint
+
+`resume`では停止目標と反復上限を変えられる。埋込み設定、`run.toml`、flagの順に後の指定を優先する。
+`run.toml`では`[run]`、`[meta]`、`solver.cfr_precision`も変えられる。ほかの変更はexit 3で断る。
+保存済みの反復数より低い上限は`NLH003`で断る。
+`hs-dcfr`、頻度目標、`freeze_upstream`を使うrunには、学習や計算範囲を変えないための[再開時の制限](cli-reference.jp.md#solvers-resume)がある。
+既定の`dcfr`では、頻度目標がなければ上限は反復ごとの学習に影響しない。停止設定を変えると、最初から解いた場合とは評価や停止の反復数が異なることがある。
 
 `[run] final_checkpoint`はP1のみのbool、既定true（PF9、2026-10-08）。falseでは停止理由によらず終了時のcheckpointとそのeventを省くが、定期checkpointと`.sol`は保存する。再開できるのは最後の定期checkpointの状態までで、途中の保存が無ければ再solveが必要。run directoryの`run.toml`を編集して切り替えられ、互換性hashには影響しない。keyの無い旧runはtrueになる。再開時のprogressはcrash再開と同じ追記方式で、checkpointより後の既存行も残す。
 

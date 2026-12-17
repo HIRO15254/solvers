@@ -1139,6 +1139,11 @@ threads = 1
     assert_eq!(finished["state"], "canceled", "{finished}");
     assert_eq!(finished["resumable"], true, "{finished}");
     assert!(finished["progress"].as_u64().unwrap() < 1_000_000_000);
+    assert_eq!(finished["completion"], "cancelled");
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(daemon.runs.join(run_id).join("run.json")).unwrap())
+            .unwrap();
+    assert_eq!(result["status"], "cancelled");
 }
 
 #[test]

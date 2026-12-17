@@ -470,12 +470,7 @@ pub fn restore(raw: &str, checkpoint_path: &Path) -> Result<ResumeState> {
     if let Some(embedded) = &checkpoint.config_toml {
         require_artifact_config(embedded)?;
     }
-    let expected = compatibility_hash(&historical.effective)?;
-    if checkpoint.config_hash != expected {
-        bail!(
-            "checkpoint config hash does not match run.toml; refusing to resume. Checkpoints written by earlier builds cannot be resumed; re-solve from the config"
-        );
-    }
+    let expected = verify_checkpoint_hash(&checkpoint, &historical.effective)?;
     let embedded = checkpoint
         .config_toml
         .as_deref()
@@ -484,6 +479,32 @@ pub fn restore(raw: &str, checkpoint_path: &Path) -> Result<ResumeState> {
     if compatibility_hash(&embedded.effective)? != expected {
         bail!("checkpoint embedded config hash does not match run.toml");
     }
+    resume_state(checkpoint)
+}
+
+/// Verify the stored hash against the embedded configuration before applying overrides.
+pub fn restore_embedded(
+    checkpoint: crate::checkpoint::CheckpointReader,
+    effective: &str,
+) -> Result<ResumeState> {
+    verify_checkpoint_hash(&checkpoint, effective)?;
+    resume_state(checkpoint)
+}
+
+fn verify_checkpoint_hash(
+    checkpoint: &crate::checkpoint::CheckpointReader,
+    effective: &str,
+) -> Result<[u8; 32]> {
+    let expected = compatibility_hash(effective)?;
+    if checkpoint.config_hash != expected {
+        bail!(
+            "checkpoint config hash does not match run.toml; refusing to resume. Checkpoints written by earlier builds cannot be resumed; re-solve from the config"
+        );
+    }
+    Ok(expected)
+}
+
+fn resume_state(checkpoint: crate::checkpoint::CheckpointReader) -> Result<ResumeState> {
     let elapsed = checkpoint
         .elapsed_secs
         .map(std::time::Duration::try_from_secs_f64)

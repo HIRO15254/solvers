@@ -1,6 +1,6 @@
 //! Phase 4 query acceptance, with exact BB amounts and self-contained artifacts.
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 const RIVER: &str = r#"schema = "solvers.nlh/v1"
@@ -117,16 +117,73 @@ fn inspect_resolves_scaled_action_labels() {
     }
 }
 
+fn solve_for_comparison(dir: &Path, name: &str, config: &str) -> PathBuf {
+    let input = dir.join(format!("{name}.toml"));
+    let run = dir.join(name);
+    std::fs::write(&input, config).unwrap();
+    ok(&["solve", path(&input), "--out", path(&run)], "");
+    run.join("solution.sol")
+}
+
+#[test]
+fn comparison_checks_economics_unless_cross_game() {
+    let temp = tempfile::tempdir().unwrap();
+    let solve = |name: &str, economics: &str| {
+        solve_for_comparison(temp.path(), name, &format!("{RIVER}{economics}"))
+    };
+    let cash = solve("cash", "");
+    let raked = solve("raked", "[economics.rake]\nrate = 0.05\n");
+    let more_rake = solve("more-rake", "[economics.rake]\nrate = 0.1\ncap = 3\n");
+
+    let tournament_config = |payouts: &str, outside: u32| {
+        format!(
+            "[economics]\nkind = 'tournament'\npayouts = {payouts}\noutside_field = [{outside}]\n"
+        )
+    };
+    let tournament = solve("tournament", &tournament_config("[100, 50]", 20));
+    let equivalent = solve(
+        "equivalent",
+        &tournament_config("[100, 50, 0, 0, 0, 0, 0]", 20),
+    );
+    let payouts = solve("payouts", &tournament_config("[100, 40]", 20));
+    let outside = solve("outside", &tournament_config("[100, 50]", 21));
+
+    assert_eq!(
+        ok(&["compare", path(&tournament), path(&equivalent)], ""),
+        ok(&["compare", path(&tournament), path(&tournament)], "")
+    );
+    for (left, right, key) in [
+        (&cash, &raked, "economics.rake"),
+        (&raked, &more_rake, "economics.rake.rate"),
+        (&tournament, &payouts, "economics.payouts"),
+        (&tournament, &outside, "economics.outside_field"),
+    ] {
+        let result = cli(&["compare", path(left), path(right)], "");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(1), "{stderr}");
+        assert!(
+            stderr.contains(&format!("different {key}; pass --cross-game")),
+            "{stderr}"
+        );
+        assert!(result.stdout.is_empty());
+        let crossed = ok(&["compare", path(left), path(right), "--cross-game"], "");
+        let report: serde_json::Value = serde_json::from_str(&crossed).unwrap();
+        assert!(report["max_ev_delta"].as_f64().unwrap() > 0.0, "{crossed}");
+    }
+
+    let result = cli(
+        &["compare", path(&cash), path(&tournament), "--cross-game"],
+        "",
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("different utility units"), "{stderr}");
+}
+
 #[test]
 fn comparison_requires_hand_identity_even_cross_game() {
     let temp = tempfile::tempdir().unwrap();
-    let solve = |name: &str, config: &str| {
-        let input = temp.path().join(format!("{name}.toml"));
-        let run = temp.path().join(name);
-        std::fs::write(&input, config).unwrap();
-        ok(&["solve", path(&input), "--out", path(&run)], "");
-        run.join("solution.sol")
-    };
+    let solve = |name: &str, config: &str| solve_for_comparison(temp.path(), name, config);
     let original = solve("original", RIVER);
     let sizes = solve("sizes", &RIVER.replace("3.3bb", "3.4bb"));
     let support = solve("support", &RIVER.replace("JhJd", "JcJs"));

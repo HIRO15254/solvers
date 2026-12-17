@@ -509,7 +509,7 @@ fn line_run_cannot_be_resumed() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(partial.canceled);
+    assert_eq!(partial.stop_reason, Some(spot::stop::StopReason::Cancelled));
     assert_eq!(partial.lines.len(), 1);
     cancel.store(false, Ordering::SeqCst);
     let state = checkpoint::CheckpointReader::open(&ckpt).unwrap();

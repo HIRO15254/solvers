@@ -62,7 +62,6 @@ pub fn install_signal_handler() -> anyhow::Result<()> {
 }
 
 pub fn error_exit_code(error: &anyhow::Error) -> i32 {
-    #[cfg(feature = "p2")]
     if error.is::<resume::ConfigMismatch>() {
         return 3;
     }
@@ -419,12 +418,10 @@ enum Command {
         /// Override the cumulative solve-time limit.
         #[arg(long)]
         max_time: Option<String>,
-        /// Override the preflop final-pass iteration limit (preflop runs only).
-        #[cfg(feature = "p2")]
+        /// Override the cumulative iteration limit (the final-pass limit for preflop).
         #[arg(long)]
         max_iterations: Option<u64>,
-        /// Override the stop target for preflop runs only (for example, 0.05bb or 0.01%prizes).
-        #[cfg(feature = "p2")]
+        /// Override the stop target (for example, 0.05bb or 0.01%prizes).
         #[arg(long)]
         stop_target: Option<String>,
 
@@ -567,12 +564,12 @@ enum Command {
     Compare {
         left: std::path::PathBuf,
         right: std::path::PathBuf,
-        /// Allow heads-up postflop spot and sized-action differences; topology,
-        /// stored nodes, hand lists and utility units must still match.
+        /// Allow heads-up postflop spot, sized-action and economics differences;
+        /// topology, stored nodes, hand lists and utility units must still match.
         #[cfg_attr(
             feature = "p2",
             arg(
-                long_help = "Allow heads-up postflop spot and sized-action differences; topology, stored nodes, hand lists and utility units must still match. Preflop retains seat/unit checks."
+                long_help = "Allow heads-up postflop spot, sized-action and economics differences; topology, stored nodes, hand lists and utility units must still match. Preflop retains seat/unit checks."
             )
         )]
         #[arg(long)]
@@ -758,9 +755,7 @@ pub fn main_impl() -> Result<()> {
             threads,
             memory,
             max_time,
-            #[cfg(feature = "p2")]
             max_iterations,
-            #[cfg(feature = "p2")]
             stop_target,
             checkpoint_interval,
         } => resume::run(
@@ -769,26 +764,8 @@ pub fn main_impl() -> Result<()> {
             threads,
             memory.as_deref(),
             max_time.as_deref(),
-            {
-                #[cfg(feature = "p2")]
-                {
-                    max_iterations
-                }
-                #[cfg(not(feature = "p2"))]
-                {
-                    None
-                }
-            },
-            {
-                #[cfg(feature = "p2")]
-                {
-                    stop_target.as_deref()
-                }
-                #[cfg(not(feature = "p2"))]
-                {
-                    None
-                }
-            },
+            max_iterations,
+            stop_target.as_deref(),
             checkpoint_interval.as_deref(),
         ),
         #[cfg(feature = "p2")]

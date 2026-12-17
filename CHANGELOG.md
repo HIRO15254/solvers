@@ -60,6 +60,8 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Added
 
+- P1 records the stop reason in `run.json` as `status` and in its `done:` line
+  as `status=`, matching the manifest's `completion`.
 - P2 accepts `N%pot` for cash stop targets. Both products accept `Nprizes`
   for absolute tournament stop targets.
 - `solvers export <solution> summary` reports `utility_unit` (`BB` or
@@ -116,6 +118,18 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Changed
 
+- Tournament configs with `economics.rake` still fail, now with `NLH002`
+  instead of `NLH003`. Cash configs with `economics.payouts` or
+  `economics.outside_field` already use `NLH002`.
+- P1 `compare` now refuses previously accepted pairs with different effective
+  `[economics]`, such as different payouts or rake. Use `--cross-game` for the
+  old behavior. Cash and tournament solutions still cannot be compared.
+- P1 `resume` accepts `--max-iterations`, `--stop-target`, and edits to
+  `solver.stop.max_iterations` and `solver.stop.target` in `run.toml`, with
+  three exceptions:
+  - `hs-dcfr` uses the planned iteration limit for discounting, so the limit cannot change.
+  - Frequency targets update training at evaluations the limit can move, so the limit cannot change.
+  - `freeze_upstream` uses the stop target to choose the solve scope, so the target cannot change.
 - `inspect` fails with an input error (exit 2) when a flag is written that the
   given input does not use, instead of ignoring it: `--iterations` and
   `--target-nash-conv` apply to a P1 config, `--river-iterations` and

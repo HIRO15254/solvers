@@ -70,26 +70,21 @@ pub fn run(
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."))
     };
-    let raw = if run_directory.is_dir() {
-        std::fs::read_to_string(directory.join(runfiles::RUN_CONFIG_FILE))?
-    } else {
-        embedded.to_owned()
-    };
-    drop(payload);
-    crate::nlh_v1::require_artifact_config(&raw)?;
-    if max_iterations.is_some() || stop_target.is_some() {
-        return Err(anyhow!(
-            "NLH003: solver overrides are not accepted for P1 resume; only [run] overrides are allowed"
-        ));
-    }
+    let config = directory.join(runfiles::RUN_CONFIG_FILE);
+    let edited = run_directory
+        .is_dir()
+        .then(|| std::fs::read_to_string(&config))
+        .transpose()?;
     crate::nlh_v1::resume(
-        &raw,
+        payload,
+        edited.as_deref(),
         directory,
-        &checkpoint,
         out,
         threads,
         memory,
         max_time,
+        max_iterations,
+        stop_target,
         checkpoint_interval,
     )
 }
@@ -314,30 +309,79 @@ mod tests {
     }
 }
 
-#[cfg(feature = "p2")]
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Product {
+    Postflop,
+    #[cfg(feature = "p2")]
+    Preflop,
+}
+
+impl Product {
+    fn allowed_keys(self) -> impl Iterator<Item = &'static [&'static str]> {
+        const SHARED: &[&[&str]] = &[
+            &["run"],
+            &["meta"],
+            &["solver", "stop", "max_iterations"],
+            &["solver", "stop", "target"],
+        ];
+        let extra: &[&[&str]] = match self {
+            Self::Postflop => &[&["solver", "cfr_precision"]],
+            #[cfg(feature = "p2")]
+            Self::Preflop => &[],
+        };
+        SHARED.iter().chain(extra).copied()
+    }
+}
+
 #[derive(Debug)]
-pub(crate) struct ConfigMismatch(String);
-#[cfg(feature = "p2")]
+pub(crate) struct ConfigMismatch {
+    key: String,
+    product: Product,
+}
+
 impl std::fmt::Display for ConfigMismatch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "checkpoint config does not match run.toml at {}; refusing to resume. Only [run], [meta], solver.stop.max_iterations and solver.stop.target may change; restore run.toml or re-solve from the config",
-            self.0
-        )
+            "checkpoint config does not match run.toml at {}; refusing to resume. Only ",
+            self.key
+        )?;
+        let mut keys = self.product.allowed_keys().peekable();
+        let mut first = true;
+        while let Some(path) = keys.next() {
+            if !first {
+                f.write_str(if keys.peek().is_some() { ", " } else { " and " })?;
+            }
+            first = false;
+            if let [table] = path {
+                write!(f, "[{table}]")?;
+            } else {
+                f.write_str(&path.join("."))?;
+            }
+        }
+        f.write_str(" may change; restore run.toml or re-solve from the config")
     }
 }
-#[cfg(feature = "p2")]
 impl std::error::Error for ConfigMismatch {}
 
 #[cfg(feature = "p2")]
 fn merge_preflop_config(embedded: &str, edited: &str, path: &Path) -> Result<String> {
-    const KEYS: &[&[&str]] = &[
-        &["run"],
-        &["meta"],
-        &["solver", "stop", "max_iterations"],
-        &["solver", "stop", "target"],
-    ];
+    merge_config(
+        Product::Preflop,
+        embedded,
+        edited,
+        &mw_preflop::prepare::prepare(embedded, path)?.effective,
+        &mw_preflop::prepare::prepare(edited, path)?.effective,
+    )
+}
+
+pub(crate) fn merge_config(
+    product: Product,
+    embedded: &str,
+    edited: &str,
+    embedded_effective: &str,
+    edited_effective: &str,
+) -> Result<String> {
     fn take(value: &mut toml::Value, keys: &[&str]) -> Option<toml::Value> {
         let (last, parents) = keys.split_last()?;
         let mut table = value;
@@ -370,22 +414,18 @@ fn merge_preflop_config(embedded: &str, edited: &str, path: &Path) -> Result<Str
         }
         Some(prefix.to_owned())
     }
-    let mut a: toml::Value = mw_preflop::prepare::prepare(embedded, path)?
-        .effective
-        .parse()?;
-    let mut b: toml::Value = mw_preflop::prepare::prepare(edited, path)?
-        .effective
-        .parse()?;
-    for keys in KEYS {
+    let mut a: toml::Value = embedded_effective.parse()?;
+    let mut b: toml::Value = edited_effective.parse()?;
+    for keys in product.allowed_keys() {
         take(&mut a, keys);
         take(&mut b, keys);
     }
     if let Some(key) = difference(&a, &b, "") {
-        return Err(ConfigMismatch(key).into());
+        return Err(ConfigMismatch { key, product }.into());
     }
     let mut merged: toml::Value = embedded.parse()?;
     let mut edited: toml::Value = edited.parse()?;
-    for keys in KEYS {
+    for keys in product.allowed_keys() {
         take(&mut merged, keys);
         if let Some(value) = take(&mut edited, keys) {
             let (last, parents) = keys.split_last().unwrap();
@@ -401,6 +441,53 @@ fn merge_preflop_config(embedded: &str, edited: &str, path: &Path) -> Result<Str
         }
     }
     Ok(toml::to_string(&merged)?)
+}
+
+pub(crate) fn stop_overrides(
+    raw: &str,
+    max_iterations: Option<u64>,
+    target: Option<&str>,
+) -> Result<String> {
+    let mut doc: toml_edit::DocumentMut = raw.parse()?;
+    if !doc.contains_key("solver") {
+        doc["solver"] = toml_edit::Item::Table(toml_edit::Table::new());
+    }
+    if doc["solver"].as_table_like().is_none() {
+        anyhow::bail!("NLH002: solver: expected a table");
+    }
+    if doc["solver"].get("stop").is_none() {
+        doc["solver"]["stop"] = toml_edit::Item::Table(toml_edit::Table::new());
+    }
+    if doc["solver"]["stop"].as_table_like().is_none() {
+        anyhow::bail!("NLH002: solver.stop: expected a table");
+    }
+    if let Some(value) = max_iterations {
+        doc["solver"]["stop"]["max_iterations"] = toml_edit::value(i64::try_from(value)?);
+    }
+    if let Some(value) = target {
+        doc["solver"]["stop"]["target"] = toml_edit::value(value);
+    }
+    Ok(doc.to_string())
+}
+
+pub(crate) fn iteration_limit_key(max_iterations: Option<u64>) -> &'static str {
+    if max_iterations.is_some() {
+        "--max-iterations"
+    } else {
+        "solver.stop.max_iterations"
+    }
+}
+
+pub(crate) fn check_iteration_limit(
+    limit: u64,
+    iteration: u64,
+    max_iterations: Option<u64>,
+) -> Result<()> {
+    if limit < iteration {
+        let key = iteration_limit_key(max_iterations);
+        anyhow::bail!("NLH003: {key} is below the checkpoint iteration ({iteration})");
+    }
+    Ok(())
 }
 
 #[cfg(all(test, feature = "p2"))]

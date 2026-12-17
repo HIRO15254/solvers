@@ -25,7 +25,7 @@ cargo build --release -p cli -p daemon --no-default-features
 | `line` | 製品のsolveに依存せず、P2卓のline再生も利用可能 |
 | `status` / `watch` / `runs ls` | 製品非依存。P2のrunも監視・一覧可能 |
 
-P1専用buildの`resume`は`--max-iterations`・`--stop-target`を受け付けず、`inspect`はPreflop成果物専用の`--node`・`--view`・`--actor`・`--eval-boards`・`--seed`を受け付けない。`resume --help`は裸の`.ckpt`を案内し、既定buildでは`.mwckpt`も案内する。
+P1専用buildの`inspect`はPreflop成果物専用の`--node`・`--view`・`--actor`・`--eval-boards`・`--seed`を受け付けない。`resume --help`は裸の`.ckpt`を案内し、既定buildでは`.mwckpt`も案内する。
 
 拒否診断はP2（Multiway Preflop）が含まれないことと、`p2` feature付きbuildを使うことを示す。
 daemonはこの`solvers`を子processとして使い、P2のvalidate/solveも同じ拒否となる。
@@ -282,7 +282,7 @@ P1は構築前の見積りでrule hitを確認し、未一致ruleを警告する
 | `manifest.json` | run identity、state、pid、configSchema、gameKind |
 | `run.lock` | process終了まで保持する排他OS lock。artifactには含めない |
 | `events.jsonl` / `progress.jsonl` | 状態・checkpoint等のevent / 評価境界の進捗 |
-| `run.json` | 終了区間のsummary。両製品で`kind`、`gameKind`、`configSchema`を記録する |
+| `run.json` | 終了区間のsummary。両製品で`kind`、`gameKind`、`configSchema`、`status`を記録する |
 | `checkpoint.ckpt` / `solution.sol` | P1の再開state / 閲覧用戦略・値 |
 | `checkpoint.mwckpt` / `solution.mwsol` | P2の再開state / 閲覧用平均profile。第一pass中の時間切れ・キャンセルではsolutionを生成しない |
 | `pass1.profile.json` | P2を2つのpassで解くとき（`leaf_groups = "own"`で、一緒に学習するPostflopの判断がある）の、第一passのprofile |
@@ -290,9 +290,10 @@ P1は構築前の見積りでrule hitを確認し、未一致ruleを警告する
 P2のprogressは`phase`（pass）、`iteration`（両passの合計）、`phase_iteration`（各pass内）、`elapsed_secs`、`nash_conv`と補助指標を記録する。
 第一passの最後と最終passのiteration 0（均一profileの評価）は同じ`iteration`になることがある。`phase`と`phase_iteration`で区別する。
 `run.json`の`evaluation`には席ごとのEV・gainとNashConvを記録する。progressと`run.json`のNashConvは、席数で割る前の値である。
-`run.json`には停止理由、`kind = "mw-preflop"`、`gameKind = "mw-preflop"`、`configSchema = "solvers.nlh/v1"`も記録する。
-`done:`行は`ev_BTN`、`gain_BTN`のようにposition名を使う。
-複数の停止理由が同時に当てはまるときは、`target-reached`、`max-iterations`、`cancelled`、`time-limit`の順に優先する。
+両製品とも停止理由を`run.json`の`status`、`done:`行の`status=`、manifestの`completion`に記録する。
+停止理由は`target-reached`、`max-iterations`、`time-limit`、`cancelled`である。
+P2の`done:`行は`ev_BTN`、`gain_BTN`のようにposition名を使う。
+P2で複数の停止理由が同時に当てはまるときは、`target-reached`、`max-iterations`、`cancelled`、`time-limit`の順に優先する。
 3人のFlopの値を更新すると、最後のpass内のiteration、解いた地点の数、賭けない値へ戻した地点の数、所要秒数を表示し、`events.jsonl`にも記録する。
 P1のprofile付き`run.json`には`profile`を追加する。`summary`は一致node・hand数、
 iso制限とselector内訳、`frozen_nodes`は上流固定node IDの配列、`general_sum`は一般和の有無、
@@ -384,11 +385,21 @@ P1のautoはrun directoryの`progress.jsonl`からcheckpoint iteration以下の�
 | `--out DIR` | 両製品 | 新しい空directoryへfork。未指定なら元directoryを更新 |
 | `--threads` / `--memory` / `--max-time` | 両製品 | run設定の上書き。max_timeは再開前を含む累積予算 |
 | `--checkpoint-interval DUR` | 両製品 | wall-clock checkpoint間隔 |
-| `--max-iterations N` | P2 | `solver.stop.max_iterations`の上書き。最終pass内の累積上限（第一passがある場合は別予算） |
-| `--stop-target X` | P2 | `solver.stop.target`の上書き。cashは`N%pot`か`Nbb`、tournamentは`N%prizes`か`Nprizes` |
+| `--max-iterations N` | 両製品 | `solver.stop.max_iterations`の上書き。累積上限。P2では最終passの上限（第一passは別予算） |
+| `--stop-target X` | 両製品 | `solver.stop.target`の上書き。cashは`N%pot`か`Nbb`、tournamentは`N%prizes`か`Nprizes` |
 
-P1へP2専用overrideを渡すと`NLH003`で拒否する。P1の互換性hashは`[run]`・`[meta]`・`solver.cfr_precision`を除外する。その他の設定変更は互換性が必要である。
-P2にrun directoryを渡すと、そのdirectoryの`run.toml`を読む。`run.toml`で変えてよいのは`[run]`、`[meta]`、`solver.stop.max_iterations`、`solver.stop.target`だけで、この4つは`run.toml`の内容を使い、flagがそれより優先する。ほかのkeyがcheckpoint内のconfigと違うときは、`checkpoint config does not match run.toml at <key>; refusing to resume. …`を表示してexit 3で断り、directoryには何も書かない。`.mwckpt`を直接渡したとき、またはdirectoryに`run.toml`が無いときは、checkpoint内のconfigを使う。`--out`を付けたときは、元のdirectoryの`run.toml`を読み、元の`progress.jsonl`を新しいdirectoryへ写す。上限が保存済みiterationより低いときは、`--max-iterations`または`solver.stop.max_iterations`の名前を示して`NLH003`で断る。
+両製品とも、run directoryの`run.toml`では`[run]`、`[meta]`、`solver.stop.max_iterations`、`solver.stop.target`を変えられる。P1では`solver.cfr_precision`も変えられる。
+checkpointの設定より`run.toml`が優先され、flagはさらに優先される。再開後の`run.toml`には実際に使った値を保存する。
+ほかのkeyがcheckpoint内の設定と異なるときは、`checkpoint config does not match run.toml at <key>; refusing to resume. …`を表示してexit 3で断る。ファイルは書き換えない。
+checkpointを直接渡した場合は埋込み設定を使う。P2ではdirectoryに`run.toml`が無い場合も埋込み設定を使う。
+`--out`で再開する場合は元のdirectoryの`run.toml`を読み、元の`progress.jsonl`を出力先へ写す。
+上限が保存済みの反復数より低い場合は、`--max-iterations`または`solver.stop.max_iterations`を示して`NLH003`（exit 2）で断る。
+P1の再開では、次の変更も`NLH003`（exit 2）で断る。
+
+- `hs-dcfr`の反復上限は、予定上限を学習の割引に使うため変更できない。
+- 頻度目標があるrunの反復上限は、上限で変わる評価の間隔が学習に影響するため変更できない。
+- `freeze_upstream`があるrunの停止目標は、目標の設定で計算範囲を決めたため変更できない。
+
 P2は、checkpointの置き換えに失敗すると、約10秒のあいだ繰り返す。それでも定期の保存または第一passの終わりの保存に失敗したときは、`warning: checkpoint save failed; will retry at the next interval: …`を表示して解き続け、次の間隔でもう一度保存する。最終passの終わりの保存に失敗したときは、`solution.mwsol`と`run.json`を書いたうえで、checkpointのpathを示してrunを失敗にする（[P2規範第5節](mw-preflop.jp.md)）。
 P2のgame fingerprintはchip単位のgame設定を識別するscheme v3である。
 P2のcheckpointの識別情報は、FlopとTurnの手の組を決めるcomboの範囲（そこまでに配られたcardと重ならないcombo。2026-11-28から）を含む。それより前のcheckpointは再開を拒否するので、再solveする。
@@ -607,8 +618,9 @@ solvers compare <LEFT> <RIGHT> [--cross-game]
 
 同じ製品のsolutionの平均profileを比較し、JSONを出す。
 P1は木の接続・手番・chance branch、保存node集合、seat別comboリスト、utility単位の一致を常に要求する。
-通常はboard・pot・effective stack、各nodeのaction label（sizeを含む）も一致させる。rangeの重みの違いは許す。
-`--cross-game`でも木・combo・単位の一致は外せない。最初の不一致をerrorで示す。
+通常はboard・pot・effective stack、各nodeのaction label（sizeを含む）、実効`[economics]`も一致させる。rangeの重みの違いは許す。
+`--cross-game`を指定すると、賞金・rake・卓外のstackなどが異なっても比較できる。
+`--cross-game`でも木・combo・単位の一致は外せない。P1は最初の不一致をerrorで示す（exit 1）。
 両側で自分と互換な相手の到達weightが正のhandだけを比較する。除外したhand-node数は`excluded_strategy_hands`と`excluded_ev_hands`である。
 `mean_strategy_l1` / `max_strategy_l1`は戦略差、`mean_max_ev_delta` / `max_ev_delta`はhand別EV差である。比較可能handのないnodeは平均から外し、全nodeで比較不能なら指標はnullである。
 `ev_oop` / `ev_ip` / `nash_conv`は両runのroot値である。EV差はcashでBB、ICMで賞金単位である。

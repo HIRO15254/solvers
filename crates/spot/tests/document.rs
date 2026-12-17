@@ -356,12 +356,27 @@ invalid!(
     NLH003,
     "economics.kind"
 );
-invalid!(
-    cash_tournament_key,
-    "[economics]\npayouts = [10]",
-    NLH002,
-    "economics.payouts"
-);
+#[test]
+fn economics_keys_report_the_kind_they_apply_to() {
+    for (input, key, kind) in [
+        ("payouts = [10]", "economics.payouts", "tournament"),
+        (
+            "outside_field = [25]",
+            "economics.outside_field",
+            "tournament",
+        ),
+        (
+            "kind = 'tournament'\npayouts = [10]\n[economics.rake]\nrate = 0.1",
+            "economics.rake",
+            "cash",
+        ),
+    ] {
+        let e = error(&format!("{ROOT}[economics]\n{input}"));
+        assert_eq!(e.code, Code::NLH002);
+        assert_eq!(e.key.as_deref(), Some(key));
+        assert_eq!(e.message, format!("key applies only to {kind} economics"));
+    }
+}
 invalid!(
     missing_rake_rate,
     "[economics.rake]\ncap = 1",
@@ -664,12 +679,6 @@ invalid!(
     "[economics.rake]\nrate = 0.05\nrounding = \"floor\"",
     NLH003,
     "economics.rake.rounding"
-);
-invalid!(
-    tournament_rake,
-    "[economics]\nkind = \"tournament\"\npayouts = [1]\n[economics.rake]\nrate = 0.1",
-    NLH003,
-    "economics.rake"
 );
 invalid!(
     tournament_missing_payouts,

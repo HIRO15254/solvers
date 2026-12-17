@@ -7,6 +7,7 @@ use hu_postflop::prepare::{bb, prepare, required_bytes, utility_unit, warnings};
 use hu_postflop::run::{self, RunSummary};
 use hu_postflop::{Player, Street};
 use serde_json::json;
+use spot::stop::StopReason;
 use std::path::Path;
 use std::time::Duration;
 
@@ -266,19 +267,100 @@ pub fn solve(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn resume(
-    raw: &str,
+pub(crate) fn resume(
+    checkpoint: hu_postflop::checkpoint::CheckpointReader,
+    edited: Option<&str>,
     directory: &Path,
-    checkpoint_path: &Path,
     out: Option<&Path>,
     threads: Option<usize>,
     memory: Option<&str>,
     max_time: Option<&str>,
+    max_iterations: Option<u64>,
+    stop_target: Option<&str>,
     interval: Option<&str>,
 ) -> Result<()> {
-    let checkpoint = hu_postflop::prepare::restore(raw, checkpoint_path)?;
+    let path = Path::new(runfiles::RUN_CONFIG_FILE);
+    let embedded = checkpoint
+        .config_toml
+        .as_deref()
+        .expect("checkpoint config checked");
+    let mut historical = prepare(embedded, path)?;
+    let edited = edited.filter(|&text| text != embedded);
+    let historical_limit = historical.settings.solver.stop.max_iterations;
+    let historical_target = historical.settings.solver.stop.target.take();
+    let checkpoint = hu_postflop::prepare::restore_embedded(checkpoint, &historical.effective)?;
+    let merged;
+    let raw = if let Some(edited) = edited {
+        super::require_artifact_config(edited)?;
+        let edited_effective = prepare(edited, path)?.effective;
+        merged = crate::resume::merge_config(
+            crate::resume::Product::Postflop,
+            &historical.effective,
+            edited,
+            &historical.effective,
+            &edited_effective,
+        )?;
+        &merged
+    } else {
+        &historical.effective
+    };
     let raw = overrides(raw, threads, memory, max_time, interval)?;
-    let p = prepare(&raw, Path::new("run.toml"))?;
+    drop(historical);
+    let raw = if max_iterations.is_some() || stop_target.is_some() {
+        crate::resume::stop_overrides(&raw, max_iterations, stop_target)?
+    } else {
+        raw
+    };
+    let p = prepare(&raw, path)?;
+    if p.settings.solver.stop.target != historical_target
+        && p.document
+            .spot
+            .profile
+            .as_ref()
+            .is_some_and(|profile| profile.freeze_upstream.is_some())
+    {
+        let key = if stop_target.is_some() {
+            "--stop-target"
+        } else {
+            "solver.stop.target"
+        };
+        return Err(spot::SpotError::new(
+            spot::Code::NLH003,
+            key,
+            "the stop target chose the solve scope of this freeze_upstream run and cannot change on resume",
+        )
+        .into());
+    }
+    let limit = p.settings.solver.stop.max_iterations;
+    crate::resume::check_iteration_limit(limit, checkpoint.state.iteration, max_iterations)?;
+    if limit != historical_limit {
+        let schedule = run::schedule(&p.settings.solver.algorithm);
+        let reason = if schedule.requires_planned_iters() {
+            Some(format!(
+                "{} uses the planned iteration limit to discount learned state",
+                schedule.name()
+            ))
+        } else if p
+            .document
+            .spot
+            .profile
+            .as_ref()
+            .is_some_and(|profile| !profile.frequencies.is_empty())
+        {
+            Some("frequency targets update training at evaluations that the limit can move".into())
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            let key = crate::resume::iteration_limit_key(max_iterations);
+            return Err(spot::SpotError::new(
+                spot::Code::NLH003,
+                key,
+                format!("cannot change the iteration limit on resume: {reason}; start a new solve"),
+            )
+            .into());
+        }
+    }
     hu_postflop::prepare::check_memory_limit(&p)?;
     let progress = directory.join(runfiles::RUN_PROGRESS_FILE);
     let history = run::read_evaluation_history(&progress, checkpoint.state.iteration);
@@ -332,7 +414,6 @@ fn execute(
         )?
     };
     let mut metrics = None;
-    let mut stop_reason = None;
     let outcome = run::run(
         run::RunRequest {
             prepared: &p,
@@ -377,7 +458,6 @@ fn execute(
                         .info(runfiles::RunEventPayload::Checkpoint { sweeps: iterations });
                 }
                 run::Observation::Stop { reason } => {
-                    stop_reason = Some(reason.to_owned());
                     let _ = recorder.events_mut().info(runfiles::RunEventPayload::Stop {
                         reason: reason.into(),
                     });
@@ -395,9 +475,11 @@ fn execute(
             run::Diagnostic::Artifact(diagnostic) => print_artifact(diagnostic),
         },
     );
-    let outcome = outcome.and_then(|summary| -> Result<Option<String>> {
+    let outcome = outcome.and_then(|summary| -> Result<String> {
+        let status = summary.stop_reason.expect("run stop reason");
         let mut result = json!({
             "kind": "hu-postflop", "gameKind": "hu-postflop", "configSchema": SCHEMA,
+            "status": status.as_str(),
             "configHash": runfiles::config_hash_hex(&hash), "utilityUnit": utility_unit(&p),
             "iterations": summary.iterations, "wallSecs": summary.wall.as_secs_f64(),
             "evP0": summary.ev[Player::P0], "evP1": summary.ev[Player::P1],
@@ -417,13 +499,15 @@ fn execute(
             result["profile"]["lines"] = serde_json::to_value(&summary.lines)?;
         }
         crate::run_dir::write_result(&paths, &result)?;
-        if summary.canceled {
+        if status == StopReason::Cancelled {
             crate::CLI_EXIT_CODE.store(130, std::sync::atomic::Ordering::SeqCst);
         }
-        Ok(stop_reason)
+        Ok(status.as_str().into())
     });
-    let completion = outcome.as_ref().ok().cloned().flatten();
-    recorder.finish(outcome.map(|_| ()), completion)
+    match outcome {
+        Ok(completion) => recorder.finish(Ok(()), Some(completion)),
+        Err(error) => recorder.finish(Err(error), None),
+    }
 }
 
 pub(crate) fn print_memory_estimate(p: &hu_postflop::prepare::Prepared) {
@@ -475,10 +559,16 @@ pub(crate) fn previous_elapsed(path: &Path) -> Result<Duration> {
 }
 
 pub(crate) fn print_done(summary: &RunSummary) {
-    println!(
-        "done: iterations={} wall={:.2}s ev_p0={:.6} ev_p1={:.6} nash_conv={:.3e}",
+    print!(
+        "done: iterations={} wall={:.2}s",
         summary.iterations,
-        summary.wall.as_secs_f64(),
+        summary.wall.as_secs_f64()
+    );
+    if let Some(reason) = summary.stop_reason {
+        print!(" status={}", reason.as_str());
+    }
+    println!(
+        " ev_p0={:.6} ev_p1={:.6} nash_conv={:.3e}",
         summary.ev[Player::P0],
         summary.ev[Player::P1],
         summary.nash_conv
