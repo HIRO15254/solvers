@@ -24,9 +24,10 @@ pub(crate) fn validate(
     let rule_hit_status = "not-checked";
     summary
         .warnings
-        .push("unused tree rules not checked by trunk preflight".into());
+        .push("unused tree rules are not checked for preflop configs".into());
     let mut value = serde_json::to_value(&summary)?;
     crate::validate::diagnostic_bb(&mut value, p.document.spot.table.setup.scale());
+    value["icm"] = serde_json::to_value(spot::icm_summary(&p.document.spot))?;
     value["status"] = json!("valid");
     value["ruleHitStatus"] = json!(rule_hit_status);
     value["schema"] = json!(SCHEMA);
@@ -86,32 +87,10 @@ pub(crate) fn validate(
                     p.document.spot.ranges[seat].text
                 );
             }
-            let mut economics = value["economics"].clone();
-            let display = |amount: &mut serde_json::Value| {
-                let chips = amount
-                    .as_str()
-                    .expect("normalized chip amount")
-                    .trim_end_matches('c')
-                    .parse()
-                    .expect("normalized chip amount");
-                *amount = json!(hu_postflop::prepare::bb(chips, scale));
-            };
-            if let Some(rake) = economics.get_mut("rake") {
-                for key in ["cap", "rounding_unit"] {
-                    if let Some(amount) = rake.get_mut(key) {
-                        display(amount);
-                    }
-                }
-            }
-            if let Some(field) = economics
-                .get_mut("outside_field")
-                .and_then(|v| v.as_array_mut())
-            {
-                for amount in field {
-                    display(amount);
-                }
-            }
-            println!("economics: {economics}");
+            println!(
+                "{}",
+                super::economics_description(&p.document.spot, &effective_value["economics"])
+            );
             println!("rule hits: {rule_hit_status}");
             for rule in &summary.tree.rules {
                 println!("tree rule: {rule}");
@@ -126,7 +105,10 @@ pub(crate) fn validate(
                 println!("warning: {warning}");
             }
             if with_resources {
-                println!("resources: {}", value["resources"]);
+                println!("resources:");
+                for (key, value) in value["resources"].as_object().expect("resources object") {
+                    println!("  {key}: {value}");
+                }
             }
             if show {
                 println!("\n{}", p.effective);
@@ -192,10 +174,16 @@ pub(crate) fn resume(
     let p = prepare(&doc.to_string(), Path::new("run.toml"))?;
     let resources = mw_preflop::trunk_run::preflight(&p.lowered)?;
     mw_preflop::trunk_run::check_memory_limit(&resources)?;
-    if let Some(limit) = max_iterations {
+    {
+        let limit = p.lowered.trunk.stop.max_iterations;
         let (phase, iteration) = mw_preflop::trunk_run::checkpoint_iteration(checkpoint)?;
         if phase == mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass && limit < iteration {
-            bail!("NLH003: --max-iterations is below the checkpoint iteration ({iteration})");
+            let key = if max_iterations.is_some() {
+                "--max-iterations"
+            } else {
+                "solver.stop.max_iterations"
+            };
+            bail!("NLH003: {key} is below the checkpoint iteration ({iteration})");
         }
     }
     let directory = out.unwrap_or_else(|| checkpoint.parent().unwrap_or(Path::new(".")));
@@ -211,6 +199,13 @@ pub(crate) fn resume(
     };
     if out.is_some() {
         std::fs::copy(checkpoint, &active_checkpoint)?;
+        let history = checkpoint
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join(runfiles::RUN_PROGRESS_FILE);
+        if history.is_file() {
+            std::fs::copy(history, directory.join(runfiles::RUN_PROGRESS_FILE))?;
+        }
         let source = checkpoint
             .parent()
             .unwrap_or(Path::new("."))
@@ -223,6 +218,10 @@ pub(crate) fn resume(
 }
 
 fn execute(p: Prepared, directory: &Path, checkpoint: Option<&Path>) -> Result<()> {
+    for warning in &p.document.warnings {
+        eprintln!("warning: {warning}");
+    }
+
     let paths = crate::run_dir::RunPaths::multiway(directory);
     let hash = runfiles::config_hash(p.effective.as_bytes());
     let command = vec![
@@ -264,8 +263,15 @@ fn execute_trunk(
 ) -> Result<()> {
     use mw_preflop::trunk_run::TrunkRunObservation;
     use std::io::Write;
-    use std::sync::atomic::Ordering;
 
+    let positions: Vec<_> = p
+        .document
+        .spot
+        .table
+        .positions
+        .seats()
+        .map(|seat| p.document.spot.table.positions[seat].to_string())
+        .collect();
     let cache = crate::cache::root();
     let request = mw_preflop::trunk_run::ProductRunRequest {
         raw_config: &p.effective,
@@ -281,6 +287,7 @@ fn execute_trunk(
     };
     let mut observer = |observation: TrunkRunObservation| -> Result<()> {
         match observation {
+            TrunkRunObservation::Warning { message } => eprintln!("warning: {message}"),
             TrunkRunObservation::ValueRefresh(refresh) => {
                 let message = format!(
                     "leaf3 refresh iteration={} solved={} fallbacks={} seconds={:.3}{}",
@@ -338,48 +345,165 @@ fn execute_trunk(
     };
     let result = mw_preflop::trunk_run::product_run(request, checkpoint, &mut observer);
     match result {
-        Ok(result) => {
-            let persisted = (|| -> Result<()> {
-                let mut temporary = tempfile::NamedTempFile::new_in(&paths.directory)?;
-                serde_json::to_writer_pretty(&mut temporary, &result)?;
-                temporary.flush()?;
-                temporary.as_file().sync_all()?;
-                temporary
-                    .persist(&paths.result)
-                    .map_err(|error| error.error)?;
-                Ok(())
-            })();
-            if let Err(error) = persisted {
-                return recorder.finish(Err(error), None);
-            }
-            print!(
-                "done: iterations={} wall={:.2}s status={}",
-                result.iterations, result.wall_secs, result.status
-            );
-            if let Some(evaluation) = &result.evaluation {
-                for seat in &evaluation.seats {
-                    print!(
-                        " ev_p{}={} gain_p{}={}",
-                        seat.seat, seat.value, seat.seat, seat.gain
-                    );
-                }
-                print!(
-                    " nash_conv={} auxiliary_nash_conv={}",
-                    evaluation.nash_conv, evaluation.auxiliary_nash_conv
-                );
-            }
-            println!();
-            if paths.solution.is_file() {
-                println!("sol: wrote {}", paths.solution.display());
-            }
-            if result.status == "cancelled" {
-                crate::CLI_EXIT_CODE.store(130, Ordering::SeqCst);
-            }
-            let _ = recorder.events_mut().info(runfiles::RunEventPayload::Stop {
-                reason: result.status.clone(),
-            });
-            recorder.finish(Ok(()), Some(result.status))
-        }
+        Ok(result) => finish_trunk(result, paths, recorder, &positions),
         Err(error) => recorder.finish(Err(error), None),
+    }
+}
+
+fn finish_trunk(
+    result: mw_preflop::trunk_run::ProductRunResult,
+    paths: &crate::run_dir::RunPaths,
+    mut recorder: crate::run_dir::RunRecorder,
+    positions: &[String],
+) -> Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::Ordering;
+    let persisted = (|| -> Result<()> {
+        let mut temporary = tempfile::NamedTempFile::new_in(&paths.directory)?;
+        let mut rendered = serde_json::to_value(&result)?;
+        if let Some(evaluation) = &result.evaluation {
+            rendered["evaluation"] = mw_preflop::views::evaluation_json(evaluation, positions)?;
+        }
+        serde_json::to_writer_pretty(&mut temporary, &rendered)?;
+        temporary.flush()?;
+        temporary.as_file().sync_all()?;
+        temporary
+            .persist(&paths.result)
+            .map_err(|error| error.error)?;
+        Ok(())
+    })();
+    if let Err(error) = persisted {
+        return recorder.finish(Err(error), None);
+    }
+    print!(
+        "done: iterations={} wall={:.2}s status={}",
+        result.iterations, result.wall_secs, result.status
+    );
+    if let Some(evaluation) = &result.evaluation {
+        for seat in &evaluation.seats {
+            print!(
+                " ev_{}={} gain_{}={}",
+                positions[seat.seat], seat.value, positions[seat.seat], seat.gain
+            );
+        }
+        print!(
+            " nash_conv={} auxiliary_nash_conv={}",
+            evaluation.nash_conv, evaluation.auxiliary_nash_conv
+        );
+    }
+    println!();
+    if paths.solution.is_file() {
+        println!("sol: wrote {}", paths.solution.display());
+    }
+    if result.status == "cancelled" {
+        crate::CLI_EXIT_CODE.store(130, Ordering::SeqCst);
+    }
+    let _ = recorder.events_mut().info(runfiles::RunEventPayload::Stop {
+        reason: result.status.clone(),
+    });
+    if let Some(error) = result.checkpoint_error {
+        return recorder.finish(Err(error.into()), None);
+    }
+    recorder.finish(Ok(()), Some(result.status))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn final_checkpoint_error_publishes_summary_and_failed_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = crate::run_dir::RunPaths::multiway(dir.path());
+        let recorder = crate::run_dir::RunRecorder::start(
+            dir.path(),
+            "mw-preflop",
+            Some(SCHEMA.into()),
+            [0; 32],
+            "",
+            vec![],
+        )
+        .unwrap();
+        let result = mw_preflop::trunk_run::ProductRunResult {
+            kind: "mw-preflop",
+            game_kind: "mw-preflop",
+            config_schema: SCHEMA,
+            checkpoint_error: Some(mw_preflop::checkpoint::CheckpointError::WriteIo {
+                path: paths.checkpoint.clone(),
+                source: std::io::Error::other("injected failure"),
+            }),
+            phase: mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass,
+            status: "max-iterations".into(),
+            iterations: 2,
+            pass1_iterations: 0,
+            wall_secs: 1.0,
+            evaluation: None,
+            utility_unit: "BB",
+            config_hash: "hash".into(),
+            value_providers: mw_preflop::mwsol::ValueProviders::default(),
+        };
+        let error = finish_trunk(result, &paths, recorder, &[]).unwrap_err();
+        assert_eq!(crate::error_exit_code(&error), 1);
+        assert!(paths.result.is_file());
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join("manifest.json")).unwrap())
+                .unwrap();
+        assert_eq!(manifest["state"], "failed");
+        assert!(manifest.to_string().contains("checkpoint.mwckpt"));
+    }
+    #[test]
+    fn run_summary_evaluation_keeps_index_and_adds_position() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = crate::run_dir::RunPaths::multiway(dir.path());
+        let recorder = crate::run_dir::RunRecorder::start(
+            dir.path(),
+            "mw-preflop",
+            Some(SCHEMA.into()),
+            [0; 32],
+            "",
+            vec![],
+        )
+        .unwrap();
+        let mut seat = serde_json::json!({"seat": 0});
+        for field in [
+            "value",
+            "value_a",
+            "value_b",
+            "best_response",
+            "gain",
+            "held_a_to_b",
+            "held_b_to_a",
+            "held_gain",
+            "auxiliary_best_response",
+            "auxiliary_gain",
+            "auxiliary_held_a_to_b",
+            "auxiliary_held_b_to_a",
+            "auxiliary_held_gain",
+            "l1_reach_share",
+            "telescoping_residual",
+            "auxiliary_telescoping_residual",
+        ] {
+            seat[field] = serde_json::json!(0.0);
+        }
+        let evaluation = serde_json::from_value(serde_json::json!({"nash_conv": 0.0, "held_nash_conv": 0.0, "auxiliary_nash_conv": 0.0, "auxiliary_held_nash_conv": 0.0, "evaluation_seconds": 0.0, "seats": [seat]})).unwrap();
+        let result = mw_preflop::trunk_run::ProductRunResult {
+            kind: "mw-preflop",
+            game_kind: "mw-preflop",
+            config_schema: SCHEMA,
+            checkpoint_error: None,
+            phase: mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass,
+            status: "max-iterations".into(),
+            iterations: 2,
+            pass1_iterations: 0,
+            wall_secs: 1.0,
+            evaluation: Some(evaluation),
+            utility_unit: "BB",
+            config_hash: "hash".into(),
+            value_providers: mw_preflop::mwsol::ValueProviders::default(),
+        };
+        finish_trunk(result, &paths, recorder, &["BTN".into()]).unwrap();
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&paths.result).unwrap()).unwrap();
+        assert_eq!(report["evaluation"]["seats"][0]["seat"], 0);
+        assert_eq!(report["evaluation"]["seats"][0]["position"], "BTN");
     }
 }

@@ -380,7 +380,9 @@ impl ThreeTree {
                 .context("three-player actor outside the active seats")?;
             let actions = game.legal_actions(&state);
             let len = actions.len();
-            ensure!(len > 0, "three-player decision without actions");
+            if len == 0 {
+                return Err(crate::trunk::empty_menu(game, &state, seat).into());
+            }
             ensure!(
                 len <= MAX_ACTIONS,
                 "three-player flop decision has {len} actions; the action cap is {MAX_ACTIONS}"

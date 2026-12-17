@@ -334,7 +334,7 @@ pub(crate) fn solve_observed(
     );
     ensure!(
         tree.nodes.iter().all(|n| n.children.len() <= 254),
-        "trunk nodes may have at most 254 actions"
+        "preflop nodes may have at most 254 actions"
     );
     ensure!(
         options.l1_postflop_beta.is_finite(),

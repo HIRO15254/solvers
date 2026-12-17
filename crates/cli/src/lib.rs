@@ -62,6 +62,17 @@ pub fn install_signal_handler() -> anyhow::Result<()> {
 }
 
 pub fn error_exit_code(error: &anyhow::Error) -> i32 {
+    #[cfg(feature = "p2")]
+    if error.is::<resume::ConfigMismatch>() {
+        return 3;
+    }
+    #[cfg(feature = "p2")]
+    if matches!(
+        error.downcast_ref::<mw_preflop::checkpoint::CheckpointError>(),
+        Some(mw_preflop::checkpoint::CheckpointError::WriteIo { .. })
+    ) {
+        return 1;
+    }
     if error
         .chain()
         .any(|cause| cause.is::<runfiles::RunLockError>())
@@ -96,7 +107,7 @@ pub fn error_exit_code(error: &anyhow::Error) -> i32 {
         return 2;
     }
     #[cfg(feature = "p2")]
-    if error.is::<derive::InputError>() {
+    if error.is::<derive::InputError>() || error.is::<mw_preflop::views::InputError>() {
         return 2;
     }
     #[cfg(feature = "p2")]
@@ -375,9 +386,15 @@ enum Command {
         #[arg(long)]
         max_time: Option<String>,
     },
-    /// Continue a checkpointed solve to the configured solver stop ceiling.
+    /// Continue heads-up postflop to its configured limits or preflop with new limits.
     /// Heads-up postflop updates solution.sol and run.json and keeps the cumulative time budget.
     /// Active in-place runs are rejected (exit 1); --out can fork an active source.
+    #[cfg_attr(
+        not(feature = "p2"),
+        command(
+            about = "Continue heads-up postflop to its configured limits. Updates solution.sol and run.json and keeps the cumulative time budget. Active in-place runs are rejected (exit 1); --out can fork an active source."
+        )
+    )]
     Resume {
         /// Run directory from `solve --out`, or a bare heads-up postflop `.ckpt`.
         #[cfg_attr(
@@ -399,7 +416,7 @@ enum Command {
         /// Override the cumulative solve-time limit.
         #[arg(long)]
         max_time: Option<String>,
-        /// Override the trunk iteration ceiling.
+        /// Override the preflop final-pass iteration limit (preflop runs only).
         #[cfg(feature = "p2")]
         #[arg(long)]
         max_iterations: Option<u64>,
@@ -416,7 +433,7 @@ enum Command {
     /// Browse a saved P2 .mwsol or experimental class-profile JSON interactively.
     Browse {
         file: std::path::PathBuf,
-        /// Matching trunk TOML for class-profile JSON only.
+        /// Matching preflop TOML for class-profile JSON only.
         #[arg(long)]
         config: Option<std::path::PathBuf>,
         #[arg(long, value_enum, default_value = "auto")]
@@ -434,7 +451,9 @@ enum Command {
         /// Path to a heads-up postflop config.
         #[cfg_attr(
             feature = "p2",
-            arg(help = "Path to a heads-up postflop config or a preflop .mwsol artifact.")
+            arg(
+                help = "Path to a heads-up postflop config, a preflop run directory, or a preflop .mwsol artifact."
+            )
         )]
         #[arg(conflicts_with = "sol")]
         config: Option<std::path::PathBuf>,
@@ -452,7 +471,7 @@ enum Command {
         actor: Option<String>,
 
         #[cfg(feature = "p2")]
-        /// Number of evaluation boards for trunk EV.
+        /// Number of evaluation boards for preflop EV.
         #[arg(long)]
         eval_boards: Option<usize>,
         #[cfg(feature = "p2")]
@@ -481,7 +500,7 @@ enum Command {
     /// Re-evaluate a saved preflop average profile.
     Evaluate {
         solution: std::path::PathBuf,
-        /// Number of evaluation boards for trunk.
+        /// Number of evaluation boards for preflop.
         #[arg(long)]
         eval_boards: Option<usize>,
         #[arg(long)]

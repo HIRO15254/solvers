@@ -34,8 +34,18 @@ pub fn run(
                 .with_context(|| format!("reading {}", checkpoint.display()))?;
             require_directory_config(run_directory)?;
             crate::nlh_v1::require_artifact_config(&metadata.config_toml)?;
+            let config = run_directory.join(runfiles::RUN_CONFIG_FILE);
+            let raw = if run_directory.is_dir() && config.is_file() {
+                merge_preflop_config(
+                    &metadata.config_toml,
+                    &std::fs::read_to_string(&config)?,
+                    &config,
+                )?
+            } else {
+                metadata.config_toml
+            };
             return crate::nlh_v1::p2::resume(
-                &metadata.config_toml,
+                &raw,
                 &checkpoint,
                 out,
                 threads,
@@ -301,5 +311,118 @@ mod tests {
                 "checkpoint version 7 is no longer supported; re-solve from the current configuration"
             );
         }
+    }
+}
+
+#[cfg(feature = "p2")]
+#[derive(Debug)]
+pub(crate) struct ConfigMismatch(String);
+#[cfg(feature = "p2")]
+impl std::fmt::Display for ConfigMismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "checkpoint config does not match run.toml at {}; refusing to resume. Only [run], [meta], solver.stop.max_iterations and solver.stop.target may change; restore run.toml or re-solve from the config",
+            self.0
+        )
+    }
+}
+#[cfg(feature = "p2")]
+impl std::error::Error for ConfigMismatch {}
+
+#[cfg(feature = "p2")]
+fn merge_preflop_config(embedded: &str, edited: &str, path: &Path) -> Result<String> {
+    const KEYS: &[&[&str]] = &[
+        &["run"],
+        &["meta"],
+        &["solver", "stop", "max_iterations"],
+        &["solver", "stop", "target"],
+    ];
+    fn take(value: &mut toml::Value, keys: &[&str]) -> Option<toml::Value> {
+        let (last, parents) = keys.split_last()?;
+        let mut table = value;
+        for key in parents {
+            table = table.get_mut(*key)?;
+        }
+        table.as_table_mut()?.remove(*last)
+    }
+    fn difference(a: &toml::Value, b: &toml::Value, prefix: &str) -> Option<String> {
+        if a == b {
+            return None;
+        }
+        if let (Some(a), Some(b)) = (a.as_table(), b.as_table()) {
+            let keys: std::collections::BTreeSet<_> = a.keys().chain(b.keys()).collect();
+            for key in keys {
+                let name = if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                };
+                match (a.get(key), b.get(key)) {
+                    (Some(a), Some(b)) => {
+                        if let Some(key) = difference(a, b, &name) {
+                            return Some(key);
+                        }
+                    }
+                    _ => return Some(name),
+                }
+            }
+        }
+        Some(prefix.to_owned())
+    }
+    let mut a: toml::Value = mw_preflop::prepare::prepare(embedded, path)?
+        .effective
+        .parse()?;
+    let mut b: toml::Value = mw_preflop::prepare::prepare(edited, path)?
+        .effective
+        .parse()?;
+    for keys in KEYS {
+        take(&mut a, keys);
+        take(&mut b, keys);
+    }
+    if let Some(key) = difference(&a, &b, "") {
+        return Err(ConfigMismatch(key).into());
+    }
+    let mut merged: toml::Value = embedded.parse()?;
+    let mut edited: toml::Value = edited.parse()?;
+    for keys in KEYS {
+        take(&mut merged, keys);
+        if let Some(value) = take(&mut edited, keys) {
+            let (last, parents) = keys.split_last().unwrap();
+            let mut table = &mut merged;
+            for key in parents {
+                table = table
+                    .as_table_mut()
+                    .unwrap()
+                    .entry(*key)
+                    .or_insert_with(|| toml::Value::Table(Default::default()));
+            }
+            table.as_table_mut().unwrap().insert((*last).into(), value);
+        }
+    }
+    Ok(toml::to_string(&merged)?)
+}
+
+#[cfg(all(test, feature = "p2"))]
+mod preflop_config_tests {
+    use super::*;
+    #[test]
+    fn normalized_comparison_and_absent_overrides() {
+        let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 10\n[tree]\nscript = 'flop, turn, river { checkdown }'\n";
+        let edited = format!("{raw}[solver.stop]\nmax_iterations = 4\n[meta]\nname = 'edited'\n");
+        let merged = merge_preflop_config(raw, &edited, Path::new("run.toml")).unwrap();
+        let value: toml::Value = merged.parse().unwrap();
+        assert_eq!(
+            value["solver"]["stop"]["max_iterations"].as_integer(),
+            Some(4)
+        );
+        let removed = merge_preflop_config(&merged, raw, Path::new("run.toml")).unwrap();
+        let value: toml::Value = removed.parse().unwrap();
+        assert!(value.get("meta").is_none());
+        assert!(value["solver"]["stop"].get("max_iterations").is_none());
+        let bad = raw.replace("checkdown", "checkdown ");
+        let error = merge_preflop_config(raw, &bad, Path::new("run.toml")).unwrap_err();
+        assert_eq!(crate::error_exit_code(&error), 3);
+        assert!(error.to_string().contains("tree.script"));
     }
 }

@@ -418,7 +418,9 @@ solveのCtrl-Cは境界で停止し、checkpointを保存する（P1で`final_ch
 同じdirectoryへのresumeは累積進捗を引き継ぐ。max_timeも再開前を含む累積時間である。
 実行中の同じdirectoryへのresumeはexit 1で拒否され、directoryとmanifestのpidが表示される。止まるまで待つか、`--out`で別directoryへforkする。forkは実行中sourceを書き換えない。
 events/progressは改行の無い不完全な末尾だけをreaderが無視し、再開writerがその末尾だけを切り捨てて追記する。statusのeventsOffsetも最後の完全recordまでである。P1の評価履歴では改行済みの不正JSONがあると履歴無しへ戻る。
-P1ではrun設定とmeta以外を変更できない。P2では`--max-iterations`で最終passの反復上限、
+P1ではrun設定とmeta以外を変更できない。P2でも、`run.toml`で変えてよいのは`[run]`、`[meta]`、`solver.stop.max_iterations`、`solver.stop.target`だけである。ほかのkeyを書き換えた`run.toml`では、違うkeyを示してexit 3で断る。
+P2は、定期のcheckpointの保存に失敗しても、警告を出して解き続け、次の間隔でもう一度保存する。最後の保存に失敗したときは、`solution.mwsol`を書いたうえでrunを失敗にする。
+P2では`--max-iterations`で最終passの反復上限、
 `--stop-target`で停止目標を上書きできる。停止目標には`0.05bb`や`0.01%prizes`のように単位を付ける。
 裸の自己完結checkpointからの再開には`--out`で新directoryを指定できる。
 
@@ -503,7 +505,7 @@ solvers evaluate runs/preflop --eval-boards 1024 --seed 1
 solvers resume runs/preflop --out runs/preflop-more --max-iterations 3
 solvers compare runs/preflop/solution.mwsol runs/preflop-more/solution.mwsol
 ```
-再評価はrun directoryまたは`.mwckpt`からPostflop平均と3人の値の表を復元し、解き直さない。run directoryを渡したときは`solution.mwsol`を読まず、checkpointから再評価する。`.mwsol`を直接指定すると保存済みの最終評価を表示し、再評価optionを付けるとrun directoryまたはcheckpointを案内してerrorとなる。出力の`seats[].seat`は0始まりのseat indexである。seat別`g_i`と`NashConv`は境界の値を固定したPreflop逸脱を表し、全ゲームの品質保証ではない。
+再評価はrun directoryまたは`.mwckpt`からPostflop平均と3人の値の表を復元し、解き直さない。run directoryを渡したときは`solution.mwsol`を読まず、checkpointから再評価する。`.mwsol`を直接指定すると保存済みの最終評価を表示し、再評価optionを付けるとrun directoryまたはcheckpointを案内してerrorとなる。出力の`seats[].seat`は0始まりのseat indexであり、`position`にposition名を持つ。run directoryとcheckpointの出力は`unit`（`BB`または`prizes`）を持つ。seat別`g_i`と`NashConv`は境界の値を固定したPreflop逸脱を表し、全ゲームの品質保証ではない。
 ICMでは、foldした席の賞金価値を自身のcardで結果を条件付けずに計算するため、賞金単位のEVとNashConvには近似誤差が残る。再評価は、解いたときの`bunching`（checkpointに埋め込んだconfig）で行う。
 
 `.mwsol`は、Preflopの各判断nodeについて、手番の席のclass別・action別の値を保存する。`export ev`、`inspect`のstrategy grid、`browse`の`ev`と`combos`で見られる。
@@ -741,7 +743,7 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
 | `.mwsol version ... is no longer supported` / 3 | 現行configから再solveする。P2の解の読込みにはversion 9の`.mwsol`が必要 |
 | `L1 state options/source/layout identity mismatch` / 3 | P2のcheckpointが、現行と異なる学習の設定、手の組の決め方、またはstateの配置で作られている。現行configから再solveする |
 | 資源上限 / 75 | validate --resourcesで規模を確認し、treeやmemory予算を見直す |
-| `has overflowed its stack`で異常終了（P2） | 1本のlineが長すぎる。P2は木の深さを検査しないため、最小raiseを数千回続けられるようなscriptでは、errorにならずに止まる。`preflop when aggressions >= 4 { remove raise }`のようにraiseの回数を制限する |
+| `NLH003: tree: action line … exceeds the maximum tree depth of 512` | rootを含む経路が512 nodeを超えた。`preflop when aggressions >= 4 { remove raise }`のようにraiseの回数を制限する |
 | 協調停止 / 130 | 保存checkpointからresume |
 | その他 / 1 | 使用中runへのresumeなら停止を待つか別directoryへfork。その他はfile path・権限・I/O診断を確認 |
 

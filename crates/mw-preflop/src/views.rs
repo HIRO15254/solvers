@@ -2,12 +2,41 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use serde::Serialize;
+
+/// A user-supplied artifact selector or incompatible comparison request.
+#[derive(Debug)]
+pub struct InputError(pub anyhow::Error);
+impl std::fmt::Display for InputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:#}", self.0)
+    }
+}
+impl std::error::Error for InputError {}
+fn input(message: impl Into<String>) -> anyhow::Error {
+    InputError(anyhow!(message.into())).into()
+}
+
+/// Add table positions to an evaluation without changing its stored representation.
+pub fn evaluation_json(
+    evaluation: &impl Serialize,
+    positions: &[String],
+) -> Result<serde_json::Value> {
+    let mut value = serde_json::to_value(evaluation)?;
+    if let Some(seats) = value["seats"].as_array_mut() {
+        for entry in seats {
+            let seat = entry["seat"].as_u64().context("evaluation seat index")? as usize;
+            entry["position"] = serde_json::json!(position_at(positions, seat)?);
+        }
+    }
+    Ok(value)
+}
 
 /// Public-tree summary for an inspected artifact.
 #[derive(Clone, Debug, serde::Deserialize, Serialize)]
 pub struct InspectSummary {
+    pub utility_unit: String,
     pub format_version: u16,
     pub schema_version: u16,
     pub iterations: u64,
@@ -126,7 +155,7 @@ pub enum InspectData {
         node: NodeView,
         actor: Option<String>,
         grid: Option<Vec<Vec<StrategyCell>>>,
-        stored_evaluation: Option<crate::mwsol::TrunkEvaluation>,
+        stored_evaluation: Option<serde_json::Value>,
     },
     Summary(InspectSummary),
 }
@@ -309,7 +338,7 @@ pub fn parse_history(
     requested: &str,
 ) -> Result<[u8; 16]> {
     if requested.len() > 4096 {
-        bail!("NLH003: invalid node selector");
+        return Err(input("NLH003: invalid node selector"));
     }
     if requested.is_empty() || requested == "root" {
         return Ok([0; 16]);
@@ -327,7 +356,9 @@ pub fn parse_history(
         {
             return Ok(key);
         }
-        bail!("NLH003: unknown node selector {requested:?}");
+        return Err(input(format!(
+            "NLH003: unknown node selector {requested:?}"
+        )));
     }
     let scale = nlh::ChipScale::new(metadata.bb_chips).expect("validated chip scale");
     let rounding = parse_solution_config(&metadata.config_toml)?
@@ -359,7 +390,7 @@ pub fn parse_history(
                 .map(|edge| edge.key)
         },
     )
-    .ok_or_else(|| anyhow::anyhow!("NLH003: invalid node selector {requested:?}"))
+    .ok_or_else(|| input(format!("NLH003: invalid node selector {requested:?}")))
 }
 
 /// Walk a node selector from `root`: P1 history tokens (`r2.5c`), or a `/` path of display
@@ -626,9 +657,11 @@ pub fn inspect(path: &Path, request: InspectRequest<'_>) -> Result<InspectData> 
                 .ok()
                 .or_else(|| positions.iter().position(|position| position == value))
                 .ok_or_else(|| {
-                    anyhow!("unknown actor {value:?}; expected a position name or seat index")
+                    input(format!(
+                        "NLH003: unknown actor {value:?}; expected a position name or seat index"
+                    ))
                 })?;
-            position_at(&positions, index)?;
+            position_at(&positions, index).map_err(|e| input(format!("NLH003: {e}")))?;
             Some(u8::try_from(index).map_err(|_| anyhow!("seat index {index} is too large"))?)
         }
         None => state.actor,
@@ -690,6 +723,7 @@ pub fn inspect(path: &Path, request: InspectRequest<'_>) -> Result<InspectData> 
         .map(|evaluation| trunk_evaluation_json(evaluation, &positions))
         .transpose()?;
     let summary = serde_json::json!({
+        "utility_unit": crate::prepare::utility_unit(&crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?),
         "format_version": crate::mwsol::MWSOL_FORMAT_VERSION,
         "schema_version": metadata.schema_version,
         "iterations": trunk.iterations,
@@ -789,7 +823,12 @@ pub fn inspect(path: &Path, request: InspectRequest<'_>) -> Result<InspectData> 
                 )),
             });
             if history == [0; 16] {
-                rendered["stored_evaluation"] = serde_json::to_value(&trunk.evaluation)?;
+                rendered["stored_evaluation"] = trunk
+                    .evaluation
+                    .as_ref()
+                    .map(|e| evaluation_json(e, &positions))
+                    .transpose()?
+                    .unwrap_or(serde_json::Value::Null);
             }
             rendered
         }
@@ -823,23 +862,17 @@ fn comparison_mapping(config_toml: &str) -> Result<(usize, &'static str)> {
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 /// Strategy differences between two artifacts.
 pub struct Comparison {
     pub basis: &'static str,
     pub shared_infosets: usize,
     pub only_left: usize,
     pub only_right: usize,
-    /// Trunk comparison uses class infosets, so this is always null.
-    pub real_card_samples: (),
     pub mean_strategy_l1: f64,
     pub max_strategy_l1: f64,
-    /// Retain the JSON name while reporting a difference in trunk iterations.
-    pub sweep_delta: i128,
+    pub iteration_delta: i128,
     pub left_stop_status: String,
     pub right_stop_status: String,
-    /// Comparison does not report differences between stored evaluations.
-    pub seats: [(); 0],
 }
 
 fn strategy_l1(
@@ -848,7 +881,9 @@ fn strategy_l1(
     right: &crate::mwsol::MultiwayStrategyBlock,
 ) -> Result<f64> {
     if left.actions != right.actions || left.probabilities.len() != right.probabilities.len() {
-        bail!("action table differs at shared infoset {key:?}");
+        return Err(input(format!(
+            "action table differs at shared infoset {key:?}"
+        )));
     }
     Ok(left
         .probabilities
@@ -900,15 +935,19 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
     let left_mapping = comparison_mapping(&left_meta.config_toml)?;
     let right_mapping = comparison_mapping(&right_meta.config_toml)?;
     if !cross_game && left_meta.game_fingerprint != right_meta.game_fingerprint {
-        bail!(
-            "solutions have different game fingerprints; pass --cross-game to compare explicitly"
-        );
+        return Err(input(
+            "solutions have different game fingerprints; pass --cross-game to compare explicitly",
+        ));
     }
     if cross_game && left_mapping != right_mapping {
-        bail!("cross-game comparison requires identical seat mapping and utility units");
+        return Err(input(
+            "cross-game comparison requires identical seat mapping and utility units",
+        ));
     }
     if left_meta.trunk.value_providers != right_meta.trunk.value_providers {
-        bail!("cannot compare trunk solutions with different value providers");
+        return Err(input(
+            "cannot compare preflop solutions with different value providers",
+        ));
     }
     let (shared, only_left, only_right, mean, maximum) =
         compare_class_infosets(&left_blocks, &right_blocks)?;
@@ -917,14 +956,12 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
         shared_infosets: shared,
         only_left,
         only_right,
-        real_card_samples: (),
         mean_strategy_l1: mean,
         max_strategy_l1: maximum,
-        sweep_delta: i128::from(right_meta.trunk.iterations)
+        iteration_delta: i128::from(right_meta.trunk.iterations)
             - i128::from(left_meta.trunk.iterations),
         left_stop_status: left_meta.stop_status,
         right_stop_status: right_meta.stop_status,
-        seats: [],
     })
 }
 

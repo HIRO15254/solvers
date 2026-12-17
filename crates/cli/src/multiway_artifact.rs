@@ -23,7 +23,10 @@ pub fn inspect(
             .or_else(|| seed.map(|_| "--seed"))
     {
         mw_preflop::mwsol::MwSolReader::open(&solution)?;
-        anyhow::bail!("NLH003: {flag} requires trunk --view ev");
+        return Err(crate::derive::InputError(anyhow::anyhow!(
+            "NLH003: {flag} requires --view ev"
+        ))
+        .into());
     }
     let view = match view {
         InspectView::Node => views::InspectView::Node,
@@ -38,7 +41,10 @@ pub fn inspect(
                     return evaluate_trunk(path, reader.metadata(), eval_boards, seed);
                 }
                 if eval_boards.is_some() || seed.is_some() {
-                    anyhow::bail!("NLH003: trunk EV evaluation is available only at the root");
+                    return Err(crate::derive::InputError(anyhow::anyhow!(
+                        "NLH003: preflop EV evaluation is available only at the root"
+                    ))
+                    .into());
                 }
             }
             views::InspectView::Ev
@@ -51,17 +57,7 @@ pub fn inspect(
             view,
             actor: actor_override,
         },
-    )
-    .map_err(|error| {
-        if error
-            .chain()
-            .any(|cause| cause.to_string().contains("NLH003:"))
-        {
-            anyhow::Error::new(crate::derive::InputError(error))
-        } else {
-            error
-        }
-    })?;
+    )?;
     println!(
         "{}",
         serde_json::to_string_pretty(&serde_json::to_value(data)?)?
@@ -102,28 +98,53 @@ fn evaluate_trunk(
             path.with_file_name("checkpoint.mwckpt").display()
         );
     }
-    let evaluation = metadata
-        .trunk
-        .evaluation
-        .as_ref()
-        .context("solution contains no stored trunk evaluation")?;
+    let evaluation = metadata.trunk.evaluation.as_ref().ok_or_else(|| {
+        crate::derive::InputError(anyhow::anyhow!(
+            "solution contains no stored preflop evaluation"
+        ))
+    })?;
     println!(
         "{}",
         serde_json::to_string_pretty(&serde_json::json!({
-            "stored_evaluation": evaluation,
+            "stored_evaluation": views::evaluation_json(evaluation, &views::seat_positions(metadata)?)?,
         }))?
     );
     Ok(())
 }
 
 fn evaluate_checkpoint(path: &Path, eval_boards: Option<usize>, seed: Option<u64>) -> Result<()> {
+    if eval_boards.is_some_and(|n| n < 2 || n % 2 != 0 || n > u32::MAX as usize) {
+        return Err(crate::derive::InputError(anyhow::anyhow!(
+            "NLH003: evaluation boards must be even, at least two, and fit u32"
+        ))
+        .into());
+    }
     let evaluation = mw_preflop::trunk_run::evaluate_artifact(
         path,
         crate::cache::root().as_deref(),
         eval_boards,
         seed,
     )?;
-    println!("{}", serde_json::to_string_pretty(&evaluation)?);
+    let checkpoint = if path.is_dir() {
+        path.join("checkpoint.mwckpt")
+    } else {
+        path.to_owned()
+    };
+    let (metadata, _) = mw_preflop::checkpoint::TrunkCheckpoint::open(&checkpoint)?;
+    let prepared = mw_preflop::prepare::prepare(&metadata.config_toml, &checkpoint)?;
+    let mut rendered = views::evaluation_json(
+        &evaluation,
+        &prepared
+            .document
+            .spot
+            .table
+            .positions
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>(),
+    )?;
+    rendered["unit"] = serde_json::json!(mw_preflop::prepare::utility_unit(&prepared));
+    println!("{}", serde_json::to_string_pretty(&rendered)?);
     Ok(())
 }
 
@@ -136,7 +157,10 @@ pub fn export(
     output: Option<&Path>,
 ) -> Result<()> {
     if matches!(view, ExportView::Lock | ExportView::Decision) {
-        anyhow::bail!("this view requires a postflop .sol artifact");
+        return Err(crate::derive::InputError(anyhow::anyhow!(
+            "this view requires a postflop .sol artifact"
+        ))
+        .into());
     }
     let data = views::export(path)?;
     let metadata = &data.metadata;
@@ -146,16 +170,35 @@ pub fn export(
         .iter()
         .map(|block| block.key.history)
         .collect();
+    // Action nodes in tree order (parent first, children by action index), as in the postflop views.
+    let action_nodes = || {
+        let states: std::collections::HashMap<_, _> = metadata
+            .public_states
+            .iter()
+            .map(|state| (state.history, state))
+            .collect();
+        let mut children: std::collections::HashMap<_, Vec<_>> = std::collections::HashMap::new();
+        for edge in &metadata.histories {
+            children.entry(edge.parent).or_default().push(edge);
+        }
+        let mut ordered = Vec::new();
+        let mut pending = vec![[0; 16]];
+        while let Some(key) = pending.pop() {
+            if let Some(state) = states.get(&key).filter(|state| state.actor.is_some()) {
+                ordered.push(*state);
+            }
+            if let Some(edges) = children.get_mut(&key) {
+                edges.sort_by_key(|edge| std::cmp::Reverse(edge.action_index));
+                pending.extend(edges.iter().map(|edge| edge.key));
+            }
+        }
+        ordered
+    };
     let mut selected = Vec::new();
     if !matches!(view, ExportView::Summary) {
         for node in nodes {
             if node == "all" {
-                selected.extend(
-                    metadata
-                        .public_states
-                        .iter()
-                        .filter(|state| matches!(view, ExportView::Tree) || state.actor.is_some()),
-                );
+                selected.extend(action_nodes());
                 continue;
             }
             let key = views::parse_history(metadata, node).map_err(crate::derive::InputError)?;
@@ -283,12 +326,12 @@ pub fn export(
                     for row in seat["grid"].as_array().into_iter().flatten() {
                         for cell in row.as_array().into_iter().flatten() {
                             let seat_index = seat["seat"].as_u64().expect("range seat") as usize;
-                            rows.push(serde_json::json!({ "seat": positions[seat_index], "combo": cell["hand"], "weight": class_weight(cell) }));
+                            rows.push(serde_json::json!({ "history": views::display_history(metadata, state.history), "seat": positions[seat_index], "combo": cell["hand"], "weight": class_weight(cell) }));
                         }
                     }
                 }
             }
-            &["seat", "combo", "weight"]
+            &["history", "seat", "combo", "weight"]
         }
         ExportView::Ev => {
             for state in selected {
@@ -356,6 +399,7 @@ pub fn export(
                 .map(|evaluation| views::trunk_evaluation_json(evaluation, &positions))
                 .transpose()?;
             rows.push(serde_json::json!({
+                "utility_unit": mw_preflop::prepare::utility_unit(&mw_preflop::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?),
                 "schema_version": metadata.schema_version,
                 "iterations": trunk.iterations,
                 "wall_secs": trunk.wall_secs,
@@ -383,6 +427,7 @@ pub fn export(
                 "schema_version",
                 "approximate_profile",
                 "visited_infosets",
+                "utility_unit",
             ]
         }
         ExportView::Lock | ExportView::Decision => unreachable!(),

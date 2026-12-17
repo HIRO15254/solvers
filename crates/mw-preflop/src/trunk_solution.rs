@@ -58,7 +58,7 @@ pub fn make_trunk_solution(
         tree.game_fingerprint == game.game_fingerprint(),
         "tree/game mismatch"
     );
-    anyhow::ensure!(!tree.nodes.is_empty(), "empty trunk tree");
+    anyhow::ensure!(!tree.nodes.is_empty(), "empty preflop tree");
     let mut pending = vec![(0usize, game.root_state())];
     let mut histories = Vec::new();
     let mut public_states = Vec::with_capacity(tree.nodes.len());
@@ -78,7 +78,7 @@ pub fn make_trunk_solution(
                     .map(MultiwayPublicAction::label)
                     .collect::<Vec<_>>()
                 && actions.len() == node.children.len(),
-            "trunk tree actions differ from game"
+            "preflop tree actions differ from game"
         );
         public_states.push(MultiwayPublicState {
             history: node.history.0,
@@ -95,7 +95,7 @@ pub fn make_trunk_solution(
         if let Some(actor) = node.actor {
             anyhow::ensure!(
                 state.street == Street::Preflop && game.actor(&state) == Some(actor),
-                "trunk decision mismatch"
+                "preflop decision mismatch"
             );
             let active_opponents = state.non_folded_mask().len().saturating_sub(1) as u8;
             for class in 0..169 {
@@ -128,7 +128,7 @@ pub fn make_trunk_solution(
                 anyhow::ensure!(
                     child.parent == Some((index, action_index))
                         && child.history == node.history.child(actor, action_index),
-                    "invalid trunk edge"
+                    "invalid preflop edge"
                 );
                 histories.push(MultiwayHistoryNode {
                     key: child.history.0,
@@ -146,7 +146,7 @@ pub fn make_trunk_solution(
     }
     anyhow::ensure!(
         public_states.len() == tree.nodes.len(),
-        "disconnected trunk tree"
+        "disconnected preflop tree"
     );
     histories.sort_by_key(|entry| entry.key);
     public_states.sort_by_key(|entry| entry.history);

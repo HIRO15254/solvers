@@ -88,8 +88,10 @@ fn trunk_default_validation_and_preflight() {
     let estimate: serde_json::Value = serde_json::from_slice(&estimate.stdout).unwrap();
     assert_eq!(estimate["resources"]["withinLimit"], false);
     assert!(
-        estimate["resources"]["requiredBytes"].as_u64().unwrap()
-            > estimate["resources"]["limitBytes"].as_u64().unwrap()
+        estimate["resources"]["memoryEstimateBytes"]
+            .as_u64()
+            .unwrap()
+            > estimate["resources"]["memoryLimitBytes"].as_u64().unwrap()
     );
     let out_dir = dir.path().join("refused");
     let refused = cli(&[
@@ -361,6 +363,44 @@ fn l0_resume_and_artifact_commands() {
         "--max-iterations",
         "4",
     ]);
+    let history = std::fs::read(partial.join("progress.jsonl")).unwrap();
+    assert!(
+        std::fs::read(resumed.join("progress.jsonl"))
+            .unwrap()
+            .starts_with(&history)
+    );
+    let run_config = partial.join("run.toml");
+    let original = std::fs::read_to_string(&run_config).unwrap();
+    let changed = original.replace(
+        "flop, turn, river { checkdown }",
+        "preflop { remove raise } flop, turn, river { checkdown }",
+    );
+    std::fs::write(&run_config, &changed).unwrap();
+    let refused = cli(&["resume", text(&partial)]);
+    assert_eq!(refused.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("tree.script"));
+    assert_eq!(std::fs::read_to_string(&run_config).unwrap(), changed);
+    let too_low = original.replace("max_iterations = 2", "max_iterations = 1");
+    std::fs::write(&run_config, &too_low).unwrap();
+    let refused = cli(&["resume", text(&partial)]);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&refused.stderr)
+            .contains("solver.stop.max_iterations is below the checkpoint iteration (2)")
+    );
+    assert_eq!(std::fs::read_to_string(&run_config).unwrap(), too_low);
+    let changed = original.replace("max_iterations = 2", "max_iterations = 3");
+    std::fs::write(&run_config, &changed).unwrap();
+    let edited = dir.path().join("edited");
+    let completed = ok(&["resume", text(&partial), "--out", text(&edited)]);
+    assert!(String::from_utf8_lossy(&completed.stdout).contains("ev_BTN="));
+    let summary: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(edited.join("run.json")).unwrap()).unwrap();
+    assert_eq!(summary["iterations"], 3);
+    assert_eq!(summary["kind"], "mw-preflop");
+    assert_eq!(summary["gameKind"], "mw-preflop");
+    assert_eq!(summary["configSchema"], "solvers.nlh/v1");
+    std::fs::write(&run_config, original).unwrap();
     let sol = resumed.join("solution.mwsol");
     let direct_sol = direct.join("solution.mwsol");
     assert!(resumed.join("checkpoint.mwckpt").is_file());
@@ -440,6 +480,15 @@ fn tiny_l1_evaluates_from_checkpoint_and_stored_solution() {
         "7",
     ]);
     ok(&["evaluate", text(&solution)]);
+    let ev: serde_json::Value =
+        serde_json::from_slice(&ok(&["inspect", text(&run), "--view", "ev"]).stdout).unwrap();
+    assert_eq!(ev["unit"], "BB");
+    assert_eq!(ev["seats"][0]["seat"], 0);
+    assert_eq!(ev["seats"][0]["position"], "BTN");
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(run.join("run.json")).unwrap()).unwrap();
+    assert_eq!(report["evaluation"]["seats"][0]["seat"], 0);
+    assert_eq!(report["evaluation"]["seats"][0]["position"], "BTN");
     let bare = cli(&[
         "evaluate",
         text(&solution),
@@ -455,4 +504,133 @@ fn tiny_l1_evaluates_from_checkpoint_and_stored_solution() {
         stderr.contains("checkpoint") || stderr.contains("run directory"),
         "{stderr}"
     );
+}
+
+#[test]
+fn artifact_output_contracts() {
+    let dir = tempfile::tempdir().unwrap();
+    let sol = dir.path().join("solution.mwsol");
+    common::write_uniform_trunk_solution(&sol, common::PREFLOP);
+    let path = text(&sol);
+    let json =
+        |args: &[&str]| serde_json::from_slice::<serde_json::Value>(&ok(args).stdout).unwrap();
+    for actor in ["ZZ", "999", "resource limit"] {
+        let out = cli(&["inspect", path, "--actor", actor]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("NLH003:"));
+    }
+    for view in ["decision", "lock"] {
+        let out = cli(&["export", path, view]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("postflop .sol"));
+    }
+    let tree = json(&["export", path, "tree", "--node", "all"]);
+    let tree = tree.as_array().unwrap();
+    assert!(tree.iter().all(|n| n["kind"] == "action"));
+    assert_eq!(tree[0]["history"], "");
+    let reader = mw_preflop::mwsol::MwSolReader::open(&sol).unwrap();
+    fn walk(m: &mw_preflop::mwsol::MultiwaySolutionMetadata, key: [u8; 16], out: &mut Vec<String>) {
+        let state = m.public_states.iter().find(|n| n.history == key).unwrap();
+        if state.actor.is_some() {
+            out.push(mw_preflop::views::display_history(m, key));
+        }
+        for i in 0..state.legal_actions.len() {
+            if let Some(e) = m
+                .histories
+                .iter()
+                .find(|e| e.parent == key && e.action_index as usize == i)
+            {
+                walk(m, e.key, out);
+            }
+        }
+    }
+    let mut expected = Vec::new();
+    walk(reader.metadata(), [0; 16], &mut expected);
+    assert_eq!(
+        tree.iter()
+            .map(|r| r["history"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    let terminal = reader
+        .metadata()
+        .public_states
+        .iter()
+        .find(|n| n.actor.is_none())
+        .unwrap();
+    let node = mw_preflop::views::display_history(reader.metadata(), terminal.history);
+    assert_eq!(
+        json(&["export", path, "tree", "--node", &node])[0]["kind"],
+        "terminal"
+    );
+    let ranges = json(&["export", path, "range", "--node", "root", "--node", "f"]);
+    let rows = ranges.as_array().unwrap();
+    assert!(
+        rows.iter()
+            .all(|r| r["history"] == "" || r["history"] == "f")
+    );
+    assert!(rows.iter().any(|r| r["history"] == "f"));
+    let csv = String::from_utf8(ok(&["export", path, "range", "--format", "csv"]).stdout).unwrap();
+    assert!(csv.starts_with("history,seat,combo,weight\n"));
+    let comparison = json(&["compare", path, path]);
+    let mut keys: Vec<_> = comparison
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "basis",
+            "iteration_delta",
+            "left_stop_status",
+            "max_strategy_l1",
+            "mean_strategy_l1",
+            "only_left",
+            "only_right",
+            "right_stop_status",
+            "shared_infosets"
+        ]
+    );
+    assert_eq!(comparison["iteration_delta"], 0);
+    for command in [
+        vec!["evaluate", path],
+        vec!["inspect", path, "--view", "ev"],
+    ] {
+        let ev = json(&command);
+        assert_eq!(ev["stored_evaluation"]["seats"][0]["seat"], 0);
+        assert_eq!(ev["stored_evaluation"]["seats"][0]["position"], "BTN");
+    }
+    for command in [
+        vec!["export", path, "summary"],
+        vec!["inspect", path, "--view", "summary"],
+    ] {
+        assert_eq!(json(&command)["utility_unit"], "BB");
+    }
+    let csv =
+        String::from_utf8(ok(&["export", path, "summary", "--format", "csv"]).stdout).unwrap();
+    assert!(csv.lines().next().unwrap().ends_with(",utility_unit"));
+    assert!(csv.lines().nth(1).unwrap().ends_with(",BB"));
+    let icm = dir.path().join("icm.mwsol");
+    common::write_uniform_trunk_solution(
+        &icm,
+        &format!(
+            "{}\n[economics]\nkind = 'tournament'\npayouts = [100.0, 60.0, 0.0]\n",
+            common::PREFLOP
+        ),
+    );
+    assert_eq!(
+        json(&["export", text(&icm), "summary"])["utility_unit"],
+        "prizes"
+    );
+    assert_eq!(
+        json(&["inspect", text(&icm), "--view", "summary"])["utility_unit"],
+        "prizes"
+    );
+    assert_eq!(cli(&["compare", path, text(&icm)]).status.code(), Some(2));
+    let missing = dir.path().join("missing.mwsol");
+    common::write_uniform_trunk_solution_without_evaluation(&missing, common::PREFLOP);
+    assert_eq!(cli(&["evaluate", text(&missing)]).status.code(), Some(2));
 }

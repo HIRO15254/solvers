@@ -312,19 +312,12 @@ fn number(value: &toml::Value) -> bool {
 }
 
 fn check_every(table: &toml::Table) -> Result<CheckEvery, SpotError> {
-    const PATH: &str = "solver.stop.check_every";
-    match table.get("check_every") {
-        None => Ok(CheckEvery::Auto),
-        Some(toml::Value::String(value)) if value == "auto" => Ok(CheckEvery::Auto),
-        Some(toml::Value::Integer(value)) if *value > 0 => Ok(CheckEvery::Fixed(*value as u64)),
-        Some(toml::Value::Integer(_)) => Err(invalid(PATH, "must be positive")),
-        Some(_) => Err(SpotError::new(
-            Code::NLH002,
-            PATH,
-            "expected a positive integer or the string \"auto\"",
-        )),
-    }
+    Ok(match spot::stop::check_every(table)? {
+        None => CheckEvery::Auto,
+        Some(n) => CheckEvery::Fixed(n),
+    })
 }
+
 fn parameter(table: &toml::Table, name: &str, default: f64) -> Result<f64, SpotError> {
     let path = format!("solver.algorithm.{name}");
     let value = field(table, name, &path, default, number)?;
@@ -466,14 +459,8 @@ impl Settings {
         }
         if let Some(t) = section(solver, "stop", "solver.stop")? {
             settings.stop = Stop {
-                target: field(t, "target", "solver.stop.target", None, toml::Value::is_str)?,
-                max_iterations: field(
-                    t,
-                    "max_iterations",
-                    "solver.stop.max_iterations",
-                    settings.stop.max_iterations,
-                    toml::Value::is_integer,
-                )?,
+                target: spot::stop::target(t)?,
+                max_iterations: spot::stop::max_iterations(t, settings.stop.max_iterations)?,
                 check_every: check_every(t)?,
             };
         }
@@ -545,23 +532,10 @@ pub fn resolve_target(spot: &Spot, target: &str) -> Result<f64, SpotError> {
             .map(|s| (s, spot.table.setup.scale().to_bb(spot.context.pot) / 100.0))
             .or_else(|| target.strip_suffix("bb").map(|s| (s, 1.0)))
     };
-    if let Some((s, basis)) = amount_and_basis {
-        let mut parts = s.split('.');
-        let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
-        let decimal = digits(parts.next().unwrap_or_default())
-            && parts.next().is_none_or(digits)
-            && parts.next().is_none();
-        if decimal && let Ok(value) = s.parse::<f64>() {
-            let threshold = value * basis;
-            if value > 0.0 && threshold.is_finite() && threshold > 0.0 {
-                return Ok(threshold);
-            }
-        }
-    }
-    Err(invalid(
-        "solver.stop.target",
+    spot::stop::resolve_target(
+        amount_and_basis,
         "expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes",
-    ))
+    )
 }
 
 /// Stateless normalization hook. Parsing is also available through `Settings::parse`.

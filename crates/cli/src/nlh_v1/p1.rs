@@ -28,6 +28,7 @@ pub fn validate(
     summary.warnings.extend(warnings(&p));
     let mut value = serde_json::to_value(&summary)?;
     crate::validate::diagnostic_bb(&mut value, p.config.scale);
+    value["icm"] = serde_json::to_value(spot::icm_summary(&p.document.spot))?;
     value["status"] = json!("valid");
     value["schema"] = json!(SCHEMA);
     value["gameKind"] = json!("hu-postflop");
@@ -184,48 +185,12 @@ fn human_summary(p: &hu_postflop::prepare::Prepared) -> String {
         writeln!(out, "* marks an implied fold").unwrap();
     }
     let effective: toml::Value = p.effective.parse().expect("effective config");
-    let economics = &effective["economics"];
-    if utility_unit(p) == "BB" {
-        if let Some(rake) = economics.get("rake") {
-            let number = |v: &toml::Value| {
-                v.as_float()
-                    .map(|v| v.to_string())
-                    .unwrap_or_else(|| v.to_string())
-            };
-            writeln!(
-                out,
-                "economics: cash with rake rate={} cap={} when={}",
-                number(&rake["rate"]),
-                rake.get("cap")
-                    .map(|v| monetary(
-                        v.as_str()
-                            .expect("chip cap")
-                            .trim_end_matches('c')
-                            .parse()
-                            .expect("chip cap")
-                    ))
-                    .unwrap_or_else(|| "none".into()),
-                rake["when"].as_str().unwrap()
-            )
-            .unwrap();
-        } else {
-            writeln!(out, "economics: cash without rake").unwrap();
-        }
-    } else {
-        let table = spot.table.positions.len();
-        let field = table
-            + economics
-                .get("outside_field")
-                .and_then(toml::Value::as_array)
-                .expect("ICM field")
-                .len();
-        writeln!(
-            out,
-            "economics: tournament ICM table players={table} field players={field} {}",
-            if field <= 15 { "exact" } else { "quadrature" }
-        )
-        .unwrap();
-    }
+    writeln!(
+        out,
+        "{}",
+        super::economics_description(spot, &effective["economics"])
+    )
+    .unwrap();
     let diagnostics = p.document.summary().tree;
     for param in diagnostics.params {
         writeln!(

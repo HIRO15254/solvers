@@ -53,21 +53,21 @@ fn inspect_evaluation_overrides_require_the_root_ev_view() {
             "root",
             "--seed",
             "7",
-            "NLH003: --seed requires trunk --view ev",
+            "NLH003: --seed requires --view ev",
         ),
         (
             "strategy",
             "root",
             "--eval-boards",
             "2",
-            "NLH003: --eval-boards requires trunk --view ev",
+            "NLH003: --eval-boards requires --view ev",
         ),
         (
             "ev",
             "f",
             "--seed",
             "7",
-            "NLH003: trunk EV evaluation is available only at the root",
+            "NLH003: preflop EV evaluation is available only at the root",
         ),
     ] {
         let output = cli(&[
@@ -123,7 +123,7 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
     assert_eq!(value["schema"], "solvers.nlh/v1");
     assert_eq!(value["resources"]["withinLimit"], true);
     assert_eq!(value["ruleHitStatus"], "not-checked");
-    assert!(value["resources"]["requiredBytes"].as_u64().unwrap() > 0);
+    assert!(value["resources"]["memoryEstimateBytes"].as_u64().unwrap() > 0);
     assert_eq!(
         value["effectiveConfig"]["solver"]["stop"]["max_iterations"],
         1
@@ -140,7 +140,7 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
     assert!(String::from_utf8_lossy(&human.stdout).contains("rule hits: not-checked"));
     assert!(
         String::from_utf8_lossy(&human.stdout)
-            .contains("unused tree rules not checked by trunk preflight")
+            .contains("unused tree rules are not checked for preflop configs")
     );
     assert_eq!(
         std::fs::read(&effective).unwrap(),
@@ -236,7 +236,7 @@ fn p2_rounding_warning_reaches_both_validation_formats_once() {
             "{}",
             rounded[0]
         );
-        let expected = "unused tree rules not checked by trunk preflight";
+        let expected = "unused tree rules are not checked for preflop configs";
         assert!(
             warnings
                 .iter()
@@ -294,7 +294,7 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     let reason = String::from_utf8_lossy(&rejected.stderr);
     assert_eq!(rejected.status.code(), Some(2), "{reason}");
     assert!(
-        reason.contains("solver.stop.target: expected bb"),
+        reason.contains("solver.stop.target: expected a positive plain-decimal target: cash Nbb"),
         "{reason}"
     );
     assert!(!resumed.exists());
@@ -421,5 +421,146 @@ fn removed_method_flags_are_unknown_arguments() {
             stderr.contains(&format!("unexpected argument '{flag}'")),
             "{command}: {stderr}"
         );
+    }
+}
+
+#[test]
+fn public_tree_input_errors_are_typed_for_every_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("input.toml");
+    let out = dir.path().join("run");
+    for (players, stack, script, expected) in [
+        (
+            2,
+            100,
+            "preflop { force raise [] }",
+            "tree rules leave an empty action menu on Preflop for BTN",
+        ),
+        (
+            3,
+            100,
+            "preflop { force raise [] }",
+            "tree rules leave an empty action menu on Preflop for BTN",
+        ),
+        (
+            2,
+            3000,
+            "preflop { replace raise [min] }",
+            "exceeds the maximum tree depth of 512",
+        ),
+        (
+            2,
+            3000,
+            "preflop { replace raise [a] } flop { replace bet [min] replace raise [min] }",
+            "on Flop exceeds the maximum tree depth of 512",
+        ),
+        (
+            2,
+            100,
+            "preflop { replace raise [min] } flop { force bet [] }",
+            "tree rules leave an empty action menu on Flop for BB",
+        ),
+    ] {
+        std::fs::write(&input, format!("schema = 'solvers.nlh/v1'\n[table]\nplayers = {players}\nstack = {stack}\n[tree]\nscript = '{script} turn, river {{ checkdown }}'\n[solver.values]\nthree_way = 'checkdown'\n")).unwrap();
+        for args in [
+            vec!["validate", text(&input)],
+            vec!["validate", text(&input), "--resources"],
+            vec!["solve", text(&input), "--out", text(&out)],
+        ] {
+            let result = cli(&args);
+            let err = String::from_utf8_lossy(&result.stderr);
+            assert_eq!(result.status.code(), Some(2), "{script}: {args:?}: {err}");
+            assert!(err.contains("NLH003: tree:"), "{err}");
+            assert!(err.contains(expected), "{err}");
+            assert!(!out.exists());
+        }
+    }
+}
+
+#[test]
+fn shared_stop_diagnostics_and_common_icm_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("input.toml");
+    let base = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 2\nstack = 3\n[tree]\nscript = 'preflop { replace raise [a] } flop, turn, river { checkdown }'\n";
+    for (setting, expected) in [
+        (
+            "check_every = 'foo'",
+            "NLH002: solver.stop.check_every: expected a positive integer or the string \"auto\"",
+        ),
+        (
+            "check_every = -5",
+            "NLH003: solver.stop.check_every: must be positive",
+        ),
+        (
+            "target = 0.05",
+            "NLH002: solver.stop.target: wrong TOML type",
+        ),
+        (
+            "target = '1e-2bb'",
+            "NLH003: solver.stop.target: expected a positive plain-decimal target: cash Nbb, tournament N%prizes",
+        ),
+        (
+            "target = '+0.05bb'",
+            "NLH003: solver.stop.target: expected a positive plain-decimal target: cash Nbb, tournament N%prizes",
+        ),
+        (
+            "max_iterations = 'foo'",
+            "NLH002: solver.stop.max_iterations: wrong TOML type",
+        ),
+    ] {
+        std::fs::write(&input, format!("{base}[solver.stop]\n{setting}\n")).unwrap();
+        let result = cli(&["validate", text(&input)]);
+        assert_eq!(result.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&result.stderr).contains(expected));
+    }
+    std::fs::write(&input, base).unwrap();
+    let value = json(&["validate", text(&input), "--format", "json"]);
+    assert_eq!(value["icm"], serde_json::Value::Null);
+    assert!(
+        value["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "no stop target: runs until max_iterations or max_time")
+    );
+}
+
+#[test]
+fn icm_metadata_matches_calculator_for_both_products() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("icm.toml");
+    for product in ["hu-postflop", "mw-preflop"] {
+        let raw =
+            std::fs::read_to_string(root().join(format!("examples/{product}/tournament_icm.toml")))
+                .unwrap();
+        for field in [3, 16] {
+            let mut doc: toml::Value = raw.parse().unwrap();
+            let players = doc["table"]["players"].as_integer().unwrap() as usize;
+            doc["economics"].as_table_mut().unwrap().insert(
+                "outside_field".into(),
+                toml::Value::Array(vec![toml::Value::Integer(10); field - players]),
+            );
+            let mut payouts = vec![toml::Value::Integer(0); field];
+            payouts[0] = toml::Value::Integer(100);
+            payouts[1] = toml::Value::Integer(60);
+            doc["economics"]["payouts"] = toml::Value::Array(payouts);
+            std::fs::write(&input, toml::to_string(&doc).unwrap()).unwrap();
+            let value = json(&["validate", text(&input), "--format", "json"]);
+            assert_eq!(value["icm"]["fieldPlayers"], field);
+            assert_eq!(value["icm"]["paidPlaces"], 2);
+            assert_eq!(
+                value["icm"]["mode"],
+                if field == 3 { "exact" } else { "quadrature" }
+            );
+            if field == 3 {
+                assert!(value["icm"]["quadratureNodes"].is_null());
+            } else {
+                assert!(value["icm"]["quadratureNodes"].as_u64().unwrap() > 0);
+            }
+            let human = ok(&["validate", text(&input)]);
+            assert!(String::from_utf8_lossy(&human.stdout).contains(&format!(
+                "economics: tournament ICM table players={players} field players={field}"
+            )));
+        }
     }
 }

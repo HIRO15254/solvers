@@ -509,7 +509,7 @@ resumeは外部configとcheckpoint埋込みconfigの互換性を照合する。
 
 | export view | 内容 |
 |---|---|
-| `summary` | board、pot、effective_stack、min_bet、iterations、ev_oop/ip、expl_oop/ip、nash_conv、storage、wall_secs、streets_stored、nodes、stored_nodes |
+| `summary` | board、pot、effective_stack、min_bet、iterations、ev_oop/ip、expl_oop/ip、nash_conv、storage、wall_secs、streets_stored、nodes、stored_nodes、utility_unit（`BB`または`prizes`、CSVでは最終列） |
 | `tree` | history、kind、street、actor、pot、stored、actions、children、child_kinds |
 | `actions` | node × actionのfrequency |
 | `strategy` | node × comboのweightとprobabilities |

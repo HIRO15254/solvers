@@ -245,6 +245,7 @@ fn seat_name(player: Player) -> &'static str {
 #[derive(Serialize)]
 /// Artifact metadata and stored-tree coverage.
 pub struct Summary {
+    pub utility_unit: String,
     pub board: String,
     pub pot: serde_json::Number,
     pub effective_stack: serde_json::Number,
@@ -334,6 +335,18 @@ fn summary(metadata: &SolMetadata, profile: Option<&crate::run::ProfileReport>) 
         None
     };
     Ok(Summary {
+        utility_unit: if matches!(
+            spot::Document::parse_embedded(&metadata.config_toml, Path::new("embedded.toml"))?
+                .spot
+                .economics
+                .utility,
+            economics::UtilityConfig::ChipEv
+        ) {
+            "BB"
+        } else {
+            "prizes"
+        }
+        .to_owned(),
         board: config
             .board
             .iter()

@@ -10,6 +10,7 @@ mod parse;
 mod profile;
 mod relock;
 mod replay;
+pub mod stop;
 mod summary;
 
 pub use cursor::{LineCursor, LineNext, LineOption, LineOptionKind, LineSeat, line_cursor};
@@ -80,4 +81,44 @@ impl Document {
     pub fn summary(&self) -> ValidateSummary {
         summary::document(self)
     }
+}
+
+/// Calculator mode exposed by both products' validation summaries.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IcmSummary {
+    pub field_players: usize,
+    pub paid_places: usize,
+    pub mode: &'static str,
+    pub quadrature_nodes: Option<usize>,
+}
+pub fn icm_summary(spot: &Spot) -> Option<IcmSummary> {
+    let economics::UtilityConfig::TournamentIcm {
+        outside_field,
+        payouts,
+    } = &spot.economics.utility
+    else {
+        return None;
+    };
+    let field_players = spot.table.positions.len() + outside_field.len();
+    let total = spot
+        .table
+        .stacks
+        .iter()
+        .map(|v| u128::from(v.raw()))
+        .sum::<u128>()
+        + outside_field
+            .iter()
+            .map(|v| u128::from(v.stack_chips))
+            .sum::<u128>();
+    let (mode, quadrature_nodes) = match economics::icm_mode(field_players, total) {
+        economics::IcmMode::Exact => ("exact", None),
+        economics::IcmMode::Quadrature { nodes } => ("quadrature", Some(nodes)),
+    };
+    Some(IcmSummary {
+        field_players,
+        paid_places: payouts.iter().filter(|p| **p > 0.0).count(),
+        mode,
+        quadrature_nodes,
+    })
 }

@@ -628,31 +628,10 @@ fn write_arrays(
         encoder.finish()?;
     }
     tmp.as_file().sync_all()?;
-    persist_with_retry(tmp, path)?;
+    runfiles::persist_with_retry(tmp, path)?;
     #[cfg(unix)]
     File::open(dir)?.sync_all()?;
     Ok(())
-}
-fn persist_with_retry(
-    mut file: tempfile::NamedTempFile,
-    path: &Path,
-) -> Result<(), CheckpointError> {
-    let start = std::time::Instant::now();
-    let deadline = std::time::Duration::from_secs(10);
-    let mut delay = std::time::Duration::from_millis(50);
-    loop {
-        match file.persist(path) {
-            Ok(_) => return Ok(()),
-            Err(error) => {
-                if start.elapsed() >= deadline {
-                    return Err(CheckpointError::Io(error.error));
-                }
-                file = error.file;
-                std::thread::sleep(delay.min(deadline.saturating_sub(start.elapsed())));
-                delay = (delay * 2).min(std::time::Duration::from_secs(1));
-            }
-        }
-    }
 }
 
 fn write_array<T: Element>(

@@ -476,6 +476,10 @@ fn saved_ev_keeps_original_baseline_and_utility_units() {
         let directory = tempfile::tempdir().unwrap();
         let run = solve(&format!("{CONFIG}{utility}"), directory.path());
         let summary = export(&run, "summary", "root");
+        assert_eq!(
+            summary["utility_unit"],
+            if utility.is_empty() { "BB" } else { "prizes" }
+        );
         let root = export(&run, "ev", "root");
         for row in root.as_array().unwrap() {
             let key = format!("ev_{}", row["seat"].as_str().unwrap());
@@ -981,4 +985,19 @@ fn compare_refuses_different_trees_even_cross_game() {
         assert!(!output.status.success());
         assert!(String::from_utf8_lossy(&output.stderr).contains("different trees"));
     }
+}
+
+#[test]
+fn summary_export_includes_utility_unit_in_json_and_last_csv_column() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = solve(CONFIG, dir.path());
+    let sol = run.join("solution.sol");
+    let path = sol.to_str().unwrap();
+    let output = ok(&["export", path, "summary"]);
+    let summary: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(summary["utility_unit"], "BB");
+    let csv =
+        String::from_utf8(ok(&["export", path, "summary", "--format", "csv"]).stdout).unwrap();
+    assert!(csv.lines().next().unwrap().ends_with(",utility_unit"));
+    assert!(csv.lines().nth(1).unwrap().ends_with(",BB"));
 }

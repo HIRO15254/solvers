@@ -194,13 +194,22 @@ fn assert_derive_artifact_contract(solution: &Path, nondecimal_sol: &Path, evalu
         cursor = next;
     }
     let tree = export("tree", "all");
+    // `--node all` selects the action nodes; the summary also counts terminals.
     assert!(
         tree.as_array()
             .unwrap()
             .iter()
-            .any(|row| row["kind"] == "terminal" && row["stored"] == false)
+            .all(|row| row["kind"] == "action")
     );
-    assert_eq!(summary["nodes"], tree.as_array().unwrap().len());
+    assert_eq!(
+        tree.as_array().unwrap().len(),
+        metadata
+            .public_states
+            .iter()
+            .filter(|state| state.actor.is_some())
+            .count()
+    );
+    assert!(summary["nodes"].as_u64().unwrap() > tree.as_array().unwrap().len() as u64);
     for row in tree.as_array().unwrap() {
         let history =
             mw_preflop::views::parse_history(&metadata, row["history"].as_str().unwrap()).unwrap();

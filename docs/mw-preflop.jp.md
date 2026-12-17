@@ -73,7 +73,7 @@
 
 `memory = "auto"`は物理RAMの80%を上限とする。見積りは、Preflopの木、action別の値（`output.action_ev = true`のとき）、一緒に学習するPostflopの学習state（第一passと最終passの大きい方）、showdownの表（T2・T3）と強さの表（EHS²）、workerが同時に持つ学習bufferの合計である。これが上限を超えると、solveの前にexit 75で終わる。3人の解き直しが使う分は、この見積りに入っていない。推奨設定の[研究測定](plans/p2-method-redesign.jp.md)（3人は`checkdown`）は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境や木によって変わる。これらは性能保証ではない。
 
-木の深さは検査しない。1本のlineが極端に長い木（最小raiseを数千回続けられるscriptなど）は、input errorにならず、stack overflowでprocessが止まる。raiseの回数はscriptで制限する（[第1節](#1-契約の境界)）。
+木は、rootを含む1本の経路を最大512 nodeとする。これを超える設定は`NLH003`（key `tree`）で断る。`validate`は、`--resources`が無くてもPreflopの木を作り、actionの無い手番（空のaction menu）と深さを検査する。
 
 中断は、各passの最初のiterationに入る前、iterationの完了時、評価の後に確認する。3人の値の表の更新中も確認する。`run.max_time`は、iterationの完了時と評価の後に、累積時間と比べる。passの最初のiterationに入る前に比べるのは、そのpassを始めるまでの累積時間で、passの最初の評価（iteration 0）にかかった時間は入らない。この評価で上限を超えても、iterationを1回行ってから止まる。`run.max_time`には学習中の評価時間を含むが、run全体をその時刻で強制終了する期限ではない。checkpointの書込み間隔はiteration境界で確認し、各passの停止時にも書く。
 
@@ -91,11 +91,17 @@
 
 eventsとprogressのreaderは改行のない最後の行を読み飛ばす。eventsの読取り位置は完了した行まで進む。再開時のwriterは改行のない末尾だけを切り捨て、完了した行とeventsのsequenceを保持して追記する。
 
+`run.json`は既存fieldに加え、`kind = "mw-preflop"`、`gameKind = "mw-preflop"`、`configSchema = "solvers.nlh/v1"`を記録する。完了行のseat別指標は`ev_BTN`、`gain_BTN`のようにposition名で表示する。
+
 `run.toml`と両成果物のmetadataに実効configを保存する。額のkeyとline中の額は整数chipの`Nc`、tree script本文はそのままである。`.mwsol`の木でもpot、stack、actionの額を整数chipで持ち、`bb_chips`を併記する。
 
 **`.mwckpt` v10:** Preflopの学習state（現在戦略・regret・平均の累積など）、一緒に学習するPostflop地点のregretと平均の累積、3人の値の表、埋込みconfig、passとiteration、識別情報を保存する。最終passの再構成に必要な第一passのclass profileも埋め込む。game、学習設定・手のまとめ方・stateの配置、参照table、pass、第一pass profileが一致しない場合は再開できない。保存済みiterationより低い上限も指定できない。
 
-`resume`はcheckpoint内のconfigを使う。`--threads`、`--memory`、`--max-time`（累積時間の上限）、`--checkpoint-interval`、`--max-iterations`（最終passの上限）、`--stop-target`（`bb`または`%prizes`付き）を上書きできる。同じiterationまで学習するならthread数やmemory上限を変えても学習結果は変わらない。
+run directoryを渡した`resume`は、そのdirectoryの`run.toml`を読む。`run.toml`で変えてよいのは、`[run]`、`[meta]`、`solver.stop.max_iterations`、`solver.stop.target`だけである。この4つは`run.toml`の内容を使う。ほかのkeyがcheckpoint内のconfigと違うときは、違うkeyを示してexit 3で断り、directoryには何も書かない。比べる前に、両方のconfigを今のbinaryで正規化する。`.mwckpt`を直接渡したとき、またはdirectoryに`run.toml`が無いときは、checkpoint内のconfigを使う。`--out`を付けたときも元のdirectoryの`run.toml`を読み、元の`progress.jsonl`を新しいdirectoryへ写す。
+
+flagでは、`--threads`、`--memory`、`--max-time`（累積時間の上限）、`--checkpoint-interval`、`--max-iterations`（最終passの上限）、`--stop-target`（`bb`または`%prizes`付き）を上書きできる。flagは`run.toml`の値より優先する。上限が保存済みiterationより低いときは、`--max-iterations`または`solver.stop.max_iterations`の名前を示して`NLH003`で断る。同じiterationまで学習するならthread数やmemory上限を変えても学習結果は変わらない。
+
+checkpointは、一時fileに書いてから置き換える。置き換えに失敗したときは、約10秒のあいだ繰り返す。それでも、定期の保存または第一passの終わりの保存に失敗したときは、`warning: checkpoint save failed; will retry at the next interval: …`を表示して解き続ける。前のcheckpointは残り、次の間隔でもう一度保存する。最終passの終わりの保存に失敗したときは、`solution.mwsol`と`run.json`を書いたうえで、checkpointのpathを示してrunを失敗にする。
 
 **`.mwsol` v9:** 実効configと識別情報、Preflopの木、手番の席のnode・class別の平均戦略、手番の席のclass別・action別の値（`output.action_ev = true`のとき。既定）、最終評価（計算できた場合）、各境界の値の出し方を保存する。Postflopの戦略、regret、再開用stateは持たない。solveが書く解は、判断nodeごとに169 classすべての行を持つ。開始rangeにないclassと、平均の累積が0のclassの行は、学習していない一様な確率である。開始rangeにないclassの行は、到達weightが0で、action別の値を持たない。照会は、行があれば`visited`と表示するので、学習した行かどうかは、到達weightと値の有無で見分ける。形式としては行のないnode・classも許し、照会はそれを`unvisited`や`null`で表す。行がないことは、確率0や一様戦略を意味しない。照会での表し方は[第7節](#7-照会と単位)に従う。
 
@@ -131,12 +137,14 @@ run directoryまたは`.mwckpt`を`evaluate`に渡すと、checkpointからPostf
 | `inspect --view strategy` / `range` | `strategy`は指定席（既定は手番）のclass別確率と到達weight。`range`は全席について、classの到達weight（`reach_weight`。class内の1 comboあたりの平均、0..1）と、既知の到達量の合計に占めるそのclassの割合（`normalized_weight`）。到達量は、到達weightにclassのcombo数を掛けた量である。未保存戦略は`unvisited` / `null`、到達量が不明な所と、合計が0で割合を出せない所は`null`。`strategy`のcellは、手番の席の`ev`と`action_ev`も持つ（値がなければ`null`） |
 | `inspect --view ev` / `evaluate` | 保存済みの最終評価、またはcheckpointからの再評価（第6節）。席ごとの値と逸脱利得、NashConvと補助指標をBBまたは賞金単位で報告する。再評価はrootのみである。`inspect --view ev`は、入力とnodeで返すものが変わる。run directoryのrootでは、checkpointから再評価した結果だけを返す。`.mwsol`を直接指定したrootでは、保存済みの最終評価（`stored_evaluation`）と、手番の席のnodeの値`ev`・action別の値`action_ev`の表を返す。root以外のnodeでは、どちらを指定しても表だけを返し、`stored_evaluation`のkeyは無い。`.mwsol`に最終評価がなければ、`evaluate`はエラーとなり、`inspect --view ev`のrootは`stored_evaluation`と各classの値を`null`で返す |
 | `browse` | 保存Preflopの対話閲覧。potとstackはBB、rangeは自席のactionで条件付けたclass内のcombo weightの合計。頻度は戦略と到達量が分かるclassに絞って到達量で加重する。未保存戦略は`unvisited`である。`ev`は保存済みroot評価（BBまたは賞金単位）と、手番の席のnodeの値（class別。保存されていれば）を表示する。実験用class-profile v1 JSONも読める。操作と対応する`--config`は[CLI reference](cli-reference.jp.md#solvers-browse)を参照 |
-| `compare` | 保存classの共通・片側の件数、共通戦略の確率のL1差、iteration差、両方の停止理由。`realCardSamples`は`null`、評価差を示す`seats`は空配列 |
+| `compare` | 保存classの共通・片側の件数、共通戦略の確率のL1差、iteration差、両方の停止理由。JSONのkeyは`basis`、`shared_infosets`、`only_left`、`only_right`、`mean_strategy_l1`、`max_strategy_l1`、`iteration_delta`、`left_stop_status`、`right_stop_status` |
 | `derive` | run directoryのsolution、Preflop line、Flop boardからP1用Inputを生成する。両席の開始combo weightに、その席がlineで取ったactionのclass別平均確率を掛ける。必要な戦略が未保存なら出力weightは0で、`null`にはしない。手順は[CLI reference](cli-reference.jp.md#solvers-derive)を参照 |
+
+`export summary`と`inspect --view summary`は`utility_unit`（`BB`または`prizes`）を持ち、exportのCSVでは最後の列である。`export range`の列は`history,seat,combo,weight`である。`--node all`は、action nodeだけを木の順（親が先、子はactionの順）で選ぶ。terminalは、nodeを名指しすれば選べる。`run.json`の`evaluation.seats[]`も、seat indexに加えて`position`を持つ。checkpointから再評価した出力（run directoryの`inspect --view ev`と、run directoryまたは`.mwckpt`の`evaluate`）は`unit`を持つ。
 
 nodeは`root`（空文字列も可）、履歴token（`r2.5c`など）、`/`区切りのaction labelまたは0始まりのindex、32桁の16進history keyで指定する。`export --node`は繰り返し指定でき、指定順に出力する。額は表示表記、接尾辞なしのBB、`Nbb`、`Nc`を受け付け、卓の丸め方式でchipにして照合する。木にないsizeへ近似しない。historyとaction labelは、`bb_chips`の素因数が2と5だけなら最短の接尾辞なしBB 10進数、そうでなければ`Nc`で額を表示する。
 
-seat名はInputのseat順のposition名（`BTN`、`SB`、`BB`など）であり、`inspect --actor`はposition名または0始まりのseat indexを受け付ける。`inspect --view ev`は`--actor`を使わず、手番の席の値を返す。`evaluate`の出力と`stored_evaluation`の`seats[].seat`は、position名ではなく0始まりのseat indexである。`export`の`combo`は個別comboではなく169 starting-hand classである。`weight`はclass内の全comboで割った平均であり、個別comboのweightは復元できない。後続nodeへの到達量はその席自身の過去actionだけで条件付けた量で、他席のactionやcard removalを反映した条件付き確率ではない。あるnodeで戦略がないこと自体は、そのnodeへの到達量が不明という意味ではない。
+seat名はInputのseat順のposition名（`BTN`、`SB`、`BB`など）であり、`inspect --actor`はposition名または0始まりのseat indexを受け付ける。`inspect --view ev`は`--actor`を使わず、手番の席の値を返す。`evaluate`の出力と`stored_evaluation`の`seats[].seat`は、0始まりのseat indexであり、`position`にposition名を持つ。`export`の`combo`は個別comboではなく169 starting-hand classである。`weight`はclass内の全comboで割った平均であり、個別comboのweightは復元できない。後続nodeへの到達量はその席自身の過去actionだけで条件付けた量で、他席のactionやcard removalを反映した条件付き確率ではない。あるnodeで戦略がないこと自体は、そのnodeへの到達量が不明という意味ではない。
 
 `summary`の`iterations`は両passの完了iteration合計、`wall_secs`は成果物に保存した累積の学習・評価時間（秒）、`pot`はroot potのBB値である。`nodes`はterminalを含むpublic state数、`stored_nodes`は保存strategy blockが1件以上あるaction node数である。`tree`の`stored`もそのnodeに保存blockが1件以上あることだけを示す。JSONの`null`はCSVでは空欄となり、計算値の0とは区別する。`decision`、`lock`、`--rest-of-street`、`--resolve-rivers`はP2では拒否する。
 

@@ -267,17 +267,10 @@ pub fn resolve_trunk_target(utility: &UtilityConfig, text: &str) -> Result<f64, 
             payouts.iter().sum::<f64>() / 100.0,
         ),
     };
-    let value = number.and_then(|n| n.parse::<f64>().ok()).ok_or_else(|| {
-        invalid(
-            "solver.stop.target",
-            "expected bb for chip EV or %prizes for ICM",
-        )
-    })?;
-    let resolved = value * scale;
-    if !resolved.is_finite() || resolved <= 0.0 {
-        return Err(invalid("solver.stop.target", "must be finite and positive"));
-    }
-    Ok(resolved)
+    spot::stop::resolve_target(
+        number.map(|n| (n, scale)),
+        "expected a positive plain-decimal target: cash Nbb, tournament N%prizes",
+    )
 }
 
 fn check_value_keys(spot: &Spot, solver: &toml::Table) -> Result<(), SpotError> {
@@ -409,19 +402,6 @@ fn validate_trunk(spot: &Spot, trunk: &TrunkSolver) -> Result<(), SpotError> {
             "low_spr_levels needs flop,turn,river; set solver.leaves.low_spr_levels = \"none\" to use fewer streets",
         ));
     }
-    if trunk.stop.max_iterations == 0 {
-        return Err(invalid("solver.stop.max_iterations", "must be positive"));
-    }
-    match &trunk.stop.check_every {
-        CheckEvery::Auto(s) if s == "auto" => {}
-        CheckEvery::Fixed(n) if *n > 0 => {}
-        _ => {
-            return Err(invalid(
-                "solver.stop.check_every",
-                "expected auto or a positive integer",
-            ));
-        }
-    }
     if let Some(target) = &trunk.stop.target {
         resolve_trunk_target(&spot.economics.utility, target)?;
     }
@@ -496,6 +476,11 @@ impl Settings {
                 &["target", "max_iterations", "check_every"],
                 &[],
             )?;
+        }
+        if let Some(t) = nested(solver, "stop", "solver.stop")? {
+            spot::stop::check_every(t)?;
+            spot::stop::max_iterations(t, TrunkStop::default().max_iterations)?;
+            spot::stop::target(t)?;
         }
         let mut trunk: TrunkSolver = toml::Value::Table(solver.clone())
             .try_into()

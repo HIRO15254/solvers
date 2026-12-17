@@ -17,6 +17,7 @@ use crate::trunk::{l0, l1};
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrunkPreflight {
+    #[serde(rename = "nodes")]
     pub tree_nodes: usize,
     pub slots: usize,
     /// f64 slots of the training buffers the run's workers hold at once
@@ -26,7 +27,9 @@ pub struct TrunkPreflight {
     pub table_bytes: u64,
     pub tree_bytes: u64,
     pub workspace_bytes: u64,
+    #[serde(rename = "memoryEstimateBytes")]
     pub required_bytes: u64,
+    #[serde(rename = "memoryLimitBytes")]
     pub limit_bytes: u64,
     pub within_limit: bool,
 }
@@ -52,7 +55,7 @@ fn evaluation_options(bunching: bool) -> l0::EvaluationOptions {
     }
 }
 
-const TABLE_MISMATCH: &str = "checkpoint table identity mismatch: it was solved with other trunk \
+const TABLE_MISMATCH: &str = "checkpoint table identity mismatch: it was solved with other preflop \
     tables, for example before solver.bunching; re-solve from the current configuration";
 
 fn card_spec(leaves: &crate::input::Leaves) -> Result<l1::CardSpec> {
@@ -102,7 +105,10 @@ fn validate_provider_tree(game: &crate::HoldemGame, tree: &l0::Tree) -> Result<(
     for leaf in tree.nodes.iter().filter_map(|node| node.terminal.as_ref()) {
         if leaf.provider == Some(l0::FlopProvider::Solve) {
             l0::three::validate_tree(game, leaf).map_err(|e| {
-                spot::SpotError::new(spot::Code::NLH003, "tree.script", format!("{e:#}"))
+                if e.downcast_ref::<spot::SpotError>().is_some() {
+                    return e;
+                }
+                spot::SpotError::new(spot::Code::NLH003, "tree.script", format!("{e:#}")).into()
             })?;
         }
     }
@@ -112,11 +118,9 @@ fn validate_provider_tree(game: &crate::HoldemGame, tree: &l0::Tree) -> Result<(
 /// Validate three-player script limits without preparing any value tables.
 pub fn validate_providers(config: &crate::input::Lowered) -> Result<()> {
     let settings = &config.trunk;
-    if settings.values.three_way == l0::FlopProvider::Solve && config.game.seats.len() >= 3 {
-        let game = crate::HoldemGame::new(&config.game, &config.utility, &config.rake)?;
-        let tree = provider_tree(&game, settings, TrunkCheckpointPhase::FinalPass)?;
-        validate_provider_tree(&game, &tree)?;
-    }
+    let game = crate::HoldemGame::new(&config.game, &config.utility, &config.rake)?;
+    let tree = provider_tree(&game, settings, TrunkCheckpointPhase::FinalPass)?;
+    validate_provider_tree(&game, &tree)?;
     Ok(())
 }
 
@@ -163,7 +167,7 @@ pub fn preflight(config: &crate::input::Lowered) -> Result<TrunkPreflight> {
         .max(last.training_buffer_slots(threads, boards));
     let strategy_bytes = (slots as u64)
         .checked_mul(16)
-        .context("trunk storage size overflow")?;
+        .context("preflop storage size overflow")?;
     // T2: 169² triples of u64. T3: 169 times the triangular 169²
     // table of 13 f32. Allow three T3 payloads for loading, hashing and
     // process overhead: a small cached L0 run measured 272 MB peak working
@@ -268,6 +272,11 @@ pub fn checkpoint_iteration(path: &Path) -> Result<(TrunkCheckpointPhase, u64)> 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProductRunResult {
+    pub kind: &'static str,
+    pub game_kind: &'static str,
+    pub config_schema: &'static str,
+    #[serde(skip)]
+    pub checkpoint_error: Option<crate::checkpoint::CheckpointError>,
     pub phase: TrunkCheckpointPhase,
     pub status: String,
     pub iterations: u64,
@@ -296,6 +305,15 @@ pub fn product_run(
     checkpoint: Option<&Path>,
     observer: &mut (dyn FnMut(TrunkRunObservation) -> Result<()> + Send),
 ) -> Result<ProductRunResult> {
+    product_run_with_checkpoint(request, checkpoint, None, observer)
+}
+
+fn product_run_with_checkpoint(
+    request: ProductRunRequest<'_>,
+    checkpoint: Option<&Path>,
+    checkpoint_output: Option<&Path>,
+    observer: &mut (dyn FnMut(TrunkRunObservation) -> Result<()> + Send),
+) -> Result<ProductRunResult> {
     use crate::card_abstraction::{Ehs2Abstraction, Ehs2Params};
     use crate::trunk::tables::{
         BoardRankTable, DEFAULT_T3_SAMPLES, HuShowdownTable, ThreeWayTable,
@@ -303,7 +321,9 @@ pub fn product_run(
     check_memory_limit(&preflight(&request.config)?)?;
     let settings = &request.config.trunk;
     let directory = request.directory;
-    let cache = request.cache_root.context("trunk requires a cache root")?;
+    let cache = request
+        .cache_root
+        .context("P2 requires a cache directory; pass --cache-dir or set SOLVERS_CACHE_DIR")?;
     let game = crate::HoldemGame::new(
         &request.config.game,
         &request.config.utility,
@@ -412,7 +432,7 @@ pub fn product_run(
         first_pass_iterations: settings.leaves.first_pass_iterations,
         own_leaf_groups: has_l1 && settings.leaves.leaf_groups == "own",
         profile_path: &profile_path,
-        checkpoint_path: Some(&checkpoint_path),
+        checkpoint_path: Some(checkpoint_output.unwrap_or(&checkpoint_path)),
         checkpoint_interval_secs: request.config.run.checkpoint_interval_seconds,
         config_toml: request.raw_config,
         t2_hash,
@@ -523,6 +543,10 @@ pub fn product_run(
         crate::mwsol::write_trunk_mwsol_with(&solution_path, &solution, &metadata, storage)?;
     }
     Ok(ProductRunResult {
+        kind: "mw-preflop",
+        game_kind: "mw-preflop",
+        config_schema: "solvers.nlh/v1",
+        checkpoint_error: result.checkpoint_error,
         phase: result.phase,
         status: status.to_owned(),
         iterations,
@@ -617,7 +641,8 @@ fn with_artifact<R>(
     let prepared = crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?;
     let config = &prepared.lowered;
     let settings = &config.trunk;
-    let cache = cache_root.context("trunk evaluation requires a cache root")?;
+    let cache = cache_root
+        .context("P2 requires a cache directory; pass --cache-dir or set SOLVERS_CACHE_DIR")?;
     let game = crate::HoldemGame::new(&config.game, &config.utility, &config.rake)?;
     let tree = provider_tree(&game, settings, metadata.phase)?;
     let table_dir = cache.join("p2-trunk");
@@ -752,6 +777,9 @@ pub struct RunRequest<'a> {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum TrunkRunObservation {
+    Warning {
+        message: String,
+    },
     ValueRefresh(l0::values::ValueRefresh),
     Progress {
         metrics: TrunkMetricsRow,
@@ -775,6 +803,7 @@ pub enum TrunkRunObservation {
 /// A first-pass result is returned if a wall-time or stop-file limit interrupts
 /// that pass. It must not be published as the final own-leaf solution.
 pub struct TrunkRunResult {
+    pub checkpoint_error: Option<crate::checkpoint::CheckpointError>,
     pub phase: TrunkCheckpointPhase,
     pub pass1_iterations: u64,
     pub pass1_profile_hash: Option<[u8; 32]>,
@@ -802,7 +831,7 @@ fn result_status(result: &TrunkRunResult, options: l1::Options<'_>) -> &'static 
 
 /// A separate error lets the product map admission failure to exit code 75.
 #[derive(Debug, thiserror::Error)]
-#[error("trunk memory estimate {required} bytes exceeds memory limit {limit} bytes")]
+#[error("resource limit: P2 memory estimate {required} bytes exceeds memory limit {limit} bytes")]
 pub struct ResourceLimit {
     pub required: u64,
     pub limit: u64,
@@ -970,7 +999,7 @@ fn solve_phase(
     let slots = l1::Strategies::layout(request.tree, &source).slots;
     let storage_bytes = (slots as u64)
         .checked_mul(16)
-        .context("trunk storage size overflow")?;
+        .context("preflop storage size overflow")?;
     if storage_bytes > request.memory_limit {
         return Err(ResourceLimit {
             required: storage_bytes,
@@ -1006,6 +1035,7 @@ fn solve_phase(
         }
         None => None,
     };
+    let mut checkpoint_error = None;
     let mut last_checkpoint = Instant::now();
     let solution = l1::solve_observed(
         request.tree,
@@ -1046,7 +1076,27 @@ fn solve_phase(
                     t3_hash: request.t3_hash,
                     elapsed_secs: pass1_elapsed,
                 };
-                TrunkCheckpoint::write_atomic(path, &metadata, |file| p.write_state(file))?;
+                let saved =
+                    TrunkCheckpoint::write_atomic(path, &metadata, |file| p.write_state(file));
+                if let Err(error) = saved {
+                    match error.downcast::<crate::checkpoint::CheckpointError>() {
+                        Ok(error @ crate::checkpoint::CheckpointError::WriteIo { .. }) => {
+                            last_checkpoint = Instant::now();
+                            if p.finished && phase == TrunkCheckpointPhase::FinalPass {
+                                checkpoint_error = Some(error);
+                            } else {
+                                observer(TrunkRunObservation::Warning {
+                                    message: format!(
+                                        "checkpoint save failed; will retry at the next interval: {error}"
+                                    ),
+                                })?;
+                            }
+                            return Ok(());
+                        }
+                        Ok(error) => return Err(error.into()),
+                        Err(error) => return Err(error),
+                    }
+                }
                 last_checkpoint = Instant::now();
                 observer(TrunkRunObservation::Checkpoint {
                     phase,
@@ -1057,6 +1107,7 @@ fn solve_phase(
         },
     )?;
     Ok(TrunkRunResult {
+        checkpoint_error,
         phase,
         pass1_iterations,
         pass1_profile_hash: profile_hash,
@@ -1287,6 +1338,135 @@ refresh_until = 2
             frozen_tree.solve_values().unwrap().encode_state().unwrap(),
             straight_tables
         );
+    }
+
+    #[test]
+    #[ignore = "requires prebuilt trunk tables in SOLVERS_CACHE_DIR"]
+    fn checkpoint_failures_still_publish_product_solution() {
+        let cache = std::path::PathBuf::from(std::env::var_os("SOLVERS_CACHE_DIR").unwrap());
+        let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 10\n[tree]\nscript = 'flop, turn, river { checkdown }'\n[solver.stop]\nmax_iterations = 2\ncheck_every = 1\n[solver.leaves]\nleaf_groups = 'none'\nboards = 2\neval_boards = 2\n[run]\nthreads = 1\ncheckpoint_interval = '0.000001s'\n";
+        for fail_final in [false, true] {
+            let prepared = crate::prepare::prepare(raw, Path::new("test.toml")).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let missing = dir.path().join("missing");
+            let checkpoint = missing.join("checkpoint.mwckpt");
+            let mut warnings = 0;
+            let result = product_run_with_checkpoint(
+                ProductRunRequest {
+                    raw_config: &prepared.effective,
+                    config: prepared.lowered,
+                    directory: dir.path(),
+                    config_hash: [0; 32],
+                    cancel: None,
+                    cache_root: Some(&cache),
+                },
+                None,
+                Some(&checkpoint),
+                &mut |event| {
+                    if let TrunkRunObservation::Warning { .. } = event {
+                        warnings += 1;
+                        if !fail_final {
+                            std::fs::create_dir_all(&missing)?;
+                        }
+                    }
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert!(warnings > 0);
+            assert_eq!(result.checkpoint_error.is_some(), fail_final);
+            assert!(dir.path().join(runfiles::RUN_SOLUTION_FILE).is_file());
+            if let Some(error) = result.checkpoint_error {
+                assert!(error.to_string().contains("checkpoint.mwckpt"));
+            }
+        }
+    }
+
+    #[test]
+    fn checkpoint_io_failures_are_deferred_but_observer_errors_propagate() {
+        let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 3\n[ranges]\nBTN = 'AA,KK'\nSB = 'AA,KK'\nBB = 'AA,KK'\n[tree]\nscript = '''preflop { replace raise [a] }\npreflop when aggressions >= 1 { remove raise }\nflop { replace bet [a] remove raise }\nturn, river { checkdown }'''\n";
+        let game = l0::game_from_config(raw, Path::new("test.toml")).unwrap();
+        let tree = l0::Tree::build_with(&game, l0::FlopValues::JOINT).unwrap();
+        let model = l0::Model::new(&game, &Synthetic, l0::EvaluationOptions::default()).unwrap();
+        let leaves = crate::input::Leaves {
+            buckets: 1,
+            levels: 1,
+            low_spr_levels: "none".into(),
+            flop_groups: "none".into(),
+            hand: "none".into(),
+            opponent_levels: "none".into(),
+            ..Default::default()
+        };
+        let cards = card_spec(&leaves).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path().join("pass1.profile.json");
+        let checkpoint = dir.path().join("missing/checkpoint.mwckpt");
+        let mut options = l1::Options::default();
+        options.trunk.iterations = 1;
+        options.trunk.eval_every = 1;
+        options.l1_boards = 2;
+        options.l1_eval_boards = 2;
+        options.max_seconds = None;
+        let request = |options| RunRequest {
+            tree: &tree,
+            model: &model,
+            strength: &StrengthDimensions,
+            cards: &cards,
+            options,
+            first_pass_iterations: 1,
+            own_leaf_groups: true,
+            profile_path: &profile,
+            checkpoint_path: Some(&checkpoint),
+            checkpoint_interval_secs: 3600.0,
+            config_toml: raw,
+            t2_hash: [1; 32],
+            t3_hash: [2; 32],
+            memory_limit: u64::MAX,
+        };
+
+        let mut warnings = 0;
+        let mut req = request(options);
+        req.own_leaf_groups = false;
+        req.checkpoint_interval_secs = f64::MIN_POSITIVE;
+        let result = run(req, &mut |event| {
+            if let TrunkRunObservation::Warning { message } = event {
+                assert!(message.contains("writing ") && message.contains("checkpoint.mwckpt"));
+                warnings += 1;
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert!(warnings > 0);
+        assert_eq!(result.solution.iterations, 1);
+        assert!(matches!(
+            result.checkpoint_error,
+            Some(crate::checkpoint::CheckpointError::WriteIo { .. })
+        ));
+        let mut req = request(options);
+        req.checkpoint_interval_secs = f64::MIN_POSITIVE;
+        let first = solve_phase(
+            &req,
+            TrunkCheckpointPhase::FirstPass,
+            0,
+            0.0,
+            None,
+            None,
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+        assert!(first.checkpoint_error.is_none());
+        let mut req = request(options);
+        req.own_leaf_groups = false;
+        req.checkpoint_interval_secs = f64::MIN_POSITIVE;
+        let error = run(req, &mut |event| {
+            if matches!(event, TrunkRunObservation::Warning { .. }) {
+                anyhow::bail!("observer refused warning");
+            }
+            Ok(())
+        })
+        .err()
+        .unwrap();
+        assert_eq!(error.to_string(), "observer refused warning");
     }
 
     #[test]

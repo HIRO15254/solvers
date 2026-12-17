@@ -120,43 +120,45 @@ impl Subtree {
         active: [usize; 2],
         street_providers: [StreetProvider; 2],
     ) -> Result<Self> {
-        let mut tree = Self {
-            active,
-            flop_spr: active
-                .iter()
-                .map(|&s| root.seats[crate::SeatId(s as u8)].remaining.raw())
-                .min()
-                .unwrap() as f64
-                / root.pot_size().raw() as f64,
-            nodes: Vec::new(),
-            street_providers,
-            boundaries: Vec::new(),
-        };
-        tree.visit(game, root, None)?;
-        if !tree.boundaries.is_empty() {
-            tree.boundaries.resize_with(tree.nodes.len(), || None);
-        }
-        if game.is_chip_ev() {
-            let reference = &tree
-                .nodes
-                .iter()
-                .find(|n| n.actor.is_none())
-                .unwrap()
-                .payoffs[0];
-            for node in &tree.nodes {
-                for u in &node.payoffs {
-                    for s in 0..game.num_players() {
-                        if !active.contains(&s) {
-                            ensure!(
-                                u[s].to_bits() == reference[s].to_bits(),
-                                "folded payoff changes in L1 subtree"
-                            );
+        crate::trunk::build_stack(|| {
+            let mut tree = Self {
+                active,
+                flop_spr: active
+                    .iter()
+                    .map(|&s| root.seats[crate::SeatId(s as u8)].remaining.raw())
+                    .min()
+                    .unwrap() as f64
+                    / root.pot_size().raw() as f64,
+                nodes: Vec::new(),
+                street_providers,
+                boundaries: Vec::new(),
+            };
+            tree.visit(game, root, None)?;
+            if !tree.boundaries.is_empty() {
+                tree.boundaries.resize_with(tree.nodes.len(), || None);
+            }
+            if game.is_chip_ev() {
+                let reference = &tree
+                    .nodes
+                    .iter()
+                    .find(|n| n.actor.is_none())
+                    .unwrap()
+                    .payoffs[0];
+                for node in &tree.nodes {
+                    for u in &node.payoffs {
+                        for s in 0..game.num_players() {
+                            if !active.contains(&s) {
+                                ensure!(
+                                    u[s].to_bits() == reference[s].to_bits(),
+                                    "folded payoff changes in L1 subtree"
+                                );
+                            }
                         }
                     }
                 }
             }
-        }
-        Ok(tree)
+            Ok(tree)
+        })
     }
 
     fn visit(
@@ -165,6 +167,11 @@ impl Subtree {
         state: BettingState,
         parent: Option<(usize, usize)>,
     ) -> Result<usize> {
+        crate::trunk::check_depth(
+            std::iter::successors(parent, |&(p, _)| self.nodes[p].parent)
+                .map(|(p, a)| self.nodes[p].labels[a].as_str()),
+            state.street,
+        )?;
         let z = self.nodes.len();
         let actor = if state.phase == HandPhase::Betting {
             let seat = game
@@ -184,10 +191,11 @@ impl Subtree {
         } else {
             Vec::new()
         };
-        ensure!(
-            actor.is_none() || !actions.is_empty(),
-            "postflop decision without actions"
-        );
+        if let Some(actor) = actor
+            && actions.is_empty()
+        {
+            return Err(crate::trunk::empty_menu(game, &state, self.active[actor]).into());
+        }
         let payoffs = if actor.is_some() {
             Vec::new()
         } else if matches!(state.phase, HandPhase::Uncontested { .. }) {

@@ -882,3 +882,37 @@ fn trunk_bunching_defaults_to_true_for_chips_and_prizes() {
         assert!(!lower(&normalized).trunk.bunching);
     }
 }
+
+#[test]
+fn public_tree_depth_boundary_includes_root() {
+    for (stack, expected) in [(300, 302), (510, 512)] {
+        let raw = format!(
+            "schema = 'solvers.nlh/v1'\n[table]\nplayers = 2\nstack = {stack}\n[tree]\nscript = 'preflop {{ replace raise [min] }} flop, turn, river {{ checkdown }}'"
+        );
+        let p = mw_preflop::prepare::prepare(&raw, Path::new("depth.toml")).unwrap();
+        let game =
+            mw_preflop::HoldemGame::new(&p.lowered.game, &p.lowered.utility, &p.lowered.rake)
+                .unwrap();
+        let tree = mw_preflop::trunk::l0::Tree::build_with(
+            &game,
+            mw_preflop::trunk::l0::FlopValues::JOINT,
+        )
+        .unwrap();
+        let mut depths = vec![1; tree.nodes.len()];
+        for (z, node) in tree.nodes.iter().enumerate() {
+            if let Some((parent, _)) = node.parent {
+                depths[z] = depths[parent] + 1;
+            }
+        }
+        assert_eq!(depths.into_iter().max().unwrap(), expected, "stack={stack}");
+    }
+    let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 2\nstack = 511\n[tree]\nscript = 'preflop { replace raise [min] } flop, turn, river { checkdown }'";
+    let p = mw_preflop::prepare::prepare(raw, Path::new("depth.toml")).unwrap();
+    let error = mw_preflop::trunk_run::validate_providers(&p.lowered).unwrap_err();
+    assert!(error.downcast_ref::<spot::SpotError>().is_some());
+    assert!(
+        error
+            .to_string()
+            .contains("exceeds the maximum tree depth of 512")
+    );
+}

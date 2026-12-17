@@ -1,5 +1,8 @@
 //! Run-directory contracts, progress metrics, and config-file hashing.
 
+mod persist;
+pub use persist::persist_with_retry;
+
 mod hash;
 mod memory;
 mod metrics;

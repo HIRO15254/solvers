@@ -13,7 +13,7 @@
 - **額は単位付きの値で書く。** 1つの量に1つのkeyを使い、数値と接尾辞なしの額はBB、`Nbb`はBB、`Nc`は整数chipである。
   内部の整数1単位は1 chipで、`table.bb_chips`が1 BBあたりのchip数を定める。BBの額は`table.chip_rounding`で整数chipへ丸める（第5節）。
   tree scriptのsize literalも同じ規則で、pot比は`N%`と書く（第9節）。
-  P1の木はrootを含む各経路を最大512 nodeとする。超過する設定は入力errorとなる。
+  P1とP2の木はrootを含む各経路を最大512 nodeとする。超過する設定は入力errorとなる。
 - **strict。** 未知key、決定した製品に適用されないkey、旧形式のkeyはerrorとし、黙って無視・近似しない。
   丸めで額が変わった場合はwarningで示す。
 - **lineの行動とboardの表記は厳密**（第7節）。lineの額にはBBとchipのどちらも使え、
@@ -487,7 +487,7 @@ betはそのstreetに賭けが無い場合、raiseは賭けがある場合の候
 `replace`もその種別以外を残す。`force`は他種別を全て消すため空menuになりうる。
 後続ruleが候補を戻せばよいが、全rule適用後も空なら木構築で`NLH003`である。
 非攻撃actionへの自動復帰は無い。menu編集自体の意味はP1/P2で共通である。
-下位APIのerrorはP1で`TreeBuildError::EmptyMenu`、P2で`NoActions`であり、入力adapterが`NLH003`へ写す。
+P1では、下位APIのerror `TreeBuildError::EmptyMenu`を入力adapterが`NLH003`へ写す。P2では、木を作る処理が`NLH003`を返す。P2のmessageは`tree rules leave an empty action menu on Preflop for BTN`のように、streetとpositionを示す。P2も、通常の`validate`でPreflopの木を作って検査する。
 
 `checkdown`は一致した手番のactorだけに効く。他の席への強制や後続streetへの持越しは無い。
 後続のruleはx/fの後のmenuをさらに編集できる。全ruleの適用後も一致した`checkdown`のx/fだけが残る手番では、
@@ -694,7 +694,7 @@ spot開始streetより前のruleは木に含めず、warning対象からも除�
 `report`はboard集合全体でhitをORし、全boardで未使用のruleだけを報告する。
 P1の警告のrule番号はstreetごとに1から数える展開後ruleの番号であり、他streetのruleを含めない。
 P2はrule hitを測定しない。`validate`は`--resources`の有無にかかわらず、
-`rule hits: not-checked`と`warning: unused tree rules not checked by trunk preflight`を表示する。
+`rule hits: not-checked`と`warning: unused tree rules are not checked for preflop configs`を表示する。
 JSONでは`ruleHitStatus`が`"not-checked"`となり、未検査の診断は`warnings`に入る。
 `solve` / `resume`は個々の未使用ruleを警告しない。
 
@@ -783,6 +783,10 @@ scheduleに属さないparamは`NLH002`である。targetの数値部は符号�
 scheduleの更新式は[計算規範](hu-postflop.jp.md#4-計算停止storage)を参照する。
 
 ### P2（Multiway Preflop）
+
+`solver.stop.target`は正で有限な単位付き文字列で、数値部分は数字、または数字・小数点・数字からなる。符号と指数表記は受け付けない。cashは`Nbb`、tournamentは`N%prizes`だけを受け付ける。型違いは`NLH002: solver.stop.target: wrong TOML type`、文法・単位・値の違いは`NLH003: solver.stop.target: expected a positive plain-decimal target: cash Nbb, tournament N%prizes`となる。
+`check_every`の規則はP1と同じで、他の文字列や整数以外は`NLH002`（`expected a positive integer or the string "auto"`）、0・負整数は`NLH003`（`must be positive`）となる。`auto`は100である。
+`max_iterations`の型違いと0以下の診断もP1と同じで、既定は6000である。targetが無い場合は`no stop target: runs until max_iterations or max_time`を`validate`のwarningsと`solve` / `resume`のstderrへ出す。
 
 `solver.kind`は`"trunk"`だけを受け付ける。省略時も`"trunk"`である。
 
@@ -944,7 +948,7 @@ P2の入力の移行では、次の診断に従う。いずれもexit 2である
 | `[solver]`の`seed`・`opponent_exploration`・`batch_sweeps`、`[solver.abstraction]`・`[solver.discount]`・`[solver.pruning]` | `NLH002: solver.<key>: unknown key` | 該当するkey・tableを省く |
 | `[solver.stop]`の`max_sweeps`・`check_every_sweeps`・`confirmations`・`evaluation_samples`・`deviator_traversals` | `NLH002: solver.stop.<key>: unknown key` | 該当するkeyを省く。反復予算と評価間隔は`max_iterations`と`check_every`で指定する |
 | `[solver.stop]`の数値`target` | `NLH002: solver.stop.target: invalid type: …, expected a string` | `target`を省くか、単位付き文字列にする |
-| `[solver.stop]`の`target = "default"`や単位の無い数値文字列 | `NLH003: solver.stop.target: expected bb for chip EV or %prizes for ICM` | `target`を省くか、chip EVなら`"0.05bb"`、ICMなら`"0.01%prizes"`のように書く |
+| `[solver.stop]`の`target = "default"`や単位の無い数値文字列 | `NLH003: solver.stop.target: expected a positive plain-decimal target: cash Nbb, tournament N%prizes` | `target`を省くか、chip EVなら`"0.05bb"`、ICMなら`"0.01%prizes"`のように書く |
 
 memory超過等は木構築・solve前の資源検査で検出する。終了codeはCLI referenceに従う。
 

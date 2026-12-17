@@ -406,7 +406,7 @@ impl Solution {
             }
         }
         Ok(Self {
-            kind: "P2 .mwsol (trunk average)",
+            kind: "P2 .mwsol (preflop average)",
             nodes,
             root,
             positions,

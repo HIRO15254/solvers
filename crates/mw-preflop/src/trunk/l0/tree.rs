@@ -148,16 +148,18 @@ impl Tree {
         root: BettingState,
         flop_values: Option<FlopValues>,
     ) -> Result<Self> {
-        let mut tree = Self {
-            flop_values,
-            solve_values: None,
-            nodes: Vec::new(),
-            flop_leaves: 0,
-            seats: game.num_players(),
-            game_fingerprint: game.game_fingerprint(),
-        };
-        tree.visit(game, root, HistoryKey::ROOT, None)?;
-        Ok(tree)
+        crate::trunk::build_stack(|| {
+            let mut tree = Self {
+                flop_values,
+                solve_values: None,
+                nodes: Vec::new(),
+                flop_leaves: 0,
+                seats: game.num_players(),
+                game_fingerprint: game.game_fingerprint(),
+            };
+            tree.visit(game, root, HistoryKey::ROOT, None)?;
+            Ok(tree)
+        })
     }
 
     fn visit(
@@ -167,6 +169,11 @@ impl Tree {
         history: HistoryKey,
         parent: Option<(usize, usize)>,
     ) -> Result<usize> {
+        crate::trunk::check_depth(
+            std::iter::successors(parent, |&(p, _)| self.nodes[p].parent)
+                .map(|(p, a)| self.nodes[p].labels[a].as_str()),
+            state.street,
+        )?;
         let index = self.nodes.len();
         let mut l1 = None;
         let mut three_root = None;
@@ -202,6 +209,11 @@ impl Tree {
             }
             while state.phase == HandPhase::Betting {
                 let actions = game.legal_actions(&state);
+                if actions.is_empty()
+                    && let Some(actor) = game.actor(&state)
+                {
+                    return Err(crate::trunk::empty_menu(game, &state, actor).into());
+                }
                 let check = actions
                     .iter()
                     .position(|a| matches!(a, crate::betting::Action::Check))
@@ -229,10 +241,11 @@ impl Tree {
         } else {
             Vec::new()
         };
-        ensure!(
-            actor.is_none() || !actions.is_empty(),
-            "decision without legal actions"
-        );
+        if let Some(actor) = actor
+            && actions.is_empty()
+        {
+            return Err(crate::trunk::empty_menu(game, &state, actor).into());
+        }
         let terminal = if is_terminal {
             let active: Vec<_> = (0..self.seats)
                 .filter(|&i| state.seats[SeatId(i as u8)].status != SeatStatus::Folded)

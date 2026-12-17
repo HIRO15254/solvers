@@ -12,10 +12,15 @@ pub struct Prepared {
 
 /// Parse, validate, normalize and lower common input into a prepared P2 run.
 pub fn prepare(raw: &str, path: &Path) -> Result<Prepared> {
-    let document = spot::Document::parse(raw, path)?;
+    let mut document = spot::Document::parse(raw, path)?;
     let settings = Settings::parse(&document.spot, &document.solver, &document.output)?;
     let effective = document.normalize(&P2Sections)?;
     let lowered = input::lower(&document.spot, &settings)?;
+    if lowered.trunk.stop.target.is_none() {
+        document
+            .warnings
+            .push("no stop target: runs until max_iterations or max_time".into());
+    }
     Ok(Prepared {
         document,
         lowered,

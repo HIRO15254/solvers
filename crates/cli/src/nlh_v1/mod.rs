@@ -106,3 +106,38 @@ pub fn solve(
         spot::Product::MultiwayPreflop => Err(crate::product_support::input_error()),
     }
 }
+
+fn economics_description(spot: &spot::Spot, economics: &toml::Value) -> String {
+    if let Some(icm) = spot::icm_summary(spot) {
+        return format!(
+            "economics: tournament ICM table players={} field players={} {}",
+            spot.table.positions.len(),
+            icm.field_players,
+            icm.mode
+        );
+    }
+    if let Some(rake) = economics.get("rake") {
+        let number = |v: &toml::Value| {
+            v.as_float()
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| v.to_string())
+        };
+        format!(
+            "economics: cash with rake rate={} cap={} when={}",
+            number(&rake["rate"]),
+            rake.get("cap")
+                .map(|v| hu_postflop::prepare::bb(
+                    v.as_str()
+                        .expect("chip cap")
+                        .trim_end_matches('c')
+                        .parse()
+                        .expect("chip cap"),
+                    spot.table.setup.scale()
+                ))
+                .unwrap_or_else(|| "none".into()),
+            rake["when"].as_str().unwrap()
+        )
+    } else {
+        "economics: cash without rake".into()
+    }
+}

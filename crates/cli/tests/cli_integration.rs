@@ -1397,11 +1397,11 @@ fn validate_resources_sizes_the_default_surface_tree() {
     let resources = &summary["resources"];
     assert_eq!(resources["withinLimit"], true);
     for field in [
-        "treeNodes",
+        "nodes",
         "treeBytes",
         "tableBytes",
         "workspaceBytes",
-        "requiredBytes",
+        "memoryEstimateBytes",
     ] {
         assert!(
             resources[field].as_u64().is_some_and(|value| value > 0),
@@ -1439,7 +1439,7 @@ fn validate_accepts_the_full_surface_fixture() {
             "effective config lost {expected}:\n{stdout}"
         );
     }
-    assert!(stdout.contains("\"withinLimit\":true"));
+    assert!(stdout.contains("  withinLimit: true"));
 }
 
 // --- run directory: status / watch / runs ls ------------------------------

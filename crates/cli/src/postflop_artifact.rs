@@ -130,10 +130,10 @@ pub(crate) fn csv_six<T: std::fmt::Display>(value: T) -> String {
 fn summary_csv(summary: &Summary) -> String {
     let mut out = String::from(
         "board,pot,effective_stack,min_bet,iterations,ev_oop,ev_ip,expl_oop,expl_ip,\
-         nash_conv,storage,wall_secs,streets_stored,nodes,stored_nodes\n",
+         nash_conv,storage,wall_secs,streets_stored,nodes,stored_nodes,utility_unit\n",
     );
     out.push_str(&format!(
-        "{},{},{},{},{},{:.6},{:.6},{:.3e},{:.3e},{:.3e},{},{:.3},{},{},{}\n",
+        "{},{},{},{},{},{:.6},{:.6},{:.3e},{:.3e},{:.3e},{},{:.3},{},{},{},{}\n",
         summary.board,
         summary.pot,
         summary.effective_stack,
@@ -149,6 +149,7 @@ fn summary_csv(summary: &Summary) -> String {
         summary.streets_stored,
         summary.nodes,
         summary.stored_nodes,
+        summary.utility_unit,
     ));
     out
 }

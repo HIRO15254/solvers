@@ -47,7 +47,7 @@ impl TrunkCheckpoint {
         use anyhow::ensure;
         ensure!(
             metadata.method == "trunk-dcfr",
-            "invalid trunk checkpoint method"
+            "invalid preflop checkpoint method"
         );
         let bytes = serde_json::to_vec(metadata)?;
         ensure!(
@@ -58,18 +58,31 @@ impl TrunkCheckpoint {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        let mut tmp = tempfile::NamedTempFile::new_in(directory)?;
-        let file = tmp.as_file_mut();
-        file.write_all(CHECKPOINT_MAGIC)?;
-        file.write_all(&TRUNK_CHECKPOINT_VERSION.to_le_bytes())?;
-        file.write_all(&(bytes.len() as u64).to_le_bytes())?;
-        file.write_all(blake3::hash(&bytes).as_bytes())?;
-        file.write_all(&bytes)?;
-        write_state(file)?;
-        file.sync_all()?;
-        tmp.persist(path).map_err(|e| e.error)?;
-        #[cfg(unix)]
-        File::open(directory)?.sync_all()?;
+        let saved = (|| -> anyhow::Result<()> {
+            let mut tmp = tempfile::NamedTempFile::new_in(directory)?;
+            let file = tmp.as_file_mut();
+            file.write_all(CHECKPOINT_MAGIC)?;
+            file.write_all(&TRUNK_CHECKPOINT_VERSION.to_le_bytes())?;
+            file.write_all(&(bytes.len() as u64).to_le_bytes())?;
+            file.write_all(blake3::hash(&bytes).as_bytes())?;
+            file.write_all(&bytes)?;
+            write_state(file)?;
+            file.sync_all()?;
+            runfiles::persist_with_retry(tmp, path)?;
+            #[cfg(unix)]
+            File::open(directory)?.sync_all()?;
+            Ok(())
+        })();
+        if let Err(error) = saved {
+            return match error.downcast::<std::io::Error>() {
+                Ok(source) => Err(CheckpointError::WriteIo {
+                    path: path.to_owned(),
+                    source,
+                }
+                .into()),
+                Err(error) => Err(error),
+            };
+        }
         Ok(())
     }
 
@@ -112,9 +125,9 @@ impl TrunkCheckpoint {
             return Err(CheckpointError::ChecksumMismatch.into());
         }
         let metadata: TrunkCheckpointMetadata = serde_json::from_slice(&bytes)
-            .map_err(|_| CheckpointError::InvalidSnapshot("invalid trunk metadata"))?;
+            .map_err(|_| CheckpointError::InvalidSnapshot("invalid preflop metadata"))?;
         if metadata.method != "trunk-dcfr" {
-            return Err(CheckpointError::InvalidSnapshot("invalid trunk method").into());
+            return Err(CheckpointError::InvalidSnapshot("invalid preflop method").into());
         }
         if let Some(profile) = &metadata.pass1_profile_json
             && metadata.pass1_profile_hash != Some(*blake3::hash(profile.as_bytes()).as_bytes())
@@ -127,6 +140,12 @@ impl TrunkCheckpoint {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CheckpointError {
+    #[error("writing {path}: {source}")]
+    WriteIo {
+        path: std::path::PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
     #[error("checkpoint has bad magic bytes")]
     BadMagic,
     #[error("checkpoint version {found} is unsupported (expected {expected})")]
@@ -143,7 +162,7 @@ pub enum CheckpointError {
         "checkpoint version {found} is no longer supported; re-solve from the current configuration"
     )]
     RetiredVersion { found: u16 },
-    #[error("invalid trunk checkpoint state: {0}")]
+    #[error("invalid preflop checkpoint state: {0}")]
     TrunkState(String),
 }
 

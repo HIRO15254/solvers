@@ -781,15 +781,15 @@ fn read_cache(
     entry_size: usize,
 ) -> Result<(Selection, bool, Vec<u8>)> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    ensure!(bytes.len() >= HEADER_LEN, "truncated trunk cache header");
-    ensure!(&bytes[..8] == MAGIC, "bad trunk cache magic");
+    ensure!(bytes.len() >= HEADER_LEN, "truncated preflop cache header");
+    ensure!(&bytes[..8] == MAGIC, "bad preflop cache magic");
     let u32_at = |i| u32::from_le_bytes(bytes[i..i + 4].try_into().expect("header checked"));
     let u64_at = |i| u64::from_le_bytes(bytes[i..i + 8].try_into().expect("header checked"));
-    ensure!(u32_at(8) == VERSION, "unsupported trunk cache version");
-    ensure!(u32_at(12) == kind, "wrong trunk cache table kind");
+    ensure!(u32_at(8) == VERSION, "unsupported preflop cache version");
+    ensure!(u32_at(12) == kind, "wrong preflop cache table kind");
     ensure!(
         u64_at(16) == samples && u64_at(24) == seed,
-        "trunk cache parameters mismatch"
+        "preflop cache parameters mismatch"
     );
     let members = &bytes[72..241];
     ensure!(
@@ -812,12 +812,12 @@ fn read_cache(
     let length = entries * entry_size;
     ensure!(
         u64_at(32) == length as u64 && bytes.len() == HEADER_LEN + length,
-        "trunk cache payload length mismatch"
+        "preflop cache payload length mismatch"
     );
     ensure!(bytes[241] <= 1, "invalid complete-board header");
     let payload = &bytes[HEADER_LEN..];
     if blake3::hash(payload).as_bytes() != &bytes[40..72] {
-        bail!("trunk cache payload BLAKE3 mismatch");
+        bail!("preflop cache payload BLAKE3 mismatch");
     }
     Ok((selection, bytes[241] == 1, payload.to_vec()))
 }

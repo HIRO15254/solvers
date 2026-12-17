@@ -38,8 +38,8 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
     evaluation interval; sweep counts do not carry over.
   - Omit `[solver.stop] target` or give it a string with a unit, such as
     `"0.05bb"` for chip EV or `"0.01%prizes"` for ICM. A bare TOML number fails
-    with `NLH002` (expected a string); `"default"` and unitless strings fail
-    with `NLH003` (`expected bb for chip EV or %prizes for ICM`). Both exit 2.
+    with `NLH002` (`wrong TOML type`); `"default"` and unitless strings fail
+    with `NLH003` (`expected a positive plain-decimal target: cash Nbb, tournament N%prizes`). Both exit 2.
   - `resume` rejects `--max-sweeps`, `--evaluation-samples`, and
     `--evaluation-cadence`; `inspect` and `evaluate` reject `--samples` and
     `--br-traversals` as unexpected arguments (exit 2). Use `resume
@@ -53,12 +53,23 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
     `watch`, and `runs ls` can still read old run records.
   - The trunk ICM example `examples/mw-preflop/tournament_icm_trunk.toml` is now
     [tournament_icm.toml](examples/mw-preflop/tournament_icm.toml).
-  - The removed solver rejected trees deeper than 512 with `NLH003`. The trunk
-    solver does not check tree depth: an extremely long action line (for
-    example minimum raises repeated thousands of times) ends the process with
-    a stack overflow instead of an input error. Cap the raises in the script.
+  - P2 refuses a tree whose path from the root exceeds 512 nodes with `NLH003`
+    at `tree` (exit 2), as P1 does. Such a tree (for example minimum raises
+    repeated hundreds of times) used to end the process with a stack
+    overflow. Cap the raises in the script.
 
 ### Added
+
+- `solvers export <solution> summary` reports `utility_unit` (`BB` or
+  `prizes`) for both products; it is the last CSV column. P2
+  `inspect --view summary` has the same key.
+- `solvers validate --format json` reports `icm` for both products: `null` for
+  cash, otherwise `fieldPlayers`, `paidPlaces`, `mode` (`exact` or
+  `quadrature`) and `quadratureNodes`.
+- P2 per-seat evaluation output (`evaluate`, `inspect --view ev`, `run.json`)
+  carries the `position` name next to the `seat` index. Re-evaluation output
+  from a run directory or checkpoint also carries `unit`. P2 `run.json`
+  records `kind`, `gameKind` and `configSchema`, as P1 does.
 - P2's `trunk` method uses L0 Preflop DCFR and L1 Postflop leaves. The
   Preflop-only `.mwsol` stores final metrics; the phase-aware `.mwckpt`
   stores the full state and resume configuration. Re-evaluation uses a run
@@ -102,6 +113,36 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   only) and `--color auto|always|never`. P1-only builds do not include it.
 
 ### Changed
+
+- P2 `resume <run directory>` reads `run.toml`. `[run]`, `[meta]`,
+  `solver.stop.max_iterations` and `solver.stop.target` may be edited there
+  and take effect; command-line flags still override them. Any other
+  difference from the config stored in the checkpoint is refused with exit 3,
+  naming the key. Previously `run.toml` was ignored and overwritten.
+  `resume --out` now copies the source `progress.jsonl`.
+- P2 checks `[solver.stop]` by P1's rules. `check_every` given as another
+  string or type fails with `NLH002`, and zero or a negative integer with
+  `NLH003`. `target` must be a plain decimal with a unit: `"1e-2bb"` and
+  `"+0.05bb"` are no longer accepted, and the diagnostic reads
+  `expected a positive plain-decimal target: cash Nbb, tournament N%prizes`.
+  P2 warns `no stop target: runs until max_iterations or max_time` when
+  `target` is omitted.
+- P2 `validate --resources` JSON uses P1's names: `nodes` (was `treeNodes`),
+  `memoryEstimateBytes` (was `requiredBytes`) and `memoryLimitBytes` (was
+  `limitBytes`). The human output prints the economics line in P1's form and
+  one resource per line. The memory refusal reads
+  `resource limit: P2 memory estimate … bytes exceeds memory limit … bytes`.
+- P2 `export … range` rows carry `history` (the first CSV column).
+  `export … tree --node all` returns action nodes only, in tree order; name a
+  terminal node to export it.
+- P2 `compare` JSON keys are snake_case: `shared_infosets`, `only_left`,
+  `only_right`, `mean_strategy_l1`, `max_strategy_l1`, `iteration_delta` (was
+  `sweepDelta`), `left_stop_status` and `right_stop_status`. The always-empty
+  `realCardSamples` and `seats` are gone.
+- The P2 `done:` line labels seats by position (`ev_BTN`, `gain_BTN`) instead
+  of `ev_p0`.
+- P2 messages and help no longer use the internal word "trunk"; for example
+  `NLH003: --eval-boards requires --view ev`.
 
 - Preflop solver: `[solver.values]` selects how flop values are computed, and
   `[solver.values.solve]` configures the three-player solve. Three-player
@@ -196,6 +237,19 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   without `--resources`. Resource estimates cover the trunk solve.
 
 ### Fixed
+
+- P2 no longer aborts a solve when a periodic checkpoint cannot be saved, for
+  example while another program holds the file. It retries for about 10
+  seconds, warns, keeps the previous checkpoint and saves again at the next
+  interval. If the final save fails, the solution and `run.json` are still
+  written and the run ends as failed, naming the checkpoint path.
+- P2 `validate` without `--resources` builds the preflop tree. A script that
+  leaves a seat without actions fails there with
+  `NLH003: tree: tree rules leave an empty action menu on Preflop for <position>`
+  (exit 2) instead of passing validation and failing later with exit 1.
+- P2 artifact commands exit 2 for user mistakes that used to exit 1: `export`
+  of `decision` or `lock` from a `.mwsol`, an unknown `--actor`, incompatible
+  `compare` inputs, and `evaluate` of a solution without a stored evaluation.
 
 - `solvers inspect` reads P2 trunk solutions that store final metrics: the
   default `node` view and the `summary` view no longer fail with
