@@ -107,7 +107,8 @@ HU vector CFRが平均戦略を作り、同じ木の厳密best responseで評価
 `nashConv = explP0 + explP1`、通常のHU exploitabilityは`NashConv / 2`である。
 単位はcashでBB、ICMで賞金単位である。
 `solver.stop.target`指定時は評価境界で`NashConv / 2 <= target`なら停止する。
-`%pot`は開始potの百分率、`bb`はBB額、`%prizes`は賞金総額の百分率である。
+cashの`%pot`は開始potの百分率、`bb`はBB額である。
+tournamentの`%prizes`は賞金総額の百分率、`prizes`は賞金と同じ単位での額である。
 targetの既定は無い。max_iterations / max_timeは安全予算であり、到達自体は収束を意味しない。
 `solver.stop.check_every`は`"auto"`が既定で、target有りなら初回25 iteration、以降は直前2回の評価から
 到達を予測した3〜50 iterationの適応間隔でexploitabilityを測る。方式と定数は[入力規範第10節](nlh-input-v1.jp.md#10-solver)に従い、時間・thread数に依存しない。
@@ -132,6 +133,8 @@ lockはnodeとhandごとに適用する。固定確率を`f`、その和を`S`�
 incentiveは対象actionの利得にnode potの指定割合または指定BB額を加える。vector CFRでは
 加点に対象handと両立する相手reachの質量を掛け、対象playerのaction価値へ加える。
 加点を含む値を親へ返すため、上流の判断にも影響する。incentiveと頻度目標はchip EVに限る。
+加点はBB額で、pot比で指定した加点と頻度目標の加点は、そのnodeのpotで換算する。
+`tournament_icm`の利得は賞金単位であり、BBの加点を足せないため、併用は`NLH003`（`profile`、exit 2）で拒否する。
 表示・保存するEVとnode別の値は加点を除く真のEVである。
 
 各席の逸脱利得`g_i`（`explP0` / `explP1`）は、その席の利得で測った制約付きbest responseと
@@ -192,7 +195,7 @@ profileの無いrunは追加演算を行わず、f32/f64と全storage backendで
   部分木の値（全ゲーム単位）を、`N`に到達するdealの割合`w`で割って求める。
   `w`は`N`までのchance weight、OOPのreachと両立する相手reachの質量の積の和、rootの正規化定数から求める。`w`が0の線は`NLH003`。
 - targetがあるとき、全ての線で線のexploitabilityが閾値以下になった評価境界で`target-reached`として止まる。
-  閾値は`N%pot`なら`N`の時点のpotの`N`%、`Nbb`ならそのBB額、`N%prizes`なら賞金総額の`N`%である（後の2つはpotで換算しない）。
+  `N%pot`の基準はその線のnodeのpotである。`Nbb`、`N%prizes`、`Nprizes`は線ごとのpotで換算しない。
   木全体のNashConvは停止に使わない。`check_every = "auto"`の予測には、線ごとの「exploitability ÷ 閾値」の最大値を使う。
 - `progress.jsonl`の行と、`run.json`の`explP0`・`explP1`・`nashConv`・EVは従来どおり木全体の値である。
   線ごとの値は評価境界ごとにstdoutへ出し、最終値を`run.json`の`profile.lines`に記録する（第6節）。
@@ -342,7 +345,9 @@ runningのpidが存在しないinterruptedは読み手が同一hostで導出す�
 Windowsはprocess creation timeがrun開始時刻より1秒超遅ければpid再利用としてinterruptedを導出する（access deniedはalive扱い）。
 eventsのcheckpointの`sweeps`はP1ではiteration数である。
 stop reasonは`max-iterations` / `target-reached` / `time-limit` / `cancelled`である。
-manifestの`completion`にも同じ停止理由を記録する。目標または反復上限に達した同じbatchでキャンセルが要求された場合は、到達した停止理由を優先する。
+manifestの`completion`にも同じ停止理由を記録する。
+目標または反復上限に達した同じbatchでキャンセルが要求された場合は、到達した停止理由を優先する。
+時間上限とキャンセルは、batch前は時間上限、batch後はキャンセルを先に判定する。
 eventの追記に失敗した場合は警告を一度表示し、その実行中は同じlogへの追記を停止する。
 JSONLの不完全な末尾（最後の改行以降）だけを読み飛ばし、そのbytesはstatus/watchの読取りoffsetに含めない。再開writerはそのsuffixだけをtruncateして完全な行の続きへ追記する。評価履歴も不完全な最終行だけを無視し、改行済みの不正JSONは従来どおり履歴無しへ戻る。
 solve/resumeは出力directoryの`run.lock`を排他取得する。使用中directoryへのin-place resumeはdirectoryとmanifest pidを示しexit 1で拒否してrunfileを変更しない。`--out`は実行中sourceからもforkでき、sourceを書き換えない。process終了・crashでOS lockは解放され、file残存は再開を妨げない。

@@ -168,7 +168,7 @@ fn assert_derive_artifact_contract(solution: &Path, nondecimal_sol: &Path, evalu
         .as_array()
         .unwrap()
         .iter()
-        .find(|row| row["combo"] == "AA")
+        .find(|row| row["class"] == "AA")
         .expect("saved AA class");
     assert_eq!(aa["actor"], "BTN");
     // A class row represents its per-combo weight, not six times that weight.
@@ -284,7 +284,7 @@ fn assert_derive_artifact_contract(solution: &Path, nondecimal_sol: &Path, evalu
             "history,kind,street,actor,pot,stored,actions,children,child_kinds",
         ),
         ("actions", "history,street,actor,action,frequency"),
-        ("strategy", "history,actor,combo,weight,probabilities"),
+        ("strategy", "history,actor,class,weight,probabilities"),
     ] {
         let output = ok(&[
             "export",
@@ -480,6 +480,12 @@ fn assert_derive_artifact_contract(solution: &Path, nondecimal_sol: &Path, evalu
             BOARD,
             "[solver]\nkind = 'trunk'\n",
             "belongs to the other product",
+        ),
+        (
+            LINE,
+            BOARD,
+            "[output]\nsolution_streets = 'invalid'\n",
+            "output.solution_streets",
         ),
     ] {
         std::fs::write(&base, format!("{BASE}\n{extra}")).unwrap();

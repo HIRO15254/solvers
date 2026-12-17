@@ -70,8 +70,8 @@ for i in range(0, len(pairs), 50):
     ev = collections.defaultdict(dict)
     for r in j(*args):
         if r["action_ev"]:
-            ev[r["history"]][r["combo"]] = r["action_ev"]
-    strat = {(r["history"], r["combo"]): r["probabilities"] for r in j(*sargs)}
+            ev[r["history"]][r["class"]] = r["action_ev"]
+    strat = {(r["history"], r["class"]): r["probabilities"] for r in j(*sargs)}
     for h, row, t in chunk:
         base = t["baseline"]
         n_nodes += 1

@@ -9,6 +9,7 @@ use hu_engine::{
 };
 use nlh::{PerPlayer, Player};
 use sha2::{Digest, Sha256};
+use spot::stop::{CheckEvery, StopReason};
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -73,9 +74,9 @@ pub fn next_evaluation(
     target: Option<f64>,
     current: u64,
     max_iterations: u64,
-    check_every: input::CheckEvery,
+    check_every: CheckEvery,
 ) -> u64 {
-    if let input::CheckEvery::Fixed(step) = check_every {
+    if let CheckEvery::Fixed(step) = check_every {
         return current.saturating_add(step).min(max_iterations);
     }
     let base = history.last().map_or(current, |&(t, _)| t);
@@ -136,10 +137,10 @@ pub fn read_evaluation_history(path: &Path, checkpoint_iteration: u64) -> Vec<(u
     read(path, checkpoint_iteration).unwrap_or_default()
 }
 
-fn batch_step(check_every: input::CheckEvery, remaining: u64) -> u64 {
+fn batch_step(check_every: CheckEvery, remaining: u64) -> u64 {
     match check_every {
-        input::CheckEvery::Auto => remaining.min(BASE_CHECK_STEP),
-        input::CheckEvery::Fixed(_) => remaining,
+        CheckEvery::Auto => remaining.min(BASE_CHECK_STEP),
+        CheckEvery::Fixed(_) => remaining,
     }
 }
 /// Build/restore and solve P1, writing checkpoint and solution artifacts and returning convergence data.
@@ -873,7 +874,7 @@ fn drive_ready<S: Storage>(
         crate::checkpoint::CheckpointMode::WholeTree
     };
     // NL8: a line solve stops on its lines. `%pot` is then relative to the pot
-    // at each line node; `bb` and `%prizes` stay absolute.
+    // at each line node; the other units do not depend on the line's pot.
     let line_solve = subtree.as_ref().is_some_and(|s| s.has_lines());
     let line_target = p.target.map(|target| {
         (
@@ -923,7 +924,7 @@ fn drive_ready<S: Storage>(
     let interval = Duration::try_from_secs_f64(p.document.spot.run.checkpoint_interval_seconds)?;
     let max_time = p.document.spot.run.max_time_seconds;
     let mut canceled = false;
-    let mut reason = "max-iterations";
+    let mut reason = StopReason::MaxIterations;
     let mut next_check = next_evaluation(
         &history,
         p.target,
@@ -932,21 +933,21 @@ fn drive_ready<S: Storage>(
         stop.check_every,
     );
     while solver.iteration() < stop.max_iterations {
-        if matches!(stop.check_every, input::CheckEvery::Auto)
+        if matches!(stop.check_every, CheckEvery::Auto)
             && history.last().is_some_and(|&(t, v)| {
                 t == solver.iteration() && p.target.is_some_and(|target| v <= target)
             })
         {
-            reason = "target-reached";
+            reason = StopReason::TargetReached;
             break;
         }
         if max_time.is_some_and(|limit| (elapsed_before + start.elapsed()).as_secs_f64() >= limit) {
-            reason = "time-limit";
+            reason = StopReason::TimeLimit;
             break;
         }
         if cancel.load(std::sync::atomic::Ordering::SeqCst) {
             canceled = true;
-            reason = "cancelled";
+            reason = StopReason::Cancelled;
             break;
         }
         let steps = batch_step(stop.check_every, next_check - solver.iteration());
@@ -1041,27 +1042,27 @@ fn drive_ready<S: Storage>(
             }
             last_checkpoint = Instant::now();
         }
-        if target_reached {
-            reason = "target-reached";
+        // The time limit is checked separately below (auto cadence only).
+        if let Some(stop) = StopReason::pick(
+            target_reached,
+            solver.iteration() >= stop.max_iterations,
+            cancel.load(std::sync::atomic::Ordering::SeqCst),
+            false,
+        ) {
+            canceled = stop == StopReason::Cancelled;
+            reason = stop;
             break;
         }
-        if solver.iteration() >= stop.max_iterations {
-            break;
-        }
-        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-            canceled = true;
-            reason = "cancelled";
-            break;
-        }
-        if matches!(stop.check_every, input::CheckEvery::Auto)
+        if matches!(stop.check_every, CheckEvery::Auto)
             && max_time
                 .is_some_and(|limit| (elapsed_before + start.elapsed()).as_secs_f64() >= limit)
         {
-            reason = "time-limit";
+            reason = StopReason::TimeLimit;
             break;
         }
     }
     let elapsed = elapsed_before + start.elapsed();
+    let reason = reason.as_str();
     observer(Observation::Stop { reason })?;
     if let Some(base) = &base_cache {
         base.0.store.pin_strategies()?;
@@ -1914,7 +1915,7 @@ target = 0.5
     #[test]
     fn adaptive_schedule_is_bounded_and_uses_only_evaluations() {
         let next = |h: &[(u64, f64)], target, current, max| {
-            next_evaluation(h, target, current, max, input::CheckEvery::Auto)
+            next_evaluation(h, target, current, max, CheckEvery::Auto)
         };
         assert_eq!(next(&[], Some(1.0), 0, 1000), 25);
         assert_eq!(next(&[], Some(1.0), 77, 1000), 102);
@@ -1944,12 +1945,12 @@ target = 0.5
             75
         );
         assert_eq!(
-            next_evaluation(&h, Some(1.0), 77, 1000, input::CheckEvery::Fixed(25)),
+            next_evaluation(&h, Some(1.0), 77, 1000, CheckEvery::Fixed(25)),
             102
         );
-        assert_eq!(batch_step(input::CheckEvery::Auto, 50), 25);
-        assert_eq!(batch_step(input::CheckEvery::Auto, 7), 7);
-        assert_eq!(batch_step(input::CheckEvery::Fixed(50), 50), 50);
+        assert_eq!(batch_step(CheckEvery::Auto, 50), 25);
+        assert_eq!(batch_step(CheckEvery::Auto, 7), 7);
+        assert_eq!(batch_step(CheckEvery::Fixed(50), 50), 50);
     }
 
     #[test]

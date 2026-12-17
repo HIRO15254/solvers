@@ -356,21 +356,13 @@ fn finish_trunk(
     mut recorder: crate::run_dir::RunRecorder,
     positions: &[String],
 ) -> Result<()> {
-    use std::io::Write;
     use std::sync::atomic::Ordering;
     let persisted = (|| -> Result<()> {
-        let mut temporary = tempfile::NamedTempFile::new_in(&paths.directory)?;
         let mut rendered = serde_json::to_value(&result)?;
         if let Some(evaluation) = &result.evaluation {
             rendered["evaluation"] = mw_preflop::views::evaluation_json(evaluation, positions)?;
         }
-        serde_json::to_writer_pretty(&mut temporary, &rendered)?;
-        temporary.flush()?;
-        temporary.as_file().sync_all()?;
-        temporary
-            .persist(&paths.result)
-            .map_err(|error| error.error)?;
-        Ok(())
+        crate::run_dir::write_result(paths, &rendered)
     })();
     if let Err(error) = persisted {
         return recorder.finish(Err(error), None);
@@ -395,7 +387,7 @@ fn finish_trunk(
     if paths.solution.is_file() {
         println!("sol: wrote {}", paths.solution.display());
     }
-    if result.status == "cancelled" {
+    if result.status == spot::stop::StopReason::Cancelled.as_str() {
         crate::CLI_EXIT_CODE.store(130, Ordering::SeqCst);
     }
     let _ = recorder.events_mut().info(runfiles::RunEventPayload::Stop {

@@ -434,13 +434,7 @@ fn progress_history_uses_last_row_and_falls_back_when_unavailable() {
     let history = run::read_evaluation_history(&path, 75);
     assert!(history.is_empty());
     assert_eq!(
-        run::next_evaluation(
-            &history,
-            Some(0.1),
-            75,
-            500,
-            hu_postflop::input::CheckEvery::Auto
-        ),
+        run::next_evaluation(&history, Some(0.1), 75, 500, spot::stop::CheckEvery::Auto),
         100
     );
 }

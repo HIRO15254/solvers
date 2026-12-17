@@ -107,7 +107,10 @@ pub fn error_exit_code(error: &anyhow::Error) -> i32 {
         return 2;
     }
     #[cfg(feature = "p2")]
-    if error.is::<derive::InputError>() || error.is::<mw_preflop::views::InputError>() {
+    if error
+        .chain()
+        .any(|cause| cause.is::<mw_preflop::views::InputError>())
+    {
         return 2;
     }
     #[cfg(feature = "p2")]
@@ -195,7 +198,7 @@ mod tree;
 pub mod validate;
 
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, parser::ValueSource};
 
 #[derive(Parser)]
 #[command(
@@ -420,7 +423,7 @@ enum Command {
         #[cfg(feature = "p2")]
         #[arg(long)]
         max_iterations: Option<u64>,
-        /// Override the preflop stop target with a unit (for example, 0.05bb or 0.01%prizes).
+        /// Override the stop target for preflop runs only (for example, 0.05bb or 0.01%prizes).
         #[cfg(feature = "p2")]
         #[arg(long)]
         stop_target: Option<String>,
@@ -458,29 +461,30 @@ enum Command {
         #[arg(conflicts_with = "sol")]
         config: Option<std::path::PathBuf>,
         #[cfg(feature = "p2")]
-        /// Public node: root, a history (`r2.5c`), slash-separated action labels/indices, or a 32-digit history key.
+        /// Preflop node views: root, a history (`r2.5c`), slash-separated action labels/indices, or a 32-digit history key.
         #[arg(long, default_value = "root")]
         node: String,
         #[cfg(feature = "p2")]
-        /// Artifact view to render.
+        /// Preflop artifact view to render.
         #[arg(long, value_enum, default_value = "node")]
         view: artifact_args::InspectView,
         #[cfg(feature = "p2")]
-        /// Override the acting seat by position name or numeric index.
+        /// Preflop `node` and `strategy` views: override the grid seat by name or index.
         #[arg(long)]
         actor: Option<String>,
 
         #[cfg(feature = "p2")]
-        /// Number of evaluation boards for preflop EV.
+        /// Evaluation boards for `--view ev` at the root of a preflop run directory.
         #[arg(long)]
         eval_boards: Option<usize>,
         #[cfg(feature = "p2")]
+        /// Evaluation seed for `--view ev` at the root of a preflop run directory.
         #[arg(long)]
         seed: Option<u64>,
-        /// Overrides the config's iteration limit (live solve only).
+        /// Override the iteration limit for a heads-up postflop config.
         #[arg(long)]
         iterations: Option<u64>,
-        /// Overrides the NashConv limit in the config's utility unit (live solve only).
+        /// Override the NashConv limit in a heads-up postflop config's utility unit.
         #[arg(long)]
         target_nash_conv: Option<f64>,
         /// Load a pre-solved `.sol` viewer artifact instead of solving a
@@ -500,9 +504,10 @@ enum Command {
     /// Re-evaluate a saved preflop average profile.
     Evaluate {
         solution: std::path::PathBuf,
-        /// Number of evaluation boards for preflop.
+        /// Evaluation boards for a preflop run directory or .mwckpt.
         #[arg(long)]
         eval_boards: Option<usize>,
+        /// Evaluation seed for a preflop run directory or .mwckpt.
         #[arg(long)]
         seed: Option<u64>,
     },
@@ -538,7 +543,7 @@ enum Command {
         rest_of_street: bool,
         #[arg(long)]
         output: Option<std::path::PathBuf>,
-        /// Postflop only: answer `actions` / `strategy` / `ev` / `decision`
+        /// Postflop only: answer `actions` / `strategy` / `ev` / `decision` / `lock`
         /// at river nodes a `no-rivers` artifact does not store by
         /// re-solving their river subgame from the stored reach (recomputed
         /// values, not the solve's own). River profiles and frozen strategies
@@ -546,15 +551,15 @@ enum Command {
         /// Other views ignore it.
         #[arg(long = "resolve-rivers")]
         resolve_rivers: bool,
-        /// Iteration budget of each river re-solve (`--resolve-rivers`).
+        /// Iteration budget of each postflop river re-solve (`--resolve-rivers`).
         #[arg(
             long = "river-iterations",
             default_value_t = 500,
             requires = "resolve_rivers"
         )]
         river_iterations: u64,
-        /// Stop a river re-solve early once its subgame's `nash_conv` drops
-        /// below this (`--resolve-rivers`).
+        /// Stop a postflop river re-solve early once its subgame's
+        /// `nash_conv` drops below this (`--resolve-rivers`).
         #[arg(long = "river-target", requires = "resolve_rivers")]
         river_target: Option<f64>,
     },
@@ -633,7 +638,19 @@ enum ConfigCommand {
 /// Parses `std::env::args()` and dispatches to the requested subcommand.
 /// The `solvers` binary's `main` is just `cli::main_impl()`.
 pub fn main_impl() -> Result<()> {
-    let cli = Cli::parse();
+    let mut matches = Cli::command().get_matches();
+    let written = |command, id| {
+        matches
+            .subcommand_matches(command)
+            .is_some_and(|args| args.value_source(id) == Some(ValueSource::CommandLine))
+    };
+    #[cfg(feature = "p2")]
+    let inspect_node_written = written("inspect", "node");
+    #[cfg(feature = "p2")]
+    let inspect_view_written = written("inspect", "view");
+    let inspect_river_iterations_written = written("inspect", "river_iterations");
+    let export_river_iterations_written = written("export", "river_iterations");
+    let cli = Cli::from_arg_matches_mut(&mut matches).unwrap_or_else(|error| error.exit());
     if let Some(root) = cli.cache_dir.as_deref() {
         cache::set_root_override(root);
     }
@@ -799,19 +816,37 @@ pub fn main_impl() -> Result<()> {
             river_iterations,
             river_target,
         } => {
-            if let Some(path) = config.as_deref().or(sol.as_deref()) {
-                nlh_v1::require_current_artifact(path)?;
-            }
+            #[cfg(feature = "p2")]
+            let preflop_flags = [
+                ("--node", inspect_node_written),
+                ("--view", inspect_view_written),
+                ("--actor", actor.is_some()),
+                ("--eval-boards", eval_boards.is_some()),
+                ("--seed", seed.is_some()),
+            ];
+            let config_flags = [
+                ("--iterations", iterations.is_some()),
+                ("--target-nash-conv", target_nash_conv.is_some()),
+            ];
+            let sol_flags = [
+                ("--river-iterations", inspect_river_iterations_written),
+                ("--river-target", river_target.is_some()),
+            ];
+            let config_input = "a heads-up postflop config";
+            let sol_input = "a heads-up postflop --sol artifact";
+            let preflop_input = "a preflop artifact";
             match (config, sol) {
                 (Some(config), None)
                     if config.is_dir()
                         || config.extension().is_some_and(|value| value == "mwsol") =>
                 {
+                    reject_flags(&config_flags, config_input, preflop_input)?;
+                    reject_flags(&sol_flags, sol_input, preflop_input)?;
                     #[cfg(feature = "p2")]
                     {
                         multiway_artifact::inspect(
                             &config,
-                            &node,
+                            inspect_node_written.then_some(node.as_str()),
                             view,
                             actor.as_deref(),
                             seed,
@@ -819,10 +854,25 @@ pub fn main_impl() -> Result<()> {
                         )
                     }
                     #[cfg(not(feature = "p2"))]
-                    Err(product_support::artifact_error())
+                    {
+                        nlh_v1::require_current_artifact(&config)?;
+                        Err(product_support::artifact_error())
+                    }
                 }
-                (Some(config), None) => inspect::run(&config, iterations, target_nash_conv),
-                (None, Some(sol)) => inspect::run_sol(&sol, river_iterations, river_target),
+                (Some(config), None) => {
+                    #[cfg(feature = "p2")]
+                    reject_flags(&preflop_flags, preflop_input, config_input)?;
+                    reject_flags(&sol_flags, sol_input, config_input)?;
+                    nlh_v1::require_current_artifact(&config)?;
+                    inspect::run(&config, iterations, target_nash_conv)
+                }
+                (None, Some(sol)) => {
+                    reject_flags(&config_flags, config_input, sol_input)?;
+                    #[cfg(feature = "p2")]
+                    reject_flags(&preflop_flags, preflop_input, sol_input)?;
+                    nlh_v1::require_current_artifact(&sol)?;
+                    inspect::run_sol(&sol, river_iterations, river_target)
+                }
                 (None, None) => Err(inspect_missing_input()),
                 (Some(_), Some(_)) => {
                     unreachable!("clap's conflicts_with prevents both being set")
@@ -834,10 +884,7 @@ pub fn main_impl() -> Result<()> {
             solution,
             eval_boards,
             seed,
-        } => {
-            nlh_v1::require_current_artifact(&solution)?;
-            multiway_artifact::evaluate(&solution, seed, eval_boards)
-        }
+        } => multiway_artifact::evaluate(&solution, seed, eval_boards),
         Command::Export {
             solution,
             view,
@@ -849,14 +896,26 @@ pub fn main_impl() -> Result<()> {
             river_iterations,
             river_target,
         } => {
-            nlh_v1::require_current_artifact(&solution)?;
+            use artifact_args::ExportView;
             if solution.extension().is_some_and(|value| value == "mwsol") {
-                if resolve_rivers || rest_of_street {
-                    anyhow::bail!(
-                        "--resolve-rivers and --rest-of-street: the solution must be a postflop \
-                         .sol artifact"
-                    );
+                let postflop = "a heads-up postflop .sol artifact";
+                let preflop = "a preflop artifact";
+                reject_flags(
+                    &[
+                        ("--river-iterations", export_river_iterations_written),
+                        ("--river-target", river_target.is_some()),
+                        ("--resolve-rivers", resolve_rivers),
+                        ("--rest-of-street", rest_of_street),
+                    ],
+                    postflop,
+                    preflop,
+                )?;
+                match view {
+                    ExportView::Lock => reject_flags(&[("lock", true)], postflop, preflop)?,
+                    ExportView::Decision => reject_flags(&[("decision", true)], postflop, preflop)?,
+                    _ => {}
                 }
+                nlh_v1::require_current_artifact(&solution)?;
                 #[cfg(feature = "p2")]
                 {
                     multiway_artifact::export(&solution, view, format, &node, output.as_deref())
@@ -864,6 +923,7 @@ pub fn main_impl() -> Result<()> {
                 #[cfg(not(feature = "p2"))]
                 Err(product_support::artifact_error())
             } else {
+                nlh_v1::require_current_artifact(&solution)?;
                 let rivers = resolve_rivers.then_some(hu_postflop::views::RiverResolve {
                     iterations: river_iterations,
                     target: river_target,
@@ -914,6 +974,18 @@ pub fn main_impl() -> Result<()> {
             output.as_deref(),
         ),
     }
+}
+
+fn reject_flags(flags: &[(&str, bool)], applies_to: &str, input: &str) -> Result<()> {
+    if let Some(&(flag, _)) = flags.iter().find(|(_, written)| *written) {
+        return Err(spot::SpotError::new(
+            spot::Code::NLH003,
+            flag,
+            format!("applies to {applies_to}, not to {input}"),
+        )
+        .into());
+    }
+    Ok(())
 }
 
 fn inspect_missing_input() -> anyhow::Error {

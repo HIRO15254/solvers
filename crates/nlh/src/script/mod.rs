@@ -1,8 +1,9 @@
 //! Postflop tree-script front end: `.tree` source text in, a compiled
 //! [`Script`] (a `param` schema plus a flat [`Rule`] list) out.
 //!
-//! This is the frontend only -- tokenizing, substitution, the condition
-//! and block grammar, type-checking, and lowering to rules. It has no
+//! The frontend handles tokenizing, substitution, the condition
+//! and block grammar, type-checking, and lowering to rules. Menu editing via
+//! [`apply_rules`] is shared by both products. Condition evaluation has no
 //! knowledge of a betting tree; `crates/hu-postflop`'s tree builder is the
 //! consumer that walks decision nodes and replays [`Rule::condition`]
 //! against a [`RuleContext`] it fills in per node.
@@ -21,6 +22,8 @@
 mod ast;
 mod cond;
 mod lower;
+mod menu;
+pub use menu::{BettingMenuState, Menu, apply_rules};
 mod parse;
 mod token;
 

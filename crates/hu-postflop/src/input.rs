@@ -108,84 +108,6 @@ impl Default for Algorithm {
     }
 }
 
-/// Evaluation cadence: adaptive with a target, or a fixed iteration interval.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum CheckEvery {
-    #[default]
-    Auto,
-    Fixed(u64),
-}
-
-impl Serialize for CheckEvery {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Self::Auto => serializer.serialize_str("auto"),
-            Self::Fixed(interval) => serializer.serialize_u64(*interval),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for CheckEvery {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Visitor;
-        impl serde::de::Visitor<'_> for Visitor {
-            type Value = CheckEvery;
-
-            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                formatter.write_str("a positive integer or the string \"auto\"")
-            }
-
-            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                if value == "auto" {
-                    Ok(CheckEvery::Auto)
-                } else {
-                    Err(E::invalid_value(serde::de::Unexpected::Str(value), &self))
-                }
-            }
-
-            fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<Self::Value, E> {
-                if value > 0 {
-                    Ok(CheckEvery::Fixed(value))
-                } else {
-                    Err(E::invalid_value(
-                        serde::de::Unexpected::Unsigned(value),
-                        &self,
-                    ))
-                }
-            }
-
-            fn visit_i64<E: serde::de::Error>(self, value: i64) -> Result<Self::Value, E> {
-                match u64::try_from(value) {
-                    Ok(value) => self.visit_u64(value),
-                    Err(_) => Err(E::invalid_value(
-                        serde::de::Unexpected::Signed(value),
-                        &self,
-                    )),
-                }
-            }
-        }
-        deserializer.deserialize_any(Visitor)
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(default, deny_unknown_fields)]
-pub struct Stop {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub target: Option<String>,
-    pub max_iterations: u64,
-    pub check_every: CheckEvery,
-}
-impl Default for Stop {
-    fn default() -> Self {
-        Self {
-            target: None,
-            max_iterations: 1_000_000,
-            check_every: CheckEvery::Auto,
-        }
-    }
-}
-
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Parallel {
@@ -209,7 +131,7 @@ pub struct Solver<S = StorageChoice> {
     #[serde(default = "default_cfr_precision")]
     pub cfr_precision: CfrPrecision,
     pub algorithm: Algorithm,
-    pub stop: Stop,
+    pub stop: spot::stop::Stop<1_000_000>,
     pub parallel: Parallel,
 }
 fn default_cfr_precision() -> CfrPrecision {
@@ -222,7 +144,7 @@ impl<S: Default> Default for Solver<S> {
             storage: S::default(),
             cfr_precision: default_cfr_precision(),
             algorithm: Algorithm::default(),
-            stop: Stop::default(),
+            stop: spot::stop::Stop::default(),
             parallel: Parallel::default(),
         }
     }
@@ -309,13 +231,6 @@ fn field<T: serde::de::DeserializeOwned>(
 }
 fn number(value: &toml::Value) -> bool {
     value.is_float() || value.is_integer()
-}
-
-fn check_every(table: &toml::Table) -> Result<CheckEvery, SpotError> {
-    Ok(match spot::stop::check_every(table)? {
-        None => CheckEvery::Auto,
-        Some(n) => CheckEvery::Fixed(n),
-    })
 }
 
 fn parameter(table: &toml::Table, name: &str, default: f64) -> Result<f64, SpotError> {
@@ -458,10 +373,10 @@ impl Settings {
             };
         }
         if let Some(t) = section(solver, "stop", "solver.stop")? {
-            settings.stop = Stop {
+            settings.stop = spot::stop::Stop {
                 target: spot::stop::target(t)?,
                 max_iterations: spot::stop::max_iterations(t, settings.stop.max_iterations)?,
-                check_every: check_every(t)?,
+                check_every: spot::stop::check_every(t)?,
             };
         }
         if let Some(t) = section(solver, "parallel", "solver.parallel")? {
@@ -503,39 +418,13 @@ impl Settings {
             }
         }
         if let Some(target) = &settings.stop.target {
-            resolve_target(spot, target)?;
+            spot::stop::resolve_target(spot, target)?;
         }
         Ok(Self {
             solver: settings,
             output,
         })
     }
-}
-
-/// Absolute exploitability (NashConv / 2) threshold, in BB or prize units.
-pub fn resolve_target(spot: &Spot, target: &str) -> Result<f64, SpotError> {
-    let tournament = matches!(
-        spot.economics.utility,
-        economics::UtilityConfig::TournamentIcm { .. }
-    );
-    let amount_and_basis = if tournament {
-        let economics::UtilityConfig::TournamentIcm { payouts, .. } = &spot.economics.utility
-        else {
-            unreachable!()
-        };
-        target
-            .strip_suffix("%prizes")
-            .map(|s| (s, payouts.iter().sum::<f64>() / 100.0))
-    } else {
-        target
-            .strip_suffix("%pot")
-            .map(|s| (s, spot.table.setup.scale().to_bb(spot.context.pot) / 100.0))
-            .or_else(|| target.strip_suffix("bb").map(|s| (s, 1.0)))
-    };
-    spot::stop::resolve_target(
-        amount_and_basis,
-        "expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes",
-    )
 }
 
 /// Stateless normalization hook. Parsing is also available through `Settings::parse`.

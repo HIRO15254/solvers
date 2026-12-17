@@ -42,48 +42,94 @@ fn wrapped_spot_error_is_an_input_exit() {
     assert_eq!(cli::error_exit_code(&error), 2);
 }
 
+fn rejects_flag(args: &[&str], flag: &str) {
+    let output = cli(args);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
+    assert!(stderr.contains(flag), "{args:?}: {stderr}");
+}
+
 #[test]
-fn inspect_evaluation_overrides_require_the_root_ev_view() {
+fn inspect_rejects_postflop_flags_on_either_preflop_artifact_input() {
     let dir = tempfile::tempdir().unwrap();
     let solution = dir.path().join(runfiles::RUN_SOLUTION_FILE);
     common::write_uniform_trunk_solution(&solution, common::PREFLOP);
-    for (view, node, flag, value, message) in [
+    for input in [text(dir.path()), text(&solution)] {
+        rejects_flag(
+            &[
+                "inspect",
+                input,
+                "--iterations",
+                "5",
+                "--target-nash-conv",
+                "0.1",
+            ],
+            "--iterations",
+        );
+        for (flag, value) in [
+            ("--target-nash-conv", "0.1"),
+            ("--river-iterations", "500"),
+            ("--river-target", "0.1"),
+        ] {
+            rejects_flag(&["inspect", input, flag, value], flag);
+        }
+        assert_eq!(json(&["inspect", input])["node"]["actor"], "BTN");
+    }
+}
+
+#[test]
+fn inspect_evaluation_overrides_require_the_root_ev_view_of_a_run_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let solution = dir.path().join(runfiles::RUN_SOLUTION_FILE);
+    common::write_uniform_trunk_solution(&solution, common::PREFLOP);
+    for (input, view, node, flag, value) in [
+        (dir.path(), "strategy", "root", "--seed", "7"),
+        (dir.path(), "strategy", "root", "--eval-boards", "2"),
+        (dir.path(), "ev", "f", "--seed", "7"),
+        (&solution, "ev", "root", "--eval-boards", "2"),
+        (&solution, "ev", "root", "--actor", "BTN"),
+        (&solution, "range", "root", "--actor", "BTN"),
+        (&solution, "summary", "root", "--node", "root"),
+    ] {
+        let mut args = vec!["inspect", text(input), "--view", view];
+        if flag != "--node" {
+            args.extend(["--node", node]);
+        }
+        args.extend([flag, value]);
+        rejects_flag(&args, flag);
+    }
+    assert!(json(&["inspect", text(&solution), "--view", "summary"])["nodes"].is_number());
+}
+
+#[test]
+fn preflop_export_and_evaluate_reject_inapplicable_flags_before_opening_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.mwsol");
+    let path = text(&missing);
+    for (flag, args) in [
+        ("--resolve-rivers", &["--resolve-rivers"][..]),
+        ("--rest-of-street", &["--rest-of-street"][..]),
         (
-            "strategy",
-            "root",
-            "--seed",
-            "7",
-            "NLH003: --seed requires --view ev",
+            "--river-iterations",
+            &["--resolve-rivers", "--river-iterations", "500"][..],
         ),
         (
-            "strategy",
-            "root",
-            "--eval-boards",
-            "2",
-            "NLH003: --eval-boards requires --view ev",
-        ),
-        (
-            "ev",
-            "f",
-            "--seed",
-            "7",
-            "NLH003: preflop EV evaluation is available only at the root",
+            "--river-target",
+            &["--resolve-rivers", "--river-target", "0.1"][..],
         ),
     ] {
-        let output = cli(&[
-            "inspect",
-            text(&solution),
-            "--view",
-            view,
-            "--node",
-            node,
-            flag,
-            value,
-        ]);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(2), "{stderr}");
-        assert!(stderr.contains(message), "{stderr}");
+        let mut command = vec!["export", path, "strategy"];
+        command.extend_from_slice(args);
+        rejects_flag(&command, flag);
     }
+    for view in ["decision", "lock"] {
+        rejects_flag(&["export", path, view], view);
+    }
+    for (flag, value) in [("--seed", "0"), ("--eval-boards", "2")] {
+        rejects_flag(&["evaluate", path, flag, value], flag);
+    }
+    common::write_uniform_trunk_solution(&missing, common::PREFLOP);
+    assert!(json(&["evaluate", path])["stored_evaluation"].is_object());
 }
 
 #[test]
@@ -267,6 +313,85 @@ fn p2_rounding_warning_reaches_both_validation_formats_once() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+#[ignore = "spawns and signals a solve; requires prebuilt trunk tables and release acceptance"]
+fn a_cancelled_preflop_solve_publishes_the_final_evaluation() {
+    use std::io::BufRead;
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    let raw = std::fs::read_to_string(
+        root().join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_production_smoke.toml"),
+    )
+    .unwrap()
+    .replace("max_iterations = 1", "max_iterations = 1000000");
+    std::fs::write(&config, raw).unwrap();
+    let run = dir.path().join("run");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_solvers"))
+        .args(["solve", text(&config), "--out", text(&run)])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (send, recv) = mpsc::channel();
+    let progress = std::thread::spawn(move || {
+        for line in std::io::BufReader::new(stdout)
+            .lines()
+            .map_while(Result::ok)
+        {
+            if line.starts_with("iter=1 ") {
+                let _ = send.send(());
+            }
+        }
+    });
+    if let Err(error) = recv.recv_timeout(Duration::from_secs(120)) {
+        let _ = child.kill();
+        let status = child.wait().unwrap();
+        panic!("solve did not report iteration 1: {error}; {status}");
+    }
+    assert_eq!(
+        unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) },
+        0
+    );
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("solve did not exit after SIGINT");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(status.code(), Some(130));
+    progress.join().unwrap();
+
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(run.join(runfiles::RUN_RESULT_FILE)).unwrap())
+            .unwrap();
+    assert_eq!(result["status"], "cancelled");
+    assert!(result["evaluation"]["nash_conv"].is_number());
+    let last_progress: serde_json::Value = serde_json::from_str(
+        std::fs::read_to_string(run.join(runfiles::RUN_PROGRESS_FILE))
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(last_progress["iteration"], result["iterations"]);
+    let solution = run.join(runfiles::RUN_SOLUTION_FILE);
+    let summary = json(&["export", text(&solution), "summary"]);
+    assert_eq!(summary["action_ev"], true);
+    assert!(run.join(runfiles::RUN_CHECKPOINT_FILE).is_file());
+}
+
 #[test]
 #[ignore = "requires prebuilt trunk tables; run explicitly with --release --ignored"]
 fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
@@ -294,7 +419,7 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     let reason = String::from_utf8_lossy(&rejected.stderr);
     assert_eq!(rejected.status.code(), Some(2), "{reason}");
     assert!(
-        reason.contains("solver.stop.target: expected a positive plain-decimal target: cash Nbb"),
+        reason.contains("solver.stop.target: expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes"),
         "{reason}"
     );
     assert!(!resumed.exists());
@@ -497,11 +622,11 @@ fn shared_stop_diagnostics_and_common_icm_metadata() {
         ),
         (
             "target = '1e-2bb'",
-            "NLH003: solver.stop.target: expected a positive plain-decimal target: cash Nbb, tournament N%prizes",
+            "NLH003: solver.stop.target: expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes",
         ),
         (
             "target = '+0.05bb'",
-            "NLH003: solver.stop.target: expected a positive plain-decimal target: cash Nbb, tournament N%prizes",
+            "NLH003: solver.stop.target: expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes",
         ),
         (
             "max_iterations = 'foo'",

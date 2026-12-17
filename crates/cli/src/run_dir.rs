@@ -258,6 +258,24 @@ impl RunRecorder {
     }
 }
 
+/// Publish a complete `run.json` without exposing partial JSON to readers.
+pub(crate) fn write_result(paths: &RunPaths, result: &serde_json::Value) -> Result<()> {
+    use std::io::{BufWriter, Write};
+
+    let mut temporary = tempfile::NamedTempFile::new_in(&paths.directory)?;
+    {
+        let mut writer = BufWriter::new(temporary.as_file_mut());
+        serde_json::to_writer_pretty(&mut writer, result)?;
+        writer.write_all(b"\n")?;
+        writer.flush()?;
+    }
+    temporary.as_file().sync_all()?;
+    temporary
+        .persist(&paths.result)
+        .map_err(|error| error.error)?;
+    Ok(())
+}
+
 /// Reads the terminal status the solver recorded in `run.json`.
 pub fn completion_status(directory: &Path) -> Option<String> {
     let raw = std::fs::read_to_string(directory.join(RUN_RESULT_FILE)).ok()?;

@@ -141,7 +141,7 @@ pub fn prepare(raw: &str, path: &Path) -> Result<Prepared> {
         .stop
         .target
         .as_deref()
-        .map(|target| input::resolve_target(&document.spot, target))
+        .map(|target| spot::stop::resolve_target(&document.spot, target))
         .transpose()?;
     let mut estimate = crate::try_memory_usage(&config).map_err(tree_error)?;
     // The metadata frame holds the effective config twice (encoded and
@@ -279,7 +279,7 @@ pub fn warnings(p: &Prepared) -> Vec<String> {
 pub fn warnings_for_hits(p: &Prepared, hits: &crate::RuleHits) -> Vec<String> {
     let mut warnings = Vec::new();
     if p.target.is_none() {
-        warnings.push("no stop target: runs until max_iterations or max_time".into());
+        warnings.push(spot::stop::NO_TARGET_WARNING.into());
     }
     let tree = &p.document.spot.tree;
     if tree

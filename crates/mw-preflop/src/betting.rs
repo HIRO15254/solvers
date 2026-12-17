@@ -1,5 +1,5 @@
 //! P2 action-menu and street-transition policy over the shared NLH state.
-use crate::config::{BettingConfig, RuleAction, RuleEffect, SizeSpec, ValidatedMultiwayConfig};
+use crate::config::{BettingConfig, RuleEffect, ValidatedMultiwayConfig};
 use crate::types::{MwChips, SeatId, SeatVec};
 pub use nlh::betting::{Action, BettingError, BettingState, HandPhase, SeatState, SeatStatus};
 use nlh::{StreetPolicy, TableSetup};
@@ -63,17 +63,15 @@ impl BettingMenu for BettingState {
             return Ok(Vec::new());
         }
         let actor = self.actor()?;
-        let to_call = self.amount_to_call(actor);
-        let mut actions = Vec::new();
-
-        if to_call == MwChips::ZERO {
-            actions.push(Action::Check);
-        } else {
-            actions.push(Action::Fold);
-            actions.push(self.call_action(actor));
-        }
-
-        apply_tree_rules(self, config, actor, actions)
+        nlh::script::apply_rules(
+            &nlh::script::BettingMenuState { state: self, actor },
+            config
+                .nlh_rules
+                .iter()
+                .filter(|rule| rule.matches(self, actor))
+                .map(|rule| (rule.effect, rule.action, rule.sizes.as_slice())),
+        )
+        .map_err(BettingError::TreeRule)
     }
     fn apply(&mut self, action: Action, config: &BettingConfig) -> Result<(), BettingError> {
         let actions = self.legal_actions(config)?;
@@ -126,155 +124,6 @@ fn check_or_fold(state: &BettingState, actor: SeatId) -> Action {
     }
 }
 
-fn apply_tree_rules(
-    state: &BettingState,
-    config: &BettingConfig,
-    actor: SeatId,
-    mut actions: Vec<Action>,
-) -> Result<Vec<Action>, BettingError> {
-    let matched = config
-        .nlh_rules
-        .iter()
-        .filter(|rule| rule.matches(state, actor))
-        .map(|rule| (rule.effect, rule.action, rule.sizes.as_slice()));
-    for (effect, action, sizes) in matched {
-        if effect == RuleEffect::Checkdown {
-            actions = vec![check_or_fold(state, actor)];
-            continue;
-        }
-        let action_kind = action
-            .ok_or_else(|| BettingError::TreeRule("non-checkdown rule requires action".into()))?;
-        match effect {
-            RuleEffect::Jam(bound) => jam(state, actor, &mut actions, action_kind, bound, sizes)?,
-            RuleEffect::Merge => merge(state, actor, &mut actions, action_kind, sizes)?,
-            _ => {
-                let candidates = rule_candidates(state, actor, action_kind, sizes);
-                match effect {
-                    RuleEffect::Add => actions.extend(candidates),
-                    RuleEffect::Remove => {
-                        actions.retain(|action| !action_matches(action, action_kind))
-                    }
-                    RuleEffect::Replace => {
-                        actions.retain(|action| !action_matches(action, action_kind));
-                        actions.extend(candidates);
-                    }
-                    RuleEffect::Force => actions = candidates,
-                    RuleEffect::Checkdown | RuleEffect::Jam(_) | RuleEffect::Merge => {
-                        unreachable!()
-                    }
-                }
-            }
-        }
-        actions.sort_by_key(action_sort_key);
-        actions.dedup();
-    }
-    Ok(actions)
-}
-
-/// The `jam` effect: every current candidate of `action_kind` whose target
-/// passes `bound` against the threshold becomes the all-in target.
-fn jam(
-    state: &BettingState,
-    actor: SeatId,
-    actions: &mut [Action],
-    action_kind: RuleAction,
-    bound: nlh::script::JamBound,
-    sizes: &[SizeSpec],
-) -> Result<(), BettingError> {
-    let [threshold] = sizes else {
-        return Err(BettingError::TreeRule(
-            "jam requires exactly one threshold".into(),
-        ));
-    };
-    let threshold = state.jam_threshold(actor, threshold);
-    let all_in = state.maximum_target(actor);
-    for action in actions.iter_mut() {
-        if action_matches(action, action_kind)
-            && let Some(to) = action.amount()
-            && bound.holds(to, threshold)
-            && let Some(jammed) = state.action_for_target(actor, all_in)
-        {
-            *action = jammed;
-        }
-    }
-    Ok(())
-}
-
-/// The `merge` effect: walking the current `action_kind` candidates from the
-/// largest target down, drop each one within the width of the last kept one.
-fn merge(
-    state: &BettingState,
-    actor: SeatId,
-    actions: &mut Vec<Action>,
-    action_kind: RuleAction,
-    sizes: &[SizeSpec],
-) -> Result<(), BettingError> {
-    let [width] = sizes else {
-        return Err(BettingError::TreeRule(
-            "merge requires exactly one width".into(),
-        ));
-    };
-    let width = state.merge_width(actor, width).raw();
-    let mut kept: Vec<u64> = actions
-        .iter()
-        .filter(|action| action_matches(action, action_kind))
-        .filter_map(|action| action.amount().map(MwChips::raw))
-        .collect();
-    nlh::merge_targets(&mut kept, width);
-    actions.retain(|action| {
-        !action_matches(action, action_kind)
-            || action.amount().is_none_or(|to| kept.contains(&to.raw()))
-    });
-    Ok(())
-}
-
-fn rule_candidates(
-    state: &BettingState,
-    actor: SeatId,
-    action_kind: RuleAction,
-    sizes: &[SizeSpec],
-) -> Vec<Action> {
-    match action_kind {
-        RuleAction::Fold if state.amount_to_call(actor) != MwChips::ZERO => vec![Action::Fold],
-        RuleAction::Call if state.amount_to_call(actor) != MwChips::ZERO => {
-            vec![state.call_action(actor)]
-        }
-        RuleAction::Check if state.amount_to_call(actor) == MwChips::ZERO => vec![Action::Check],
-        RuleAction::Bet | RuleAction::Raise if state.can_raise(actor) => sizes
-            .iter()
-            .filter_map(|size| {
-                let target = state.resolve_size(actor, size);
-                (target > state.bet_to_match)
-                    .then(|| state.action_for_target(actor, target))
-                    .flatten()
-            })
-            .filter(|action| action_matches(action, action_kind))
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn action_matches(action: &Action, kind: RuleAction) -> bool {
-    matches!(
-        (action, kind),
-        (Action::Fold, RuleAction::Fold)
-            | (Action::Check, RuleAction::Check)
-            | (Action::Call { .. }, RuleAction::Call)
-            | (Action::BetTo { .. }, RuleAction::Bet)
-            | (Action::RaiseTo { .. }, RuleAction::Raise)
-    )
-}
-
-fn action_sort_key(action: &Action) -> (u8, u64) {
-    match action {
-        Action::Fold => (0, 0),
-        Action::Check => (1, 0),
-        Action::Call { amount, .. } => (2, amount.raw()),
-        Action::BetTo { to, .. } => (3, to.raw()),
-        Action::RaiseTo { to, .. } => (4, to.raw()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -320,6 +169,41 @@ mod tests {
     }
 
     #[test]
+    fn short_stack_sizes_become_all_in_after_open() {
+        let (mut state, mut betting) = state(&[3.0, 3.0, 3.0], 0, AnteConfig::None);
+        with_script(&mut betting, "preflop { replace raise [2.5bb, 2.8bb] }");
+        let open = state
+            .legal_actions(&betting)
+            .unwrap()
+            .into_iter()
+            .find(|a| {
+                matches!(
+                    a,
+                    Action::RaiseTo {
+                        to: MwChips(2500),
+                        ..
+                    }
+                )
+            })
+            .unwrap();
+        state.apply(open, &betting).unwrap();
+        assert!(
+            state
+                .legal_actions(&betting)
+                .unwrap()
+                .iter()
+                .any(|a| matches!(
+                    a,
+                    Action::RaiseTo {
+                        to: MwChips(3000),
+                        all_in: true,
+                        full_raise: false
+                    }
+                ))
+        );
+    }
+
+    #[test]
     fn baseline_is_passive_and_script_adds_wagers() {
         let (state, mut betting) = state(&[20.0, 20.0, 20.0], 0, AnteConfig::None);
         assert!(
@@ -339,19 +223,6 @@ mod tests {
                 ..
             }
         )));
-    }
-
-    #[test]
-    fn passive_rule_candidates_can_restore_removed_actions() {
-        let (state, mut betting) = state(&[20.0, 20.0, 20.0], 0, AnteConfig::None);
-        with_script(&mut betting, "preflop { remove call add call [] }");
-        assert!(
-            state
-                .legal_actions(&betting)
-                .unwrap()
-                .iter()
-                .any(|action| matches!(action, Action::Call { .. }))
-        );
     }
 
     #[test]

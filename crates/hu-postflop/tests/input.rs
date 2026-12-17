@@ -1,13 +1,12 @@
 use hu_postflop::game::{ChipEv, NoRake, PayoffPipeline};
-use hu_postflop::input::{
-    Algorithm, CheckEvery, P1Sections, Settings, SolutionStreets, StorageChoice, lower,
-};
+use hu_postflop::input::{Algorithm, P1Sections, Settings, SolutionStreets, StorageChoice, lower};
 use hu_postflop::{
     PostflopConfig, PostflopGame, StreetTree, TreeBuildError, build_postflop_game, memory_usage,
     try_build_postflop_game, try_memory_usage,
 };
 use nlh::script::{Script, Vars};
 use nlh::{Chips, Player, Street};
+use spot::stop::CheckEvery;
 use spot::{Code, Document, TreeVar};
 use std::path::Path;
 

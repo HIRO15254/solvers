@@ -75,6 +75,7 @@ confidence = 1.0
   額は有限で、負の加点も指定できる。frequencyは`action`と0..1の`target`が必須。
   frequencyの対象頻度はrunoutごとに数える。
   lockとfrequencyが同一nodeの同一handに重複するとerror。
+  加点はBB額で、pot比と頻度目標の加点はnodeのpotで換算するため、賞金単位を使う`tournament_icm`との併用は`NLH003`（`profile`、exit 2）で拒否する。
   `output.solution_streets = "no-rivers"`でもRiverのprofileと固定祖先は遅延River再solveで適用される。frequencyは元runの最終λを固定して再利用する。
 - `freeze_upstream.solution`は基準`.sol`のpath。相対pathはconfig基準。
   正規化は基準fileのSHA-256を小文字の`sha256`として記録し、利用者configの再読込時に照合する。
@@ -637,7 +638,7 @@ EはMと、foldしていない相手の最大street到達可能額の小さい�
 | `20c` | そのstreetの到達額20 chip |
 | `3x` | round(現streetの最大wager × 3)。straddleありPreflopのopenでは最後のstraddle額を基準にする |
 | `a` | M |
-| `min` | 最小full bet/raise target |
+| `min` | 最小full bet/raise targetとMの小さい方。`jam`の閾値でも同じ |
 | `60%stack` | round(M × 0.60) |
 | `80%effective` | round(E × 0.80) |
 | `e`、`3e` | T＋round(P × ((1＋2(E−T)/P)^(1/n)−1)/2)。E以上ならM |
@@ -660,9 +661,9 @@ menu構築は次の順である。
 候補を追加する各literalは次の順で解決する（`jam`の閾値は手順1だけである）。
 
 1. 現streetの到達額へ変換する。
-2. 最小full bet/raiseを下回りstackがその最小額に届くなら引き上げる。
+2. 最小full bet/raise targetとMの小さい方を下限として、そこまで引き上げる。
 3. stack上限Mで切る。full raiseに届かないstackでもMへのshort all-inは許す。
-   P2では最小額未満でMにも届かない通常sizeを捨てる。P1では最小額自体をMで切って引き上げる。
+   stackが最小full bet/raiseに届かないnodeでは、手順2の下限がMになるので、それより小さいsizeはall-inになる。P1・P2とも同じである。
 4. 同額targetをdedupし、現在最大wager以下のtargetを捨てる。
 
 P1ではPreflop ruleを受け付けて保持するが効果を持たない。
@@ -702,6 +703,22 @@ JSONでは`ruleHitStatus`が`"not-checked"`となり、未検査の診断は`war
 
 決定した製品のkeyだけを書ける。他製品のkeyは`NLH002`で「この spot は P1/P2 が解く」と案内する。
 
+### 共通の停止目標
+
+`[solver.stop] target`は任意の単位付き文字列である。数値部分は正で有限な10進数で書く。
+整数は数字だけで書く。小数は小数点の左右に数字を置く。符号と指数表記は使えない。
+
+| 効用 | P1・P2で使える単位 |
+|---|---|
+| cash（`chip_ev`） | `N%pot`は木の開始potの百分率。`Nbb`はBB額 |
+| tournament（`tournament_icm`） | `N%prizes`は賞金総額の百分率。`Nprizes`は賞金と同じ単位での額 |
+
+P2の開始potは、すでに置かれたblind、ante、straddleの合計である。
+P1は`NashConv / 2`、P2は`NashConv / 席数`が目標以下になった評価で止まる。P2の2席ではP1と同じである。
+一般和でも同じ式で判定するが、零和の収束保証は付けない。
+文字列でなければ`NLH002`である。数値の書き方、値、効用に合わない単位は`NLH003`である。
+`target`を書かなければ、`validate`と`solve` / `resume`で停止目標が無いと警告する。目標なしでも反復・時間の上限で止まる。
+
 ### P1（HU Postflop）
 
 ```toml
@@ -714,7 +731,7 @@ cfr_precision = "f32"     # 既定f32。f32 | f64（旧版とbit一致）
 schedule = "dcfr"         # 既定。vanilla | cfr-plus | dcfr | linear-cfr | hs-dcfr
 
 [solver.stop]
-target = "0.3%pot"        # 任意。既定なし。NashConv/2に対する停止目標
+target = "0.3%pot"        # 任意。既定なし
 max_iterations = 1000000  # 既定。安全予算であり収束を意味しない
 check_every = "auto"      # 既定。target有りは適応間隔、無しは固定25 iteration
 
@@ -723,11 +740,7 @@ chance_depth = 2
 min_children = 12
 ```
 
-`target`は単位付き文字列。cashでは`"0.3%pot"`（開始potに対する%）または`"0.05bb"`、
-tournamentでは`"0.01%prizes"`（賞金総額に対する%）。単位とeconomicsが合わなければ`NLH003`。
-判定には`NashConv / 2`を使い、一般和の場合も同じ量で止めるが零和の収束保証は付けない。
-`target`を書かなければ`max_iterations`か`[run] max_time`に達するまで回し、`validate`は停止目標が
-無いことを警告する。Exploitabilityは評価境界ごとに計算して報告する。
+Exploitabilityは評価境界ごとに計算して報告する。
 
 `check_every`は`"auto"`（既定）または正のu64である。整数を明示すると従来どおり固定間隔で評価する。
 他の文字列や型は`NLH002`、0・負整数は`NLH003`で拒否する。
@@ -784,7 +797,6 @@ scheduleの更新式は[計算規範](hu-postflop.jp.md#4-計算停止storage)�
 
 ### P2（Multiway Preflop）
 
-`solver.stop.target`は正で有限な単位付き文字列で、数値部分は数字、または数字・小数点・数字からなる。符号と指数表記は受け付けない。cashは`Nbb`、tournamentは`N%prizes`だけを受け付ける。型違いは`NLH002: solver.stop.target: wrong TOML type`、文法・単位・値の違いは`NLH003: solver.stop.target: expected a positive plain-decimal target: cash Nbb, tournament N%prizes`となる。
 `check_every`の規則はP1と同じで、他の文字列や整数以外は`NLH002`（`expected a positive integer or the string "auto"`）、0・負整数は`NLH003`（`must be positive`）となる。`auto`は100である。
 `max_iterations`の型違いと0以下の診断もP1と同じで、既定は6000である。targetが無い場合は`no stop target: runs until max_iterations or max_time`を`validate`のwarningsと`solve` / `resume`のstderrへ出す。
 
@@ -796,7 +808,7 @@ kind = "trunk"                 # 省略時もtrunk
 bunching = true                # foldした席のcard。省略時はtrue
 
 [solver.stop]
-# target = "0.05bb"            # 任意。ICMでは例 "0.01%prizes"
+# target = "0.05bb"            # 任意。単位は共通の停止目標を参照
 max_iterations = 6000
 check_every = "auto"           # または正の整数。autoは100
 
@@ -847,8 +859,6 @@ seed = 0
 
 第一passでは3人の表を作らない。最終passのiteration 1と、`refresh_until`以下で`refresh_every`の倍数のiterationで表を更新し、その後は固定する。`solve`の3人の木は`[tree] script`の`flop_players == 3`に当たるruleで決まる。1手番8 actionまたは1地点200,000 nodeを超えると、`validate`と`solve`は計算前に`NLH003`で拒否する。たとえば、ほかのPostflop ruleの後に `flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }` を置いて木を小さくする。TurnとRiverの境界は`joint`で固定し、入力keyは持たない。
 
-`target`に既定値はなく、評価境界で`NashConv / 2 <= target`を判定する。
-cashとchip EVは`bb`、ICMは`%prizes`を使い、P2では`%pot`を受けない。
 一緒に学習するPostflopの判断があり、`leaf_groups = "own"`のときは、2つのpassで解く。`first_pass_iterations`（既定1000）が第一passの予算、`max_iterations`（既定6000）が最終passだけの予算で、報告されるiterationは両passの合計（既定7000）である。第一passでは`target`を判定しない。`leaf_groups = "none"`のときと、一緒に学習するPostflopの判断がない木（2人でFlopに進む地点がない、またはそこで賭けられない木）では、第一passを行わず、`max_iterations`が唯一の反復予算となる。`[run] max_time`は両passと再開を通した累積時間予算である。第一pass中に時間上限またはキャンセルで停止するとcheckpointは保存されるが、`solution.mwsol`は生成されない。
 
 | `[solver.leaves]`のkey | 既定 | 受け付ける値 | 意味 |
@@ -947,8 +957,8 @@ P2の入力の移行では、次の診断に従う。いずれもexit 2である
 | `solver.kind = "range-vector"` / `"single-hand"` | `NLH003: solver.kind: range-vector and single-hand were removed; omit solver.kind or set it to trunk, and re-solve` | `kind`を省くか`"trunk"`とする |
 | `[solver]`の`seed`・`opponent_exploration`・`batch_sweeps`、`[solver.abstraction]`・`[solver.discount]`・`[solver.pruning]` | `NLH002: solver.<key>: unknown key` | 該当するkey・tableを省く |
 | `[solver.stop]`の`max_sweeps`・`check_every_sweeps`・`confirmations`・`evaluation_samples`・`deviator_traversals` | `NLH002: solver.stop.<key>: unknown key` | 該当するkeyを省く。反復予算と評価間隔は`max_iterations`と`check_every`で指定する |
-| `[solver.stop]`の数値`target` | `NLH002: solver.stop.target: invalid type: …, expected a string` | `target`を省くか、単位付き文字列にする |
-| `[solver.stop]`の`target = "default"`や単位の無い数値文字列 | `NLH003: solver.stop.target: expected a positive plain-decimal target: cash Nbb, tournament N%prizes` | `target`を省くか、chip EVなら`"0.05bb"`、ICMなら`"0.01%prizes"`のように書く |
+| `[solver.stop]`の数値`target` | `NLH002: solver.stop.target: wrong TOML type` | `target`を省くか、単位付き文字列にする |
+| `[solver.stop]`の`target = "default"`や単位の無い数値文字列 | `NLH003: solver.stop.target: expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes` | `target`を省くか、効用に合う単位を付ける |
 
 memory超過等は木構築・solve前の資源検査で検出する。終了codeはCLI referenceに従う。
 
@@ -1095,7 +1105,7 @@ P2の計算と品質の境界は[P2規範](mw-preflop.jp.md)に従う。
 | P1のstack（第7・9節） | P1の木はeffective stack（2人の残stackの小さい方）を両者のstackとして組む。`a`はeffective stackまでのall-in、`N%stack`は`N%effective`と同じ値になる。payoffとICMは実際のstackで計算する | 第7・9節 |
 | P1のEVの基準 | 旧P1と同じくspot開始時点を基準にし、chip EVでは2人のEVの和がpot − 期待rakeになる。BB単位で報告する。ICMの基準は、2人が残stackだけを持ちpotを除いた状態（foldしたplayerの最終stackとfieldを含む）のICM値 | 第7節、P1第3節 |
 | P1のrake条件（第6節） | `flop_dealt`はtrue、`players_dealt`は卓の人数、`players_saw_flop`は2、`showdown`と`won_without_showdown`はterminalごとに判定する | 第6節 |
-| 停止目標（第10節） | `NashConv / 2 ≤ target`に達した時点で止める | 第10節 |
+| 停止目標（第10節） | P1は`NashConv / 2`、P2は`NashConv / 席数`が目標以下のときに止める | 第10節 |
 | `squeeze`・`in_position_to_last_aggressor`（第9節） | Postflopでは常にfalse。P1でlineから導出する値も同じ | 第9節・条件変数 |
 | P1でのPreflop rule（第9節） | Preflopのruleを受け付け、効果を持たない。正規化でも残す。Preflop ruleがあればwarningを出す（Q8） | 第9節・size literal |
 | `line`が空で`board`だけがある（第3節） | Preflopが閉じていないため、board枚数の不一致として`NLH004` | 第3節 |

@@ -356,11 +356,6 @@ probability_encoding = "f32"
         bb_ante.game.forced_bets.unwrap().common_ante_chips,
         MwChips(500)
     );
-    let huge_prizes = economics::UtilityConfig::TournamentIcm {
-        outside_field: Vec::new(),
-        payouts: vec![1e308, 9e307, 0.0],
-    };
-    assert!(input::resolve_trunk_target(&huge_prizes, "1%prizes").is_err());
 }
 
 fn assert_straddles(
@@ -792,8 +787,14 @@ fn trunk_defaults_overrides_and_unit_targets() {
     assert_eq!(trunk.stop.target, Some(0.01));
     assert_eq!(trunk.stop.check_every, 2);
     assert_eq!(trunk.leaves.buckets, 2);
+    let posted = config(3, "[2]", "flop, turn, river { checkdown }")
+        .replace("stack = 100\n", "stack = 100\nante = 0.25\n")
+        + "[solver.stop]\ntarget = '10%pot'\n";
+    let doc = document(&posted);
+    assert_eq!(doc.spot.context.pot, MwChips(4250));
+    assert!((lower(&posted).trunk.stop.target.unwrap() - 0.425).abs() < 1e-12);
     for suffix in [
-        "[solver.stop]\ntarget = '1%pot'\n",
+        "[solver.stop]\ntarget = '1%prizes'\n",
         "[solver.stop]\ntarget = 1\n",
         "[solver.stop]\ncheck_every = 0\n",
         "[solver.leaves]\nbuckets = 0\n",

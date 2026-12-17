@@ -1,7 +1,7 @@
 //! Finished-iteration state. All floats are stored as raw little-endian bits.
 //! Board/K4 streams depend only on seeds and t. Scratch pools are reset before
 //! use; terminal ordering caches memoize pure settlement results, not learning.
-use super::{BucketSource, Checkpoint, Options, Strategies, Timings, solve::Moments};
+use super::{ActionValues, BucketSource, Checkpoint, Options, Strategies, Timings, solve::Moments};
 use crate::trunk::l0::{Model, Profile, Tree, eval::Reach};
 use anyhow::{Context, Result, ensure};
 use serde::{Serialize, Serializer, ser::SerializeSeq};
@@ -38,6 +38,7 @@ pub struct State {
     pub(super) regression: Vec<Moments>,
     pub(super) timings: Timings,
     pub(super) checkpoints: Vec<Checkpoint>,
+    pub(super) action_values: Option<ActionValues>,
     pub(super) flop_tables: Option<Vec<Option<crate::trunk::l0::three::ThreeTable>>>,
 }
 
@@ -82,6 +83,7 @@ pub(super) struct StateRef<'a> {
     pub regression: &'a [Moments],
     pub timings: &'a Timings,
     pub checkpoints: &'a [Checkpoint],
+    pub action_values: Option<&'a ActionValues>,
 }
 
 pub(super) fn identity(
@@ -183,7 +185,12 @@ impl StateRef<'_> {
             Ok(())
         };
         put(b"P2L1STA1")?;
-        put(&1u32.to_le_bytes())?;
+        let version = if self.action_values.is_some() {
+            2u32
+        } else {
+            1
+        };
+        put(&version.to_le_bytes())?;
         put(&self.tree.game_fingerprint)?;
         put(self.identity)?;
         put(&self.iteration.to_le_bytes())?;
@@ -229,6 +236,13 @@ impl StateRef<'_> {
         ))?;
         put(&(metadata.len() as u64).to_le_bytes())?;
         put(&metadata)?;
+        // Version 2 appends the final evaluation's action values in tree order.
+        // Stream them like the solver arrays rather than allocating a copy.
+        if let Some(values) = self.action_values {
+            for x in values.0.iter().flatten() {
+                put(&x.to_le_bytes())?;
+            }
+        }
         out.write_all(hash.finalize().as_bytes())?;
         out.flush()?;
         Ok(())
@@ -244,7 +258,7 @@ pub fn peek_iteration(input: &mut impl Read) -> Result<u64> {
         .context("truncated L1 state header")?;
     ensure!(&header[..8] == b"P2L1STA1", "wrong L1 state magic");
     ensure!(
-        u32::from_le_bytes(header[8..12].try_into()?) == 1,
+        matches!(u32::from_le_bytes(header[8..12].try_into()?), 1 | 2),
         "unsupported L1 state version"
     );
     Ok(u64::from_le_bytes(header[76..84].try_into()?))
@@ -273,10 +287,8 @@ pub fn read_state(
         &get::<8>(&mut input, &mut hash)? == b"P2L1STA1",
         "wrong L1 state magic"
     );
-    ensure!(
-        u32::from_le_bytes(get(&mut input, &mut hash)?) == 1,
-        "unsupported L1 state version"
-    );
+    let version = u32::from_le_bytes(get(&mut input, &mut hash)?);
+    ensure!(matches!(version, 1 | 2), "unsupported L1 state version");
     ensure!(
         get::<32>(&mut input, &mut hash)? == tree.game_fingerprint,
         "L1 state game fingerprint mismatch"
@@ -363,6 +375,28 @@ pub fn read_state(
         metadata.extend_from_slice(&b[..n]);
         remaining -= n as u64;
     }
+    let action_values = if version == 2 {
+        let mut rows = options
+            .action_values
+            .then(|| Vec::with_capacity(tree.nodes.len()));
+        for node in &tree.nodes {
+            let len = 169 * node.children.len();
+            if let Some(rows) = &mut rows {
+                let mut row = Vec::with_capacity(len);
+                for _ in 0..len {
+                    row.push(f32::from_le_bytes(get(&mut input, &mut hash)?));
+                }
+                rows.push(row);
+            } else {
+                for _ in 0..len {
+                    get::<4>(&mut input, &mut hash)?;
+                }
+            }
+        }
+        rows.map(ActionValues)
+    } else {
+        None
+    };
     let mut checksum = [0; 32];
     input
         .read_exact(&mut checksum)
@@ -404,6 +438,7 @@ pub fn read_state(
         regression,
         timings,
         checkpoints,
+        action_values,
         flop_tables,
     })
 }

@@ -30,7 +30,7 @@ use nlh::iso::{
     Board, DealGroup, SuitPerm, all_suit_perms, deal_groups_with, orbit_perms, permute_combo,
     stabilizer,
 };
-use nlh::script::{ActionKind, Effect, JamBound, PreviousAggressor, RuleContext};
+use nlh::script::{ActionKind, PreviousAggressor, RuleContext};
 use nlh::{
     ALL_CARDS, BoardFacts, Card, CardSet, Chips, NUM_COMBOS, PerPlayer, Player, Range, SizeSpec,
     Street, combo_cards, combo_index, rank_of,
@@ -107,7 +107,7 @@ pub struct PostflopConfig {
     pub streets: PerStreet<StreetTree>,
     /// Smallest legal opening bet and smallest legal raise increment — the
     /// big blind's role in a game that has no blinds. `SizeSpec::MinRaise`
-    /// and the minimum-full-raise bump (see `sized_targets`) are both
+    /// and the minimum-full-raise bump (see `sizing`) are both
     /// anchored on this value.
     pub min_bet: Chips,
     /// Rounding used when resolving computed bet sizes to chips.
@@ -802,7 +802,7 @@ struct LineState {
     /// street began. A street always starts right after a call or a
     /// check-check, both of which leave `contrib[P0] == contrib[P1]`, so one
     /// shared value suffices for both players' street-relative wagers (see
-    /// `sized_targets`).
+    /// `sizing`).
     street_start: Chips,
     /// Size of the last bet/raise increment on this street, including a short
     /// all-in; `ZERO` before any bet/raise. A short all-in cannot be raised
@@ -1027,39 +1027,10 @@ fn chance_groups(board: &[Card], iso_merging: bool, sym: &[SuitPerm]) -> Vec<Dea
     }
 }
 
-/// Resolves an explicit size menu at `state` into additional-contribution
-/// wagers: every entry of `sizes` resolved to a raise-to target
-/// (street-relative, i.e. the actor's total contribution *this street*),
-/// bumped up to the minimum full raise, clamped to all-in, sorted, deduped,
-/// and filtered down to targets that actually raise the bet faced — the resolution order fixed by
-/// `docs/nlh-input-v1.jp.md`'s `[tree]` size-literal table
-/// (the same resolution order as P2 except that P1 caps the minimum at
-/// all-in and bumps to it rather than discarding a smaller size). Returned
-/// as *additional* contribution over the actor's current street wager — the
-/// shape both `Builder::betting` and the counting mirror `Counting::betting`
-/// consume — so the two can never disagree about a node's action count.
-///
-/// Menu selection belongs to `node_actions`. Only stack and wager legality
-/// constrain the resolved targets here.
-fn sized_targets(state: &LineState, config: &PostflopConfig, sizes: &[SizeSpec]) -> Vec<Chips> {
-    let Some(sizing) = sizing(state, config) else {
-        return Vec::new();
-    };
-    let mut targets: Vec<Chips> = Vec::with_capacity(sizes.len());
-    for &size in sizes {
-        let target = Chips(sizing.context.resolve_u32(size));
-        targets.push(target);
-    }
-    targets.sort_unstable();
-    targets.dedup();
-    targets.retain(|&target| target > sizing.bet_to_match);
-    targets
-        .into_iter()
-        .map(|target| target - sizing.actor_wager)
-        .collect()
-}
-
-/// Street-relative inputs for resolving sizes at one decision node.
+/// Street-relative inputs for resolving sizes at one decision node. Targets
+/// are the actor's total contribution *this street*; `nlh::SizeContext`
+/// resolves each literal in the order fixed by `docs/nlh-input-v1.jp.md`'s
+/// `[tree]` size-literal table, and `nlh::script::apply_rules` edits the menu.
 struct Sizing {
     context: nlh::SizeContext,
     actor_wager: Chips,
@@ -1093,9 +1064,9 @@ fn sizing(state: &LineState, config: &PostflopConfig) -> Option<Sizing> {
     // reach `min_bet`, and every later raise must reach the previous full
     // raise's own increment on top of the bet it faces.
     let minimum = if state.last_full_raise > Chips::ZERO {
-        (bet_to_match + state.last_full_raise).min(maximum)
+        bet_to_match + state.last_full_raise
     } else {
-        (bet_to_match + config.min_bet).min(maximum)
+        bet_to_match + config.min_bet
     };
 
     Some(Sizing {
@@ -1116,60 +1087,9 @@ fn sizing(state: &LineState, config: &PostflopConfig) -> Option<Sizing> {
     })
 }
 
-/// The `jam` effect: every wager in `actions` whose street target passes
-/// `bound` against `threshold`'s street target becomes the all-in wager.
-fn jam(
-    state: &LineState,
-    config: &PostflopConfig,
-    actions: &mut [NodeAction],
-    bound: JamBound,
-    threshold: SizeSpec,
-) {
-    let Some(sizing) = sizing(state, config) else {
-        return;
-    };
-    let threshold = Chips(sizing.context.threshold_u32(threshold));
-    let all_in = sizing.maximum - sizing.actor_wager;
-    for action in actions {
-        if let NodeAction::Wager(add) = *action
-            && bound.holds(sizing.actor_wager + add, threshold)
-        {
-            *action = NodeAction::Wager(all_in);
-        }
-    }
-}
-
-/// The `merge` effect: walking the wagers in `actions` from the largest
-/// down, drop each one within `width` of the last kept wager. Every wager
-/// shares the actor's street wager, so comparing the added chips compares
-/// the street targets.
-fn merge(
-    state: &LineState,
-    config: &PostflopConfig,
-    actions: &mut Vec<NodeAction>,
-    width: SizeSpec,
-) {
-    let Some(sizing) = sizing(state, config) else {
-        return;
-    };
-    let width = u64::from(sizing.context.merge_width_u32(width));
-    let mut kept: Vec<u64> = actions
-        .iter()
-        .filter_map(|action| match *action {
-            NodeAction::Wager(add) => Some(u64::from(add.0)),
-            _ => None,
-        })
-        .collect();
-    nlh::merge_targets(&mut kept, width);
-    actions.retain(|action| match *action {
-        NodeAction::Wager(add) => kept.contains(&u64::from(add.0)),
-        _ => true,
-    });
-}
-
 /// One legal action at a decision node. `Wager` carries the *additional*
 /// chips the actor puts in over their current contribution — the same
-/// quantity `sized_targets` already returns.
+/// quantity obtained by subtracting the actor's street wager from the target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NodeAction {
     Fold,
@@ -1185,21 +1105,6 @@ fn base_actions(state: &LineState) -> Vec<NodeAction> {
         vec![NodeAction::Check]
     } else {
         vec![NodeAction::Fold, NodeAction::Call]
-    }
-}
-
-/// Sort key reproducing the fixed push order `Builder`/`Counting` have
-/// always used: check-or-fold-then-call first, then wagers ascending by
-/// size. Rules re-sort by this key after every edit (see `node_actions`), so
-/// a script-driven tree still yields the exact same child order, history
-/// strings, and `node_info.actions` list as the old fixed-menu grammar would
-/// for the same resolved sizes.
-fn action_sort_key(action: NodeAction) -> (u8, u32) {
-    match action {
-        NodeAction::Fold => (0, 0),
-        NodeAction::Check => (1, 0),
-        NodeAction::Call => (2, 0),
-        NodeAction::Wager(chips) => (3, chips.0),
     }
 }
 
@@ -1280,7 +1185,6 @@ fn node_actions(
 ) -> Vec<NodeAction> {
     let street = &config.streets[state.street];
     let rules = &street.nlh_rules;
-    let mut actions = base_actions(state);
     let mut common = rule_context(state, config);
     let remaining = (config.effective_stack - state.contrib[Player::P0])
         .min(config.effective_stack - state.contrib[Player::P1]);
@@ -1295,72 +1199,80 @@ fn node_actions(
         common,
         player: &rules.players[state.to_act],
     };
-    let wager_kind = if state.outstanding == Chips::ZERO {
-        ActionKind::Bet
-    } else {
-        ActionKind::Raise
-    };
-    let matches = |a: &NodeAction, kind| match a {
-        NodeAction::Fold => kind == ActionKind::Fold,
-        NodeAction::Check => kind == ActionKind::Check,
-        NodeAction::Call => kind == ActionKind::Call,
-        NodeAction::Wager(_) => kind == wager_kind,
-    };
-    for (index, rule) in rules.rules.iter().enumerate() {
+    let matched = rules.rules.iter().enumerate().filter_map(|(index, rule)| {
         if !rule.condition.eval(&ctx) {
-            continue;
+            return None;
         }
         hits[state.street][index] = true;
-        if rule.effect == Effect::Checkdown {
-            actions = vec![if state.outstanding == Chips::ZERO {
-                NodeAction::Check
-            } else {
-                NodeAction::Fold
-            }];
-        } else {
-            let kind = rule
-                .action
-                .expect("compiled non-checkdown rule has an action");
-            if let Effect::Jam(bound) = rule.effect {
-                if kind == wager_kind {
-                    jam(state, config, &mut actions, bound, rule.sizes[0]);
-                }
-            } else if rule.effect == Effect::Merge {
-                if kind == wager_kind {
-                    merge(state, config, &mut actions, rule.sizes[0]);
-                }
-            } else {
-                let candidates = if matches!(kind, ActionKind::Bet | ActionKind::Raise) {
-                    if kind == wager_kind {
-                        sized_targets(state, config, &rule.sizes)
-                            .into_iter()
-                            .map(NodeAction::Wager)
-                            .collect()
-                    } else {
-                        Vec::new()
-                    }
-                } else {
-                    base_actions(state)
-                        .into_iter()
-                        .filter(|a| matches(a, kind))
-                        .collect()
-                };
-                match rule.effect {
-                    Effect::Add => actions.extend(candidates),
-                    Effect::Remove => actions.retain(|a| !matches(a, kind)),
-                    Effect::Replace => {
-                        actions.retain(|a| !matches(a, kind));
-                        actions.extend(candidates);
-                    }
-                    Effect::Force => actions = candidates,
-                    Effect::Checkdown | Effect::Jam(_) | Effect::Merge => unreachable!(),
-                }
-            }
+        Some((rule.effect, rule.action, rule.sizes.as_slice()))
+    });
+    nlh::script::apply_rules(&PostflopMenu::new(state, config), matched)
+        .expect("compiled tree rules are valid")
+}
+
+/// P1's side of the shared menu editing: `NodeAction::Wager` carries added
+/// chips, the shared code works on street targets.
+struct PostflopMenu<'a> {
+    state: &'a LineState,
+    /// `None` when the actor cannot wager beyond a call.
+    sizing: Option<Sizing>,
+}
+impl<'a> PostflopMenu<'a> {
+    fn new(state: &'a LineState, config: &PostflopConfig) -> Self {
+        Self {
+            state,
+            sizing: sizing(state, config),
         }
-        actions.sort_by_key(|&a| action_sort_key(a));
-        actions.dedup();
     }
-    actions
+}
+impl nlh::script::Menu for PostflopMenu<'_> {
+    type Action = NodeAction;
+    fn base(&self) -> Vec<NodeAction> {
+        base_actions(self.state)
+    }
+    fn wager_kind(&self) -> ActionKind {
+        if self.state.outstanding == Chips::ZERO {
+            ActionKind::Bet
+        } else {
+            ActionKind::Raise
+        }
+    }
+    fn key(&self, action: &NodeAction) -> (ActionKind, u64) {
+        match *action {
+            NodeAction::Fold => (ActionKind::Fold, 0),
+            NodeAction::Check => (ActionKind::Check, 0),
+            NodeAction::Call => (ActionKind::Call, 0),
+            NodeAction::Wager(add) => (
+                self.wager_kind(),
+                u64::from(
+                    (self.state.contrib[self.state.to_act] - self.state.street_start + add).0,
+                ),
+            ),
+        }
+    }
+    fn wager(&self, target: u64) -> Option<NodeAction> {
+        let sizing = self.sizing.as_ref()?;
+        (target > u64::from(sizing.bet_to_match.0))
+            .then(|| NodeAction::Wager(Chips(target as u32) - sizing.actor_wager))
+    }
+    fn resolve(&self, size: SizeSpec) -> u64 {
+        self.sizing
+            .as_ref()
+            .map_or(0, |s| u64::from(s.context.resolve_u32(size)))
+    }
+    fn threshold(&self, size: SizeSpec) -> u64 {
+        self.sizing
+            .as_ref()
+            .map_or(0, |s| u64::from(s.context.threshold_u32(size)))
+    }
+    fn width(&self, size: SizeSpec) -> u64 {
+        self.sizing
+            .as_ref()
+            .map_or(0, |s| u64::from(s.context.merge_width_u32(size)))
+    }
+    fn maximum(&self) -> u64 {
+        self.sizing.as_ref().map_or(0, |s| u64::from(s.maximum.0))
+    }
 }
 
 /// Bounded summary of the action line that exceeded the tree depth limit.
@@ -1492,7 +1404,7 @@ fn child_step(state: &LineState, action: NodeAction) -> ChildStep {
             let mut contrib = state.contrib;
             contrib[actor] += additional;
             // This raise's increment over the bet it faces (see
-            // `sized_targets`'s doc comment for why `additional -
+            // `sizing`'s doc comment for why `additional -
             // state.outstanding` equals `target - bet_to_match` in
             // street-relative terms), which becomes both the new
             // `outstanding` owed and the street's `last_full_raise` for the
@@ -3779,3 +3691,6 @@ memory = "1GiB"
         );
     }
 }
+#[cfg(test)]
+#[path = "menu_differential_tests.rs"]
+mod menu_differential_tests;

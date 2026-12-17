@@ -269,7 +269,7 @@ mod tests {
                         assert!(effective.contains("check_every = \"auto\""));
                         assert_eq!(
                             settings.solver.stop.check_every,
-                            hu_postflop::input::CheckEvery::Auto
+                            spot::stop::CheckEvery::Auto
                         );
                         if matches!(template, ConfigTemplate::Full) {
                             assert!(raw.contains("pow4_reset = false"));

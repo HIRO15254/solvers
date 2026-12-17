@@ -416,10 +416,7 @@ fn execute(
             result["profile"]["conditional"] = json!(true);
             result["profile"]["lines"] = serde_json::to_value(&summary.lines)?;
         }
-        std::fs::write(
-            &paths.result,
-            format!("{}\n", serde_json::to_string_pretty(&result)?),
-        )?;
+        crate::run_dir::write_result(&paths, &result)?;
         if summary.canceled {
             crate::CLI_EXIT_CODE.store(130, std::sync::atomic::Ordering::SeqCst);
         }

@@ -1,5 +1,6 @@
 //! Derive I/O and rendering; poker computation remains in product crates.
 use anyhow::{Context, Result};
+use mw_preflop::views::InputError;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
@@ -12,16 +13,6 @@ impl fmt::Display for ArtifactError {
     }
 }
 impl std::error::Error for ArtifactError {}
-
-#[derive(Debug)]
-pub(crate) struct InputError(pub(crate) anyhow::Error);
-impl fmt::Display for InputError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:#}", self.0)
-    }
-}
-// Display already renders the whole chain, so no source is exposed.
-impl std::error::Error for InputError {}
 
 pub fn run(
     run: &Path,
@@ -45,26 +36,33 @@ pub fn run(
         .iter()
         .map(|seat| (seat.position.clone(), seat.range.clone()))
         .collect();
-    let prepared_input = (|| -> Result<_> {
-        let (document, warnings) = spot::derive::assemble(
-            &derived.config_toml,
-            base_text.as_deref().zip(base),
-            line,
-            board,
-            &ranges,
-            spot::DerivedFrom {
-                run_id: Some(manifest.run_id),
-                solution_hash: Some(blake3::hash(&bytes).to_hex().to_string()),
-                line: Some(line.into()),
-                board: Some(board.into()),
-            },
-        )?;
-        let effective = document.normalize(&hu_postflop::input::P1Sections)?;
-        let prepared = hu_postflop::prepare::prepare(&effective, Path::new("derived.toml"))
-            .context("validating derived P1 input")?;
-        Ok((prepared, warnings))
-    })();
-    let (prepared, mut warnings) = prepared_input.map_err(InputError)?;
+    let (document, mut warnings) = spot::derive::assemble(
+        &derived.config_toml,
+        base_text.as_deref().zip(base),
+        line,
+        board,
+        &ranges,
+        spot::DerivedFrom {
+            run_id: Some(manifest.run_id),
+            solution_hash: Some(blake3::hash(&bytes).to_hex().to_string()),
+            line: Some(line.into()),
+            board: Some(board.into()),
+        },
+    )?;
+    let effective = document.normalize(&hu_postflop::input::P1Sections)?;
+    let prepared = hu_postflop::prepare::prepare(&effective, Path::new("derived.toml"))
+        .context("validating derived P1 input")
+        .map_err(|error| {
+            if error.chain().any(|cause| {
+                cause.is::<spot::SpotError>()
+                    || cause.is::<hu_postflop::profile::ProfileResolveError>()
+                    || cause.is::<hu_postflop::input::MemoryLimitError>()
+            }) {
+                error
+            } else {
+                InputError(error).into()
+            }
+        })?;
     warnings.extend(hu_postflop::prepare::warnings(&prepared));
     if manifest.state != runfiles::RunState::Completed {
         warnings.push(format!(

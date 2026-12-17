@@ -39,7 +39,7 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   - Omit `[solver.stop] target` or give it a string with a unit, such as
     `"0.05bb"` for chip EV or `"0.01%prizes"` for ICM. A bare TOML number fails
     with `NLH002` (`wrong TOML type`); `"default"` and unitless strings fail
-    with `NLH003` (`expected a positive plain-decimal target: cash Nbb, tournament N%prizes`). Both exit 2.
+    with `NLH003` (`expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes`). Both exit 2.
   - `resume` rejects `--max-sweeps`, `--evaluation-samples`, and
     `--evaluation-cadence`; `inspect` and `evaluate` reject `--samples` and
     `--br-traversals` as unexpected arguments (exit 2). Use `resume
@@ -60,6 +60,8 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Added
 
+- P2 accepts `N%pot` for cash stop targets. Both products accept `Nprizes`
+  for absolute tournament stop targets.
 - `solvers export <solution> summary` reports `utility_unit` (`BB` or
   `prizes`) for both products; it is the last CSV column. P2
   `inspect --view summary` has the same key.
@@ -114,6 +116,35 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Changed
 
+- `inspect` fails with an input error (exit 2) when a flag is written that the
+  given input does not use, instead of ignoring it: `--iterations` and
+  `--target-nash-conv` apply to a P1 config, `--river-iterations` and
+  `--river-target` to a P1 `--sol` artifact, `--node`, `--view`, `--actor`,
+  `--eval-boards` and `--seed` to a P2 artifact. P2 `export` rejects the
+  P1-only `--rest-of-street`, `--resolve-rivers`, `--river-iterations`,
+  `--river-target`, `lock` and `decision` the same way, and `evaluate` on a
+  `.mwsol` rejects `--eval-boards` and `--seed` with exit 2. Omitted flags
+  keep their defaults; P1 `export` is unchanged.
+- P2 names a starting-hand class `class`: the `combo` column of P2
+  `export strategy` / `range` / `ev` and the `hand` key of P2 `inspect` grids
+  are now `class`. P1 keeps `combo`, where a row is one specific combo.
+- P2 compares its stop target with `NashConv / seats`. Two-seat runs use
+  the same divisor as before; P1 is unchanged.
+- P2 evaluates before it stops on the first interrupt, as P1 does: it saves
+  the checkpoint, runs the final evaluation, then writes the checkpoint,
+  `run.json` (`evaluation`) and, in the final pass, the solution with
+  `action_ev`. A second interrupt during that evaluation exits at once and
+  leaves the checkpoint saved before it. When several stop reasons hold, P2
+  reports `target-reached`, `max-iterations`, `cancelled`, `time-limit` in
+  that order (a reached target or iteration limit beats a cancel, as in P1).
+  P2 `run.json` now ends with a newline.
+- P2 now lifts a size below the minimum to all-in when the stack cannot reach
+  the minimum, as P1 always did. Such configs build a different tree; their
+  earlier P2 checkpoints and solutions cannot be resumed or compared. P1 is unchanged.
+- Both products apply tree-script rules through one shared implementation
+  (`nlh::script::apply_rules`) and read `[solver.stop]` through one shared
+  type and target resolver. P1 trees and results are unchanged.
+
 - P2 `resume <run directory>` reads `run.toml`. `[run]`, `[meta]`,
   `solver.stop.max_iterations` and `solver.stop.target` may be edited there
   and take effect; command-line flags still override them. Any other
@@ -124,7 +155,7 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   string or type fails with `NLH002`, and zero or a negative integer with
   `NLH003`. `target` must be a plain decimal with a unit: `"1e-2bb"` and
   `"+0.05bb"` are no longer accepted, and the diagnostic reads
-  `expected a positive plain-decimal target: cash Nbb, tournament N%prizes`.
+  `expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes`.
   P2 warns `no stop target: runs until max_iterations or max_time` when
   `target` is omitted.
 - P2 `validate --resources` JSON uses P1's names: `nodes` (was `treeNodes`),

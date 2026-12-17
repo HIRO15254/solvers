@@ -62,7 +62,7 @@ type Slab = Vec<[f64; 169]>;
 /// Per-decision Preflop action values in class-major order. An undefined row
 /// contains only NaNs; terminal nodes have no rows.
 #[derive(Debug)]
-pub struct ActionValues(Vec<Vec<f32>>);
+pub struct ActionValues(pub(super) Vec<Vec<f32>>);
 
 impl ActionValues {
     fn new(tree: &Tree) -> Self {
@@ -234,10 +234,6 @@ fn fixed_response(tree: &Tree, model: &Model<'_>, p: usize, leaves: &Slab, actio
     aggregate(model, p, &v[0])
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("evaluation cancelled")]
-pub(super) struct EvaluationCancelled;
-
 pub fn evaluate(
     tree: &Tree,
     profile: &Profile,
@@ -246,14 +242,14 @@ pub fn evaluate(
     boards: &[Board],
     (control, regression): (bool, bool),
 ) -> Result<Evaluation> {
-    evaluate_cancel(
-        tree, profile, model, strategies, boards, control, regression, false, None,
+    evaluate_with_action_values(
+        tree, profile, model, strategies, boards, control, regression, false,
     )
     .map(|(evaluation, _)| evaluation)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn evaluate_cancel(
+pub(super) fn evaluate_with_action_values(
     tree: &Tree,
     profile: &Profile,
     model: &Model<'_>,
@@ -262,7 +258,6 @@ pub(super) fn evaluate_cancel(
     control: bool,
     regression: bool,
     action_values: bool,
-    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<(Evaluation, Option<ActionValues>)> {
     ensure!(
         !regression || control,
@@ -355,9 +350,6 @@ pub(super) fn evaluate_cancel(
     let mut half_best_responses = [Vec::new(), Vec::new()];
     let mut action_values = action_values.then(|| ActionValues::new(tree));
     for (p, base) in base.into_iter().enumerate() {
-        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
-            return Err(EvaluationCancelled.into());
-        }
         let mut sigma = [base.clone(), base.clone()];
         let mut beta = [base.clone(), base];
         let output: Vec<_> = strategies
@@ -399,11 +391,6 @@ pub(super) fn evaluate_cancel(
                             let mut beta = vec![[0.0; 169]; 2];
                             let mut moments = vec![[[0.0; 169]; 2]; 4];
                             for (k, board) in chunk.iter().enumerate() {
-                                if cancel
-                                    .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
-                                {
-                                    break;
-                                }
                                 let j = i * CHUNK + k;
                                 scratch.pass(
                                     &Pass {
@@ -463,9 +450,6 @@ pub(super) fn evaluate_cancel(
                 Some((z, sigma, beta, moments))
             })
             .collect();
-        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
-            return Err(EvaluationCancelled.into());
-        }
         let n = (boards.len() / 2) as f64;
         for (z, s, b, m) in output.into_iter().flatten() {
             for h in 0..2 {

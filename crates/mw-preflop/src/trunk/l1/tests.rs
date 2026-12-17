@@ -1250,7 +1250,7 @@ fn action_values_without_postflop_match_l0_profile_values() {
     let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
     let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
     let reach = reaches(&tree, &profile, &model);
-    let (_, values) = super::eval::evaluate_cancel(
+    let (_, values) = super::eval::evaluate_with_action_values(
         &tree,
         &profile,
         &model,
@@ -1259,7 +1259,6 @@ fn action_values_without_postflop_match_l0_profile_values() {
         false,
         false,
         true,
-        None,
     )
     .unwrap();
     let values = values.unwrap();
@@ -1302,7 +1301,7 @@ fn bunching_action_values_preserve_the_chip_ev_cost_of_folding() {
     let tree = Tree::build_with(&g, FlopValues::CHECKDOWN).unwrap();
     let model = Model::new(&g, &Disjoint, fold_cards()).unwrap();
     let (profile, strategies, boards) = folding_fixture(&tree);
-    let (_, values) = super::eval::evaluate_cancel(
+    let (_, values) = super::eval::evaluate_with_action_values(
         &tree,
         &profile,
         &model,
@@ -1311,7 +1310,6 @@ fn bunching_action_values_preserve_the_chip_ev_cost_of_folding() {
         false,
         false,
         true,
-        None,
     )
     .unwrap();
     let values = values.unwrap();
@@ -1347,7 +1345,7 @@ fn action_values_with_postflop_reconstruct_profile_ev_without_changing_metrics()
     let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
     let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
     let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
-    let (mut with_values, values) = super::eval::evaluate_cancel(
+    let (mut with_values, values) = super::eval::evaluate_with_action_values(
         &tree,
         &profile,
         &model,
@@ -1356,7 +1354,6 @@ fn action_values_with_postflop_reconstruct_profile_ev_without_changing_metrics()
         true,
         true,
         true,
-        None,
     )
     .unwrap();
     let mut without_values =
@@ -1406,7 +1403,7 @@ fn action_values_with_postflop_match_the_leaf_diagnostic_route() {
         let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
         assert!(!strategies.leaves.is_empty());
         let reach = reaches(&tree, &profile, &model);
-        let (_, values) = super::eval::evaluate_cancel(
+        let (_, values) = super::eval::evaluate_with_action_values(
             &tree,
             &profile,
             &model,
@@ -1415,7 +1412,6 @@ fn action_values_with_postflop_match_the_leaf_diagnostic_route() {
             false,
             false,
             true,
-            None,
         )
         .unwrap();
         let values = values.unwrap();
@@ -2639,59 +2635,89 @@ fn phase_state_identity_and_resume() {
 }
 
 #[test]
-fn cancellation_stops_evaluation_and_saves_resumable_state() {
+fn cancellation_saves_state_before_and_after_final_evaluation() {
     use std::sync::atomic::{AtomicBool, Ordering};
+
     let g = game(&config(2, false));
     let t = Tree::build_with(&g, FlopValues::JOINT).unwrap();
     let m = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
-    let (profile, strategies, boards) = nonuniform_evaluation_fixture(&t);
-    let cancel = AtomicBool::new(true);
-    let err = super::eval::evaluate_cancel(
-        &t,
-        &profile,
-        &m,
-        &strategies,
-        &boards,
-        false,
-        false,
-        true,
-        Some(&cancel),
-    )
-    .err()
-    .unwrap();
-    assert!(err.is::<super::eval::EvaluationCancelled>());
-
-    cancel.store(false, Ordering::Relaxed);
+    let cancel = AtomicBool::new(false);
     let options = Options {
         cancel: Some(&cancel),
+        action_values: true,
         trunk: SolveOptions {
             iterations: 3,
-            eval_every: 1,
+            eval_every: 3,
             ..Default::default()
         },
         l1_boards: 2,
         l1_eval_boards: 2,
         ..Default::default()
     };
-    let mut bytes = Vec::new();
-    let stopped = solve(&t, &m, &Buckets, options, |p| {
-        if p.iteration == 1 {
-            cancel.store(true, Ordering::Relaxed);
+    let mut before = Vec::new();
+    let mut after = Vec::new();
+    let stopped = super::solve::solve_observed(&t, &m, &Buckets, options, None, |event| {
+        use super::solve::Observation;
+        match event {
+            Observation::Progress(p) if p.finished => {
+                assert!(!before.is_empty(), "save must precede the final evaluation");
+                assert_eq!(p.checkpoint.unwrap().iteration, 1);
+                p.write_state(&mut after)?;
+            }
+            Observation::Progress(p) if p.iteration == 1 => {
+                assert!(p.checkpoint.is_none());
+                cancel.store(true, Ordering::Relaxed);
+            }
+            Observation::BeforeCancelEvaluation(p) => {
+                assert_eq!(p.iteration, 1);
+                assert!(p.checkpoint.is_none());
+                p.write_state(&mut before)?;
+            }
+            _ => {}
         }
-        if p.finished {
-            p.write_state(&mut bytes).unwrap();
-        }
+        Ok(())
     })
     .unwrap();
     assert!(stopped.stopped_by_cancel);
-    assert_eq!(stopped.iterations, 2);
+    assert_eq!(stopped.iterations, 1);
     assert_eq!(stopped.checkpoints.last().unwrap().iteration, 1);
+    let saved_before = read_state(&t, &m, &Buckets, options, &mut &before[..]).unwrap();
+    assert_eq!(saved_before.iteration(), 1);
+    assert_eq!(saved_before.checkpoints.last().unwrap().iteration, 0);
+    assert!(saved_before.action_values.is_none());
+
     cancel.store(false, Ordering::Relaxed);
-    let state = read_state(&t, &m, &Buckets, options, &mut &bytes[..]).unwrap();
-    assert_eq!(state.iteration(), 2);
+    let state = read_state(&t, &m, &Buckets, options, &mut &after[..]).unwrap();
+    assert_eq!(state.iteration(), 1);
+    let mut same_boundary = options;
+    same_boundary.trunk.iterations = 1;
+    let resumed =
+        solve_with_state(&t, &m, &Buckets, same_boundary, Some(state), |_| Ok(())).unwrap();
+    assert_eq!(
+        resumed.timings.trunk.evaluation,
+        stopped.timings.trunk.evaluation
+    );
+    for (z, node) in t.nodes.iter().enumerate() {
+        if node.actor.is_some() {
+            for class in 0..169 {
+                let a = stopped.action_values.as_ref().unwrap().row(&t, z, class);
+                let b = resumed.action_values.as_ref().unwrap().row(&t, z, class);
+                assert!(a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
+            }
+        }
+    }
+    let state = read_state(&t, &m, &Buckets, options, &mut &after[..]).unwrap();
     let resumed = solve_with_state(&t, &m, &Buckets, options, Some(state), |_| Ok(())).unwrap();
     assert_eq!(resumed.iterations, 3);
     assert!(!resumed.stopped_by_cancel);
+    assert_eq!(
+        resumed
+            .checkpoints
+            .iter()
+            .map(|c| c.iteration)
+            .collect::<Vec<_>>(),
+        [0, 1, 3]
+    );
 }
 
 #[test]
@@ -2905,7 +2931,7 @@ fn check_finished_iteration_resume(source: &dyn BucketSource) {
             .contains("trailing bytes")
     );
     let mut version = bytes.clone();
-    version[8] = 2;
+    version[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
     assert!(
         load(&version, options)
             .err()

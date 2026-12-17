@@ -804,7 +804,7 @@ function SolverStep() {
             label="Target"
             path={["solver", "stop", "target"]}
             placeholder="none"
-            hint="Target for NashConv / 2. Cash: 0.1%pot / 0.05bb; ICM: 0.01%prizes"
+            hint="Target for NashConv / 2. Cash: 0.1%pot / 0.05bb; ICM: 0.01%prizes / 1prizes"
           />
           <DocText label="Max iterations" path={["solver", "stop", "max_iterations"]} placeholder="1000000" />
           <DocText

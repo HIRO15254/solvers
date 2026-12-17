@@ -411,7 +411,7 @@ fn product_run_with_checkpoint(
     let mut options = l1::Options::default();
     options.trunk.iterations = settings.stop.max_iterations;
     options.trunk.eval_every = settings.stop.check_every;
-    options.trunk.target_nash_conv = settings.stop.target.map(|v| 2.0 * v);
+    options.trunk.target_nash_conv = target_nash_conv(&tree, settings.stop.target);
     options.trunk.k4_samples = Some(crate::trunk::K4_SAMPLES as u64);
     options.trunk.k4_min_samples = Some(crate::trunk::K4_MIN_SAMPLES as u64);
     options.l1_boards = settings.leaves.boards;
@@ -739,7 +739,7 @@ fn with_artifact<R>(
     options.trunk.target_nash_conv = if metadata.phase == TrunkCheckpointPhase::FirstPass {
         None
     } else {
-        settings.stop.target.map(|v| 2.0 * v)
+        target_nash_conv(&tree, settings.stop.target)
     };
     options.trunk.k4_samples = Some(crate::trunk::K4_SAMPLES as u64);
     options.trunk.k4_min_samples = Some(crate::trunk::K4_MIN_SAMPLES as u64);
@@ -812,21 +812,25 @@ pub struct TrunkRunResult {
     pub solution: l1::Solution,
 }
 
+fn target_nash_conv(tree: &l0::Tree, target: Option<f64>) -> Option<f64> {
+    // The solver compares raw NashConv to the per-seat target times seats.
+    target.map(|v| (tree.seats as f64 * v).min(f64::MAX))
+}
+
 fn result_status(result: &TrunkRunResult, options: l1::Options<'_>) -> &'static str {
-    if result.solution.stopped_by_cancel {
-        "cancelled"
-    } else if result.solution.reached_target {
-        "target-reached"
-    } else if (result.phase == TrunkCheckpointPhase::FirstPass
-        || result.solution.iterations < options.trunk.iterations)
-        && options
+    use spot::stop::StopReason;
+
+    StopReason::pick(
+        result.solution.reached_target,
+        result.phase == TrunkCheckpointPhase::FinalPass
+            && result.solution.iterations >= options.trunk.iterations,
+        result.solution.stopped_by_cancel,
+        options
             .max_seconds
-            .is_some_and(|s| result.elapsed_secs >= s)
-    {
-        "time-limit"
-    } else {
-        "max-iterations"
-    }
+            .is_some_and(|s| result.elapsed_secs >= s),
+    )
+    .unwrap_or(StopReason::MaxIterations)
+    .as_str()
 }
 
 /// A separate error lets the product map admission failure to exit code 75.
@@ -1044,8 +1048,9 @@ fn solve_phase(
         options,
         state,
         |event| {
-            let p = match event {
-                l1::Observation::Progress(p) => p,
+            let (p, force_save) = match event {
+                l1::Observation::Progress(p) => (p, false),
+                l1::Observation::BeforeCancelEvaluation(p) => (p, true),
                 l1::Observation::Refresh(refresh) => {
                     return observer(TrunkRunObservation::ValueRefresh(refresh));
                 }
@@ -1062,7 +1067,8 @@ fn solve_phase(
                 })?;
             }
             if let Some(path) = request.checkpoint_path
-                && (p.finished
+                && (force_save
+                    || p.finished
                     || last_checkpoint.elapsed().as_secs_f64() >= request.checkpoint_interval_secs)
             {
                 let metadata = TrunkCheckpointMetadata {
@@ -1144,6 +1150,92 @@ mod tests {
         }
         fn p3(&self, _: usize, _: usize, _: usize) -> Result<[f64; 13]> {
             Ok([1.0 / 13.0; 13])
+        }
+    }
+
+    #[test]
+    fn stop_target_averages_all_seats_and_target_beats_cancel() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        for seats in [2, 3] {
+            let ranges = if seats == 2 {
+                "BTN = 'AA,KK'\nBB = 'AA,KK'"
+            } else {
+                "BTN = 'AA,KK'\nSB = 'AA,KK'\nBB = 'AA,KK'"
+            };
+            let raw = include_str!("../../../examples/mw-preflop/3max_smoke.toml")
+                .replace("players = 3", &format!("players = {seats}"))
+                + &format!("\n[ranges]\n{ranges}\n");
+            let game = l0::game_from_config(&raw, Path::new("test.toml")).unwrap();
+            let tree = l0::Tree::build_with(&game, l0::FlopValues::CHECKDOWN).unwrap();
+            let model =
+                l0::Model::new(&game, &Synthetic, l0::EvaluationOptions::default()).unwrap();
+            let cards = card_spec(&crate::input::Leaves::default()).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let profile = dir.path().join("pass1.profile.json");
+            let checkpoint = dir.path().join("checkpoint.mwckpt");
+            let request = |options| RunRequest {
+                tree: &tree,
+                model: &model,
+                strength: &StrengthDimensions,
+                cards: &cards,
+                options,
+                first_pass_iterations: 0,
+                own_leaf_groups: false,
+                profile_path: &profile,
+                checkpoint_path: Some(&checkpoint),
+                checkpoint_interval_secs: 3600.0,
+                config_toml: &raw,
+                t2_hash: [1; 32],
+                t3_hash: [2; 32],
+                memory_limit: u64::MAX,
+            };
+            let cancel = AtomicBool::new(false);
+            let mut options = l1::Options {
+                cancel: Some(&cancel),
+                action_values: true,
+                l1_boards: 2,
+                l1_eval_boards: 2,
+                ..Default::default()
+            };
+            options.trunk.iterations = 2;
+            options.trunk.eval_every = 1;
+            let baseline = run(request(options), &mut |event| {
+                if matches!(event, TrunkRunObservation::Progress { metrics } if metrics.iteration == 1) {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(result_status(&baseline, options), "cancelled");
+            assert_eq!(baseline.solution.iterations, 1);
+            assert_eq!(baseline.solution.checkpoints.last().unwrap().iteration, 1);
+            assert!(baseline.solution.action_values.is_some());
+            let raw_nash_conv = baseline.solution.checkpoints[0].evaluation.nash_conv;
+            let target = raw_nash_conv * (5.0 / 12.0);
+            assert!(
+                raw_nash_conv / 3.0 <= target && target < raw_nash_conv / 2.0,
+                "{seats} seats: {raw_nash_conv}"
+            );
+            cancel.store(false, Ordering::Relaxed);
+            options.trunk.target_nash_conv = target_nash_conv(&tree, Some(target));
+            let result = run(request(options), &mut |event| {
+                if matches!(event, TrunkRunObservation::Progress { metrics } if metrics.iteration == 0) {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(result.solution.iterations, 0);
+            assert!(result.solution.stopped_by_cancel);
+            assert_eq!(
+                result_status(&result, options),
+                if seats == 3 {
+                    "target-reached"
+                } else {
+                    "cancelled"
+                }
+            );
         }
     }
 

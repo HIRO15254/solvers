@@ -580,10 +580,7 @@ fn validate_identity(
     has_public_states: bool,
 ) -> Result<(), MwSolError> {
     if nlh::ChipScale::new(identity.bb_chips).is_none()
-        || !matches!(
-            identity.stop_status,
-            "max-iterations" | "cancelled" | "target-reached" | "time-limit"
-        )
+        || !spot::stop::StopReason::is_known(identity.stop_status)
     {
         return Err(MwSolError::InvalidSolutionMetadata);
     }

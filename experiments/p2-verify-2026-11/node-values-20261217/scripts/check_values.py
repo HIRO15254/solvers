@@ -40,7 +40,7 @@ for i in range(0, len(nodes), 60):
     for r in rows: by[r["history"]].append(r)
     sargs = ["export", sol, "strategy"]
     for n in chunk: sargs += ["--node", n["history"] or "root"]
-    strat = {(r["history"], r["combo"]): r["probabilities"] for r in j(*sargs)}
+    strat = {(r["history"], r["class"]): r["probabilities"] for r in j(*sargs)}
     for n in chunk:
         rs = by[n["history"]]
         acts = n["actions"]
@@ -48,9 +48,9 @@ for i in range(0, len(nodes), 60):
         folds = []
         for r in rs:
             if r["seat"] != n["actor"]:
-                if r["ev"] is not None or r["action_ev"] != []: bad.append(("non-actor has value", n["history"], r["seat"], r["combo"]))
+                if r["ev"] is not None or r["action_ev"] != []: bad.append(("non-actor has value", n["history"], r["seat"], r["class"]))
                 continue
-            key = (n["history"], r["combo"])
+            key = (n["history"], r["class"])
             if key in strat: pairs += 1
             if not r["action_ev"]:
                 if r["ev"] is not None: bad.append(("ev without action_ev", key))
@@ -62,7 +62,7 @@ for i in range(0, len(nodes), 60):
             maxdiff_ev = max(maxdiff_ev, abs(ev - r["ev"]))
             if fi is not None: folds.append(r["action_ev"][fi])
             if n["history"] == "" and r["weight"] is not None:
-                w = combos(r["combo"]) * r["weight"]
+                w = combos(r["class"]) * r["weight"]
                 root_num += w * r["ev"]; root_den += w
         if folds:
             fold_spread = max(fold_spread, max(folds) - min(folds))

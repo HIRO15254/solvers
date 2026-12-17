@@ -277,7 +277,7 @@ P2の見積りは`[run] threads`と`[solver.leaves] boards`が大きいほど増
 P2のEHS² tableは初回に構築し、以後はmachine cacheを利用する。
 cache場所は`--cache-dir`または`SOLVERS_CACHE_DIR`で指定する。
 
-停止目標を指定した場合は、両製品とも`NashConv / 2`を目標と比べる。
+停止目標を指定すると、P1は`NashConv / 2`、P2は`NashConv / 席数`を目標と比べる。
 反復・時間の上限で終わったことは品質目標の達成を意味しない。
 保存物はrun.toml、manifest.json、events.jsonl、progress.jsonl、run.jsonと、
 P1のcheckpoint.ckpt / solution.solまたはP2のcheckpoint.mwckpt / solution.mwsolである。
@@ -285,7 +285,9 @@ P2は、2つのpassで解いた場合に`pass1.profile.json`も保持する。�
 
 3人でFlopへ進むと、既定の`[solver.values] three_way = "solve"`では最終passで3人のPostflopの木を解いて値を更新する。第一passでは誰もそれ以上賭けないときの値を使う。従来と同じ値で解くには`three_way = "checkdown"`を指定する。更新間隔と最後に更新するiterationは`[solver.values.solve]`で調整する。木が大きいと`validate`と`solve`は解く前に拒否するため、`[tree] script`に `flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }` のようなruleを置く。値の出し方の違う解は比較できない。
 
-P2は`[solver] kind = "trunk"`だけを受け付ける（省略時も同じ）。`[solver.stop] target = "0.05bb"`のように任意で目標を指定でき、ICMは`%prizes`を使う。目標未指定でも`max_iterations`や`max_time`で終了するが、予算終了は収束を意味しない。2人でFlopに進んで賭ける先を一緒に学習する木で、`leaf_groups = "own"`（既定）のときは、第一pass（既定1000回、target判定なし）と最終pass（`max_iterations`、既定6000回）が実行され、報告iterationは合計となる。そうした先のない木と`leaf_groups = "none"`では、passは1つである。`max_time`は両passと再開を通した累積予算である。progressでは第一pass最終行と最終passの均一profileの初期評価が同じiterationになるため、`phase`と`phase_iteration`で区別する。T2/T3とEHS²の初回cache構築に時間とdisk容量が必要である。
+P2は`[solver] kind = "trunk"`だけを受け付ける（省略時も同じ）。`[solver.stop] target = "0.05bb"`のように任意で目標を指定できる。
+cashは`Nbb`か`N%pot`、tournamentは`Nprizes`か`N%prizes`で書く。`%pot`の基準は、すでに置かれたblind、ante、straddleの合計である。
+2人でFlopに進んで賭ける先を一緒に学習する木で、`leaf_groups = "own"`（既定）のときは、第一pass（既定1000回、target判定なし）と最終pass（`max_iterations`、既定6000回）が実行され、報告iterationは合計となる。そうした先のない木と`leaf_groups = "none"`では、passは1つである。`max_time`は両passと再開を通した累積予算である。progressでは第一pass最終行と最終passの均一profileの初期評価が同じiterationになるため、`phase`と`phase_iteration`で区別する。T2/T3とEHS²の初回cache構築に時間とdisk容量が必要である。
 P2はchip EVでもICMでも、foldした席のcardによるbunchingを既定で入れる（`[solver] bunching = true`）。
 後の席の手や、2人でall-inしたときに来るboardを調整する近似である。ICMでは、foldした席の賞金価値の重みにも使う。
 2人でFlopに進んだ先のPostflopで配るboardは変えない。`bunching = false`ではこの近似を使わない。
@@ -293,7 +295,9 @@ chip EVでは1 iterationが長くなり、実験では100bb 6人cashの木で約
 bunchingを使う場合は、手が重ならない配りのT3とT2のboard rank表も初回にcacheへ作る。
 推奨設定の研究測定（3人は`checkdown`）は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境・木・設定で変わる。
 `validate --resources`で木とmemoryの見積りを確認し、cache用の空き領域を用意する。詳細は[P2規範](mw-preflop.jp.md)。
-heads-up postflopの停止理由はmanifestの`completion`に記録され、statusやruns lsで確認できる。目標達成、反復上限、時間上限、キャンセルはそれぞれ`target-reached`、`max-iterations`、`time-limit`、`cancelled`である。目標または反復上限への到達とキャンセルが同時なら到達を優先する。
+両製品とも、停止理由はmanifestの`completion`に記録され、statusやruns lsで確認できる。
+目標達成、反復上限、時間上限、キャンセルはそれぞれ`target-reached`、`max-iterations`、`time-limit`、`cancelled`である。
+目標または反復上限への到達とキャンセルが同時なら、両製品とも到達を優先する。P2では、キャンセルと時間上限が同時ならキャンセルを優先する。
 `run.lock`は排他OS lock用の共通fileであり、artifactではない。process終了・crashでlockは自動解放され、fileが残っていても妨げにならない。
 P1の`[solver] cfr_precision`は`"f32"`（既定）または`"f64"`（旧版とbit一致）。CFR終端とcurrent strategyだけに作用し、評価・平均戦略・保存EVはf64を使う。
 
@@ -414,14 +418,18 @@ solvers resume runs/my-spot --out runs/my-spot-fork --threads 2
 ```
 
 statusのeventsOffsetからwatchを再開できる。watchのCtrl-Cは監視だけを止める。
-solveのCtrl-Cは境界で停止し、checkpointを保存する（P1で`final_checkpoint = false`なら終了時の保存を省く）。P1は同じiterationの終了時再保存とcheckpoint eventを省く。2回目は即時終了する。
+solveのCtrl-Cの1回目では、区切りで学習を止める。
+P1はcheckpointを保存する。`final_checkpoint = false`の場合や同じ反復で保存済みの場合は、終了時の保存とそのeventを省く。
+P2は評価前にcheckpointを保存する。すでに評価中なら、その評価を最後まで行って使う。
+評価結果をcheckpointと`run.json`に保存する。最終passなら解も保存し、設定が有効ならaction別の値も入れる。
+2回目は即時終了する。P2で中断後の評価中なら、評価前のcheckpointから再開できる。
 同じdirectoryへのresumeは累積進捗を引き継ぐ。max_timeも再開前を含む累積時間である。
 実行中の同じdirectoryへのresumeはexit 1で拒否され、directoryとmanifestのpidが表示される。止まるまで待つか、`--out`で別directoryへforkする。forkは実行中sourceを書き換えない。
 events/progressは改行の無い不完全な末尾だけをreaderが無視し、再開writerがその末尾だけを切り捨てて追記する。statusのeventsOffsetも最後の完全recordまでである。P1の評価履歴では改行済みの不正JSONがあると履歴無しへ戻る。
 P1ではrun設定とmeta以外を変更できない。P2でも、`run.toml`で変えてよいのは`[run]`、`[meta]`、`solver.stop.max_iterations`、`solver.stop.target`だけである。ほかのkeyを書き換えた`run.toml`では、違うkeyを示してexit 3で断る。
 P2は、定期のcheckpointの保存に失敗しても、警告を出して解き続け、次の間隔でもう一度保存する。最後の保存に失敗したときは、`solution.mwsol`を書いたうえでrunを失敗にする。
 P2では`--max-iterations`で最終passの反復上限、
-`--stop-target`で停止目標を上書きできる。停止目標には`0.05bb`や`0.01%prizes`のように単位を付ける。
+`--stop-target`で停止目標を上書きできる。単位は[共通の停止目標](nlh-input-v1.jp.md#共通の停止目標)と同じである。
 裸の自己完結checkpointからの再開には`--out`で新directoryを指定できる。
 
 旧runのstatus・watch・runs lsも利用でき、JSONのconfigSchema / gameKindは記録値のままである。
@@ -514,11 +522,13 @@ ICMでは、foldした席の賞金価値を自身のcardで結果を条件付け
 値が要らなければ`[output] action_ev = false`で計算と保存を省ける。同じiterationまで解けば、戦略と評価指標は変わらない（実効configとそのhashは変わる）。定義は[P2規範](mw-preflop.jp.md)の第7節を参照する。
 
 P2のexportとinspectはroot、履歴token、32桁history key、`/`区切りaction label/indexをnodeに使える。
-額は表示表記、BB、`Nbb`、`Nc`を受け、卓の丸め方式で照合する。exportのfield名とBB単位はP1と共通だが、
+額は表示表記、BB、`Nbb`、`Nc`を受け、卓の丸め方式で照合する。`history`、`seat`、`actor`、`weight`などの列名と、potのBB単位はP1と共通である。
+手の列はP1で`combo`、P2で`class`である。P2のinspectの戦略とrangeの表も`class`を使う。
 保存されていない値はJSONのnull、CSVの空欄、無い配列は空配列であり、0とは異なる。
 actionsの頻度はclassごとの手番seatの到達weightで加重し、未訪問等で到達量が不明なら頻度も不明である。
 solveが書く解は、判断nodeごとに全classの行を持つ。開始rangeにないclassは、一様な確率と到達weight 0の行になり、値を持たない。これは学習した戦略ではない。
-seat/actorは`table.positions`のseat順のposition名（`BTN`、`SB`、`BB`など）で、inspectのactor指定には名前またはseat indexを使える。`inspect --view ev`はactor指定を使わず、手番の席の値を返す。`combo`は個別comboではなく169 class、weightはclass内全comboの平均per-combo weight（0..1）である。部分指定の個別combo weightは復元できず、後続nodeの到達weightも自席の過去actionだけで条件付けた近似で、他席のactionやcard removalは反映しない。
+seat/actorは`table.positions`のseat順のposition名（`BTN`、`SB`、`BB`など）である。`inspect`の`node`と`strategy`では`--actor`に名前またはseat indexを指定できる。`ev`は手番の席の値を返す。
+`class`は169種類の開始handのいずれかで、`weight`はclass内の全comboの平均（0..1）である。部分指定の個別combo weightは復元できず、後続nodeの到達weightも自席の過去actionだけで条件付けた近似で、他席のactionやcard removalは反映しない。
 `export ev`は、手番の席のclassの行に`ev`と`action_ev`（action順の配列。CSVでは`|`区切り）を出す。他の席の行と値のない行は、`ev`がnull（CSVでは空欄）、`action_ev`が空である。`tree`の`stored`はそのnodeにstrategy blockが1つ以上保存されていることを示す。`summary`の`iterations`は全passの合計iteration数である。
 P2では`--rest-of-street`を拒否し、`decision`・`lock`・`--resolve-rivers`はP1専用である。
 
@@ -707,8 +717,9 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
     主なkey: Ctrl+F 検索・置換、Ctrl+G 次を検索、Alt+G 行へ移動、Ctrl+D 次の同じ語を選択、Ctrl+クリック 複数cursor、Alt+ドラッグ 矩形選択、
     Ctrl+/ comment切替、Ctrl+[ / Ctrl+] indent、Ctrl+Shift+[ / Ctrl+Shift+] 折りたたみ・展開、Alt+↑/↓ 行の移動、Ctrl+Z / Ctrl+Y 取消・やり直し。
     Tabはindentで、編集欄から出るにはEscの後にTabを押す。
-- Runs: run一覧、iteration・`nash_conv / 2`（cashは%pot、ICMは%prizes）・経過時間、収束chart、
-  event、artifact download、cancel・再開。cancel後は保存が終わるまで「Stopping (saving)」と表示する。
+- Runs: run一覧、経過時間、event、artifact download、cancel・再開を扱う。
+  P1に限り、iterationと`nash_conv / 2`（cashは%pot、ICMは%prizes）の収束chartを表示する。
+  cancel後は保存が終わるまで「Stopping (saving)」と表示する。
 - Results: 完了したP1 runをroot から節点ごとに辿る。action cardで手を選び、chance nodeではcardを選ぶ。
   action cardは画面幅に収まらなければ次の行へ折り返し、狭い画面（1280px以下）では詰めて表示する。
   13×13 gridは戦略・EV・Rangeをclassごとに到達weightで集計し、hand tabでcombo別の値を見る。戦略の色はセル幅いっぱいに

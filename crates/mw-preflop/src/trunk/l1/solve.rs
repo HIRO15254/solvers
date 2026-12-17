@@ -1,7 +1,7 @@
 use super::{
     ActionValues, Board, BucketSource, Evaluation, FixedFlops, LeafStrategy, Sampling, Strategies,
     cards::{boards, boards_into, runouts_into, weighted_runouts_into},
-    eval::{EvaluationCancelled, evaluate_cancel},
+    eval::evaluate_with_action_values,
     pass::{
         CHUNK, FoldedSums, Mapping, Pass, class_values, discount, folded_expectations,
         folded_seat_values, inputs, scratch,
@@ -278,7 +278,7 @@ pub fn solve_with_state(
     mut observer: impl FnMut(&Progress<'_>) -> Result<()>,
 ) -> Result<Solution> {
     solve_observed(tree, model, source, options, state, |event| match event {
-        Observation::Progress(p) => observer(p),
+        Observation::Progress(p) | Observation::BeforeCancelEvaluation(p) => observer(p),
         Observation::Refresh(r) => {
             eprintln!(
                 "leaf3 refresh iteration={} solved={} fallbacks={} seconds={:.3}{}",
@@ -295,6 +295,7 @@ pub fn solve_with_state(
 
 pub(crate) enum Observation<'a> {
     Progress(&'a Progress<'a>),
+    BeforeCancelEvaluation(&'a Progress<'a>),
     Refresh(crate::trunk::l0::values::ValueRefresh),
 }
 
@@ -380,6 +381,7 @@ pub(crate) fn solve_observed(
         mut reach,
         mut regression,
         mut checkpoints,
+        mut action_values,
         mut iterations,
         elapsed,
         identity,
@@ -405,6 +407,7 @@ pub(crate) fn solve_observed(
             state.reach,
             state.regression,
             state.checkpoints,
+            state.action_values.filter(|_| options.action_values),
             state.iteration,
             state.elapsed,
             identity,
@@ -444,6 +447,7 @@ pub(crate) fn solve_observed(
             reach,
             regression,
             Vec::new(),
+            None,
             0,
             0.0,
             identity,
@@ -456,15 +460,16 @@ pub(crate) fn solve_observed(
     } else {
         average_profile(tree, &sums, model)
     };
-    let mut action_values = None;
-    let mut checkpoint = |iteration,
-                          average: &Profile,
-                          postflop: &Strategies,
-                          timings: &mut Timings|
-     -> Result<Option<Checkpoint>> {
+    let mut average_iteration = iterations;
+    let checkpoint = |iteration,
+                      average: &Profile,
+                      postflop: &Strategies,
+                      timings: &mut Timings,
+                      action_values: &mut Option<ActionValues>|
+     -> Result<Checkpoint> {
         // Only the last evaluation's values are kept; free the earlier ones first.
-        action_values = None;
-        let result = evaluate_cancel(
+        *action_values = None;
+        let (e, values) = evaluate_with_action_values(
             tree,
             average,
             model,
@@ -473,20 +478,14 @@ pub(crate) fn solve_observed(
             options.l1_eval_control,
             options.l1_eval_regression,
             options.action_values,
-            options.cancel,
-        );
-        let (e, values) = match result {
-            Ok(e) => e,
-            Err(e) if e.is::<EvaluationCancelled>() => return Ok(None),
-            Err(e) => return Err(e),
-        };
+        )?;
         timings.trunk.evaluation += e.seconds;
-        action_values = values;
-        Ok(Some(Checkpoint {
+        *action_values = values;
+        Ok(Checkpoint {
             iteration,
             evaluation: e,
             seconds: elapsed + start.elapsed().as_secs_f64(),
-        }))
+        })
     };
     let target_met = |c: &Checkpoint| {
         o.target_nash_conv
@@ -494,53 +493,59 @@ pub(crate) fn solve_observed(
     };
     let mut reached_target = checkpoints.last().is_some_and(target_met);
     let restored_iteration = checkpoints.last().map(|c| c.iteration);
-    if iterations == 0 && checkpoints.is_empty() && o.eval_every > 0 {
-        if let Some(evaluation) = checkpoint(0, &profile, &postflop, &mut timings)? {
-            reached_target = target_met(&evaluation);
-            checkpoints.push(evaluation);
-        }
-        let seconds = elapsed + start.elapsed().as_secs_f64();
-        observe(Observation::Progress(&Progress {
-            iteration: 0,
-            timings: &timings,
-            checkpoint: checkpoints.last(),
-            average: Some(&average),
-            postflop: &postflop,
-            seconds,
-            finished: reached_target
-                || options
-                    .cancel
-                    .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)),
-            state: super::state::StateRef {
-                iteration: 0,
-                elapsed: seconds,
-                identity: &identity,
-                tree,
-                profile: &profile,
-                regrets: &regrets,
-                sums: &sums,
-                reach: &reach,
-                postflop: &postflop,
-                regression: &regression,
-                timings: &timings,
-                checkpoints: &checkpoints,
-            },
-        }))?;
-    }
-    let mut stopped_by_stop_file = options.stop_file.is_some_and(Path::exists);
-    let mut stopped_by_cancel = options
-        .cancel
-        .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
-    let mut stopped_before_iteration = reached_target
-        || iterations == o.iterations
-        || options.max_seconds.is_some_and(|limit| elapsed >= limit)
-        || stopped_by_stop_file
-        || stopped_by_cancel;
     let cancel_requested = || {
         options
             .cancel
             .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
     };
+    let mut finished = false;
+    macro_rules! observe_boundary {
+        ($event:ident, $take:expr, $average:expr, $finished:expr) => {{
+            let seconds = elapsed + start.elapsed().as_secs_f64();
+            observe(Observation::$event(&Progress {
+                iteration: iterations,
+                timings: &timings,
+                checkpoint: if $take { checkpoints.last() } else { None },
+                average: $average,
+                postflop: &postflop,
+                seconds,
+                finished: $finished,
+                state: super::state::StateRef {
+                    iteration: iterations,
+                    elapsed: seconds,
+                    identity: &identity,
+                    tree,
+                    profile: &profile,
+                    regrets: &regrets,
+                    sums: &sums,
+                    reach: &reach,
+                    postflop: &postflop,
+                    regression: &regression,
+                    timings: &timings,
+                    checkpoints: &checkpoints,
+                    action_values: if $finished {
+                        action_values.as_ref()
+                    } else {
+                        None
+                    },
+                },
+            }))?;
+        }};
+    }
+    if iterations == 0 && checkpoints.is_empty() && o.eval_every > 0 && !cancel_requested() {
+        let evaluation = checkpoint(0, &profile, &postflop, &mut timings, &mut action_values)?;
+        reached_target = target_met(&evaluation);
+        checkpoints.push(evaluation);
+        finished = reached_target || cancel_requested();
+        observe_boundary!(Progress, true, Some(&average), finished);
+    }
+    let mut stopped_by_stop_file = options.stop_file.is_some_and(Path::exists);
+    let mut stopped_by_cancel = cancel_requested();
+    let stopped_before_iteration = reached_target
+        || iterations == o.iterations
+        || options.max_seconds.is_some_and(|limit| elapsed >= limit)
+        || stopped_by_stop_file
+        || stopped_by_cancel;
     let stop_during_refresh = || {
         cancel_requested()
             || options
@@ -565,10 +570,6 @@ pub(crate) fn solve_observed(
             if refresh.interrupted {
                 stopped_by_cancel = cancel_requested();
                 stopped_by_stop_file = options.stop_file.is_some_and(Path::exists);
-                stopped_before_iteration = true;
-                if iterations > 0 {
-                    average = average_profile(tree, &sums, model);
-                }
                 break;
             }
         }
@@ -718,118 +719,81 @@ pub(crate) fn solve_observed(
             update_reach(tree, &profile, model, &mut reach, p);
             timings.trunk.reaches += phase.elapsed().as_secs_f64();
         }
-        // L1's zero interval explicitly disables evaluation (B7 timing runs).
+        iterations = t;
         stopped_by_stop_file = options.stop_file.is_some_and(Path::exists);
-        stopped_by_cancel |= options
-            .cancel
-            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
-        let mut last = t == o.iterations
-            || options
+        stopped_by_cancel = cancel_requested();
+        if stopped_by_cancel {
+            break;
+        }
+        let time_limit = || {
+            options
                 .max_seconds
                 .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
-            || stopped_by_stop_file
-            || stopped_by_cancel;
-        let mut take =
-            o.eval_every > 0 && !stopped_by_cancel && (last || t.is_multiple_of(o.eval_every));
+        };
+        let mut last = t == o.iterations || time_limit() || stopped_by_stop_file;
+        // L1's zero interval explicitly disables evaluation (B7 timing runs).
+        let take = o.eval_every > 0 && (last || t.is_multiple_of(o.eval_every));
         if take || last {
             average = average_profile(tree, &sums, model);
+            average_iteration = iterations;
         }
         if take {
-            if let Some(evaluation) = checkpoint(t, &average, &postflop, &mut timings)? {
-                reached_target = target_met(&evaluation);
-                checkpoints.push(evaluation);
-            } else {
-                take = false;
+            if cancel_requested() {
                 stopped_by_cancel = true;
-                last = true;
+                break;
             }
-        }
-        // Evaluation is part of solve wall time, too. A checkpoint that
-        // consumed the remaining budget already supplies the final average.
-        if take {
+            // A cancel during an evaluation uses that evaluation, not a second one.
+            let evaluation = checkpoint(t, &average, &postflop, &mut timings, &mut action_values)?;
+            reached_target = target_met(&evaluation);
+            checkpoints.push(evaluation);
             stopped_by_stop_file |= options.stop_file.is_some_and(Path::exists);
-            last |= options
-                .max_seconds
-                .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
-                || stopped_by_stop_file
-                || options
-                    .cancel
-                    .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
-            stopped_by_cancel |= options
-                .cancel
-                .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
+            last |= time_limit() || stopped_by_stop_file;
         }
-        iterations = t;
-        let seconds = elapsed + start.elapsed().as_secs_f64();
-        observe(Observation::Progress(&Progress {
-            iteration: t,
-            timings: &timings,
-            checkpoint: if take { checkpoints.last() } else { None },
-            average: (take || last).then_some(&average),
-            postflop: &postflop,
-            seconds,
-            finished: last || reached_target,
-            state: super::state::StateRef {
-                iteration: t,
-                elapsed: seconds,
-                identity: &identity,
-                tree,
-                profile: &profile,
-                regrets: &regrets,
-                sums: &sums,
-                reach: &reach,
-                postflop: &postflop,
-                regression: &regression,
-                timings: &timings,
-                checkpoints: &checkpoints,
-            },
-        }))?;
-        if reached_target || last {
+        stopped_by_cancel |= cancel_requested();
+        finished = last || reached_target || (take && stopped_by_cancel);
+        observe_boundary!(Progress, take, (take || last).then_some(&average), finished);
+        stopped_by_cancel |= cancel_requested();
+        if finished || stopped_by_cancel {
             break;
         }
     }
-    if stopped_before_iteration {
-        let mut take = o.eval_every > 0
-            && !stopped_by_cancel
-            && checkpoints.last().is_none_or(|c| c.iteration != iterations);
-        if take {
-            if let Some(evaluation) = checkpoint(iterations, &average, &postflop, &mut timings)? {
-                checkpoints.push(evaluation);
-            } else {
-                stopped_by_cancel = true;
-                take = false;
-            }
-        } else if options.action_values
-            && !stopped_by_cancel
-            && restored_iteration == Some(iterations)
-            && checkpoint(iterations, &average, &postflop, &mut timings)?.is_none()
-        {
-            stopped_by_cancel = true;
+    if !finished {
+        stopped_by_cancel |= cancel_requested();
+        let evaluated_here = checkpoints
+            .last()
+            .is_some_and(|c| c.iteration == iterations);
+        let take = o.eval_every > 0 && !evaluated_here;
+        if take && stopped_by_cancel {
+            observe_boundary!(BeforeCancelEvaluation, false, None, false);
         }
-        let seconds = elapsed + start.elapsed().as_secs_f64();
-        observe(Observation::Progress(&Progress {
-            iteration: iterations,
-            timings: &timings,
-            checkpoint: if take { checkpoints.last() } else { None },
-            average: Some(&average),
-            postflop: &postflop,
-            seconds,
-            finished: true,
-            state: super::state::StateRef {
-                iteration: iterations,
-                elapsed: seconds,
-                identity: &identity,
-                tree,
-                profile: &profile,
-                regrets: &regrets,
-                sums: &sums,
-                reach: &reach,
-                postflop: &postflop,
-                regression: &regression,
-                timings: &timings,
-                checkpoints: &checkpoints,
-            },
-        }))?;
+        if average_iteration != iterations {
+            average = average_profile(tree, &sums, model);
+        }
+        if take {
+            let evaluation = checkpoint(
+                iterations,
+                &average,
+                &postflop,
+                &mut timings,
+                &mut action_values,
+            )?;
+            reached_target = target_met(&evaluation);
+            checkpoints.push(evaluation);
+        } else if options.action_values
+            && action_values.is_none()
+            && restored_iteration == Some(iterations)
+        {
+            // Legacy checkpoints stored the evaluation but not its action values.
+            checkpoint(
+                iterations,
+                &average,
+                &postflop,
+                &mut timings,
+                &mut action_values,
+            )?;
+        }
+        observe_boundary!(Progress, take, Some(&average), true);
+        stopped_by_cancel |= cancel_requested();
     }
     let action_values = action_values.filter(|_| {
         checkpoints

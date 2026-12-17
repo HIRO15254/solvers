@@ -48,35 +48,7 @@ impl Default for Leaves {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(untagged)]
-pub enum CheckEvery {
-    Auto(String),
-    Fixed(u64),
-}
-impl Default for CheckEvery {
-    fn default() -> Self {
-        Self::Auto("auto".into())
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(default, deny_unknown_fields)]
-pub struct TrunkStop {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub target: Option<String>,
-    pub max_iterations: u64,
-    pub check_every: CheckEvery,
-}
-impl Default for TrunkStop {
-    fn default() -> Self {
-        Self {
-            target: None,
-            max_iterations: 6000,
-            check_every: CheckEvery::default(),
-        }
-    }
-}
+const DEFAULT_MAX_ITERATIONS: u64 = 6_000;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
@@ -176,7 +148,7 @@ struct TrunkSolver {
     bunching: Option<bool>,
     leaves: Leaves,
     values: Values,
-    stop: TrunkStop,
+    stop: spot::stop::Stop<DEFAULT_MAX_ITERATIONS>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -256,21 +228,6 @@ fn nested<'a>(
                 .ok_or_else(|| SpotError::new(Code::NLH002, path, "expected a table"))
         })
         .transpose()
-}
-
-/// Resolve the P2 target to BB or prize units; P2 compares it with NashConv/2.
-pub fn resolve_trunk_target(utility: &UtilityConfig, text: &str) -> Result<f64, SpotError> {
-    let (number, scale) = match utility {
-        UtilityConfig::ChipEv => (text.strip_suffix("bb"), 1.0),
-        UtilityConfig::TournamentIcm { payouts, .. } => (
-            text.strip_suffix("%prizes"),
-            payouts.iter().sum::<f64>() / 100.0,
-        ),
-    };
-    spot::stop::resolve_target(
-        number.map(|n| (n, scale)),
-        "expected a positive plain-decimal target: cash Nbb, tournament N%prizes",
-    )
 }
 
 fn check_value_keys(spot: &Spot, solver: &toml::Table) -> Result<(), SpotError> {
@@ -403,7 +360,7 @@ fn validate_trunk(spot: &Spot, trunk: &TrunkSolver) -> Result<(), SpotError> {
         ));
     }
     if let Some(target) = &trunk.stop.target {
-        resolve_trunk_target(&spot.economics.utility, target)?;
+        spot::stop::resolve_target(spot, target)?;
     }
     Ok(())
 }
@@ -479,7 +436,7 @@ impl Settings {
         }
         if let Some(t) = nested(solver, "stop", "solver.stop")? {
             spot::stop::check_every(t)?;
-            spot::stop::max_iterations(t, TrunkStop::default().max_iterations)?;
+            spot::stop::max_iterations(t, DEFAULT_MAX_ITERATIONS)?;
             spot::stop::target(t)?;
         }
         let mut trunk: TrunkSolver = toml::Value::Table(solver.clone())
@@ -651,12 +608,12 @@ pub fn lower(spot: &Spot, settings: &Settings) -> Result<Lowered, SpotError> {
                     .stop
                     .target
                     .as_deref()
-                    .map(|value| resolve_trunk_target(&spot.economics.utility, value))
+                    .map(|value| spot::stop::resolve_target(spot, value))
                     .transpose()?,
                 max_iterations: t.stop.max_iterations,
-                check_every: match &t.stop.check_every {
-                    CheckEvery::Auto(_) => 100,
-                    CheckEvery::Fixed(n) => *n,
+                check_every: match t.stop.check_every {
+                    spot::stop::CheckEvery::Auto => 100,
+                    spot::stop::CheckEvery::Fixed(n) => n,
                 },
             },
             leaves: t.leaves.clone(),

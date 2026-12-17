@@ -49,7 +49,7 @@ def load(run_dir):
         freq.setdefault(row["history"], []).append(row["frequency"])
     cells = {}
     for row in export(sol, "strategy", stored):
-        cells[(row["history"], row["combo"])] = (row["probabilities"], row["weight"])
+        cells[(row["history"], row["class"])] = (row["probabilities"], row["weight"])
     return tree, freq, cells
 
 

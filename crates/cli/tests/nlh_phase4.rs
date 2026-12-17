@@ -61,6 +61,45 @@ fn inspect_resolves_scaled_action_labels() {
     let run = temp.path().join("run");
     ok(&["solve", path(&config), "--out", path(&run)], "");
     let sol = run.join("solution.sol");
+    let rejected = |args: &[&str], flag: &str| {
+        let result = cli(args, "");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{args:?}: {stderr}");
+        assert!(stderr.contains(flag), "{args:?}: {stderr}");
+    };
+    for (flag, value) in [("--river-iterations", "5"), ("--river-target", "0.1")] {
+        rejected(&["inspect", path(&config), flag, value], flag);
+    }
+    for (flag, value) in [("--iterations", "5"), ("--target-nash-conv", "0.1")] {
+        rejected(&["inspect", "--sol", path(&sol), flag, value], flag);
+    }
+    #[cfg(feature = "p2")]
+    {
+        rejected(
+            &[
+                "inspect",
+                "--sol",
+                path(&sol),
+                "--view",
+                "ev",
+                "--node",
+                "r1",
+                "--actor",
+                "oop",
+            ],
+            "--node",
+        );
+        for (flag, value) in [
+            ("--view", "node"),
+            ("--node", "root"),
+            ("--actor", "oop"),
+            ("--seed", "0"),
+            ("--eval-boards", "2"),
+        ] {
+            rejected(&["inspect", "--sol", path(&sol), flag, value], flag);
+            rejected(&["inspect", path(&config), flag, value], flag);
+        }
+    }
     let commands =
         "grid bet 3300c\ngrid bet 3.3bb\ngo bet 3300c\nshow\nroot\ngo bet 3.3bb\nshow\nquit\n";
     for args in [
@@ -351,8 +390,7 @@ fn exports_inspection_report_and_comparison_use_bb() {
     for args in [
         vec!["compare", path(&sol), path(&old_sol), "--cross-game"],
         vec!["export", path(&old_sol), "summary"],
-        #[cfg(feature = "p2")]
-        vec!["inspect", path(&old_sol), "--view", "summary"],
+        vec!["inspect", path(&old_sol)],
         vec!["inspect", "--sol", path(&old_sol)],
         #[cfg(feature = "p2")]
         vec!["evaluate", path(&old_sol)],

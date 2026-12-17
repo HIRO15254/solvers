@@ -69,7 +69,7 @@ fn trunk_default_validation_and_preflight() {
     let bad = input(
         dir.path(),
         "bad.toml",
-        &L0.replace("check_every = 1", "check_every = 1\ntarget = '1%pot'"),
+        &L0.replace("check_every = 1", "check_every = 1\ntarget = '1%prizes'"),
     );
     let rejected = cli(&["validate", text(&bad)]);
     assert_eq!(rejected.status.code(), Some(2));
@@ -210,10 +210,10 @@ fn export_and_inspect_action_values_follow_the_acting_seat() {
             assert!(inspected.get("stored_evaluation").is_none());
         }
         let legal = inspected["node"]["legal_actions"].as_array().unwrap();
-        for (combo, grid_index, offset) in [("AA", 0, -1.0), ("KK", 1, 2.0)] {
+        for (class, grid_index, offset) in [("AA", 0, -1.0), ("KK", 1, 2.0)] {
             let row = rows
                 .iter()
-                .find(|row| row["seat"] == actor && row["combo"] == combo)
+                .find(|row| row["seat"] == actor && row["class"] == class)
                 .unwrap();
             let expected = (0..legal.len())
                 .map(|a| a as f64 + offset)
@@ -222,7 +222,9 @@ fn export_and_inspect_action_values_follow_the_acting_seat() {
             let mean = expected.iter().sum::<f64>() / expected.len() as f64;
             assert!((row["ev"].as_f64().unwrap() - mean).abs() < 2e-7);
             let cell = &inspected["grid"][grid_index][grid_index];
-            assert_eq!(cell["hand"], combo);
+            assert_eq!(cell["class"], class);
+            assert!(cell.get("hand").is_none());
+            assert!(row.get("combo").is_none());
             assert_eq!(cell["ev"], row["ev"]);
             for (action, value) in legal.iter().zip(&expected) {
                 assert_eq!(cell["action_ev"][action.as_str().unwrap()], *value);
@@ -230,7 +232,7 @@ fn export_and_inspect_action_values_follow_the_acting_seat() {
         }
         for row in rows
             .iter()
-            .filter(|row| row["seat"] != actor || (row["combo"] != "AA" && row["combo"] != "KK"))
+            .filter(|row| row["seat"] != actor || (row["class"] != "AA" && row["class"] != "KK"))
         {
             assert!(row["ev"].is_null());
             assert_eq!(row["action_ev"], serde_json::json!([]));
@@ -245,7 +247,7 @@ fn export_and_inspect_action_values_follow_the_acting_seat() {
             .unwrap();
     assert_eq!(
         csv.lines().next(),
-        Some("history,seat,combo,weight,ev,action_ev")
+        Some("history,seat,class,weight,ev,action_ev")
     );
     let aa = csv.lines().find(|row| row.starts_with("f,SB,AA,")).unwrap();
     assert!(
@@ -569,9 +571,17 @@ fn artifact_output_contracts() {
         rows.iter()
             .all(|r| r["history"] == "" || r["history"] == "f")
     );
-    assert!(rows.iter().any(|r| r["history"] == "f"));
+    let aa = rows
+        .iter()
+        .find(|row| row["history"] == "f" && row["seat"] == "SB" && row["class"] == "AA")
+        .unwrap();
+    assert!(aa.get("combo").is_none());
+    let inspected_range = json(&["inspect", path, "--view", "range", "--node", "f"]);
+    let cell = &inspected_range["ranges"][1]["grid"][0][0];
+    assert_eq!(cell["class"], "AA");
+    assert!(cell.get("hand").is_none());
     let csv = String::from_utf8(ok(&["export", path, "range", "--format", "csv"]).stdout).unwrap();
-    assert!(csv.starts_with("history,seat,combo,weight\n"));
+    assert!(csv.starts_with("history,seat,class,weight\n"));
     let comparison = json(&["compare", path, path]);
     let mut keys: Vec<_> = comparison
         .as_object()

@@ -2,6 +2,7 @@
 use super::Color;
 use anyhow::{Context, Result, bail};
 use mw_preflop::browse::{Solution, class_combos, class_label};
+use mw_preflop::views::InputError;
 use std::{
     io::{self, BufRead, IsTerminal, Write},
     path::Path,
@@ -10,17 +11,18 @@ use std::{
 pub(super) fn run(file: &Path, config: Option<&Path>, color: Color, selector: &str) -> Result<()> {
     let solution = Solution::load_with_config(file, config).map_err(|error| {
         if error.chain().any(|cause| {
-            cause.is::<mw_preflop::mwsol::MwSolError>() || cause.is::<std::io::Error>()
+            cause.is::<mw_preflop::mwsol::MwSolError>()
+                || cause.is::<std::io::Error>()
+                || cause.is::<spot::SpotError>()
+                || cause.is::<InputError>()
         }) || format!("{error:#}").contains("removed config family")
         {
             error
         } else {
-            crate::derive::InputError(error).into()
+            InputError(error).into()
         }
     })?;
-    let mut current = solution
-        .select(selector)
-        .map_err(crate::derive::InputError)?;
+    let mut current = solution.select(selector).map_err(InputError)?;
     let color = match color {
         Color::Always => true,
         Color::Never => false,

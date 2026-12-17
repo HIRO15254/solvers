@@ -108,9 +108,10 @@ export function exploitabilityPercent(nashConv: number, meta: RunMeta | undefine
 
 /** The stop target in the same percentage, when the run has one that converts. */
 export function targetPercent(meta: RunMeta | undefined): number | null {
-  const match = /^(\d+(?:\.\d+)?)(%pot|%prizes|bb)$/.exec(meta?.target ?? "");
+  const match = /^(\d+(?:\.\d+)?)(%pot|%prizes|bb|prizes)$/.exec(meta?.target ?? "");
   if (!match) return null;
   const value = Number(match[1]);
-  if (match[2] !== "bb") return value;
-  return meta?.start ? (value / meta.start.pot) * 100 : null;
+  if (match[2] === "bb") return meta?.start ? (value / meta.start.pot) * 100 : null;
+  if (match[2] === "prizes") return meta?.prizePool ? (value / meta.prizePool) * 100 : null;
+  return value;
 }

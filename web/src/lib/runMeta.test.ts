@@ -1,11 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { RunSummary } from "../api/types";
-import { runMeta } from "./runMeta";
+import { runMeta, targetPercent } from "./runMeta";
 
 vi.mock("../api/client", () => ({ api: { artifactText: vi.fn(), validate: vi.fn() } }));
 
 describe("run profile metadata", () => {
+  it("plots absolute prize targets as a percentage of the prize pool", async () => {
+    vi.mocked(api.validate).mockRejectedValue(new Error("no validation"));
+    vi.mocked(api.artifactText).mockResolvedValueOnce(
+      "schema = 'solvers.nlh/v1'\n[economics]\nkind = 'tournament'\npayouts = [150, 50]\n[solver.stop]\ntarget = '2.5prizes'\n",
+    );
+    const run = { runId: "prize-target", configHash: "prize-target", gameKind: "hu-postflop" } as RunSummary;
+    expect(targetPercent(await runMeta(run))).toBe(1.25);
+  });
+
   it("shows common stacks in the table's display form in the economics badge", async () => {
     vi.mocked(api.validate).mockRejectedValue(new Error("no validation"));
     for (const [hash, table, economics, expected] of [

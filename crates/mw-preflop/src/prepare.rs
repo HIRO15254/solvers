@@ -17,9 +17,7 @@ pub fn prepare(raw: &str, path: &Path) -> Result<Prepared> {
     let effective = document.normalize(&P2Sections)?;
     let lowered = input::lower(&document.spot, &settings)?;
     if lowered.trunk.stop.target.is_none() {
-        document
-            .warnings
-            .push("no stop target: runs until max_iterations or max_time".into());
+        document.warnings.push(spot::stop::NO_TARGET_WARNING.into());
     }
     Ok(Prepared {
         document,

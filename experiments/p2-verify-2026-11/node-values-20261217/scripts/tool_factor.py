@@ -32,7 +32,7 @@ for i in range(0, len(pairs), 50):
     for h, _, _ in chunk: a += ["--node", h or "root"]
     ev = collections.defaultdict(dict)
     for r in j(*a):
-        if r["action_ev"]: ev[r["history"]][r["combo"]] = r["action_ev"]
+        if r["action_ev"]: ev[r["history"]][r["class"]] = r["action_ev"]
     for h, row, t in chunk:
         base = t["baseline"]
         for c, name in enumerate(classes):

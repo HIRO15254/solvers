@@ -26,7 +26,7 @@ pub enum SizeSpec {
     PreviousBetMultiple {
         factor: f64,
     },
-    /// Always resolves to the minimum legal full raise/bet target for the
+    /// Resolves to the smaller of the all-in and minimum full raise/bet target for the
     /// current node (`BettingState::minimum_full_target`). Appended after the
     /// original three variants: both TOML (`kind` tag) and the JSON game
     /// fingerprint identify variants by name, so this ordering is purely
@@ -292,6 +292,8 @@ pub fn merge_targets(targets: &mut Vec<u64>, width: u64) {
 /// on `u32`; P2 checks addition on `u64`. Both snap the increment to a whole
 /// chip with `rounding` before adding the called wager, then bump the minimum
 /// and clamp the stack.
+/// Resolution and `min` thresholds always use `minimum.min(maximum)`, including
+/// when the stack cannot reach a full wager.
 #[derive(Clone, Copy, Debug)]
 pub struct SizeContext {
     pub big_blind: u64,
@@ -355,11 +357,9 @@ impl SizeContext {
     }
 
     fn bound(self, proposed: u64) -> u64 {
-        if proposed < self.minimum && self.maximum >= self.minimum {
-            self.minimum
-        } else {
-            proposed.min(self.maximum)
-        }
+        proposed
+            .max(self.minimum.min(self.maximum))
+            .min(self.maximum)
     }
 
     /// Snap a scaled chip amount to a whole chip, capped at `limit`: P1's
@@ -395,7 +395,7 @@ impl SizeContext {
                 }
             }
             SizeSpec::PreviousBetMultiple { factor } => scale(self.previous_bet, factor),
-            SizeSpec::MinRaise => self.minimum,
+            SizeSpec::MinRaise => self.minimum.min(self.maximum),
             SizeSpec::AllIn => self.maximum,
             SizeSpec::StackFraction { fraction } => {
                 self.scale_percent(limit, self.maximum, fraction)

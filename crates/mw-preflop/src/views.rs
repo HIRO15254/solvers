@@ -96,6 +96,7 @@ pub struct NodeChild {
 /// One preflop class strategy; absent strategy means an unvisited class.
 #[derive(Clone, Debug, serde::Deserialize, Serialize)]
 pub struct StrategyCell {
+    #[serde(rename = "class")]
     pub hand: String,
     pub bucket: usize,
     pub status: String,
@@ -109,6 +110,7 @@ pub struct StrategyCell {
 /// One class reach weight; unknown reach remains distinct from zero.
 #[derive(Clone, Debug, serde::Deserialize, Serialize)]
 pub struct RangeCell {
+    #[serde(rename = "class")]
     pub hand: String,
     pub bucket: usize,
     pub status: String,
@@ -490,7 +492,7 @@ fn strategy_matrix(
                 ranges[actor as usize]["grid"][bucket / 13][bucket % 13]["reach_weight"].as_f64();
             match block {
                 Some(block) => serde_json::json!({
-                    "hand": hand_label(bucket),
+                    "class": hand_label(bucket),
                     "bucket": bucket,
                     "status": "visited",
                     "weight": weight,
@@ -504,7 +506,7 @@ fn strategy_matrix(
                         .collect::<BTreeMap<_, _>>()),
                 }),
                 None => serde_json::json!({
-                    "hand": hand_label(bucket),
+                    "class": hand_label(bucket),
                     "bucket": bucket,
                     "status": "unvisited",
                     "weight": weight,
@@ -579,7 +581,7 @@ pub fn range_matrix(
                 .into_iter()
                 .enumerate()
                 .map(|(bucket, reach)| serde_json::json!({
-                    "hand": hand_label(bucket),
+                    "class": hand_label(bucket),
                     "bucket": bucket,
                     "status": if reach.is_some() { "known" } else { "unvisited" },
                     "reach_weight": reach,
@@ -928,10 +930,44 @@ fn compare_class_infosets(
     ))
 }
 
+// The config fingerprint does not include resolved menus. Rebuild only the
+// preflop tree before comparison so artifacts from earlier sizing semantics
+// cannot be treated as strategies for the current game.
+fn validate_comparison_tree(metadata: &crate::mwsol::MultiwaySolutionMetadata) -> Result<()> {
+    use crate::trunk::l0::{FlopValues, Tree, game_from_config};
+    let game = game_from_config(&metadata.config_toml, Path::new("embedded.toml"))?;
+    let tree = Tree::build_with(&game, FlopValues::CHECKDOWN)?;
+    let stored: std::collections::HashMap<_, _> = metadata
+        .public_states
+        .iter()
+        .filter(|n| n.street == 0 && n.actor.is_some())
+        .map(|n| (n.history, n))
+        .collect();
+    let decisions: Vec<_> = tree.nodes.iter().filter(|n| n.actor.is_some()).collect();
+    anyhow::ensure!(
+        stored.len() == decisions.len()
+            && decisions.iter().all(|n| {
+                stored.get(&n.history.0).is_some_and(|old| {
+                    old.actor == n.actor.map(|a| a as u8)
+                        && old
+                            .legal_actions
+                            .iter()
+                            .map(|a| a.label())
+                            .collect::<Vec<_>>()
+                            == n.labels
+                })
+            }),
+        "fingerprint mismatch: the solution's preflop tree is not the tree this version builds from its config; re-solve the config"
+    );
+    Ok(())
+}
+
 /// Compare two artifact profiles by their preflop class infosets.
 pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<Comparison> {
     let (left_meta, left_blocks) = read_solution(left_path)?;
     let (right_meta, right_blocks) = read_solution(right_path)?;
+    validate_comparison_tree(&left_meta)?;
+    validate_comparison_tree(&right_meta)?;
     let left_mapping = comparison_mapping(&left_meta.config_toml)?;
     let right_mapping = comparison_mapping(&right_meta.config_toml)?;
     if !cross_game && left_meta.game_fingerprint != right_meta.game_fingerprint {
@@ -992,6 +1028,27 @@ pub(crate) mod tests {
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn compare_rejects_an_artifact_with_an_earlier_menu() {
+        use crate::mwsol::{MwsolStorage, tests::test_trunk_metadata, write_trunk_mwsol_with};
+        let solution = solution_from(SMOKE);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("solution.mwsol");
+        write_trunk_mwsol_with(&path, &solution, &test_trunk_metadata(1), MwsolStorage::F32)
+            .unwrap();
+        let (mut metadata, _) = read_solution(&path).unwrap();
+        validate_comparison_tree(&metadata).unwrap();
+        // Emulate the old builder dropping a wager without changing config identity.
+        let node = metadata
+            .public_states
+            .iter_mut()
+            .find(|n| n.actor.is_some() && n.legal_actions.len() > 2)
+            .unwrap();
+        node.legal_actions.pop();
+        let error = validate_comparison_tree(&metadata).unwrap_err();
+        assert!(error.to_string().contains("fingerprint mismatch"));
     }
 
     #[test]
