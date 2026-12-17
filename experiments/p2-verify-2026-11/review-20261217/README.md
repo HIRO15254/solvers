@@ -14,7 +14,7 @@
 | やり方 | 読むだけである。試験もsolveも、動かしていない | 読むだけである |
 | 指摘の数 | 直すべき点9（重さは、高が1、中が6、低が2）、文書とcodeの食い違い12、不要な残り3、試験の不足6 | 直したほうがよい所42、言葉の不ぞろい12、内容が怪しい所5 |
 
-指摘は、1つずつcodeと記録に照らして確かめてから、直した。reviewの文面は、Gitには入れていない。
+指摘は、1つずつcodeと記録に照らして確かめてから、直した。reviewの文面は、Gitには入れていない（場所は[下](#fileと再現)）。
 
 ## code reviewの指摘と扱い
 
@@ -126,4 +126,4 @@
 - [`scripts/g4ip.toml`](scripts/g4ip.toml)：小さい卓の設定。
 - [`scripts/compare.py`](scripts/compare.py)：`python compare.py SOLVERS 直す前のrun 直した後のrun`。2つの解の戦略の違いを出す。
 - 直す前のsolverは、手元の履歴のcommit `f483f792`をbuildしたものである（pushした形は、履歴をまとめてあるので、このcommitは手元にだけある）。直す前の解を、直した後のmodelで測るには、直した後のsolverで`evaluate 直す前のrun`を呼ぶ。
-- 解いた出力は、手元の作業用の場所にあり、Gitには入れていない。
+- 解いた出力と、2つのreviewの文面は、手元の`E:\solvers-data\p2-verify\review-20261217\`にあり、Gitには入れていない。

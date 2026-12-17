@@ -164,5 +164,5 @@
 - 小さい卓の設定と道具：[`scripts/`](scripts/)。
   - `check_values.py SOLVERS RUN`：保存した値の中身を調べる。
   - `run_tool.sh SOLVERS EXAMPLES CACHE WORK NAME 補正 BOARDS 組`：小さい卓を解き、実験用の道具の値と比べる。中で`compare_tool.py`（製品と道具の差）、`tool_vs_tool.py`（道具どうしの差）、`tool_factor.py`（道具の倍率）を呼ぶ。
-- 8人の決勝卓の木と、解いた出力は、local-onlyである（`E:\solvers-data\p2-verify\icm8\trees\`と、手元の作業用の場所）。
+- 8人の決勝卓の木と、解いた出力は、local-onlyである（木は`E:\solvers-data\p2-verify\icm8\trees\`、出力は`E:\solvers-data\p2-verify\node-values\final-table\`）。小さい卓を実験用の道具と比べた出力は、`E:\solvers-data\p2-verify\node-values\tool\`にある。
 - 割り方の差は、solverに一時的に足した行で測ったので、同じ数字を出す道具は残っていない。
