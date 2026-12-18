@@ -1,6 +1,6 @@
 # 配布計画: Preflop solverを含む配布
 
-更新: **2026-12-17**。[製品定義](../products.jp.md)のD9と到達段階「配布（Preflop solverを含む）」を、実装・検証できる単位へ分解した実行計画である。
+更新: **2026-12-18**。[製品定義](../products.jp.md)のD9と到達段階「配布（Preflop solverを含む）」を、実装・検証できる単位へ分解した実行計画である。
 作業状態・担当・待ち関係は[Linear](../status.jp.md)（親SOL-71）に置き、本書へ転記しない。
 
 ここでの「Preflop solver」は、製品定義のP2（NLH Multiway Preflop Solver）である。
@@ -12,7 +12,7 @@
 - 今の状態は次のとおりである。
   - 方式（Preflop trunkとPostflop leaf model）は、6人の卓のcashとICMで動いている。CLIと成果物の切替は、仕様と手引きに入っている（[Preflop solverの仕様](../mw-preflop.jp.md)）。
   - 品質の確かめは、[Preflop solverの改善策の検証](../../experiments/p2-verify-2026-11/README.md)で進めている。札の配り方の補正と、flopとturnの組の決め方は、製品に入った。
-  - その検証の変更は、手元のbranch `p2-verify-2026-11`だけにある。2026-12-10に、HU Postflop solverの11月の改善のbranch（`p1-improve-2026-11`。これも手元だけ）を、このbranchへmergeした。合わせて、`origin/main`より467 commit先である（fetchせずに数えた）。
+  - その検証の変更は、branch `p2-verify-2026-11`で進めた。2026-12-10に、HU Postflop solverの11月の改善のbranch（`p1-improve-2026-11`）を、このbranchへmergeした。2026-12-18に、mainへ取り込んだ（手順2）。
   - 仕様は「全Preflopの戦略品質は認定されていない」としている。
   - Linearの、Preflop solverのIssueは、2026-11-06から更新されていない。
 
@@ -42,7 +42,7 @@
 
 ## 3. 手順と完了条件
 
-Linearの親IssueはSOL-71である。手順1はSOL-72、手順2はSOL-73、手順3はSOL-74、手順5はSOL-76、手順6のうち8人の決勝卓の比べはSOL-75、手順7.5はSOL-78である。ほかの手順の子Issueは、着手が近づいたら作る（方式の再設計計画の決まり）。
+Linearの親IssueはSOL-71である。手順1はSOL-72、手順2はSOL-73、手順3はSOL-74、手順5はSOL-76、手順6のうち8人の決勝卓の比べはSOL-75、手順7.5はSOL-78、手順10はSOL-80である。ほかの手順の子Issueは、着手が近づいたら作る（方式の再設計計画の決まり）。
 
 ### 3.1 方針
 
@@ -54,7 +54,7 @@ Linearの親IssueはSOL-71である。手順1はSOL-72、手順2はSOL-73、手�
 
 | 手順 | 内容 | 完了条件 |
 |---|---|---|
-| 2 branchの統合 | `p2-verify-2026-11`の変更（製品の動きを変えたものを含む）を、reviewを経てmainへ入れる。`p1-improve-2026-11`とのmergeは済んだ（2026-12-10）。pushは、点検したfile一式を1つのcommitにまとめた形で行った（2026-12-17。細かい履歴は手元にだけ残す）。残りは、mainへの取り込みである | mainで必須の検査と、P1専用配布buildの検査が通る。検証の記録がmainにある |
+| 2 branchの統合 | `p2-verify-2026-11`の変更（製品の動きを変えたものを含む）を、reviewを経てmainへ入れる。`p1-improve-2026-11`とのmergeは済んだ（2026-12-10）。pushは、点検したfile一式を1つのcommitにまとめた形で行った（2026-12-17。細かい履歴は手元にだけ残す）。mainへ取り込んだ（2026-12-18、PR #17）。mainのCIは通った | mainで必須の検査が通る。検証の記録がmainにある。P1専用配布buildは無くなった（1つのbuildに両製品が入る）ので、その検査は条件から外した |
 | 3 3人以上のflopの直しと、値の境界 | Postflopの値を、境界（Preflopからflop、flopからturn、turnからriver）で切り、中身を差し替えられる形にする。3人でflopへ行くleafは、小さい3人のPostflopの解き直しを既定にする（方式の再設計計画のP2D16）。4人以上は、今の決まりのままにする。手順A〜Fと、それぞれの完了の条件は、[計画](../research/2026-12-16-p2-value-boundaries.jp.md)にある（RP5）。測った結果と残る限界は、[3人以上のflopの直しの案](../research/2026-12-10-p2-multiway-flop-fix.jp.md)と[仕様の案](../research/2026-12-16-p2-multiway-flop-spec.jp.md)にある。期限は、A・B・C・Eが2026-12-24（RP3）。Dは、その後に続ける | 計画の手順ごとの条件を満たす。仕様・入力規範・CLI reference・手引き・試験が同じ変更でそろう |
 | 4 9人の卓 | 9人のICMの卓（方式の再設計計画のB5）と、straddleのある卓を、製品のCLIで解く。札の配り方の補正の、4席以上が残る所の標本のゆれを確かめる | B5が、決めた予算（P2D5では、L1の木で1〜数時間）の内で解ける。時間、memory、NashConv、実際の配りでの値の誤差の記録がある |
 | 5 旧方式の削除 | 旧方式（External-Sampling MCCFR）と、その成果物の形式、規範の節、CLIのflag、試験を削除する。削除した（2026-12-17）。製品から届かない実験用の部品のうち、採らなかったものも、あわせて削除した | 旧方式の入力と成果物は、明示のerrorで再solveを案内する。方式の再設計計画のS4-5の条件（NashConvの比べ）は、Postflopに判断の無い木での比べで満たしたと読む（RP6。入力のゲームで測ったNashConvは、新方式が旧方式の約1/3〜1/5。[記録](../../experiments/p2-method-2026-10/trunk-solver/README.md)） |
@@ -68,7 +68,7 @@ Linearの親IssueはSOL-71である。手順1はSOL-72、手順2はSOL-73、手�
 | 7.5 nodeごとの値の出力 | Preflopの各判断で、classごと・行動ごとの値（EV）を、solveの最後の評価の中で計算し、解のfile（`.mwsol`）に保存する（RP7）。Postflopの平均戦略と3人の値の表は固定する。設定は`[output] action_ev`（既定は入れる）で、省ける。`export ev`・`inspect`・`browse`が、解のfileだけで、root以外のnodeでも値を返す。実装した（2026-12-17）。値は、行動の後を全員が解の戦略どおりに打つ値である。計算は、初めの案だった実験用の道具（`node_ev_cards`）からの移し替えをやめ、最後の評価と一緒に出す形にした（値のための余分な評価が要らない）。小さい卓で、札の配り方の補正なしでは、道具の値と一致した。補正ありでは、道具のほうに、割る数に補正の分が入らない不具合があり、道具の値が、classとnodeで変わる倍率だけずれていた。8人の決勝卓の1つ（短いsolve）で、solveの時間の延びは見えず、解のfileは5.8%大きくなった。値の定義、設定の名前と既定は、聞かずに決めたので、利用者の確認を待つ（[記録](../../experiments/p2-verify-2026-11/node-values-20261217/README.md)）。同じ日に、code reviewと日本語のreviewを受けて直した（[記録](../../experiments/p2-verify-2026-11/review-20261217/README.md)） | 小さい卓で、札の配り方の補正なしの保存した値が、実験用の道具の値と一致する。`export ev`が、rootとroot以外のnodeで値を返す。省く設定では、今と同じく空を返す。8人の決勝卓の1つで、solveの時間の延びと、解のfileの大きさを記録する。仕様・CLI reference・手引き・試験が同じ変更でそろう |
 | 8 製品のCLIの通し | `solvers`で、6人のcash、6人のICM、9人のICMを、validate → solve（2回のpass） → resume → evaluate → inspect・export → derive → HU Postflop solverで解く、まで通す。残っている不具合（SOL-34、SOL-64、SOL-65、SOL-77、SOL-79）と、確かめていない指摘（suitを指定したrangeの警告がCLIに届かない、`docs/architecture.md`の`trunk`の説明が古い）を片付ける | 通しの記録と、不具合ごとの試験がある |
 | 9 GUI | daemonとWeb GUIで、Preflop solverの入力の編集、runの進捗、結果の閲覧（nodeごとの169 classの戦略と値。値は、手順7.5で解のfileに入れたもの）ができる | 配布するGUIでの各操作を、browserで確かめた証拠がある |
-| 10 配布build | Preflop solverとderiveを含むbuildを配布の既定にする。release workflow、初回に作る表（EHS²、showdownの表）の時間とdiskの扱い、動作要件（memoryと時間の目安）を決める | 試験用のtagで、各targetの成果物ができる。各OSで、Preflop solverの小さいsolveとGUIの起動が成功する |
+| 10 配布build | Preflop solverとderiveを含むbuildを配布の既定にする。release workflow、初回に作る表（EHS²、showdownの表）の時間とdiskの扱い、動作要件（memoryと時間の目安）を決める。mainで手動のrelease workflowを走らせ、6つのarchiveのbuildとsmokeが通った（2026-12-18。macOSのrunnerを`macos-15`へ替えた）。このsmokeは、Preflop solverでは`validate`だけを行い、solveはしていない。Windowsのarchiveで、cacheが空の状態から同梱の`3max_smoke.toml`を解くと、表の作成に1,182秒掛かった（この例は`threads = 1`。16 threadでは219秒）。cacheは130 MBで、2回目のsolveは3秒だった（16 coreのPC） | 試験用のtagで、各targetの成果物ができる。各OSで、Preflop solverの小さいsolveとGUIの起動が成功する |
 
 ### 3.4 配布
 
