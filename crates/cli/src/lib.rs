@@ -435,9 +435,9 @@ enum Command {
     /// Export a JSON/CSV view, or a heads-up postflop lock TOML fragment, from an artifact.
     Export {
         solution: std::path::PathBuf,
-        /// The view. `decision` (postflop, JSON only) holds `actions`,
-        /// `strategy` and `ev` of the selected nodes from one load, so a
-        /// `--resolve-rivers` re-solve serves all three.
+        /// The view. `decision` (JSON only) holds `actions`, `strategy`
+        /// and `ev` from one load, plus `tree` and `range` for preflop.
+        /// In postflop, one `--resolve-rivers` re-solve serves all three views.
         /// `lock` (postflop only) emits a TOML profile for one action node.
         #[arg(value_enum)]
         view: artifact_args::ExportView,
@@ -450,7 +450,7 @@ enum Command {
         /// accepts any node kind; other node views require action nodes.
         /// Repeat to export nodes from one load in the given order.
         #[arg(
-            help = "Which node the per-node views cover: `root`, a betting-line history (`xr10c`; wager amounts are street raise-to targets), slash-separated action labels or indices (`check/check/Th`, `raise to 2.5/0`), or (postflop) `all` for every stored action node; a preflop .mwsol also takes its 32-digit history keys. Tree accepts any node kind; other node views require action nodes. Repeat to export nodes from one load in the given order."
+            help = "Which node the per-node views cover: `root`, a betting-line history (`xr10c`; wager amounts are street raise-to targets), slash-separated action labels or indices (`check/check/Th`, `raise to 2.5/0`), or `all` for action nodes; a preflop .mwsol also takes its 32-digit history keys. Preflop `decision` accepts boundary nodes and returns their tree and range rows only. Repeat to export nodes from one load in the given order."
         )]
         #[arg(long, default_value = "root")]
         node: Vec<String>,
@@ -791,10 +791,8 @@ pub fn main_impl() -> Result<()> {
                     postflop,
                     preflop,
                 )?;
-                match view {
-                    ExportView::Lock => reject_flags(&[("lock", true)], postflop, preflop)?,
-                    ExportView::Decision => reject_flags(&[("decision", true)], postflop, preflop)?,
-                    _ => {}
+                if matches!(view, ExportView::Lock) {
+                    reject_flags(&[("lock", true)], postflop, preflop)?;
                 }
                 nlh_v1::require_solution_run_config(&solution, &file)?;
                 multiway_artifact::export(&file, view, format, &node, output.as_deref())

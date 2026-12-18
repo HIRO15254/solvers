@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, saveBlob } from "../api/client";
 import { PRODUCTS, isTerminal, supportedProduct, type ArtifactEntry, type RunEvent, type RunSummary } from "../api/types";
 import { Board, KeyValue, Notice, StateBadge } from "../components/common";
@@ -71,6 +71,8 @@ export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurre
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [tick, setTick] = useState(0);
+  const pollDelay = useRef(15_000);
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
   const metas = useMemo(() => new Map(runs.map((run) => [run.runId, runMeta(run)])), [runs]);
 
   useEffect(() => {
@@ -80,19 +82,22 @@ export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurre
       try {
         const list = await api.runs();
         if (!live) return;
+        pollDelay.current = list.some((run) => !isTerminal(run.state)) ? 2_000 : 15_000;
         setRuns(list.reverse());
         setError(null);
       } catch (e) {
         if (live) setError((e as Error).message);
       }
-      if (live) timer = window.setTimeout(load, 2000);
+      if (live) timer = window.setTimeout(load, pollDelay.current);
     };
     void load();
+    window.addEventListener("focus", refresh);
     return () => {
       live = false;
       clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
     };
-  }, [tick]);
+  }, [refresh, tick]);
 
   const shown = runs.filter((run) => {
     if (filter === "active" && isTerminal(run.state)) return false;
@@ -114,7 +119,7 @@ export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurre
             Concurrent runs <span className="mono">{maxConcurrent}</span>
           </span>
         )}
-        <Button variant="outline" icon="refresh" onClick={() => setTick((t) => t + 1)}>
+        <Button variant="outline" icon="refresh" onClick={refresh}>
           Refresh
         </Button>
         <Button icon="plus" onClick={() => navigate({ page: "setup" })}>
@@ -202,7 +207,7 @@ export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurre
             key={selected.runId}
             run={selected}
             meta={metas.get(selected.runId)!}
-            onChanged={() => setTick((t) => t + 1)}
+            onChanged={refresh}
           />
         )}
       </div>

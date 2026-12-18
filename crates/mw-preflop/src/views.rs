@@ -257,19 +257,8 @@ pub(crate) fn read_solution(
     let mut reader =
         MwSolReader::open(path).with_context(|| format!("opening {}", path.display()))?;
     spot::require_artifact_config(&reader.metadata().config_toml)?;
-    let strategies = all_rows(&mut reader)?;
+    let strategies = reader.read_all_strategies()?;
     Ok((reader.into_metadata(), strategies))
-}
-
-pub(crate) fn all_rows(reader: &mut MwSolReader) -> Result<Vec<MultiwayStrategyBlock>> {
-    let mut strategies = Vec::with_capacity(reader.strategy_count());
-    let mut cursor = 0;
-    while cursor < reader.strategy_count() {
-        let page = reader.read_strategy_page(cursor, crate::mwsol::MWSOL_MAX_PAGE_LIMIT)?;
-        cursor += page.strategies.len();
-        strategies.extend(page.strategies);
-    }
-    Ok(strategies)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -848,8 +837,8 @@ pub struct ExportData {
     pub prepared: crate::prepare::Prepared,
 }
 
-/// Summary and tree need only the validated directory. A single selected node
-/// needs only its own strategy and the decisions on its path.
+/// Summary and tree need only the validated directory. Explicit selections
+/// need only their own strategies and the decisions on their paths.
 pub fn export(path: &Path, selectors: &[String], with_strategy: bool) -> Result<ExportData> {
     let mut reader = MwSolReader::open(path)?;
     let prepared = prepare_solution(reader.metadata())?;
@@ -860,10 +849,10 @@ pub fn export(path: &Path, selectors: &[String], with_strategy: bool) -> Result<
     )?;
     let strategies = if !with_strategy || selected.is_empty() {
         Vec::new()
-    } else if let [key] = selected.as_slice() {
-        reader.read_path(*key)?
+    } else if selectors.iter().any(|selector| selector == "all") {
+        reader.read_all_strategies()?
     } else {
-        all_rows(&mut reader)?
+        reader.read_paths(&selected)?
     };
     Ok(ExportData {
         reader,

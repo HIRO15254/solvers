@@ -176,6 +176,43 @@ pub(super) fn identity(
     Ok(*hash.finalize().as_bytes())
 }
 
+const NUMERIC_BLOCK_BYTES: usize = 64 * 1024;
+
+fn write_numbers<T: Copy, const N: usize>(
+    numbers: &[T],
+    scratch: &mut [u8],
+    encode: impl Fn(T) -> [u8; N],
+    put: &mut impl FnMut(&[u8]) -> Result<()>,
+) -> Result<()> {
+    let scratch = scratch.as_chunks_mut::<N>().0;
+    for block in numbers.chunks(scratch.len()) {
+        for (bytes, &value) in scratch.iter_mut().zip(block) {
+            *bytes = encode(value);
+        }
+        put(scratch[..block.len()].as_flattened())?;
+    }
+    Ok(())
+}
+
+fn read_numbers<T, const N: usize>(
+    numbers: &mut [T],
+    scratch: &mut [u8],
+    decode: impl Fn([u8; N]) -> T,
+    input: &mut impl Read,
+    hash: &mut blake3::Hasher,
+) -> Result<()> {
+    let scratch = scratch.as_chunks_mut::<N>().0;
+    for block in numbers.chunks_mut(scratch.len()) {
+        let bytes = &mut scratch[..block.len()];
+        read_exact(input, bytes.as_flattened_mut(), "truncated L1 state")?;
+        hash.update(bytes.as_flattened());
+        for (target, &value) in block.iter_mut().zip(bytes.iter()) {
+            *target = decode(value);
+        }
+    }
+    Ok(())
+}
+
 impl StateRef<'_> {
     pub fn write(&self, out: &mut impl Write) -> Result<()> {
         let mut out = BufWriter::new(out);
@@ -196,30 +233,30 @@ impl StateRef<'_> {
         put(self.identity)?;
         put(&self.iteration.to_le_bytes())?;
         put(&self.elapsed.to_le_bytes())?;
+        let mut scratch = [0; NUMERIC_BLOCK_BYTES];
         for p in [self.profile, self.regrets, self.sums] {
             // Solver profiles start explicit/uniform and never change defaulted
             // flags or fingerprint. Restore those invariants with uniform().
             for row in &p.rows {
-                for x in row {
-                    put(&x.to_le_bytes())?;
-                }
+                write_numbers(row, &mut scratch, f64::to_le_bytes, &mut put)?;
             }
         }
         for r in self.reach {
-            for x in r.pi.iter().chain(&r.mass) {
-                put(&x.to_le_bytes())?;
-            }
+            write_numbers(&r.pi, &mut scratch, f64::to_le_bytes, &mut put)?;
+            write_numbers(&r.mass, &mut scratch, f64::to_le_bytes, &mut put)?;
         }
         for l in &self.postflop.leaves {
-            for x in l.regrets.iter().chain(&l.sums) {
-                put(&x.to_le_bytes())?;
-            }
+            write_numbers(&l.regrets, &mut scratch, f64::to_le_bytes, &mut put)?;
+            write_numbers(&l.sums, &mut scratch, f64::to_le_bytes, &mut put)?;
         }
         for m in self.regression {
             put(&m.weight.to_le_bytes())?;
-            for x in m.sums.iter().flatten() {
-                put(&x.to_le_bytes())?;
-            }
+            write_numbers(
+                m.sums.as_flattened(),
+                &mut scratch,
+                f64::to_le_bytes,
+                &mut put,
+            )?;
         }
         if let Some(solve) = self.tree.solve_values() {
             let cache = solve.encode_state()?;
@@ -240,8 +277,8 @@ impl StateRef<'_> {
         // Version 2 appends the final evaluation's action values in tree order.
         // Stream them like the solver arrays rather than allocating a copy.
         if let Some(values) = self.action_values {
-            for x in values.0.iter().flatten() {
-                put(&x.to_le_bytes())?;
+            for row in &values.0 {
+                write_numbers(row, &mut scratch, f32::to_le_bytes, &mut put)?;
             }
         }
         out.write_all(hash.finalize().as_bytes())?;
@@ -325,11 +362,19 @@ pub fn read_state(
     let mut profile = Profile::uniform(tree);
     let mut regrets = Profile::uniform(tree);
     let mut sums = Profile::uniform(tree);
+    let mut scratch = [0; NUMERIC_BLOCK_BYTES];
+    let mut read_f64s = |values: &mut [f64]| {
+        read_numbers(
+            values,
+            &mut scratch,
+            f64::from_le_bytes,
+            &mut input,
+            &mut hash,
+        )
+    };
     for p in [&mut profile, &mut regrets, &mut sums] {
         for row in &mut p.rows {
-            for x in row {
-                *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-            }
+            read_f64s(row)?;
         }
     }
     let mut reach = Vec::with_capacity(tree.nodes.len());
@@ -339,15 +384,13 @@ pub fn read_state(
             mass: vec![0.0; tree.seats * 169],
             cards: None,
         };
-        for x in r.pi.iter_mut().chain(&mut r.mass) {
-            *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-        }
+        read_f64s(&mut r.pi)?;
+        read_f64s(&mut r.mass)?;
         reach.push(r);
     }
     for l in &mut postflop.leaves {
-        for x in l.regrets.iter_mut().chain(&mut l.sums) {
-            *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-        }
+        read_f64s(&mut l.regrets)?;
+        read_f64s(&mut l.sums)?;
     }
     let mut regression = vec![
         Moments {
@@ -358,9 +401,13 @@ pub fn read_state(
     ];
     for m in &mut regression {
         m.weight = f64::from_le_bytes(get(&mut input, &mut hash)?);
-        for x in m.sums.iter_mut().flatten() {
-            *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-        }
+        read_numbers(
+            m.sums.as_flattened_mut(),
+            &mut scratch,
+            f64::from_le_bytes,
+            &mut input,
+            &mut hash,
+        )?;
     }
     let flop_tables = if let Some(solve) = tree.solve_values() {
         let len = u64::from_le_bytes(get(&mut input, &mut hash)?);
@@ -394,14 +441,22 @@ pub fn read_state(
         for node in &tree.nodes {
             let len = 169 * node.children.len();
             if let Some(rows) = &mut rows {
-                let mut row = Vec::with_capacity(len);
-                for _ in 0..len {
-                    row.push(f32::from_le_bytes(get(&mut input, &mut hash)?));
-                }
+                let mut row = vec![0.0; len];
+                read_numbers(
+                    &mut row,
+                    &mut scratch,
+                    f32::from_le_bytes,
+                    &mut input,
+                    &mut hash,
+                )?;
                 rows.push(row);
             } else {
-                for _ in 0..len {
-                    get::<4>(&mut input, &mut hash)?;
+                let bytes = len * size_of::<f32>();
+                for offset in (0..bytes).step_by(scratch.len()) {
+                    let n = (bytes - offset).min(scratch.len());
+                    let block = &mut scratch[..n];
+                    read_exact(&mut input, block, "truncated L1 state")?;
+                    hash.update(block);
                 }
             }
         }

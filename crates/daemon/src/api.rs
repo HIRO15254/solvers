@@ -649,13 +649,10 @@ impl Api {
                 ),
             ));
         };
-        let postflop_only =
-            query.resolve_rivers || query.rest_of_street || view == SolutionView::Decision;
-        if !is_postflop && postflop_only {
+        if !is_postflop && (query.resolve_rivers || query.rest_of_street) {
             return Err(ErrorResponse::new(
                 ErrorCode::InvalidRequest,
-                "restOfStreet, river re-solves and the decision view are \
-                 supported only for postflop solution.sol artifacts",
+                "restOfStreet and river re-solves are supported only for postflop solution.sol artifacts",
             ));
         }
         let mut command = Command::new(&self.solver);

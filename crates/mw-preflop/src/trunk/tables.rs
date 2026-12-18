@@ -17,6 +17,7 @@ use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;
 use std::io::Write;
 use std::path::Path;
+use std::sync::OnceLock;
 
 pub const BOARDS_48: u64 = 1_712_304;
 pub const DEFAULT_T3_SAMPLES: u64 = 4096;
@@ -67,6 +68,7 @@ pub struct HuShowdownTable {
     selection: Selection,
     w: Vec<[u64; 3]>,
     complete_boards: bool,
+    digest: OnceLock<blake3::Hash>,
 }
 
 impl HuShowdownTable {
@@ -148,6 +150,7 @@ impl HuShowdownTable {
             selection,
             w,
             complete_boards: false,
+            digest: OnceLock::new(),
         })
     }
     pub fn counts(&self, c: usize, d: usize) -> Result<[u64; 3]> {
@@ -191,9 +194,10 @@ impl HuShowdownTable {
             .collect()
     }
     pub fn payload_hash(&self) -> blake3::Hash {
-        blake3::hash(&self.payload())
+        *self.digest.get_or_init(|| blake3::hash(&self.payload()))
     }
     pub fn save(&self, path: &Path) -> Result<()> {
+        let payload = self.payload();
         write_cache(
             path,
             2,
@@ -201,11 +205,12 @@ impl HuShowdownTable {
             0,
             &self.selection,
             self.complete_boards,
-            &self.payload(),
+            (&payload, &self.digest),
         )
     }
     pub fn load(path: &Path) -> Result<Self> {
-        let (selection, complete_boards, payload) = read_cache(path, 2, 0, 0, 24)?;
+        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let (selection, complete_boards, digest, payload) = read_cache(&bytes, 2, 0, 0, 24)?;
         let w = payload
             .as_chunks::<24>()
             .0
@@ -220,6 +225,7 @@ impl HuShowdownTable {
             selection,
             w,
             complete_boards,
+            digest: OnceLock::from(digest),
         };
         table.validate()?;
         Ok(table)
@@ -247,6 +253,7 @@ pub struct BoardRankTable {
     selection: Selection,
     w: Vec<[[u64; 3]; 13]>,
     complete_boards: bool,
+    digest: OnceLock<blake3::Hash>,
 }
 
 impl BoardRankTable {
@@ -330,6 +337,7 @@ impl BoardRankTable {
             selection: Selection::new(&(0..NUM_CLASSES).collect::<Vec<_>>()).expect("all classes"),
             w,
             complete_boards: false,
+            digest: OnceLock::new(),
         }
     }
     pub fn counts(&self, c: usize, d: usize) -> [[u64; 3]; 13] {
@@ -384,9 +392,10 @@ impl BoardRankTable {
             .collect()
     }
     pub fn payload_hash(&self) -> blake3::Hash {
-        blake3::hash(&self.payload())
+        *self.digest.get_or_init(|| blake3::hash(&self.payload()))
     }
     pub fn save(&self, path: &Path) -> Result<()> {
+        let payload = self.payload();
         write_cache(
             path,
             5,
@@ -394,11 +403,12 @@ impl BoardRankTable {
             0,
             &self.selection,
             self.complete_boards,
-            &self.payload(),
+            (&payload, &self.digest),
         )
     }
     pub fn load(path: &Path) -> Result<Self> {
-        let (selection, complete_boards, payload) = read_cache(path, 5, 0, 0, 312)?;
+        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let (selection, complete_boards, digest, payload) = read_cache(&bytes, 5, 0, 0, 312)?;
         ensure!(
             selection.len() == NUM_CLASSES,
             "cache is not a full board-rank table"
@@ -420,6 +430,7 @@ impl BoardRankTable {
             selection,
             w,
             complete_boards,
+            digest: OnceLock::from(digest),
         })
     }
     /// The cached table, built where missing; checked against `t2` either way.
@@ -468,6 +479,7 @@ pub struct ThreeWayTable {
     samples: u64,
     seed: u64,
     deal: OpponentDeal,
+    digest: OnceLock<blake3::Hash>,
 }
 
 fn pair_index(d: usize, e: usize, n: usize) -> usize {
@@ -599,6 +611,7 @@ impl ThreeWayTable {
             samples,
             seed,
             deal,
+            digest: OnceLock::new(),
         })
     }
     /// Build only a single entry, with the same seed and symmetry as full tables.
@@ -644,12 +657,13 @@ impl ThreeWayTable {
             .collect()
     }
     pub fn payload_hash(&self) -> blake3::Hash {
-        blake3::hash(&self.payload())
+        *self.digest.get_or_init(|| blake3::hash(&self.payload()))
     }
     pub fn payload_len(&self) -> usize {
         self.probabilities.len() * 13 * 4
     }
     pub fn save(&self, path: &Path) -> Result<()> {
+        let payload = self.payload();
         write_cache(
             path,
             self.deal.kind(),
@@ -657,7 +671,7 @@ impl ThreeWayTable {
             self.seed,
             &self.selection,
             true,
-            &self.payload(),
+            (&payload, &self.digest),
         )
     }
     pub fn load(path: &Path, samples: u64, seed: u64) -> Result<Self> {
@@ -665,7 +679,9 @@ impl ThreeWayTable {
     }
     pub fn load_dealt(path: &Path, samples: u64, seed: u64, deal: OpponentDeal) -> Result<Self> {
         ensure!(samples > 0, "T3 sample count must be positive");
-        let (selection, complete, payload) = read_cache(path, deal.kind(), samples, seed, 52)?;
+        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let (selection, complete, digest, payload) =
+            read_cache(&bytes, deal.kind(), samples, seed, 52)?;
         ensure!(complete, "invalid T3 complete flag");
         let probabilities: Vec<[f32; 13]> = payload
             .as_chunks::<52>()
@@ -683,6 +699,7 @@ impl ThreeWayTable {
             samples,
             seed,
             deal,
+            digest: OnceLock::from(digest),
         };
         let catalog = Classes::get();
         for &c in &table.selection.classes {
@@ -750,7 +767,7 @@ fn write_cache(
     seed: u64,
     selection: &Selection,
     complete: bool,
-    payload: &[u8],
+    (payload, digest): (&[u8], &OnceLock<blake3::Hash>),
 ) -> Result<()> {
     let parent = path
         .parent()
@@ -764,7 +781,7 @@ fn write_cache(
     for value in [samples, seed, payload.len() as u64] {
         file.write_all(&value.to_le_bytes())?;
     }
-    file.write_all(blake3::hash(payload).as_bytes())?;
+    file.write_all(digest.get_or_init(|| blake3::hash(payload)).as_bytes())?;
     file.write_all(&selection.positions.map(|p| u8::from(p.is_some())))?;
     file.write_all(&[u8::from(complete)])?;
     file.write_all(payload)?;
@@ -775,13 +792,12 @@ fn write_cache(
 }
 
 fn read_cache(
-    path: &Path,
+    bytes: &[u8],
     kind: u32,
     samples: u64,
     seed: u64,
     entry_size: usize,
-) -> Result<(Selection, bool, Vec<u8>)> {
-    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+) -> Result<(Selection, bool, blake3::Hash, &[u8])> {
     ensure!(bytes.len() >= HEADER_LEN, "truncated preflop cache header");
     ensure!(&bytes[..8] == MAGIC, "bad preflop cache magic");
     let u32_at = |i| u32::from_le_bytes(bytes[i..i + 4].try_into().expect("header checked"));
@@ -817,10 +833,11 @@ fn read_cache(
     );
     ensure!(bytes[241] <= 1, "invalid complete-board header");
     let payload = &bytes[HEADER_LEN..];
-    if blake3::hash(payload).as_bytes() != &bytes[40..72] {
+    let digest = blake3::hash(payload);
+    if digest.as_bytes() != &bytes[40..72] {
         bail!("preflop cache payload BLAKE3 mismatch");
     }
-    Ok((selection, bytes[241] == 1, payload.to_vec()))
+    Ok((selection, bytes[241] == 1, digest, payload))
 }
 
 #[cfg(test)]

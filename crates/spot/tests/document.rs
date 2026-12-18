@@ -614,25 +614,20 @@ fn bb_amounts_round_and_legacy_keys_are_rejected() {
 #[test]
 fn rounded_inputs_warn_and_effective_config_is_idempotent() {
     let raw = format!(
-        "{ONE_THREE}stack = 100.5\nante = 0.5\nstraddles = [2.5]\n[table.stacks]\nCO = 80.5\n[economics.rake]\nrate = 0.05\ncap = 0.5\nrounding_unit = 0.5\n"
+        "{ONE_THREE}stack = 1_00.5\nante = +0.5\nstraddles = [2.5]\n[table.stacks]\nCO = 8.05e1\n[economics.rake]\nrate = 0.05\ncap = 0.5\nrounding_unit = 0.5\n"
     );
     let doc = parse(&raw);
-    for key in [
-        "table.stack",
-        "table.ante",
-        "table.straddles.0",
-        "table.stacks.CO",
-        "economics.rake.cap",
-        "economics.rake.rounding_unit",
-    ] {
-        assert!(
-            doc.warnings
-                .iter()
-                .any(|warning| warning.contains(key) && warning.contains("nearest")),
-            "{key}: {:?}",
-            doc.warnings
-        );
-    }
+    assert_eq!(
+        doc.warnings,
+        [
+            "table.stack: 1_00.5 BB rounded to 302 chips using nearest",
+            "table.stacks.CO: 8.05e1 BB rounded to 242 chips using nearest",
+            "table.ante: +0.5 BB rounded to 2 chips using nearest",
+            "table.straddles.0: 2.5 BB rounded to 8 chips using nearest",
+            "economics.rake.cap: 0.5 BB rounded to 2 chips using nearest",
+            "economics.rake.rounding_unit: 0.5 BB rounded to 2 chips using nearest",
+        ]
+    );
     let normalized = doc.normalize(&Stub).unwrap();
     let effective = parse(&normalized);
     assert!(effective.warnings.is_empty(), "{:?}", effective.warnings);

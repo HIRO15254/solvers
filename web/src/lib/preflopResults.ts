@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { MwActionRow, MwRangeRow, MwStrategyRow, MwTreeRow, MwValueRow } from "../api/types";
+import type { MwDecisionRows, MwRangeRow, MwStrategyRow, MwTreeRow, MwValueRow } from "../api/types";
 
 export interface PreflopNode {
   row: MwTreeRow;
@@ -10,18 +10,13 @@ export interface PreflopNode {
 }
 
 /** A boundary has ranges but no decision. A decision may have no stored classes. */
-export async function loadPreflopNode(id: string, history: string, actionEv: boolean): Promise<PreflopNode> {
+export async function loadPreflopNode(id: string, history: string): Promise<PreflopNode> {
   const selector = [history || "root"];
-  const [row] = await api.solution<MwTreeRow[]>(id, "tree", selector);
+  const { tree: [row], actions, strategy, ev, range } = await api.solution<MwDecisionRows>(id, "decision", selector);
   if (!row) throw new Error(`No saved node at ${selector[0]}.`);
-  const decision = row.kind === "action";
-  const [actions, strategy, reach] = await Promise.all([
-    decision ? api.solution<MwActionRow[]>(id, "actions", selector) : [],
-    decision && row.stored ? api.solution<MwStrategyRow[]>(id, "strategy", selector) : [],
-    decision && actionEv ? api.solution<MwValueRow[]>(id, "ev", selector) : api.solution<MwRangeRow[]>(id, "range", selector),
-  ]);
+  const reach = ev.length ? ev : range;
   // Older daemons returned combo rows. Do not mistake an incompatible export for 169 unknowns.
-  if ((reach.length && !reach[0]?.class) || (strategy.length && !strategy[0]?.class)) {
+  if ((range.length && !range[0]?.class) || (ev.length && !ev[0]?.class) || (strategy.length && !strategy[0]?.class)) {
     throw new Error("Preflop export lacks hand classes. Update the solver and daemon together with the GUI.");
   }
   const ranges = new Map<string, Map<string, MwRangeRow>>();

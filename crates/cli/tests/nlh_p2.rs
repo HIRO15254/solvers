@@ -121,9 +121,11 @@ fn preflop_export_and_evaluate_reject_inapplicable_flags_before_opening_the_file
         command.extend_from_slice(args);
         rejects_flag(&command, flag);
     }
-    for view in ["decision", "lock"] {
-        rejects_flag(&["export", path, view], view);
-    }
+    rejects_flag(&["export", path, "lock"], "lock");
+    rejects_flag(
+        &["export", path, "decision", "--format", "csv"],
+        "--format must be json",
+    );
     for (flag, value) in [("--seed", "0"), ("--eval-boards", "2")] {
         rejects_flag(&["evaluate", path, flag, value], flag);
     }

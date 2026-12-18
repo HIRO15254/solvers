@@ -418,6 +418,15 @@ export interface MwValueRow extends MwRangeRow {
   action_ev: number[];
 }
 
+/** Preflop node views from one `/solution/decision` request. */
+export interface MwDecisionRows {
+  tree: MwTreeRow[];
+  actions: MwActionRow[];
+  strategy: MwStrategyRow[];
+  ev: MwValueRow[];
+  range: MwRangeRow[];
+}
+
 export interface MwActionRow {
   action: string;
   frequency: number | null;

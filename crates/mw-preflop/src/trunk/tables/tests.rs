@@ -179,6 +179,7 @@ fn heads_up_product_solve_resume_and_eval_skip_t3_but_verify_used_tables() {
             })
             .collect(),
         complete_boards: true,
+        digest: OnceLock::new(),
     };
     t2.save(&t2_path).unwrap();
     let mut ranks = BoardRankTable {
@@ -189,6 +190,7 @@ fn heads_up_product_solve_resume_and_eval_skip_t3_but_verify_used_tables() {
             .map(|&counts| std::array::from_fn(|r| if r < 5 { counts } else { [0; 3] }))
             .collect(),
         complete_boards: true,
+        digest: OnceLock::new(),
     };
     ranks.save(&ranks_path).unwrap();
     let t3_path = tables.join(ThreeWayTable::file_name(
@@ -268,11 +270,13 @@ threads = 1
     );
     // Same T2 totals, different rank payload: the inner state binds this table too.
     ranks.w[0].swap(0, 6);
+    ranks.digest.take();
     ranks.save(&ranks_path).unwrap();
     assert!(format!("{:#}", evaluate().unwrap_err()).contains("identity mismatch"));
     // A valid, different T2 must fail on its own identity, before rank loading.
     let mass = t2.w[0][1];
     t2.w[0] = [mass / 2, 0, mass / 2];
+    t2.digest.take();
     t2.save(&t2_path).unwrap();
     for err in [
         evaluate().unwrap_err(),

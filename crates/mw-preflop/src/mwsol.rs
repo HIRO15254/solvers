@@ -5,11 +5,14 @@
 //! stream metadata and the index to an atomic temporary file; readers page
 //! strategies in groups of at most [`MWSOL_MAX_PAGE_LIMIT`].
 
+use std::collections::BTreeSet;
 use std::fs::File;
-use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+use std::ops::Range;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use zstd::stream::raw::Operation;
 
 use crate::metrics::MULTIWAY_SCHEMA_VERSION;
 use runfiles::{config_hash, config_hash_hex};
@@ -826,13 +829,21 @@ pub struct MwSolStrategyPage {
 
 #[derive(Debug)]
 pub struct MwSolReader {
-    file: File,
+    file: BufReader<File>,
     metadata: MultiwaySolutionMetadata,
     index_start: u64,
     frames_start: u64,
     strategy_count: usize,
     // One cursor per stored public decision, not per private hand.
     decisions: Vec<([u8; 16], usize)>,
+}
+
+#[derive(Default)]
+struct StrategyReadBuffers {
+    index: Vec<u8>,
+    compressed: Vec<u8>,
+    raw: Vec<u8>,
+    context: zstd::zstd_safe::DCtx<'static>,
 }
 
 struct CountingHashWriter<W> {
@@ -1153,8 +1164,7 @@ impl MwSolReader {
         let mut indexed_payload_len = 0u64;
         let mut decisions = Vec::new();
         let mut has_action_ev = false;
-        let mut index_reader =
-            std::io::BufReader::with_capacity(MWSOL_INDEX_CHUNK_BYTES, &mut file);
+        let mut index_reader = BufReader::with_capacity(MWSOL_INDEX_CHUNK_BYTES, file);
         let mut total_uncompressed_len = header.metadata_uncompressed_len;
         for index in 0..strategy_count {
             let mut encoded_entry = [0u8; MWSOL_INDEX_ENTRY_LEN];
@@ -1222,7 +1232,7 @@ impl MwSolReader {
         }
 
         Ok(Self {
-            file,
+            file: index_reader,
             metadata,
             index_start,
             frames_start,
@@ -1257,33 +1267,45 @@ impl MwSolReader {
     /// Read just the class rows needed for a particular history and its reach.
     pub(crate) fn read_path(
         &mut self,
-        mut key: [u8; 16],
+        key: [u8; 16],
     ) -> Result<Vec<MultiwayStrategyBlock>, MwSolError> {
+        self.read_paths(&[key])
+    }
+
+    /// Read the union of selected histories and their ancestors in index order.
+    pub(crate) fn read_paths(
+        &mut self,
+        keys: &[[u8; 16]],
+    ) -> Result<Vec<MultiwayStrategyBlock>, MwSolError> {
+        let mut visited = BTreeSet::new();
         let mut spans = Vec::new();
-        loop {
-            if let Ok(i) = self.decisions.binary_search_by_key(&key, |&(k, _)| k) {
-                let start = self.decisions[i].1;
-                let end = self
-                    .decisions
-                    .get(i + 1)
-                    .map_or(self.strategy_count, |&(_, cursor)| cursor);
-                spans.push(start..end);
+        for &key in keys {
+            let mut key = key;
+            while visited.insert(key) {
+                if let Ok(i) = self.decisions.binary_search_by_key(&key, |&(k, _)| k) {
+                    let start = self.decisions[i].1;
+                    let end = self
+                        .decisions
+                        .get(i + 1)
+                        .map_or(self.strategy_count, |&(_, cursor)| cursor);
+                    spans.push(start..end);
+                }
+                if key == [0; 16] {
+                    break;
+                }
+                key = self
+                    .metadata
+                    .edge(key)
+                    .ok_or(MwSolError::InvalidPublicStates)?
+                    .parent;
             }
-            if key == [0; 16] {
-                break;
-            }
-            key = self
-                .metadata
-                .edge(key)
-                .ok_or(MwSolError::InvalidPublicStates)?
-                .parent;
         }
         spans.sort_unstable_by_key(|span| span.start);
-        let mut blocks = Vec::with_capacity(spans.iter().map(|span| span.len()).sum());
-        for span in spans {
-            blocks.extend(self.read_strategy_page(span.start, span.len())?.strategies);
-        }
-        Ok(blocks)
+        self.read_strategy_ranges(&spans)
+    }
+
+    pub(crate) fn read_all_strategies(&mut self) -> Result<Vec<MultiwayStrategyBlock>, MwSolError> {
+        self.read_strategy_ranges(std::slice::from_ref(&(0..self.strategy_count)))
     }
 
     pub(crate) fn solution_hash(&mut self) -> Result<blake3::Hash, MwSolError> {
@@ -1315,48 +1337,86 @@ impl MwSolReader {
             });
         }
         let end = cursor.saturating_add(limit).min(self.strategy_count);
-        let page_len = end - cursor;
-        let cursor = u64::try_from(cursor).map_err(|_| MwSolError::LengthOverflow)?;
+        let strategies = self.read_strategy_ranges(std::slice::from_ref(&(cursor..end)))?;
+        Ok(MwSolStrategyPage {
+            cursor,
+            next_cursor: (end < self.strategy_count).then_some(end),
+            total: self.strategy_count,
+            strategies,
+        })
+    }
+
+    fn read_strategy_ranges(
+        &mut self,
+        spans: &[Range<usize>],
+    ) -> Result<Vec<MultiwayStrategyBlock>, MwSolError> {
+        let count = spans.iter().map(Range::len).sum();
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let mut strategies = Vec::with_capacity(count);
+        let mut buffers = StrategyReadBuffers::default();
+        for span in spans {
+            for cursor in (span.start..span.end).step_by(MWSOL_MAX_PAGE_LIMIT) {
+                let end = cursor.saturating_add(MWSOL_MAX_PAGE_LIMIT).min(span.end);
+                self.read_strategy_range(cursor, end - cursor, &mut buffers, &mut strategies)?;
+            }
+        }
+        Ok(strategies)
+    }
+
+    fn read_strategy_range(
+        &mut self,
+        cursor: usize,
+        len: usize,
+        buffers: &mut StrategyReadBuffers,
+        strategies: &mut Vec<MultiwayStrategyBlock>,
+    ) -> Result<(), MwSolError> {
+        let cursor_on_disk = u64::try_from(cursor).map_err(|_| MwSolError::LengthOverflow)?;
         let index_position = self
             .index_start
             .checked_add(
-                cursor
+                cursor_on_disk
                     .checked_mul(MWSOL_INDEX_ENTRY_LEN as u64)
                     .ok_or(MwSolError::LengthOverflow)?,
             )
             .ok_or(MwSolError::LengthOverflow)?;
         self.file.seek(SeekFrom::Start(index_position))?;
+        buffers.index.resize(len * MWSOL_INDEX_ENTRY_LEN, 0);
+        self.file.read_exact(&mut buffers.index)?;
 
-        let mut entries = Vec::with_capacity(page_len);
-        for _ in 0..page_len {
-            let mut encoded_entry = [0u8; MWSOL_INDEX_ENTRY_LEN];
-            self.file.read_exact(&mut encoded_entry)?;
-            entries.push(decode_index_entry(&encoded_entry));
-        }
-
-        let cursor = usize::try_from(cursor).map_err(|_| MwSolError::LengthOverflow)?;
-        let mut strategies = Vec::with_capacity(page_len);
-        for (offset, entry) in entries.into_iter().enumerate() {
+        // The directory was validated at open: consecutive entries have
+        // consecutive frames, so a page needs only one seek into the payload.
+        let (entries, _) = buffers.index.as_chunks::<MWSOL_INDEX_ENTRY_LEN>();
+        let start = decode_index_entry(&entries[0]);
+        let frame_position = self
+            .frames_start
+            .checked_add(start.offset)
+            .ok_or(MwSolError::LengthOverflow)?;
+        self.file.seek(SeekFrom::Start(frame_position))?;
+        for (offset, encoded) in entries.iter().enumerate() {
             let index = cursor + offset;
-            let frame_position = self
-                .frames_start
-                .checked_add(entry.offset)
-                .ok_or(MwSolError::LengthOverflow)?;
-            self.file.seek(SeekFrom::Start(frame_position))?;
+            let entry = decode_index_entry(encoded);
             let compressed_len =
                 usize::try_from(entry.compressed_len).map_err(|_| MwSolError::LengthOverflow)?;
-            let mut compressed = vec![0u8; compressed_len];
-            self.file.read_exact(&mut compressed)?;
-            if *blake3::hash(&compressed).as_bytes() != entry.checksum {
+            buffers.compressed.resize(compressed_len, 0);
+            self.file.read_exact(&mut buffers.compressed)?;
+            if *blake3::hash(&buffers.compressed).as_bytes() != entry.checksum {
                 return Err(MwSolError::StrategyChecksumMismatch { index });
             }
 
-            let raw = decompress_exact(
-                &compressed,
+            zstd::stream::raw::Decoder::with_context(&mut buffers.context).reinit()?;
+            let decoder = zstd::stream::read::Decoder::with_context(
+                buffers.compressed.as_slice(),
+                &mut buffers.context,
+            );
+            decompress_exact_into(
+                decoder,
                 entry.uncompressed_len,
                 MAX_STRATEGY_BLOCK_UNCOMPRESSED_BYTES,
+                &mut buffers.raw,
             )?;
-            let frame: FrameBlock = postcard::from_bytes(&raw)?;
+            let frame: FrameBlock = postcard::from_bytes(&buffers.raw)?;
             let block = frame.into_block(self.metadata.actions_for_strategy(entry.key)?)?;
             if block.key != entry.key {
                 return Err(MwSolError::StrategyKeyMismatch {
@@ -1371,13 +1431,7 @@ impl MwSolReader {
             }
             strategies.push(block);
         }
-
-        Ok(MwSolStrategyPage {
-            cursor,
-            next_cursor: (end < self.strategy_count).then_some(end),
-            total: self.strategy_count,
-            strategies,
-        })
+        Ok(())
     }
 }
 
@@ -1482,26 +1536,38 @@ fn decompress_exact(
     uncompressed_len: u64,
     limit: u64,
 ) -> Result<Vec<u8>, MwSolError> {
+    let mut raw = Vec::new();
+    let decoder = zstd::stream::read::Decoder::with_buffer(compressed)?;
+    decompress_exact_into(decoder, uncompressed_len, limit, &mut raw)?;
+    Ok(raw)
+}
+
+fn decompress_exact_into(
+    decoder: impl Read,
+    uncompressed_len: u64,
+    limit: u64,
+    raw: &mut Vec<u8>,
+) -> Result<(), MwSolError> {
     if uncompressed_len > limit {
         return Err(MwSolError::UncompressedTooLarge {
             declared: uncompressed_len,
             limit,
         });
     }
-    let capacity = usize::try_from(uncompressed_len).map_err(|_| MwSolError::LengthOverflow)?;
     let read_limit = uncompressed_len
         .checked_add(1)
         .ok_or(MwSolError::LengthOverflow)?;
-    let decoder = zstd::stream::read::Decoder::new(compressed)?;
-    let mut raw = Vec::with_capacity(capacity);
-    decoder.take(read_limit).read_to_end(&mut raw)?;
+    let capacity = usize::try_from(read_limit).map_err(|_| MwSolError::LengthOverflow)?;
+    raw.clear();
+    raw.reserve(capacity);
+    decoder.take(read_limit).read_to_end(raw)?;
     if raw.len() as u64 != uncompressed_len {
         return Err(MwSolError::UncompressedLengthMismatch {
             declared: uncompressed_len,
             actual: raw.len() as u64,
         });
     }
-    Ok(raw)
+    Ok(())
 }
 
 fn hash_file_region(file: &mut File, start: u64, len: u64) -> Result<[u8; 32], MwSolError> {
@@ -2269,6 +2335,40 @@ pub(crate) mod tests {
             decode_via_reader(&path),
             Err(MwSolError::StrategyChecksumMismatch { index })
                 if index == corrupt_index
+        ));
+    }
+
+    #[test]
+    fn selected_paths_skip_unrelated_frames_and_deduplicate_ancestors() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("paths.mwsol");
+        let expected = multi_chunk_solution();
+        write_fixture(&path, &expected, MwsolStorage::F32).unwrap();
+        let [root, left, unrelated, right, ..] = expected.public_states.as_slice() else {
+            panic!("fixture must have at least three child decisions");
+        };
+        let header = peek_header(&path).unwrap();
+        let corrupt_index = expected
+            .strategies
+            .partition_point(|block| block.key.history < unrelated.history);
+        let entry = read_index_entry(&path, header, corrupt_index);
+        flip_byte(&path, frames_start(header) + entry.offset);
+
+        let mut reader = MwSolReader::open(&path).unwrap();
+        let blocks = reader
+            .read_paths(&[right.history, left.history, right.history])
+            .unwrap();
+        let wanted: Vec<_> = expected
+            .strategies
+            .into_iter()
+            .filter(|block| {
+                [root.history, left.history, right.history].contains(&block.key.history)
+            })
+            .collect();
+        assert_eq!(blocks, wanted);
+        assert!(matches!(
+            reader.read_all_strategies(),
+            Err(MwSolError::StrategyChecksumMismatch { index }) if index == corrupt_index
         ));
     }
 

@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
+use spot::stop::StopReason;
 
 use crate::checkpoint::{
     CheckpointError, TrunkCheckpoint, TrunkCheckpointMetadata, TrunkCheckpointPhase,
@@ -449,7 +450,8 @@ pub struct ProductRunResult {
     #[serde(skip)]
     pub checkpoint_error: Option<crate::checkpoint::CheckpointError>,
     pub phase: TrunkCheckpointPhase,
-    pub status: String,
+    #[serde(serialize_with = "serialize_stop_reason")]
+    pub status: StopReason,
     pub iterations: u64,
     pub pass1_iterations: u64,
     pub wall_secs: f64,
@@ -457,6 +459,13 @@ pub struct ProductRunResult {
     pub utility_unit: &'static str,
     pub config_hash: String,
     pub value_providers: crate::mwsol::ValueProviders,
+}
+
+fn serialize_stop_reason<S: serde::Serializer>(
+    reason: &StopReason,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(reason.as_str())
 }
 
 /// Inputs for a product trunk run.
@@ -628,7 +637,7 @@ fn product_run_with_checkpoint(
             algorithm_fingerprint,
             abstraction_fingerprint,
             configuration_fingerprint: *identity.finalize().as_bytes(),
-            stop_status: status.to_owned(),
+            stop_status: status.as_str().to_owned(),
         };
         let solution = crate::trunk_solution::make_trunk_solution(
             request.raw_config,
@@ -688,7 +697,7 @@ fn product_run_with_checkpoint(
         config_schema: "solvers.nlh/v1",
         checkpoint_error: result.checkpoint_error,
         phase: result.phase,
-        status: status.to_owned(),
+        status,
         iterations,
         pass1_iterations,
         wall_secs: result.elapsed_secs,
@@ -773,7 +782,7 @@ fn require_cache(cache: Option<&Path>) -> Result<&Path> {
 
 /// Rebuild the game, tables, card source and L1 state of a trunk checkpoint (or
 /// a run directory's checkpoint) and hand them to `f`.
-fn with_artifact<R>(
+fn with_artifact<R: Send>(
     path: &Path,
     cache_root: Option<&Path>,
     eval_boards: Option<usize>,
@@ -784,7 +793,8 @@ fn with_artifact<R>(
         l1::Options,
         l1::State,
         &crate::prepare::Prepared,
-    ) -> Result<R>,
+    ) -> Result<R>
+    + Send,
 ) -> Result<R> {
     use crate::card_abstraction::{Ehs2Abstraction, Ehs2Params};
     let checkpoint_path = if path.is_dir() {
@@ -825,100 +835,102 @@ fn with_artifact<R>(
         }
     })?;
     check_memory_limit(&resources)?;
-    let tables = ProductTables::load(
-        cache,
-        tree.seats,
-        settings.bunching,
-        Some(&metadata),
-        &mut |_| Ok(()),
-    )?;
-    let model = l0::Model::new(&game, &tables, evaluation_options(settings.bunching))?;
-    let params = Ehs2Params::STANDARD;
-    let has_l1 = tree
-        .nodes
-        .iter()
-        .filter_map(|n| n.terminal.as_ref()?.joint())
-        .any(|subtree| subtree.nodes.iter().any(|node| node.actor.is_some()));
-    let dummy = StrengthDimensions;
-    let strength_table = if has_l1 {
-        let ehs_path = crate::card_abstraction::cache_path(Some(cache), params)?
-            .context("missing cache path")?;
-        Some(Ehs2Abstraction::load_or_build(
-            params,
-            &[nlh::Street::Flop, nlh::Street::Turn, nlh::Street::River],
-            Some(&ehs_path),
-        ))
-    } else {
-        None
-    };
-    let strength: &dyn l1::BucketSource = strength_table
-        .as_ref()
-        .map_or(&dummy as &dyn l1::BucketSource, |table| table);
-    let groups = if has_l1
-        && metadata.phase == TrunkCheckpointPhase::FinalPass
-        && settings.leaves.leaf_groups == "own"
-    {
-        let profile =
-            metadata
-                .pass1_profile_json
-                .as_deref()
-                .ok_or(CheckpointError::InvalidSnapshot(
-                    "checkpoint lacks first-pass profile",
-                ))?;
-        Some(
-            l1::LeafFlopGroups::own_from_profile(
-                &tree,
-                &model,
-                strength,
-                cards.leaf_flops.unwrap_or(l1::OWN_FLOP_GROUPS),
-                profile.as_bytes(),
-            )
-            .map_err(CheckpointError::FirstPassProfile)?,
-        )
-    } else {
-        None
-    };
-    let base = cards.source(strength);
-    let leaf_spec = l1::LeafCardSpec {
-        flops: groups
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(config.run.threads)
+        .build()?;
+    pool.install(|| {
+        let tables = ProductTables::load(
+            cache,
+            tree.seats,
+            settings.bunching,
+            Some(&metadata),
+            &mut |_| Ok(()),
+        )?;
+        let model = l0::Model::new(&game, &tables, evaluation_options(settings.bunching))?;
+        let params = Ehs2Params::STANDARD;
+        let has_l1 = tree
+            .nodes
             .iter()
-            .flatten()
-            .map(|(z, g)| (*z, g.as_ref()))
-            .collect(),
-        low_spr_levels: cards.low_spr_levels,
-    };
-    let source = l1::LeafCards::new(&tree, base, &leaf_spec)?;
-    let mut options = l1::Options {
-        state_phase: if metadata.phase == TrunkCheckpointPhase::FirstPass {
-            1
+            .filter_map(|n| n.terminal.as_ref()?.joint())
+            .any(|subtree| subtree.nodes.iter().any(|node| node.actor.is_some()));
+        let dummy = StrengthDimensions;
+        let strength_table = if has_l1 {
+            let ehs_path = crate::card_abstraction::cache_path(Some(cache), params)?
+                .context("missing cache path")?;
+            Some(Ehs2Abstraction::load_or_build(
+                params,
+                &[nlh::Street::Flop, nlh::Street::Turn, nlh::Street::River],
+                Some(&ehs_path),
+            ))
         } else {
-            2
-        },
-        ..Default::default()
-    };
-    options.trunk.iterations = if metadata.phase == TrunkCheckpointPhase::FirstPass {
-        settings.leaves.first_pass_iterations
-    } else {
-        settings.stop.max_iterations
-    };
-    options.trunk.eval_every = settings.stop.check_every;
-    options.trunk.target_nash_conv = if metadata.phase == TrunkCheckpointPhase::FirstPass {
-        None
-    } else {
-        target_nash_conv(&tree, settings.stop.target)
-    };
-    options.trunk.k4_samples = Some(crate::trunk::K4_SAMPLES as u64);
-    options.trunk.k4_min_samples = Some(crate::trunk::K4_MIN_SAMPLES as u64);
-    options.l1_boards = settings.leaves.boards;
-    options.l1_eval_boards = settings.leaves.eval_boards;
-    options.max_seconds = config
-        .run
-        .max_time_seconds
-        .map(|v| (v - metadata.elapsed_secs).max(0.0));
-    let mut state = l1::read_state(&tree, &model, &source, options, &mut file)?;
-    state.restore_flop_tables(&tree)?;
-    options.l1_eval_boards = eval_boards;
-    f(&tree, &model, &source, options, state, &prepared)
+            None
+        };
+        let strength: &dyn l1::BucketSource = strength_table
+            .as_ref()
+            .map_or(&dummy as &dyn l1::BucketSource, |table| table);
+        let groups =
+            if has_l1
+                && metadata.phase == TrunkCheckpointPhase::FinalPass
+                && settings.leaves.leaf_groups == "own"
+            {
+                let profile = metadata.pass1_profile_json.as_deref().ok_or(
+                    CheckpointError::InvalidSnapshot("checkpoint lacks first-pass profile"),
+                )?;
+                Some(
+                    l1::LeafFlopGroups::own_from_profile(
+                        &tree,
+                        &model,
+                        strength,
+                        cards.leaf_flops.unwrap_or(l1::OWN_FLOP_GROUPS),
+                        profile.as_bytes(),
+                    )
+                    .map_err(CheckpointError::FirstPassProfile)?,
+                )
+            } else {
+                None
+            };
+        let base = cards.source(strength);
+        let leaf_spec = l1::LeafCardSpec {
+            flops: groups
+                .iter()
+                .flatten()
+                .map(|(z, g)| (*z, g.as_ref()))
+                .collect(),
+            low_spr_levels: cards.low_spr_levels,
+        };
+        let source = l1::LeafCards::new(&tree, base, &leaf_spec)?;
+        let mut options = l1::Options {
+            state_phase: if metadata.phase == TrunkCheckpointPhase::FirstPass {
+                1
+            } else {
+                2
+            },
+            ..Default::default()
+        };
+        options.trunk.iterations = if metadata.phase == TrunkCheckpointPhase::FirstPass {
+            settings.leaves.first_pass_iterations
+        } else {
+            settings.stop.max_iterations
+        };
+        options.trunk.eval_every = settings.stop.check_every;
+        options.trunk.target_nash_conv = if metadata.phase == TrunkCheckpointPhase::FirstPass {
+            None
+        } else {
+            target_nash_conv(&tree, settings.stop.target)
+        };
+        options.trunk.k4_samples = Some(crate::trunk::K4_SAMPLES as u64);
+        options.trunk.k4_min_samples = Some(crate::trunk::K4_MIN_SAMPLES as u64);
+        options.l1_boards = settings.leaves.boards;
+        options.l1_eval_boards = settings.leaves.eval_boards;
+        options.max_seconds = config
+            .run
+            .max_time_seconds
+            .map(|v| (v - metadata.elapsed_secs).max(0.0));
+        let mut state = l1::read_state(&tree, &model, &source, options, &mut file)?;
+        state.restore_flop_tables(&tree)?;
+        options.l1_eval_boards = eval_boards;
+        f(&tree, &model, &source, options, state, &prepared)
+    })
 }
 
 /// Inputs whose lifetimes span both phases. `options.trunk.iterations` is the
@@ -983,9 +995,7 @@ fn target_nash_conv(tree: &l0::Tree, target: Option<f64>) -> Option<f64> {
     target.map(|v| (tree.seats as f64 * v).min(f64::MAX))
 }
 
-fn result_status(result: &TrunkRunResult, options: l1::Options<'_>) -> &'static str {
-    use spot::stop::StopReason;
-
+fn result_status(result: &TrunkRunResult, options: l1::Options<'_>) -> StopReason {
     StopReason::pick(
         result.solution.reached_target,
         result.phase == TrunkCheckpointPhase::FinalPass
@@ -996,7 +1006,6 @@ fn result_status(result: &TrunkRunResult, options: l1::Options<'_>) -> &'static 
             .is_some_and(|s| result.elapsed_secs >= s),
     )
     .unwrap_or(StopReason::MaxIterations)
-    .as_str()
 }
 
 /// A separate error lets the product map admission failure to exit code 75.
@@ -1395,7 +1404,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
-            assert_eq!(result_status(&baseline, options), "cancelled");
+            assert_eq!(result_status(&baseline, options), StopReason::Cancelled);
             assert_eq!(baseline.solution.iterations, 1);
             assert_eq!(baseline.solution.checkpoints.last().unwrap().iteration, 1);
             assert!(baseline.solution.action_values.is_some());
@@ -1419,9 +1428,9 @@ mod tests {
             assert_eq!(
                 result_status(&result, options),
                 if seats == 3 {
-                    "target-reached"
+                    StopReason::TargetReached
                 } else {
-                    "cancelled"
+                    StopReason::Cancelled
                 }
             );
         }
@@ -1877,7 +1886,7 @@ refresh_until = 2
         };
         let first = run(request(options), &mut |_| Ok(())).unwrap();
         assert_eq!(first.phase, TrunkCheckpointPhase::FirstPass);
-        assert_eq!(result_status(&first, options), "time-limit");
+        assert_eq!(result_status(&first, options), StopReason::TimeLimit);
         assert!(checkpoint.is_file());
         // A checkpoint solved with other tables, for example a chip EV one from
         // before solver.bunching, is refused rather than resumed.
@@ -1895,7 +1904,7 @@ refresh_until = 2
         crossed_during_final_eval.max_seconds = Some(f64::MIN_POSITIVE);
         assert_eq!(
             result_status(&final_run, crossed_during_final_eval),
-            "max-iterations"
+            StopReason::MaxIterations
         );
         assert!(profile.is_file());
         // The first pass has consumed the whole cumulative budget. Even
@@ -1916,7 +1925,7 @@ refresh_until = 2
         )
         .unwrap();
         assert_eq!(exhausted.solution.iterations, 0);
-        assert_eq!(result_status(&exhausted, limited), "time-limit");
+        assert_eq!(result_status(&exhausted, limited), StopReason::TimeLimit);
         std::fs::remove_file(&profile).unwrap();
         let resumed = resume(request(options), &checkpoint, &mut |_| Ok(())).unwrap();
         assert_eq!(resumed.phase, TrunkCheckpointPhase::FinalPass);

@@ -53,8 +53,8 @@ function render(node: PreflopNode, selected: string, seat = "BTN", actionEv = tr
 
 describe("Preflop exports", () => {
   it("distinguishes unvisited classes and unknown frequencies from actual zeros", async () => {
-    const urls = serve({ ...exportsByView, tree: [tree] });
-    const node = await loadPreflopNode("test", "", true);
+    const urls = serve({ decision: { ...exportsByView, tree: [tree] } });
+    const node = await loadPreflopNode("test", "");
     expect(node.frequencies.get("fold")).toBe(0);
     expect(node.frequencies.get("raise to 2")).toBeNull();
     expect(render(node, "AA")).toContain("0.0%");
@@ -69,26 +69,26 @@ describe("Preflop exports", () => {
     expect(other).toContain("25.0%");
     expect(other).not.toContain("EV 2.5");
     expect(other).not.toContain("raise to 2");
-    for (const url of urls) {
-      expect(url.searchParams.get("node")).toBe("root");
-      expect(url.searchParams.has("resolve")).toBe(false);
-      expect(url.searchParams.has("restOfStreet")).toBe(false);
-    }
+    expect(urls.map((url) => `${url.pathname}${url.search}`))
+      .toEqual(["/v1/runs/test/solution/decision?node=root"]);
   });
 
   it("rejects old combo exports instead of showing all-unknown strategies", async () => {
-    serve({ ...exportsByView, tree: [tree], strategy: [{ combo: "AA", actor: "BTN", probabilities: [0, 1] }] });
-    await expect(loadPreflopNode("test", "", true)).rejects.toThrow("lacks hand classes");
+    serve({ decision: { ...exportsByView, tree: [tree], strategy: [{ combo: "AA", actor: "BTN", probabilities: [0, 1] }] } });
+    await expect(loadPreflopNode("test", "")).rejects.toThrow("lacks hand classes");
   });
 
   it("uses range without action EV, including at unstored and terminal nodes", async () => {
     for (const kind of ["action", "terminal"]) {
-      const urls = serve({ tree: [{ ...tree, history: "f", kind, stored: false, actor: kind === "action" ? "BB" : null }],
-        range: exportsByView.range, ...(kind === "action" ? { actions: [] } : {}) });
-      const node = await loadPreflopNode("test", "f", false);
+      const urls = serve({ decision: {
+        tree: [{ ...tree, history: "f", kind, stored: false, actor: kind === "action" ? "BB" : null }],
+        range: exportsByView.range, actions: [], strategy: [], ev: [],
+      } });
+      const node = await loadPreflopNode("test", "f");
       expect(render(node, "AA", "BB", false)).toContain("25.0%");
       expect(render(node, "AA", "BB", false)).not.toContain("Class EV");
-      expect(urls.every((url) => url.searchParams.get("node") === "f")).toBe(true);
+      expect(urls.map((url) => `${url.pathname}${url.search}`))
+        .toEqual(["/v1/runs/test/solution/decision?node=f"]);
     }
   });
 });

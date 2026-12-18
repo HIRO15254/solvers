@@ -293,7 +293,7 @@ impl Solution {
     fn mwsol(file: File) -> Result<Self> {
         let mut reader = crate::mwsol::MwSolReader::from_file(file)?;
         let prepared = crate::views::prepare_solution(reader.metadata())?;
-        let blocks = crate::views::all_rows(&mut reader)?;
+        let blocks = reader.read_all_strategies()?;
         let metadata = reader.into_metadata();
         let positions = prepared
             .document

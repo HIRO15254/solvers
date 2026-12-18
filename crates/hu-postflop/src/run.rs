@@ -359,11 +359,12 @@ pub fn build_profiled(
     Ok((game, index, profile))
 }
 
+type FrozenBase = (crate::artifact::LoadedSol, crate::base_map::BaseMap);
 type ProfiledWithBase = (
     CompiledGame<crate::PostflopEvaluator>,
     GameIndex,
     Option<crate::profile::ResolvedProfile>,
-    Option<(crate::artifact::LoadedSol, crate::base_map::BaseMap)>,
+    Option<FrozenBase>,
 );
 
 fn build_profiled_with_base(p: &Prepared) -> Result<ProfiledWithBase> {
@@ -646,6 +647,25 @@ fn line_requested(p: &Prepared) -> bool {
         .is_some_and(|freeze| freeze.line)
 }
 
+struct CompactRun {
+    subtree: crate::subtree::SubtreeSolve,
+    errors: Arc<Mutex<Option<anyhow::Error>>>,
+    base: Arc<FrozenBase>,
+}
+
+enum RunScope {
+    WholeTree(Option<&'static str>),
+    Compact(CompactRun),
+}
+
+fn configure_solver<S: Storage>(p: &Prepared, solver: &mut Solver<crate::PostflopEvaluator, S>) {
+    solver.set_cfr_precision(p.settings.solver.cfr_precision);
+    solver.set_par(ParConfig {
+        chance_depth: p.settings.solver.parallel.chance_depth,
+        min_children: p.settings.solver.parallel.min_children,
+    });
+}
+
 fn drive<S: Storage>(
     request: RunRequest<'_>,
     observer: &mut Observer<'_>,
@@ -692,7 +712,13 @@ fn drive<S: Storage>(
         )
         .into());
     }
-    let stop = &p.settings.solver.stop;
+    let max_iterations = Some(p.settings.solver.stop.max_iterations);
+    let new_schedule = || schedule(&p.settings.solver.algorithm);
+    let whole_solver = |game| {
+        let mut solver = Solver::<_, S>::new(game, new_schedule(), max_iterations);
+        configure_solver(p, &mut solver);
+        solver
+    };
     let saved_lambdas = request
         .state
         .as_ref()
@@ -721,8 +747,8 @@ fn drive<S: Storage>(
         let provider_errors = errors.clone();
         let mut solver = Solver::<_, hu_engine::CompactStorage<S>>::new_subtrees(
             game,
-            schedule(&p.settings.solver.algorithm),
-            Some(stop.max_iterations),
+            new_schedule(),
+            max_iterations,
             roots,
         );
         solver.set_external_strategy_provider(Arc::new(move |sref, out| {
@@ -738,29 +764,14 @@ fn drive<S: Storage>(
             provider_errors.lock().unwrap().get_or_insert(error);
             out.fill(0.0);
         }));
-        solver.set_cfr_precision(p.settings.solver.cfr_precision);
-        solver.set_par(ParConfig {
-            chance_depth: p.settings.solver.parallel.chance_depth,
-            min_children: p.settings.solver.parallel.min_children,
-        });
+        configure_solver(p, &mut solver);
         let controller = install_profile(&mut solver, resolved, saved_lambdas)?;
-        let subtree = crate::subtree::prepare_compact(
-            &solver,
-            &index,
-            controller.summary.as_ref().unwrap(),
-            &lines,
-            p.target,
-        );
+        let subtree = crate::subtree::prepare_compact(&solver, &index, roots, &lines, p.target);
         check_base_error(&errors)?;
         let subtree = subtree?;
         base.0.store.unpin_strategies();
         trim_builder_heap();
         if let Some(subtree) = subtree {
-            let scope = crate::subtree::SolveScope {
-                scope: "subtree",
-                subtree_roots: roots.len(),
-                fallback_reason: None,
-            };
             return drive_ready(
                 request,
                 observer,
@@ -768,33 +779,20 @@ fn drive<S: Storage>(
                 solver,
                 index,
                 controller,
-                Some(subtree),
-                Some(scope),
-                Some(errors),
-                Some(base),
+                RunScope::Compact(CompactRun {
+                    subtree,
+                    errors,
+                    base,
+                }),
             );
         }
         check_fallback_memory(p, "outside-residual")?;
         let (game, profile) = solver.into_game_and_profile();
         drop(base);
-        let mut solver = Solver::<_, S>::new(
-            game,
-            schedule(&p.settings.solver.algorithm),
-            Some(stop.max_iterations),
-        );
-        solver.set_cfr_precision(p.settings.solver.cfr_precision);
-        solver.set_par(ParConfig {
-            chance_depth: p.settings.solver.parallel.chance_depth,
-            min_children: p.settings.solver.parallel.min_children,
-        });
+        let mut solver = whole_solver(game);
         if let Some(profile) = profile {
             solver.set_profile(profile)?;
         }
-        let scope = crate::subtree::SolveScope {
-            scope: "whole-tree",
-            subtree_roots: 0,
-            fallback_reason: Some("outside-residual"),
-        };
         return drive_ready(
             request,
             observer,
@@ -802,31 +800,15 @@ fn drive<S: Storage>(
             solver,
             index,
             controller,
-            None,
-            Some(scope),
-            None,
-            None,
+            RunScope::WholeTree(Some("outside-residual")),
         );
     }
-    if let Some(Err(reason)) = selected.as_ref() {
+    let fallback_reason = selected.and_then(Result::err);
+    if let Some(reason) = fallback_reason {
         check_fallback_memory(p, reason)?;
     }
-    let mut solver = Solver::<_, S>::new(
-        game,
-        schedule(&p.settings.solver.algorithm),
-        Some(stop.max_iterations),
-    );
-    solver.set_cfr_precision(p.settings.solver.cfr_precision);
-    solver.set_par(ParConfig {
-        chance_depth: p.settings.solver.parallel.chance_depth,
-        min_children: p.settings.solver.parallel.min_children,
-    });
+    let mut solver = whole_solver(game);
     let controller = install_profile(&mut solver, resolved, saved_lambdas)?;
-    let scope = selected.map(|result| crate::subtree::SolveScope {
-        scope: "whole-tree",
-        subtree_roots: 0,
-        fallback_reason: result.err(),
-    });
     drop(base);
     drive_ready(
         request,
@@ -835,10 +817,7 @@ fn drive<S: Storage>(
         solver,
         index,
         controller,
-        None,
-        scope,
-        None,
-        None,
+        RunScope::WholeTree(fallback_reason),
     )
 }
 
@@ -857,7 +836,6 @@ fn check_base_error(errors: &Mutex<Option<anyhow::Error>>) -> Result<()> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn drive_ready<S: Storage>(
     request: RunRequest<'_>,
     observer: &mut Observer<'_>,
@@ -865,10 +843,7 @@ fn drive_ready<S: Storage>(
     mut solver: Solver<crate::PostflopEvaluator, S>,
     index: GameIndex,
     mut controller: FrequencyController,
-    subtree: Option<crate::subtree::SubtreeSolve>,
-    solve_scope: Option<crate::subtree::SolveScope>,
-    base_errors: Option<Arc<Mutex<Option<anyhow::Error>>>>,
-    base_cache: Option<Arc<(crate::artifact::LoadedSol, crate::base_map::BaseMap)>>,
+    scope: RunScope,
 ) -> Result<RunSummary> {
     let RunRequest {
         prepared: p,
@@ -880,14 +855,30 @@ fn drive_ready<S: Storage>(
         cancel,
     } = request;
     let stop = &p.settings.solver.stop;
-    let mode = if subtree.is_some() {
-        crate::checkpoint::CheckpointMode::Subtree
-    } else {
-        crate::checkpoint::CheckpointMode::WholeTree
+    use crate::{checkpoint::CheckpointMode, subtree::SolveScope};
+    let (mode, compact, solve_scope) = match scope {
+        RunScope::Compact(compact) => {
+            let scope = SolveScope {
+                scope: "subtree",
+                subtree_roots: compact.subtree.root_count(),
+                fallback_reason: None,
+            };
+            (CheckpointMode::Subtree, Some(compact), Some(scope))
+        }
+        RunScope::WholeTree(fallback_reason) => (
+            CheckpointMode::WholeTree,
+            None,
+            fallback_reason.map(|reason| SolveScope {
+                scope: "whole-tree",
+                subtree_roots: 0,
+                fallback_reason: Some(reason),
+            }),
+        ),
     };
+    let subtree = compact.as_ref().map(|run| &run.subtree);
     // NL8: a line solve stops on its lines. `%pot` is then relative to the pot
     // at each line node; the other units do not depend on the line's pot.
-    let line_solve = subtree.as_ref().is_some_and(|s| s.has_lines());
+    let line_solve = subtree.is_some_and(crate::subtree::SubtreeSolve::has_lines);
     let line_target = p.target.map(|target| {
         (
             target,
@@ -942,6 +933,27 @@ fn drive_ready<S: Storage>(
             .restore_stream(iteration, |storage| state.read_storage(storage))
             .context("restoring checkpoint state")?;
     }
+    let checkpoint_hash = compatibility_hash(&p.effective)?;
+    let save = |solver: &Solver<crate::PostflopEvaluator, S>,
+                elapsed: f64,
+                observer: &mut Observer<'_>,
+                lambdas: &[f64]|
+     -> Result<()> {
+        crate::checkpoint::write_storage_with_mode(
+            checkpoint,
+            checkpoint_hash,
+            solver.iteration(),
+            solver.storage(),
+            &p.effective,
+            elapsed,
+            rayon::current_num_threads(),
+            mode,
+            (!lambdas.is_empty()).then_some(lambdas),
+        )?;
+        observer(Observation::Checkpoint {
+            iterations: solver.iteration(),
+        })
+    };
     observer(Observation::ProgressOpened)?;
     let start = Instant::now();
     let mut last_checkpoint = Instant::now();
@@ -957,9 +969,8 @@ fn drive_ready<S: Storage>(
         let value = match history.last() {
             Some(&(iteration, value)) if iteration == solver.iteration() => value,
             _ => {
-                let (ev, expl) = subtree
-                    .as_ref()
-                    .map_or_else(|| solver.evaluate(), |subtree| subtree.evaluate(&solver));
+                let (ev, expl) =
+                    subtree.map_or_else(|| solver.evaluate(), |subtree| subtree.evaluate(&solver));
                 evaluated = Some((ev, expl));
                 (expl[Player::P0] + expl[Player::P1]) / 2.0
             }
@@ -993,7 +1004,7 @@ fn drive_ready<S: Storage>(
             break;
         }
         let steps = batch_step(stop.check_every, next_check - solver.iteration());
-        if let Some(subtree) = &subtree {
+        if let Some(subtree) = subtree {
             subtree.step(&mut solver, steps);
         } else {
             solver.run(steps);
@@ -1004,15 +1015,15 @@ fn drive_ready<S: Storage>(
         let mut target_reached = false;
         if solver.iteration() == next_check {
             controller.update(&mut solver)?;
-            let (ev, expl, lines) = match &subtree {
+            let (ev, expl, lines) = match subtree {
                 Some(subtree) => subtree.evaluate_lines(&solver, line_target),
                 None => {
                     let (ev, expl) = solver.evaluate();
                     (ev, expl, Vec::new())
                 }
             };
-            if let Some(errors) = &base_errors {
-                check_base_error(errors)?;
+            if let Some(run) = &compact {
+                check_base_error(&run.errors)?;
             }
             evaluated = Some((ev, expl));
             let nash_conv = expl[Player::P0] + expl[Player::P1];
@@ -1029,8 +1040,8 @@ fn drive_ready<S: Storage>(
                     frequencies: controller.metrics(&solver, false),
                 })?;
             }
-            if let Some(errors) = &base_errors {
-                check_base_error(errors)?;
+            if let Some(run) = &compact {
+                check_base_error(&run.errors)?;
             }
             if line_solve {
                 // The schedule sees the worst line, scaled so that the
@@ -1063,15 +1074,7 @@ fn drive_ready<S: Storage>(
         }
         let elapsed_secs = (elapsed_before + start.elapsed()).as_secs_f64();
         if last_checkpoint.elapsed() >= interval {
-            match save(
-                &solver,
-                p,
-                checkpoint,
-                elapsed_secs,
-                observer,
-                &controller.lambdas,
-                mode,
-            ) {
+            match save(&solver, elapsed_secs, observer, &controller.lambdas) {
                 Ok(()) => saved_iteration = Some(solver.iteration()),
                 Err(error)
                     if error
@@ -1108,8 +1111,8 @@ fn drive_ready<S: Storage>(
     observer(Observation::Stop {
         reason: reason.as_str(),
     })?;
-    if let Some(base) = &base_cache {
-        base.0.store.pin_strategies()?;
+    if let Some(run) = &compact {
+        run.base.0.store.pin_strategies()?;
     }
     let offset = p.payoff.ev_offset();
     let (ev, expl) = if subtree.is_some() {
@@ -1124,11 +1127,11 @@ fn drive_ready<S: Storage>(
     };
     let mut summary = summary_from_evaluation(&solver, elapsed, subgame_ev(ev, offset), expl);
     summary.profile = controller.report(&solver, p);
-    if let Some(errors) = &base_errors {
-        check_base_error(errors)?;
+    if let Some(run) = &compact {
+        check_base_error(&run.errors)?;
     }
     summary.solve_scope = solve_scope;
-    if let Some(subtree) = subtree.as_ref().filter(|s| s.has_lines()) {
+    if let Some(subtree) = subtree.filter(|s| s.has_lines()) {
         summary.lines =
             evaluated_lines.unwrap_or_else(|| subtree.evaluate_lines(&solver, line_target).2);
     }
@@ -1171,12 +1174,9 @@ fn drive_ready<S: Storage>(
             || {
                 save(
                     &solver,
-                    p,
-                    checkpoint,
                     elapsed.as_secs_f64(),
                     observer,
                     &controller.lambdas,
-                    mode,
                 )
             },
             || {
@@ -1199,12 +1199,9 @@ fn drive_ready<S: Storage>(
         let checkpoint_result = if final_checkpoint {
             save(
                 &solver,
-                p,
-                checkpoint,
                 elapsed.as_secs_f64(),
                 observer,
                 &controller.lambdas,
-                mode,
             )
         } else {
             Ok(())
@@ -1221,8 +1218,8 @@ fn drive_ready<S: Storage>(
         )?;
         checkpoint_result.context("final checkpoint save failed; solution was written")?;
     }
-    if let Some(errors) = &base_errors {
-        check_base_error(errors)?;
+    if let Some(run) = &compact {
+        check_base_error(&run.errors)?;
     }
     Ok(summary)
 }
@@ -1237,55 +1234,6 @@ fn parallel_finalize(
         && estimate
             .parallel_save_bytes(backend)
             .is_some_and(|peak| peak <= limit)
-}
-
-fn save<S: Storage>(
-    solver: &Solver<crate::PostflopEvaluator, S>,
-    p: &Prepared,
-    checkpoint: &Path,
-    elapsed: f64,
-    observer: &mut Observer<'_>,
-    lambdas: &[f64],
-    mode: crate::checkpoint::CheckpointMode,
-) -> Result<()> {
-    if mode == crate::checkpoint::CheckpointMode::Subtree {
-        crate::checkpoint::write_storage_with_mode(
-            checkpoint,
-            compatibility_hash(&p.effective)?,
-            solver.iteration(),
-            solver.storage(),
-            &p.effective,
-            elapsed,
-            rayon::current_num_threads(),
-            mode,
-            (!lambdas.is_empty()).then_some(lambdas),
-        )?;
-    } else if lambdas.is_empty() {
-        crate::checkpoint::write_storage_with_config(
-            checkpoint,
-            compatibility_hash(&p.effective)?,
-            solver.iteration(),
-            solver.storage(),
-            &p.effective,
-            elapsed,
-            rayon::current_num_threads(),
-        )?;
-    } else {
-        crate::checkpoint::write_storage_with_frequency(
-            checkpoint,
-            compatibility_hash(&p.effective)?,
-            solver.iteration(),
-            solver.storage(),
-            &p.effective,
-            elapsed,
-            rayon::current_num_threads(),
-            lambdas,
-        )?;
-    }
-    observer(Observation::Checkpoint {
-        iterations: solver.iteration(),
-    })?;
-    Ok(())
 }
 
 pub(crate) fn with_threads<T: Send>(

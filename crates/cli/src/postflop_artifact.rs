@@ -134,8 +134,8 @@ fn to_json<T: Serialize>(value: &T) -> Result<String> {
     Ok(serde_json::to_string_pretty(value)? + "\n")
 }
 /// Shared fixed-precision formatting for weights, frequencies and values.
-pub(crate) fn csv_six<T: std::fmt::Display>(value: T) -> String {
-    format!("{value:.6}")
+pub(crate) fn csv_six<T: std::fmt::Display>(value: T) -> impl std::fmt::Display {
+    std::fmt::from_fn(move |f| write!(f, "{value:.6}"))
 }
 
 fn summary_csv(summary: &Summary) -> String {
@@ -206,7 +206,11 @@ fn action_csv(rows: &[ActionRow]) -> String {
 fn strategy_csv(rows: &[StrategyRow]) -> String {
     let mut out = String::from("history,actor,combo,weight,probabilities\n");
     for row in rows {
-        let probs: Vec<String> = row.probabilities.iter().map(csv_six).collect();
+        let probs: Vec<_> = row
+            .probabilities
+            .iter()
+            .map(|p| csv_six(p).to_string())
+            .collect();
         out.push_str(&format!(
             "{},{},{},{},{}\n",
             row.history,

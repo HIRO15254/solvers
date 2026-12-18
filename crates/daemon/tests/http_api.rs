@@ -1377,7 +1377,7 @@ fn multiway_node_selectors_are_forwarded_and_p1_only_options_rejected() {
         "tree?node=root&resolve=rivers",
         "tree?resolve=rivers",
         "tree?restOfStreet=true",
-        "decision",
+        "decision?resolve=rivers",
     ] {
         let (status, error) = daemon.get(&format!("/v1/runs/{run_id}/solution/{path}"));
         assert_eq!(status, 400, "{path}: {error}");
@@ -1783,10 +1783,21 @@ threads = 1
     assert_eq!(finished["state"], "completed", "{finished}");
     assert!(daemon.runs.join(run_id).join("solution.mwsol").is_file());
     assert!(finished["lastProgress"]["nash_conv"].is_number());
-    for view in ["summary", "tree?node=root"] {
-        let (status, result) = daemon.get(&format!("/v1/runs/{run_id}/solution/{view}"));
+    let base = format!("/v1/runs/{run_id}/solution");
+    let (status, decision) = daemon.get(&format!("{base}/decision?node=root"));
+    assert_eq!(status, 200, "{decision}");
+    for view in ["tree", "actions", "strategy", "ev", "range"] {
+        let (status, result) = daemon.get(&format!("{base}/{view}?node=root"));
         assert_eq!(status, 200, "{view}: {result}");
+        assert_eq!(decision[view], result);
     }
+    for query in ["format=csv", "resolve=rivers", "restOfStreet=true"] {
+        let (status, result) = daemon.get(&format!("{base}/decision?{query}"));
+        assert_eq!(status, 400, "{query}: {result}");
+        assert_eq!(result["code"], "invalid-request");
+    }
+    let (status, result) = daemon.get(&format!("{base}/summary"));
+    assert_eq!(status, 200, "{result}");
     let (status, result) = daemon.get(&format!("/v1/runs/{run_id}/inspect/summary"));
     assert_eq!(status, 200, "{result}");
 }

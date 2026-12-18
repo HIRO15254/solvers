@@ -1,10 +1,11 @@
 //! The v1 dialect over the shared NLH vocabulary and strict size grammar.
 pub use nlh::script::TreeVar;
 use nlh::script::{ActionKind, Dialect};
-use nlh::{ParseSizeError, SizeSpec, SizeUnit, Street};
+use nlh::{ParseSizeError, SizeSpec, Street};
 
 pub static NLH_V1: Dialect<TreeVar> = Dialect {
     vars: TreeVar::ALL,
+    all_vars: TreeVar::ALL,
     streets: &[
         ("preflop", Street::Preflop),
         ("flop", Street::Flop),
@@ -18,7 +19,6 @@ pub static NLH_V1: Dialect<TreeVar> = Dialect {
         ActionKind::Bet,
         ActionKind::Raise,
     ],
-    unit: SizeUnit::Bb,
     size_parser: Some(parse_size_literal),
 };
 
@@ -62,7 +62,7 @@ pub fn parse_size_literal(text: &str) -> Result<SizeSpec, ParseSizeError> {
     if suffix == "%" && number.parse::<f64>().unwrap_or(0.0) < 1.0 {
         return Err(ParseSizeError("pot percentages must be at least 1".into()));
     }
-    SizeSpec::parse(text, SizeUnit::Bb)
+    SizeSpec::parse(text)
 }
 
 pub(crate) fn parse_compiled_size_literal(text: &str) -> Result<SizeSpec, ParseSizeError> {

@@ -1,8 +1,13 @@
 //! CLI arguments and byte-stable rendering of product-owned artifact views.
 use crate::artifact_args::{ExportFormat, ExportView};
+use crate::postflop_artifact::csv_six;
 use anyhow::{Context, Result};
 use mw_preflop::views::InspectView;
 use mw_preflop::views::{self, InputError};
+use serde::Serialize;
+use serde_json::{Number, Value};
+use std::borrow::Cow;
+use std::io::{BufWriter, Write};
 use std::path::Path;
 
 pub fn inspect(
@@ -135,6 +140,104 @@ fn evaluate_checkpoint(path: &Path, eval_boards: Option<usize>, seed: Option<u64
     Ok(())
 }
 
+#[derive(Default, Serialize)]
+struct DecisionRows<'a> {
+    tree: Vec<TreeRow<'a>>,
+    actions: Vec<ActionRow<'a>>,
+    strategy: Vec<StrategyRow<'a>>,
+    ev: Vec<EvRow<'a>>,
+    range: Vec<RangeRow<'a>>,
+}
+
+// Field order matches the original JSON objects (alphabetical).
+#[derive(Serialize)]
+struct TreeRow<'a> {
+    actions: Vec<String>,
+    actor: Option<&'a str>,
+    child_kinds: Vec<&'static str>,
+    children: Vec<String>,
+    history: &'a str,
+    kind: &'static str,
+    pot: Option<f64>,
+    stored: bool,
+    street: &'static str,
+}
+
+#[derive(Serialize)]
+struct ActionRow<'a> {
+    action: String,
+    actor: &'a str,
+    frequency: Option<f64>,
+    history: &'a str,
+    street: &'static str,
+}
+
+#[derive(Serialize)]
+struct StrategyRow<'a> {
+    actor: &'a str,
+    class: &'a str,
+    history: &'a str,
+    #[serde(serialize_with = "widen_f32")]
+    probabilities: &'a [f32],
+    weight: Option<f64>,
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct RangeRow<'a> {
+    class: &'a str,
+    history: &'a str,
+    seat: &'a str,
+    weight: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct EvRow<'a> {
+    #[serde(serialize_with = "widen_f32")]
+    action_ev: &'a [f32],
+    class: &'a str,
+    ev: Option<f64>,
+    history: &'a str,
+    seat: &'a str,
+    weight: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct SummaryRow<'a> {
+    action_ev: bool,
+    approximate_profile: bool,
+    effective_stack: Option<f64>,
+    iterations: u64,
+    nodes: usize,
+    pot: Option<f64>,
+    schema_version: u16,
+    seats: Vec<SummarySeat<'a>>,
+    stored_nodes: usize,
+    trunk: SummaryTrunk,
+    utility_unit: &'static str,
+    visited_infosets: usize,
+    wall_secs: f64,
+}
+
+#[derive(Serialize)]
+struct SummarySeat<'a> {
+    gain: f64,
+    profile_ev: f64,
+    seat: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct SummaryTrunk {
+    evaluation: Option<Value>,
+    evaluation_boards: usize,
+    evaluation_seed: u64,
+    pass1_iterations: u64,
+}
+
+// The old JSON value builder promoted saved f32 values to f64 before printing.
+fn widen_f32<S: serde::Serializer>(values: &[f32], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(values.iter().copied().map(f64::from))
+}
+
 /// Render P2 class-level data using the same row-oriented surface as P1.
 pub fn export(
     path: &Path,
@@ -143,82 +246,137 @@ pub fn export(
     nodes: &[String],
     output: Option<&Path>,
 ) -> Result<()> {
+    if matches!(view, ExportView::Decision) && matches!(format, ExportFormat::Csv) {
+        return Err(spot::SpotError::new(
+            spot::Code::NLH003,
+            "export",
+            "export decision has no CSV form: --format must be json",
+        )
+        .into());
+    }
+    let summary = matches!(view, ExportView::Summary);
     let with_strategy = !matches!(view, ExportView::Tree | ExportView::Summary);
-    let selectors = if matches!(view, ExportView::Summary) {
-        &[][..]
-    } else {
-        nodes
-    };
+    let selectors = if summary { &[][..] } else { nodes };
     let data = views::export(path, selectors, with_strategy)?;
-    let metadata = data.reader.metadata();
-    let positions = data.prepared.document.spot.table.positions.as_slice();
-    let selected = data
+    if summary {
+        let row = summary_row(&data)?;
+        return write_output(output, |out| match format {
+            ExportFormat::Json => write_json(out, &row),
+            ExportFormat::Csv => write_csv(out, &[row]),
+        });
+    }
+
+    let histories: Vec<_> = data
         .selected
         .iter()
-        .map(|key| {
-            metadata
-                .state(*key)
-                .ok_or_else(|| InputError(anyhow::anyhow!("node is absent from the public tree")))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut rows = Vec::new();
-    let columns: &[&str] = match view {
-        ExportView::Tree => {
-            for state in selected {
-                let children: Vec<_> = (0..state.legal_actions.len())
-                    .filter_map(|i| metadata.child(state.history, state.actor?, i as u32))
-                    .collect();
-                let kind = if state.actor.is_some() {
+        .map(|&key| views::display_history(data.reader.metadata(), key))
+        .collect();
+    let classes = if matches!(view, ExportView::Tree | ExportView::Actions) {
+        Vec::new()
+    } else {
+        (0..13 * 13).map(mw_preflop::browse::class_label).collect()
+    };
+    let rows = node_rows(&data, &histories, &classes, view)?;
+    write_output(output, |out| match view {
+        ExportView::Decision => write_json(out, &rows),
+        ExportView::Tree => write_rows(out, format, &rows.tree),
+        ExportView::Actions => write_rows(out, format, &rows.actions),
+        ExportView::Strategy => write_rows(out, format, &rows.strategy),
+        ExportView::Range => write_rows(out, format, &rows.range),
+        ExportView::Ev => write_rows(out, format, &rows.ev),
+        ExportView::Summary | ExportView::Lock => unreachable!(),
+    })
+}
+
+fn node_rows<'a>(
+    data: &'a views::ExportData,
+    histories: &'a [String],
+    classes: &'a [String],
+    view: ExportView,
+) -> Result<DecisionRows<'a>> {
+    let metadata = data.reader.metadata();
+    let positions = data.prepared.document.spot.table.positions.as_slice();
+    let decision = matches!(view, ExportView::Decision);
+    let tree = decision || matches!(view, ExportView::Tree);
+    let actions = decision || matches!(view, ExportView::Actions);
+    let strategy = decision || matches!(view, ExportView::Strategy);
+    let range = decision || matches!(view, ExportView::Range);
+    let mut reach =
+        (!matches!(view, ExportView::Tree)).then(|| views::ReachCursor::new(&data.prepared));
+    let mut rows = DecisionRows::default();
+    for (&key, history) in data.selected.iter().zip(histories) {
+        let state = metadata
+            .state(key)
+            .ok_or_else(|| InputError(anyhow::anyhow!("node is absent from the public tree")))?;
+        let actor = state.actor.map(usize::from);
+        if tree {
+            let children: Vec<_> = (0..state.legal_actions.len())
+                .filter_map(|i| metadata.child(key, state.actor?, i as u32))
+                .collect();
+            rows.tree.push(TreeRow {
+                history,
+                kind: if actor.is_some() {
                     "action"
                 } else {
                     "terminal"
-                };
-                rows.push(serde_json::json!({
-                    "history": views::display_history(metadata, state.history),
-                    "kind": kind, "street": views::street_name(state.street),
-                    "actor": state.actor.map(|actor| &positions[actor as usize]),
-                    "pot": state.pot_chips as f64 / metadata.bb_chips as f64,
-                    "stored": data.reader.is_stored(state.history),
-                    "actions": state.legal_actions.iter().map(|action| views::display_action(action, metadata.bb_chips)).collect::<Vec<_>>(),
-                    "children": children.iter().map(|edge| views::display_history(metadata, edge.key)).collect::<Vec<_>>(),
-                    "child_kinds": children.iter().map(|edge| if metadata.state(edge.key).is_some_and(|child| child.actor.is_some()) { "action" } else { "terminal" }).collect::<Vec<_>>(),
-                }));
-            }
-            &[
-                "history",
-                "kind",
-                "street",
-                "actor",
-                "pot",
-                "stored",
-                "actions",
-                "children",
-                "child_kinds",
-            ]
-        }
-        ExportView::Actions | ExportView::Strategy => {
-            let mut reach = views::ReachCursor::new(&data.prepared);
-            for state in selected {
-                let history = views::display_history(metadata, state.history);
-                let actor = state.actor.ok_or_else(|| {
-                    InputError(anyhow::anyhow!("node {history:?} is not an action node"))
-                })?;
-                let ranges = reach.at(metadata, &data.strategies, state.history)?;
-                let blocks = views::class_rows(&data.strategies, state.history, actor);
-                let weights = &ranges[actor as usize];
-                if matches!(view, ExportView::Strategy) {
-                    for (bucket, block) in blocks.iter().enumerate() {
-                        if let Some(block) = block {
-                            rows.push(serde_json::json!({
-                                "history": history, "actor": positions[actor as usize],
-                                "class": mw_preflop::browse::class_label(bucket),
-                                "weight": views::combo_weight(bucket, weights[bucket]),
-                                "probabilities": block.probabilities,
-                            }));
+                },
+                street: views::street_name(state.street),
+                actor: actor.map(|actor| positions[actor].as_str()),
+                pot: Some(state.pot_chips as f64 / metadata.bb_chips as f64),
+                stored: data.reader.is_stored(key),
+                actions: state
+                    .legal_actions
+                    .iter()
+                    .map(|action| views::display_action(action, metadata.bb_chips))
+                    .collect(),
+                children: children
+                    .iter()
+                    .map(|edge| views::display_history(metadata, edge.key))
+                    .collect(),
+                child_kinds: children
+                    .iter()
+                    .map(|edge| {
+                        if metadata
+                            .state(edge.key)
+                            .is_some_and(|child| child.actor.is_some())
+                        {
+                            "action"
+                        } else {
+                            "terminal"
                         }
+                    })
+                    .collect(),
+            });
+        }
+        let Some(reach) = &mut reach else { continue };
+        if !decision && (actions || strategy) && actor.is_none() {
+            return Err(
+                InputError(anyhow::anyhow!("node {history:?} is not an action node")).into(),
+            );
+        }
+        let ranges = reach.at(metadata, &data.strategies, key)?;
+        let ev = matches!(view, ExportView::Ev)
+            || (decision && actor.is_some() && metadata.trunk.action_ev);
+        let blocks = state
+            .actor
+            .filter(|_| actions || strategy || ev)
+            .map(|actor| views::class_rows(&data.strategies, key, actor));
+        if let Some((actor, blocks)) = actor.zip(blocks.as_ref()) {
+            let weights = &ranges[actor];
+            if strategy {
+                for (bucket, block) in blocks.iter().enumerate() {
+                    if let Some(block) = block {
+                        rows.strategy.push(StrategyRow {
+                            history,
+                            actor: &positions[actor],
+                            class: &classes[bucket],
+                            weight: views::combo_weight(bucket, weights[bucket]),
+                            probabilities: &block.probabilities,
+                        });
                     }
-                    continue;
                 }
+            }
+            if actions {
                 let mut mass = 0.0;
                 let mut complete = true;
                 let mut totals = vec![0.0; state.legal_actions.len()];
@@ -236,174 +394,235 @@ pub fn export(
                     }
                 }
                 for (action, total) in state.legal_actions.iter().zip(totals) {
-                    rows.push(serde_json::json!({
-                        "history": history, "street": views::street_name(state.street),
-                        "actor": positions[actor as usize], "action": views::display_action(action, metadata.bb_chips),
-                        "frequency": (complete && mass > 0.0).then(|| total / mass),
-                    }));
+                    rows.actions.push(ActionRow {
+                        history,
+                        street: views::street_name(state.street),
+                        actor: &positions[actor],
+                        action: views::display_action(action, metadata.bb_chips),
+                        frequency: (complete && mass > 0.0).then(|| total / mass),
+                    });
                 }
             }
-            if matches!(view, ExportView::Actions) {
-                &["history", "street", "actor", "action", "frequency"]
-            } else {
-                &["history", "actor", "class", "weight", "probabilities"]
-            }
         }
-        ExportView::Range | ExportView::Ev => {
-            let mut reach = views::ReachCursor::new(&data.prepared);
-            let ev = matches!(view, ExportView::Ev);
-            for state in selected {
-                let history = views::display_history(metadata, state.history);
-                let ranges = reach.at(metadata, &data.strategies, state.history)?;
-                for (seat, range) in ranges.iter().enumerate() {
-                    let values = (ev && state.actor.map(usize::from) == Some(seat))
-                        .then(|| views::class_rows(&data.strategies, state.history, seat as u8));
-                    for (bucket, &weight) in range.iter().enumerate() {
-                        let mut row = serde_json::json!({
-                            "history": history, "seat": positions[seat], "class": mw_preflop::browse::class_label(bucket),
-                            "weight": views::combo_weight(bucket, weight),
+        if range || ev {
+            for (seat, weights) in ranges.iter().enumerate() {
+                let values = blocks.as_ref().filter(|_| actor == Some(seat));
+                for (bucket, &weight) in weights.iter().enumerate() {
+                    let row = RangeRow {
+                        history,
+                        seat: &positions[seat],
+                        class: &classes[bucket],
+                        weight: views::combo_weight(bucket, weight),
+                    };
+                    if range {
+                        rows.range.push(row);
+                    }
+                    if ev {
+                        let block = values.and_then(|rows| rows[bucket]);
+                        rows.ev.push(EvRow {
+                            action_ev: block.map_or(&[], |b| b.action_ev.as_slice()),
+                            ev: block.and_then(|b| b.ev()),
+                            class: row.class,
+                            history: row.history,
+                            seat: row.seat,
+                            weight: row.weight,
                         });
-                        if ev {
-                            let block = values.as_ref().and_then(|rows| rows[bucket]);
-                            row["ev"] = serde_json::json!(block.and_then(|b| b.ev()));
-                            row["action_ev"] = serde_json::json!(
-                                block.map_or(&[][..], |b| b.action_ev.as_slice())
-                            );
-                        }
-                        rows.push(row);
                     }
                 }
             }
-            if ev {
-                &["history", "seat", "class", "weight", "ev", "action_ev"]
-            } else {
-                &["history", "seat", "class", "weight"]
-            }
         }
-        ExportView::Summary => {
-            let trunk = &metadata.trunk;
-            let seats: Vec<_> = trunk
-                .evaluation
-                .iter()
-                .flat_map(|e| &e.seats)
-                .map(|seat| {
-                    serde_json::json!({
-                        "seat": positions.get(seat.seat),
-                        "profile_ev": seat.value,
-                        "gain": seat.gain,
-                    })
-                })
-                .collect();
-            let root = metadata.state([0; 16]);
-            let stored_nodes = data.reader.stored_nodes();
-            let evaluation = trunk
-                .evaluation
-                .as_ref()
-                .map(|evaluation| views::trunk_evaluation_json(evaluation, positions))
-                .transpose()?;
-            rows.push(serde_json::json!({
-                "utility_unit": mw_preflop::prepare::utility_unit(&data.prepared),
-                "schema_version": metadata.schema_version,
-                "iterations": trunk.iterations,
-                "wall_secs": trunk.wall_secs,
-                "pot": root.map(|state| state.pot_chips as f64 / metadata.bb_chips as f64),
-                "effective_stack": null,
-                "nodes": metadata.public_states.len(),
-                "stored_nodes": stored_nodes,
-                "approximate_profile": true,
-                "action_ev": trunk.action_ev,
-                "visited_infosets": data.reader.strategy_count(), "seats": seats,
-                "trunk": {
-                    "pass1_iterations": trunk.pass1_iterations,
-                    "evaluation": evaluation,
-                    "evaluation_boards": trunk.evaluation_boards,
-                    "evaluation_seed": trunk.evaluation_seed,
-                },
-            }));
-            &[
-                "pot",
-                "effective_stack",
-                "iterations",
-                "wall_secs",
-                "nodes",
-                "stored_nodes",
-                "schema_version",
-                "approximate_profile",
-                "visited_infosets",
-                "utility_unit",
-            ]
-        }
-        ExportView::Lock | ExportView::Decision => unreachable!(),
-    };
-    let rendered = match format {
-        ExportFormat::Json => {
-            if matches!(view, ExportView::Summary) {
-                serde_json::to_string_pretty(&rows[0])? + "\n"
-            } else {
-                serde_json::to_string_pretty(&rows)? + "\n"
-            }
-        }
-        ExportFormat::Csv => {
-            let mut result = columns.join(",") + "\n";
-            for row in &rows {
-                let fields: Vec<_> = columns
-                    .iter()
-                    .map(|column| csv_column(&row[*column], column))
-                    .collect();
-                result.push_str(&fields.join(","));
-                result.push('\n');
-            }
-            result
-        }
-    };
-    if let Some(output) = output {
-        std::fs::write(output, rendered)
-            .with_context(|| format!("writing {}", output.display()))?;
-        println!("wrote {}", output.display());
+    }
+    Ok(rows)
+}
+
+fn summary_row(data: &views::ExportData) -> Result<SummaryRow<'_>> {
+    let metadata = data.reader.metadata();
+    let positions = data.prepared.document.spot.table.positions.as_slice();
+    let trunk = &metadata.trunk;
+    let seats: Vec<_> = trunk
+        .evaluation
+        .iter()
+        .flat_map(|e| &e.seats)
+        .map(|seat| SummarySeat {
+            seat: positions.get(seat.seat).map(String::as_str),
+            profile_ev: seat.value,
+            gain: seat.gain,
+        })
+        .collect();
+    let root = metadata.state([0; 16]);
+    let stored_nodes = data.reader.stored_nodes();
+    let evaluation = trunk
+        .evaluation
+        .as_ref()
+        .map(|evaluation| views::trunk_evaluation_json(evaluation, positions))
+        .transpose()?;
+    Ok(SummaryRow {
+        utility_unit: mw_preflop::prepare::utility_unit(&data.prepared),
+        schema_version: metadata.schema_version,
+        iterations: trunk.iterations,
+        wall_secs: trunk.wall_secs,
+        pot: root.map(|state| state.pot_chips as f64 / metadata.bb_chips as f64),
+        effective_stack: None,
+        nodes: metadata.public_states.len(),
+        stored_nodes,
+        approximate_profile: true,
+        action_ev: trunk.action_ev,
+        visited_infosets: data.reader.strategy_count(),
+        seats,
+        trunk: SummaryTrunk {
+            pass1_iterations: trunk.pass1_iterations,
+            evaluation,
+            evaluation_boards: trunk.evaluation_boards,
+            evaluation_seed: trunk.evaluation_seed,
+        },
+    })
+}
+
+fn write_output(
+    output: Option<&Path>,
+    write: impl FnOnce(&mut dyn Write) -> Result<()>,
+) -> Result<()> {
+    if let Some(path) = output {
+        let write_file = || -> Result<()> {
+            let mut out = BufWriter::new(std::fs::File::create(path)?);
+            write(&mut out)?;
+            Ok(out.flush()?)
+        };
+        write_file().with_context(|| format!("writing {}", path.display()))?;
+        println!("wrote {}", path.display());
     } else {
-        print!("{rendered}");
+        let mut out = BufWriter::new(std::io::stdout().lock());
+        write(&mut out)?;
+        out.flush()?;
     }
     Ok(())
 }
 
-fn csv_column(value: &serde_json::Value, column: &str) -> String {
-    if matches!(
-        column,
-        "weight" | "frequency" | "probabilities" | "ev" | "action_ev"
-    ) {
-        if let Some(values) = value.as_array() {
-            return values
-                .iter()
-                .map(|v| csv_column(v, column))
-                .collect::<Vec<_>>()
-                .join("|");
-        }
-        if let Some(number) = value.as_f64() {
-            return crate::postflop_artifact::csv_six(number);
-        }
-    }
-    if column == "wall_secs"
-        && let Some(number) = value.as_f64()
-    {
-        return format!("{number:.3}");
-    }
-    csv_value(value)
+fn write_json(out: &mut dyn Write, data: &(impl Serialize + ?Sized)) -> Result<()> {
+    serde_json::to_writer_pretty(&mut *out, data)?;
+    Ok(writeln!(out)?)
 }
 
-fn csv_value(value: &serde_json::Value) -> String {
-    let text = match value {
-        serde_json::Value::Null => String::new(),
-        serde_json::Value::String(text) => text.clone(),
-        serde_json::Value::Array(values) => {
-            values.iter().map(csv_value).collect::<Vec<_>>().join("|")
-        }
-        _ => value.to_string(),
-    };
-    if text.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", text.replace('"', "\"\""))
-    } else {
-        text
+fn write_rows(
+    out: &mut dyn Write,
+    format: ExportFormat,
+    rows: &[impl CsvRow + Serialize],
+) -> Result<()> {
+    match format {
+        ExportFormat::Json => write_json(out, rows),
+        ExportFormat::Csv => write_csv(out, rows),
     }
+}
+
+trait CsvRow {
+    const HEADER: &'static str;
+    fn write_csv(&self, out: &mut dyn Write) -> std::io::Result<()>;
+}
+
+fn write_csv<T: CsvRow>(out: &mut dyn Write, rows: &[T]) -> Result<()> {
+    writeln!(out, "{}", T::HEADER)?;
+    for row in rows {
+        row.write_csv(out)?;
+    }
+    Ok(())
+}
+
+// One list of named fields determines both the CSV header and its writer.
+macro_rules! csv_row {
+    ($row:ident, $first:ident $(=> $first_fmt:expr)? $(, $field:ident $(=> $fmt:expr)?)* $(,)?) => {
+        impl CsvRow for $row<'_> {
+            const HEADER: &'static str = concat!(stringify!($first) $(, ",", stringify!($field))*);
+
+            fn write_csv(&self, out: &mut dyn Write) -> std::io::Result<()> {
+                let Self { $first, $($field,)* .. } = self;
+                writeln!(
+                    out,
+                    concat!("{}" $(, csv_row!(@next $field))*),
+                    csv_row!(@format $first $(=> $first_fmt)?)
+                    $(, csv_row!(@format $field $(=> $fmt)?))*
+                )
+            }
+        }
+    };
+    (@next $field:ident) => { ",{}" };
+    (@format $field:ident) => { $field };
+    (@format $field:ident => $fmt:expr) => { ($fmt)($field) };
+}
+
+csv_row!(SummaryRow,
+    pot => csv_number, effective_stack => csv_number, iterations, wall_secs => csv_seconds,
+    nodes, stored_nodes, schema_version, approximate_profile, visited_infosets, utility_unit,
+);
+csv_row!(TreeRow,
+    history => csv_text, kind, street, actor => csv_optional_text,
+    pot => csv_number, stored, actions => csv_words, children => csv_words, child_kinds => csv_words,
+);
+csv_row!(ActionRow,
+    history => csv_text, street, actor => csv_text, action => csv_text, frequency => csv_value,
+);
+csv_row!(StrategyRow,
+    history => csv_text, actor => csv_text, class, weight => csv_value, probabilities => csv_f32_list,
+);
+csv_row!(RangeRow, history => csv_text, seat => csv_text, class, weight => csv_value);
+csv_row!(EvRow,
+    history => csv_text, seat => csv_text, class, weight => csv_value, ev => csv_value, action_ev => csv_f32_list,
+);
+
+fn csv_text(text: &str) -> Cow<'_, str> {
+    if text.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", text.replace('"', "\"\"")).into()
+    } else {
+        text.into()
+    }
+}
+
+fn csv_optional_text<'a>(text: &Option<&'a str>) -> Cow<'a, str> {
+    csv_text(text.unwrap_or_default())
+}
+
+fn csv_words(words: &[impl AsRef<str>]) -> String {
+    let joined = words
+        .iter()
+        .map(|word| csv_text(word.as_ref()))
+        .collect::<Vec<_>>()
+        .join("|");
+    csv_text(&joined).into_owned()
+}
+
+fn csv_number(value: &Option<f64>) -> impl std::fmt::Display + use<> {
+    let value = *value;
+    std::fmt::from_fn(move |f| match value.and_then(Number::from_f64) {
+        Some(n) => write!(f, "{n}"),
+        None => Ok(()),
+    })
+}
+
+fn csv_seconds(seconds: &f64) -> impl std::fmt::Display + '_ {
+    std::fmt::from_fn(move |f| {
+        if seconds.is_finite() {
+            write!(f, "{seconds:.3}")?;
+        }
+        Ok(())
+    })
+}
+
+fn csv_value(value: &Option<f64>) -> impl std::fmt::Display + '_ {
+    std::fmt::from_fn(move |f| match value {
+        Some(n) => write!(f, "{}", csv_six(n)),
+        None => Ok(()),
+    })
+}
+
+fn csv_f32_list(values: &[f32]) -> impl std::fmt::Display + '_ {
+    std::fmt::from_fn(move |f| {
+        for (index, &value) in values.iter().enumerate() {
+            if index != 0 {
+                f.write_str("|")?;
+            }
+            write!(f, "{}", csv_six(f64::from(value)))?;
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]

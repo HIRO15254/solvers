@@ -16,7 +16,7 @@ use super::ScriptError;
 #[cfg(test)]
 use super::TreeVar;
 use super::token::{Token, TokenKind, expect_punct, is_punct, is_word, line_at, tokenize};
-use crate::{SizeUnit, Street};
+use crate::Street;
 
 /// The type a variable reads as, used to type-check conditions at parse
 /// time.
@@ -27,10 +27,9 @@ pub enum VarKind {
     Text,
 }
 
-/// One family's vocabulary of named condition variables. A dialect's
-/// [`Dialect::vars`] lists the concrete `V` values a script may name; a name
-/// outside that list is an unknown identifier rather than a silently-false
-/// condition (see `is_reserved` and the parser's identifier lookup).
+/// One family's vocabulary of named condition variables. A condition may read
+/// the variables in [`Dialect::vars`], but every name in [`Dialect::all_vars`]
+/// is reserved, even when its variable is not readable.
 ///
 /// `'static` and `Copy` because a [`Condition<V>`] stores `V` by value at
 /// every leaf and is expected to be cheap to clone and to live as long as
@@ -74,10 +73,12 @@ impl ActionKind {
 /// A vocabulary of variables, actions, streets, and size literals.
 #[derive(Clone, Copy, Debug)]
 pub struct Dialect<V: Vars> {
+    /// The condition variables available in this dialect, a subset of `all_vars`.
     pub vars: &'static [V],
+    /// The full vocabulary, used to reject shadowing and unquoted variable literals.
+    pub all_vars: &'static [V],
     pub streets: &'static [(&'static str, Street)],
     pub actions: &'static [ActionKind],
-    pub unit: SizeUnit,
     /// Optional strict family grammar. `None` preserves `SizeSpec::parse`.
     pub size_parser: Option<SizeParser>,
 }
@@ -89,23 +90,21 @@ pub type SizeParser = fn(&str) -> Result<crate::SizeSpec, crate::ParseSizeError>
 #[cfg(test)]
 pub(crate) static TEST_DIALECT: Dialect<TreeVar> = Dialect {
     vars: TreeVar::TEST_VARS,
+    all_vars: TreeVar::ALL,
     streets: &[
         ("flop", Street::Flop),
         ("turn", Street::Turn),
         ("river", Street::River),
     ],
     actions: &[ActionKind::Bet, ActionKind::Raise],
-    unit: SizeUnit::Chips,
     size_parser: None,
 };
 
-/// Reserved names a `param` or `define` may never shadow: every dialect
-/// variable name, the dialect's street keywords, every action word (not just
-/// the ones this dialect's grammar accepts -- a name is either safe in every
-/// dialect or reserved in every dialect, so it stays safe if a future
-/// dialect widens its `actions`), the size literals with no numeric suffix,
-/// the boolean literals, and every script keyword. A substitution must never
-/// make a literal or a variable mean something else.
+/// Reserved names a `param` or `define` may never shadow: every variable name
+/// in the vocabulary, the dialect's street keywords, every action word (even
+/// if this dialect does not accept it), the size literals with no numeric
+/// suffix, the boolean literals, and every script keyword. A substitution
+/// must never make a literal or a variable mean something else.
 pub(crate) fn is_reserved<V: Vars>(name: &str, dialect: &Dialect<V>) -> bool {
     const KEYWORDS: &[&str] = &[
         "param",
@@ -134,7 +133,7 @@ pub(crate) fn is_reserved<V: Vars>(name: &str, dialect: &Dialect<V>) -> bool {
         "min",
     ];
     KEYWORDS.contains(&name)
-        || dialect.vars.iter().any(|v| v.name() == name)
+        || dialect.all_vars.iter().any(|v| v.name() == name)
         || dialect
             .streets
             .iter()
@@ -483,7 +482,7 @@ fn parse_literal<V: Vars>(
             Ok((line, literal))
         }
         Some(TokenKind::Word(word)) => {
-            if dialect.vars.iter().any(|v| v.name() == word) {
+            if dialect.all_vars.iter().any(|v| v.name() == word) {
                 return Err(ScriptError {
                     line,
                     message: format!("right side must be a literal, not variable {word:?}"),

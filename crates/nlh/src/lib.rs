@@ -39,9 +39,7 @@ pub use selector::{
     history_token, history_token_matches, resolve_scaled_action, selector_history_steps,
 };
 pub use set::CardSet;
-pub use sizing::{
-    ParseSizeError, SizeContext, SizeSpec, SizeUnit, geometric_allin_target, merge_targets,
-};
+pub use sizing::{ParseSizeError, SizeContext, SizeSpec, geometric_allin_target, merge_targets};
 pub use types::{Chips, PerPlayer, Player, Street};
 
 pub mod betting;

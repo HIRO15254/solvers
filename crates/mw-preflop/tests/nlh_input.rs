@@ -682,17 +682,37 @@ fn tree_controls_source_order_and_integer_boundaries_are_explicit() {
         root(&again).legal_actions(&again.game.betting).unwrap(),
         root(&lowered).legal_actions(&lowered.game.betting).unwrap()
     );
+}
 
-    // P2 trees cannot read board variables; Spot validation rejects them.
-    let invalid = config(3, "[]", "preflop when board_cards == 3 { remove call }");
-    let Err(error) = Document::parse(&invalid, Path::new("input.toml")) else {
-        panic!("board variable accepted in a P2 tree");
-    };
-    assert_eq!(error.key.as_deref(), Some("tree.script"));
-    assert!(
-        error.message.contains("P2") && error.message.contains("board_cards"),
-        "{error}"
-    );
+#[test]
+fn p2_board_variable_names_are_reserved_with_or_without_a_param_probe() {
+    for (script, expected) in [
+        (
+            "define paired = unopened\npreflop when paired { remove raise }",
+            "\"paired\" is a reserved name and cannot be used as a param or define",
+        ),
+        (
+            "preflop when position == paired { remove raise }",
+            "right side must be a literal, not variable \"paired\"",
+        ),
+        (
+            "preflop when board_cards == 3 { remove call }",
+            "unknown identifier \"board_cards\"",
+        ),
+    ] {
+        for suffix in ["", "\n# param"] {
+            let invalid = config(3, "[]", &format!("{script}{suffix}"));
+            let Err(error) = Document::parse(&invalid, Path::new("input.toml")) else {
+                panic!("accepted invalid script: {script}{suffix}");
+            };
+            assert_eq!(error.key.as_deref(), Some("tree.script"));
+            assert_eq!(
+                error.message,
+                format!("P2 (Multiway Preflop): line 1: {expected}"),
+                "{script}{suffix}"
+            );
+        }
+    }
 }
 
 #[test]

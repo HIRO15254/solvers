@@ -235,7 +235,7 @@ fn execute(
                 )
             });
             if let Err(error) = copied {
-                return recorder.finish(Err(error), None);
+                return recorder.finish(Err(error));
             }
             Some(paths.checkpoint.as_path())
         }
@@ -272,7 +272,7 @@ fn execute_trunk(
     };
     let mut progress = match runfiles::JsonlWriter::create_or_append(&paths.progress) {
         Ok(progress) => progress,
-        Err(error) => return recorder.finish(Err(error.into()), None),
+        Err(error) => return recorder.finish(Err(error.into())),
     };
     let mut observer = |observation: TrunkRunObservation| -> Result<()> {
         match observation {
@@ -333,7 +333,7 @@ fn execute_trunk(
     let result = mw_preflop::trunk_run::product_run(request, checkpoint, &mut observer);
     match result {
         Ok(result) => finish_trunk(result, paths, recorder, &positions),
-        Err(error) => recorder.finish(Err(error), None),
+        Err(error) => recorder.finish(Err(error)),
     }
 }
 
@@ -351,11 +351,13 @@ fn finish_trunk(
         crate::run_dir::write_result(paths, &rendered)
     })();
     if let Err(error) = persisted {
-        return recorder.finish(Err(error), None);
+        return recorder.finish(Err(error));
     }
     print!(
         "done: iterations={} wall={:.2}s status={}",
-        result.iterations, result.wall_secs, result.status
+        result.iterations,
+        result.wall_secs,
+        result.status.as_str()
     );
     if let Some(evaluation) = &result.evaluation {
         for seat in &evaluation.seats {
@@ -374,9 +376,9 @@ fn finish_trunk(
         println!("sol: wrote {}", paths.solution.display());
     }
     let _ = recorder.events_mut().info(runfiles::RunEventPayload::Stop {
-        reason: result.status.clone(),
+        reason: result.status.as_str().into(),
     });
-    recorder.finish_segment(match result.checkpoint_error {
+    recorder.finish(match result.checkpoint_error {
         Some(error) => Err(error.into()),
         None => Ok(result.status),
     })
@@ -422,7 +424,7 @@ mod tests {
                 source: std::io::Error::other("injected failure"),
             }),
             phase: mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass,
-            status: "max-iterations".into(),
+            status: spot::stop::StopReason::MaxIterations,
             iterations: 2,
             pass1_iterations: 0,
             wall_secs: 1.0,
@@ -481,7 +483,7 @@ mod tests {
             config_schema: SCHEMA,
             checkpoint_error: None,
             phase: mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass,
-            status: "max-iterations".into(),
+            status: spot::stop::StopReason::MaxIterations,
             iterations: 2,
             pass1_iterations: 0,
             wall_secs: 1.0,

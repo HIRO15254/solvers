@@ -23,6 +23,8 @@ const THREE_WAY_FIELDS = [
   ["seed", "Seed", "0"],
 ] as const;
 
+export const PREFLOP_FIXED_VALUE_KEYS = ["solver.values.two_way", "solver.values.four_plus"];
+
 export const PREFLOP_KEYS = [
   "solver.bunching",
   ...[...LEAF_FIELDS.map(([key]) => key), "leaf_groups", "flop_groups", "reach"].map((key) => `solver.leaves.${key}`),
@@ -58,7 +60,7 @@ export function PreflopSolver() {
             <DocText key={key} label={label} path={["solver", "values", "solve", key]} placeholder={placeholder} />
           ))}
         </div>
-        <FieldIssue keys={["solver.values.two_way", "solver.values.four_plus"]} />
+        <FieldIssue keys={PREFLOP_FIXED_VALUE_KEYS} />
       </Card>
     </>
   );

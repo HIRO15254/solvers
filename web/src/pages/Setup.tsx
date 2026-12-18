@@ -16,7 +16,7 @@ import {
   type Issue,
 } from "../components/DocFields";
 import { RangeEditor } from "../components/RangeEditor";
-import { PREFLOP_KEYS, PreflopSolver } from "../components/PreflopSolver";
+import { PREFLOP_FIXED_VALUE_KEYS, PREFLOP_KEYS, PreflopSolver } from "../components/PreflopSolver";
 import { SetupProfile } from "../components/SetupProfile";
 import { SetupStart } from "../components/SetupStart";
 import { SpotCard, ValidationCard, type Validation } from "../components/SetupSummary";
@@ -135,18 +135,20 @@ function leafPaths(table: Doc, prefix = ""): string[] {
  * names, else TOML. `onField` when that field shows the reason under itself.
  * The name sits over the table on every step, so it leads nowhere.
  */
-function issueStep(issue: Issue, kind: GameKind): { step: Step; onField: boolean } | undefined {
+export function issueStep(issue: Issue, kind: GameKind): { step: Step; onField: boolean } | undefined {
   if (issue.path === "profile" || issue.path.startsWith("profile.") || issue.path.startsWith("profile[")) {
     return { step: "profile", onField: false };
   }
   if (issue.path === "meta.name") return undefined;
   const step = KEY_STEP[issue.path.split(".")[0]!];
   if (step === undefined) return undefined;
+  const matchesIssue = (key: string) => issue.path === key || issue.path.startsWith(`${key}.`);
   const onField =
     step !== "toml" &&
     (issue.path === "ranges" || issue.path.startsWith("ranges.") ||
       issue.path === "table.stacks" || issue.path.startsWith("table.stacks.") ||
-      FORM_KEYS[kind].some((key) => issue.path === key || issue.path.startsWith(`${key}.`)));
+      FORM_KEYS[kind].some(matchesIssue) ||
+      (kind === "mw-preflop" && PREFLOP_FIXED_VALUE_KEYS.some(matchesIssue)));
   const below = FORM_KEYS[kind].some((key) => key.startsWith(`${issue.path}.`));
   return { step: onField || below ? step : "toml", onField };
 }

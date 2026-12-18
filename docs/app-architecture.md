@@ -83,7 +83,7 @@ daemonはCLIの`validate` / `line` / `tree`子processへ委譲する。CLIは`sp
 P2のsolution viewも繰り返しのnode selectorをCLIへ渡す。exportの行名・額のBB単位はP1と共通だが、
 P2で利用できない値はnull（CSVは空欄）、無い配列は空配列であり、0へ補完しない。
 P2のaction頻度はclass別の手番seat到達weightで加重し、到達量が不明なら頻度も不明である。
-P2のrest-of-streetは拒否し、decision・lock・River再解決はP1専用とする。
+P2の`decision`は1回の読込みでnodeの各viewをまとめる。`rest-of-street`・`lock`・River再解決はP1専用とする。
 selector構文とHTTP errorの詳細はCLI referenceに従う。
 
 ### R6. production config は schema 必須、solve の出力は run directory
@@ -291,10 +291,10 @@ file share として公開しない。solution view は `solution.sol` があれ
 `+`をspaceへ復号して指定順で`--node`へ渡す。P1のみ`resolve=rivers`で`--resolve-rivers`を付け、
 no-riversで未保存のRiverを1 requestごとのCLI processで再solveする（request間のcacheは持たない）。
 Riverのprofileと固定祖先はsolutionに含まれる制約で再現し、frequencyには元runの最終λを固定する。基準solutionへのアクセスは不要で、返す値は再計算値である。
-P1のみの`decision` viewは`actions`・`strategy`・`ev`を1つのJSON objectで返し、再solveを1回に抑える。
+`decision` viewは`actions`・`strategy`・`ev`を1つのJSON objectで返す。P1ではRiverの再solveを1回に抑え、P2では`tree`と`range`も同じJSON objectで返す。
 P1のみ`restOfStreet=true`で`--rest-of-street`を付け、node別のviewでは各nodeの後にそのstreetの残りのaction nodeを返す。
 P2の`strategy`、`range`、`ev`の手の列は`class`である。P1の`combo`とは異なる。
-P2への`restOfStreet=true`・`resolve`・`decision`指定、`rivers`以外の`resolve`値、`true` / `false`以外の
+`decision`への`format=csv`指定、P2への`restOfStreet=true`・`resolve`指定、`rivers`以外の`resolve`値、`true` / `false`以外の
 `restOfStreet`値と不正selectorは
 HTTP 400 `invalid-request`、その他のexport失敗は`internal`である。CLIの拒否はstderrを`message`に保持する。
 `/inspect/{view}`はP2専用で、保存解の`summary`・`node`・`strategy`・`range`・`ev`をJSONで返す。
@@ -356,7 +356,7 @@ Web GUI（React + TypeScript、Vite）はdaemon HTTPだけを使うclientであ�
 |Setup|`POST /v1/line`、`POST /v1/validate`（`resources`付き）、`POST /v1/tree`（P1のみ）、`GET /v1/runs`、`POST /v1/runs`|P1はTable・Start・Range・Tree・Profile・Solver、P2はTable・Range・Tree・Solverで編集する。P2の卓はPreflop root、Rangeは全席、Treeはscript、SolverはP2の資源・出力・近似設定を扱う。TOML直接編集はstepと別に開く|
 |Runs|`GET /v1/runs`、`/events`、`/progress`、`/artifacts`、`cancel`、`resume`|`display`と`lastProgress`を使い、一覧のrunごとにvalidateを呼ばない。詳細ではeventとprogressをoffsetで増分取得する。P1は`nash_conv / 2`、P2は席数が分かれば`nash_conv / 席数`を描く。%pot・%prizesへの換算は`display`の開始pot・賞金総額を使う。現在の実行のstop eventから終了stateまでを保存中とし、待機中のresumeは以前のstop eventがあってもcancelできる|
 |Results（P1）|`/solution/summary`、`/solution/{tree,decision}?node=`、`/solution/strategy?format=csv`、`relock`|`tree`の`children`で節点を辿り、chance nodeはlabelからcardを選ぶ。action nodeの頻度・戦略・EVは`decision`の1 requestで得る。13×13 gridはcombo行を到達weightで加重してclassに集約する|
-|Results（P2）|`/solution/summary`、`/solution/{tree,actions,strategy,range,ev}?node=`、`/solution/strategy?format=csv`|保存されたPreflopの木を`children`で辿る。action nodeではclass単位の戦略・到達range・頻度と、保存されていればEVを描く。terminalでは到達rangeだけを示す。comboへの展開はせず、不明な値と0は区別する。`decision`・`lock`・`resolve=rivers`・`restOfStreet`は使わない|
+|Results（P2）|`/solution/summary`、`/solution/decision?node=`、`/solution/strategy?format=csv`|`decision`の1 requestで表示に必要な行を得て、`children`で木を辿る。action nodeではclass単位の戦略・到達range・頻度と保存済みEVを描く。terminalでは到達rangeだけを示す。不明な値と0は区別する。|
 |Guide|なし|各画面の操作手順と、このGUIから撮ったscreenshot（`web/public/guide/*.png`、buildで`dist/guide/`へ写す）を並べる静的な頁|
 
 Setupは製品ごとの同梱templateを読み込み、既存の`meta.name`を外す。spot名・run名・TOMLの保存名は

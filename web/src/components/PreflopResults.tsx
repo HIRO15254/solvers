@@ -30,7 +30,7 @@ export function PreflopResults({ run }: { run: RunSummary }) {
   useEffect(() => {
     if (!summary || node) return;
     let live = true;
-    loadPreflopNode(run.runId, history, summary.action_ev).then((next) => {
+    loadPreflopNode(run.runId, history).then((next) => {
       if (live) setNode(next);
     }).catch((e) => { if (live) setError((e as Error).message); });
     return () => { live = false; };

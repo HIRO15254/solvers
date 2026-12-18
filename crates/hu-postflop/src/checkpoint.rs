@@ -415,7 +415,7 @@ pub fn write_checkpoint_with_config(
         CheckpointMode::WholeTree,
     )
 }
-/// Production writer: borrowed arenas, bounded conversion buffer, threaded zstd.
+/// Writes a whole-tree checkpoint without frequency-controller state.
 pub fn write_storage_with_config(
     path: &Path,
     hash: [u8; 32],
@@ -425,43 +425,16 @@ pub fn write_storage_with_config(
     elapsed: f64,
     threads: usize,
 ) -> Result<(), CheckpointError> {
-    write_arrays(
+    write_storage_with_mode(
         path,
         hash,
         iteration,
-        storage.arrays(),
-        Some(config),
-        Some(elapsed),
+        storage,
+        config,
+        elapsed,
         threads,
-        1,
+        CheckpointMode::WholeTree,
         None,
-        CheckpointMode::WholeTree,
-    )
-}
-
-/// Writes a checkpoint containing the frequency controller's durable state.
-#[allow(clippy::too_many_arguments)]
-pub fn write_storage_with_frequency(
-    path: &Path,
-    hash: [u8; 32],
-    iteration: u64,
-    storage: &impl Storage,
-    config: &str,
-    elapsed: f64,
-    threads: usize,
-    lambdas: &[f64],
-) -> Result<(), CheckpointError> {
-    write_arrays(
-        path,
-        hash,
-        iteration,
-        storage.arrays(),
-        Some(config),
-        Some(elapsed),
-        threads,
-        1,
-        Some(lambdas),
-        CheckpointMode::WholeTree,
     )
 }
 

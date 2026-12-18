@@ -36,15 +36,25 @@ probability_encoding = 'f32'
 /// Write a uniform policy with fixture evaluation metrics and optional action values.
 #[allow(dead_code)] // Not used by every integration test that imports this module.
 pub fn write_uniform_trunk_solution(path: &Path, raw: &str) -> [u8; 32] {
-    write_uniform_solution(path, raw, true)
+    write_uniform_solution(path, raw, true, false)
 }
 
 #[allow(dead_code)] // Not used by every integration test that imports this module.
 pub fn write_uniform_trunk_solution_without_evaluation(path: &Path, raw: &str) -> [u8; 32] {
-    write_uniform_solution(path, raw, false)
+    write_uniform_solution(path, raw, false, false)
 }
 
-fn write_uniform_solution(path: &Path, raw: &str, store_evaluation: bool) -> [u8; 32] {
+#[allow(dead_code)] // Only the bundled Preflop export test needs a partial artifact.
+pub fn write_uniform_trunk_solution_without_root_fold(path: &Path, raw: &str) {
+    write_uniform_solution(path, raw, true, true);
+}
+
+fn write_uniform_solution(
+    path: &Path,
+    raw: &str,
+    store_evaluation: bool,
+    omit_root_fold: bool,
+) -> [u8; 32] {
     let prepared = mw_preflop::prepare::prepare(raw, path).unwrap();
     let settings = &prepared.lowered.trunk;
     let flop = FlopValues {
@@ -68,6 +78,17 @@ fn write_uniform_solution(path: &Path, raw: &str, store_evaluation: bool) -> [u8
         },
     )
     .unwrap();
+    if omit_root_fold {
+        let fold = solution
+            .histories
+            .iter()
+            .find(|edge| edge.parent == [0; 16] && edge.action_index == 0)
+            .unwrap()
+            .key;
+        solution
+            .strategies
+            .retain(|block| block.key.history != fold);
+    }
     let mut action_ev = false;
     if store_evaluation && prepared.lowered.output.action_ev {
         for block in &mut solution.strategies {

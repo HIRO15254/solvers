@@ -12,6 +12,7 @@ use runfiles::{
     RUN_MANIFEST_FILE, RUN_PROGRESS_FILE, RUN_RESULT_FILE, RUN_SOLUTION_FILE, RunEventLevel,
     RunEventLog, RunEventPayload, RunManifest, RunState,
 };
+use spot::stop::StopReason;
 
 /// The artifact paths inside one run directory.
 ///
@@ -314,34 +315,18 @@ impl RunRecorder {
         Ok((recorder, hash))
     }
 
-    pub(crate) fn finish_segment(self, outcome: Result<String>) -> Result<()> {
-        match outcome {
-            Ok(completion) => {
-                let cancelled = completion == spot::stop::StopReason::Cancelled.as_str();
-                self.finish(Ok(()), Some(completion))?;
-                if cancelled {
-                    crate::CLI_EXIT_CODE.store(130, std::sync::atomic::Ordering::SeqCst);
-                }
-                Ok(())
-            }
-            Err(error) => self.finish(Err(error), None),
-        }
-    }
-
-    /// Records the outcome of the solve and closes the manifest.
-    ///
-    /// `completion` is the solver's terminal status (`target-reached`,
-    /// `cancelled`, ...). A `cancelled` status closes the run as `Canceled`.
-    /// Resumability depends on a saved checkpoint; P1 can omit its final one.
-    pub fn finish(mut self, outcome: Result<()>, completion: Option<String>) -> Result<()> {
-        match outcome {
-            Ok(()) => {
-                let state = match completion.as_deref() {
-                    Some("cancelled") => RunState::Canceled,
-                    _ => RunState::Completed,
+    /// Records the terminal outcome and closes the manifest. A cancelled run
+    /// exits with 130; resumability depends on whether it saved a checkpoint.
+    pub fn finish(mut self, outcome: Result<StopReason>) -> Result<()> {
+        let state = match outcome {
+            Ok(reason) => {
+                let state = if reason == StopReason::Cancelled {
+                    RunState::Canceled
+                } else {
+                    RunState::Completed
                 };
-                self.manifest.finish(state, completion);
-                let _ = self.events.state(state);
+                self.manifest.finish(state, Some(reason.as_str().into()));
+                state
             }
             Err(ref error) => {
                 let message = format!("{error:#}");
@@ -349,13 +334,17 @@ impl RunRecorder {
                 let _ = self
                     .events
                     .append(RunEventLevel::Error, RunEventPayload::Failure { message });
-                let _ = self.events.state(RunState::Failed);
+                RunState::Failed
             }
-        }
+        };
+        let _ = self.events.state(state);
         self.manifest
             .write_atomic(&self.directory)
             .with_context(|| format!("closing the run manifest in {}", self.directory.display()))?;
-        outcome
+        if state == RunState::Canceled {
+            crate::CLI_EXIT_CODE.store(130, std::sync::atomic::Ordering::SeqCst);
+        }
+        outcome.map(|_| ())
     }
 }
 
@@ -485,7 +474,7 @@ mod tests {
             vec!["solve".into()],
         )
         .unwrap();
-        recorder.finish(Ok(()), Some("completed".into())).unwrap();
+        recorder.finish(Ok(StopReason::MaxIterations)).unwrap();
 
         let manifest = RunManifest::read(&run).unwrap();
         assert_eq!(manifest.state, RunState::Completed);
@@ -524,9 +513,7 @@ mod tests {
             vec!["solve".into()],
         )
         .unwrap();
-        recorder
-            .finish(Ok(()), Some("target-reached".into()))
-            .unwrap();
+        recorder.finish(Ok(StopReason::TargetReached)).unwrap();
 
         let manifest = RunManifest::read(&run).unwrap();
         assert_eq!(manifest.state, RunState::Completed);
@@ -558,7 +545,11 @@ mod tests {
         let _lock = create_or_adopt(&run).unwrap();
         let recorder =
             RunRecorder::start(&run, "mw-preflop", None, [0; 32], "", Vec::new()).unwrap();
-        recorder.finish(Ok(()), Some("cancelled".into())).unwrap();
+        recorder.finish(Ok(StopReason::Cancelled)).unwrap();
+        assert_eq!(
+            crate::CLI_EXIT_CODE.swap(0, std::sync::atomic::Ordering::SeqCst),
+            130
+        );
         assert_eq!(RunManifest::read(&run).unwrap().state, RunState::Canceled);
     }
 
@@ -570,10 +561,7 @@ mod tests {
         let recorder =
             RunRecorder::start(&run, "mw-preflop", None, [0; 32], "", Vec::new()).unwrap();
         let error = recorder
-            .finish(
-                Err(anyhow::anyhow!("strategy table allocation failed")),
-                None,
-            )
+            .finish(Err(anyhow::anyhow!("strategy table allocation failed")))
             .unwrap_err()
             .to_string();
         assert!(error.contains("strategy table"), "{error}");

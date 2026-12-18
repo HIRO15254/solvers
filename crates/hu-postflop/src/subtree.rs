@@ -58,44 +58,54 @@ pub fn roots<S: Storage>(
     index: &GameIndex,
     targets: &BTreeSet<hu_engine::NodeId>,
 ) -> Vec<SubtreeRoot> {
+    maximal_paths(index, targets)
+        .map(|path| root_with_reach(solver, &path))
+        .collect()
+}
+
+fn maximal_paths<'a>(
+    index: &'a GameIndex,
+    targets: &'a BTreeSet<u32>,
+) -> impl Iterator<Item = Vec<u32>> + 'a {
+    targets.iter().filter_map(|&node| {
+        let path = hu_engine::path_from_root(&index.parents, node);
+        (!path[..path.len() - 1].iter().any(|id| targets.contains(id))).then_some(path)
+    })
+}
+
+fn root_with_reach<S: Storage>(
+    solver: &Solver<crate::PostflopEvaluator, S>,
+    path: &[u32],
+) -> SubtreeRoot {
     let game = solver.game();
     let tree = &game.tree;
-    targets
-        .iter()
-        .filter_map(|&node| {
-            let path = hu_engine::path_from_root(&index.parents, node);
-            if path[..path.len() - 1].iter().any(|id| targets.contains(id)) {
-                return None;
-            }
-            let reach = hu_engine::reach_on_path(
-                tree,
-                PerPlayer::new(
-                    game.root_ranges[Player::P0].as_slice(),
-                    game.root_ranges[Player::P1].as_slice(),
-                ),
-                &path,
-                |id, _, out| out.copy_from_slice(&solver.average_strategy_at(id)),
+    let reach = hu_engine::reach_on_path(
+        tree,
+        PerPlayer::new(
+            game.root_ranges[Player::P0].as_slice(),
+            game.root_ranges[Player::P1].as_slice(),
+        ),
+        path,
+        |id, _, out| out.copy_from_slice(&solver.average_strategy_at(id)),
+    );
+    let mut chance_weight = 1.0;
+    let mut chance_depth = 0;
+    for hop in path.windows(2) {
+        let parent = tree.node(hop[0]);
+        if parent.kind == NodeKind::Chance {
+            chance_depth += 1;
+            chance_weight *= f64::from(
+                tree.deal(parent, (hop[1] - parent.first_child) as usize)
+                    .weight,
             );
-            let mut chance_weight = 1.0;
-            let mut chance_depth = 0;
-            for hop in path.windows(2) {
-                let parent = tree.node(hop[0]);
-                if parent.kind == NodeKind::Chance {
-                    chance_depth += 1;
-                    chance_weight *= f64::from(
-                        tree.deal(parent, (hop[1] - parent.first_child) as usize)
-                            .weight,
-                    );
-                }
-            }
-            Some(SubtreeRoot {
-                node,
-                reach,
-                chance_weight,
-                chance_depth,
-            })
-        })
-        .collect()
+        }
+    }
+    SubtreeRoot {
+        node: path[path.len() - 1],
+        reach,
+        chance_weight,
+        chance_depth,
+    }
 }
 
 fn subtree_values<S: Storage>(
@@ -114,6 +124,10 @@ fn subtree_values<S: Storage>(
 }
 
 impl SubtreeSolve {
+    pub(crate) fn root_count(&self) -> usize {
+        self.roots.len()
+    }
+
     pub fn step<S: Storage>(
         &self,
         solver: &mut Solver<crate::PostflopEvaluator, S>,
@@ -255,13 +269,8 @@ pub(crate) fn select_roots(
         if targets.contains(&0) {
             return Err("root-target");
         }
-        targets
-            .iter()
-            .copied()
-            .filter(|&node| {
-                let path = hu_engine::path_from_root(&index.parents, node);
-                !path[..path.len() - 1].iter().any(|id| targets.contains(id))
-            })
+        maximal_paths(index, &targets)
+            .map(|path| path[path.len() - 1])
             .collect()
     } else {
         lines.iter().map(|line| line.node).collect()
@@ -295,21 +304,14 @@ pub(crate) fn select_roots(
 pub(crate) fn prepare_compact<S: Storage>(
     solver: &Solver<crate::PostflopEvaluator, S>,
     index: &GameIndex,
-    summary: &crate::profile::ProfileSummary,
+    roots: &[u32],
     lines: &[LineTarget],
     target: Option<f64>,
 ) -> Result<Option<SubtreeSolve>> {
-    let targets = if lines.is_empty() {
-        summary
-            .resolved_nodes
-            .iter()
-            .filter(|n| !matches!(n.kind, crate::profile::ResolvedNodeKind::Frozen))
-            .map(|n| n.node)
-            .collect()
-    } else {
-        lines.iter().map(|line| line.node).collect()
-    };
-    let roots = roots(solver, index, &targets);
+    let roots: Vec<_> = roots
+        .iter()
+        .map(|&node| root_with_reach(solver, &hu_engine::path_from_root(&index.parents, node)))
+        .collect();
     let lines = lines_for(solver, &roots, lines)?;
     let (full_ev, full_gain) = solver.evaluate();
     let (part_ev, part_gain) = subtree_values(solver, &roots);

@@ -131,6 +131,13 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Changed
 
+- Preflop Results now loads a node in one request. Preflop `export decision`
+  bundles its tree, actions, strategy, EV, and range views as JSON.
+- Preflop `export` with several `--node` values reads only those nodes and
+  their ancestors instead of the whole solution, and whole-solution reads
+  (`--node all`, `compare`, `browse`) decode faster. Output is unchanged.
+- The GUI Runs page polls the run list every 15 seconds while no run is queued
+  or running (every 2 seconds otherwise), and refreshes on window focus.
 - Tournament configs with `economics.rake` still fail, now with `NLH002`
   instead of `NLH003`. Cash configs with `economics.payouts` or
   `economics.outside_field` already use `NLH002`.
@@ -149,7 +156,7 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   `--river-target` to a P1 `--sol` artifact, `--node`, `--view`, `--actor`,
   `--eval-boards` and `--seed` to a P2 artifact. P2 `export` rejects the
   P1-only `--rest-of-street`, `--resolve-rivers`, `--river-iterations`,
-  `--river-target`, `lock` and `decision` the same way, and `evaluate` on a
+  `--river-target` and `lock` the same way, and `evaluate` on a
   `.mwsol` rejects `--eval-boards` and `--seed` with exit 2. Omitted flags
   keep their defaults; P1 `export` is unchanged.
 - P2 names a starting-hand class `class`: the `combo` column of P2
@@ -296,6 +303,13 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Fixed
 
+- Preflop tree scripts now reject board-variable names as parameter or alias
+  names and as unquoted comparison values, regardless of comments.
+- Preflop `evaluate` and `inspect` on a run now use `[run] threads` instead of
+  every available core.
+- The GUI Setup page shows a Preflop `solver.values.two_way` or
+  `solver.values.four_plus` error on the Solver step instead of sending it to
+  the TOML step.
 - P2 no longer aborts a solve when a periodic checkpoint cannot be saved, for
   example while another program holds the file. It retries for about 10
   seconds, warns, keeps the previous checkpoint and saves again at the next

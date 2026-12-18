@@ -232,8 +232,8 @@ memory preflightもactorのsupport長を数える。global表記・class集計�
 engineのlock/incentiveと頻度目標を作る。基準解の上流固定とsuit同型制限も製品側で扱う。
 `run`は頻度controllerのλを更新・checkpointへ保存し、profileのsummaryをsolutionに渡す。
 
-combo indexの逆変換は`nlh::range`の固定tableを共有する。整数size解決は`nlh::SizeContext`と
-`scale_u32`/`scale_u64`に集約し、P1のu32 chipとP2のu64 chipの上限・丸め・加算規則を維持する。BB指定は`table.bb_chips`と`table.chip_rounding`で整数chipへ変換し、`Nc`は正確に扱う。
+combo indexの逆変換は`nlh::range`の固定tableを共有する。整数size解決は`nlh::SizeContext`の
+u64の経路1つに集約し、両製品で丸め・加算規則を共有する。P1のu32 chipの上限は`hu_postflop::input`が入力時に検査する。BB指定は`table.bb_chips`と`table.chip_rounding`で整数chipへ変換し、`Nc`は正確に扱う。
 
 `prepare`はSpot IRをlowerし、tree/rule-hit測定、memory limit、stop targetとstorageのauto選択を解決する。
 入力の`Settings<StorageChoice>`から具体backendだけを持つ`Settings<Storage>`へ変換し、

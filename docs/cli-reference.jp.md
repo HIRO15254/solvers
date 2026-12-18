@@ -466,7 +466,7 @@ iso併合dealは代表cardに`*`を付ける。member表示のremapは未対応�
 複数のsuit同型cardを表し代表cardが記録されない`[dealN]`の先では`eq`を拒否する。親streetのnodeまたは具体的なcardを持つbranchでは使える。
 未保存Riverの戦略・値は再計算値であり、保存時の値ではない。`export --resolve-rivers`も同じ再解決を使う。
 
-P2では、`.mwsol`に対する`export`の`decision`・`lock`、知らない`--actor`、範囲外のseat index、正しくないnodeの指定は、入力error（exit 2）である。保存した評価を持たないsolutionの`evaluate`もexit 2である。
+P2では、`.mwsol`に対する`export`の`lock`、知らない`--actor`、範囲外のseat index、正しくないnodeの指定は、入力error（exit 2）である。保存した評価を持たないsolutionの`evaluate`もexit 2である。
 
 ## `solvers browse`
 
@@ -537,8 +537,9 @@ solvers export <SOLUTION> <VIEW> [--node NODE]... [--rest-of-street] [--format j
 ```
 
 VIEWは`strategy` / `actions` / `range` / `ev` / `tree` / `summary` / `decision` / `lock`である。
-`decision`はP1専用・JSON専用で、同じnodeの`actions`・`strategy`・`ev`の行を同名keyに持つ1つのobjectを1回の読込みで返す。
-各keyの行は同名viewの出力と同じであり、`--resolve-rivers`の再解決も3つで共有する。`--format csv`とP2の`.mwsol`は値を読む前に入力error（exit 2）で拒否する。
+`decision`はJSON専用で、同じnodeの`actions`・`strategy`・`ev`を1回の読込みで1つのobjectにまとめる。P2では`tree`と`range`も返す。
+各keyの行は同名viewの出力と同じ順である。P2の終端nodeでは`tree`と`range`の行だけを返す。action別の値を保存していないP2の解では`ev`は空配列になる。
+P1では`--resolve-rivers`の再解決を3つのviewで共有する。`--format csv`は入力error（exit 2）になる。
 `lock`はP1の単一action nodeの到達可能comboごとの平均戦略をaction label付き
 `[[profile.lock]]` TOMLとして出す。`--node`は1つだけ指定し、`all`・`--rest-of-street`は使えない。
 CSVとP2では使えない。`--format`の省略時と`--format json`ではTOMLを出力する。必要なら`--resolve-rivers`を使える。
@@ -746,7 +747,7 @@ run IDは1つのpath要素としてpercent-encodeする。サーバーは一度�
 | `GET` | `/v1/runs/{id}/inspect/{view}?node=SELECTOR&actor=SEAT` | Preflopの保存解を照会。viewは`node`・`summary`・`strategy`・`range`・`ev`。summaryはnode指定不可、actorはnodeとstrategyのみ。再評価はしない |
 | `GET` | `/v1/runs/{id}/artifacts` | 契約上のartifact一覧 |
 | `GET` | `/v1/runs/{id}/artifacts/{name}` | artifact本体 |
-| `GET` | `/v1/runs/{id}/solution/{view}?format=csv&node=SELECTOR&restOfStreet=true&resolve=rivers` | P1の`.sol` / P2の`.mwsol`をCLI exportで照会。`node`は繰り返し可。`restOfStreet`・`resolve=rivers`・`decision`はP1専用。`lock` viewはHTTPでは提供しない |
+| `GET` | `/v1/runs/{id}/solution/{view}?format=csv&node=SELECTOR&restOfStreet=true&resolve=rivers` | P1の`.sol` / P2の`.mwsol`をCLI exportで照会。`node`は繰り返し可。`decision`は両製品でJSON専用。`restOfStreet`・`resolve=rivers`はP1専用。`lock` viewはHTTPでは提供しない |
 | `POST` | `/v1/runs/{id}/cancel` | queue中は保存して取り消し、実行中は協調停止（Unix: SIGINT、Windows: Ctrl-Break）。保存・送信に失敗すると`internal` |
 | `POST` | `/v1/runs/{id}/resume` | 再開 |
 | `GET` / `HEAD` | `/`とAPI以外のpath | UIが明示指定または自動検出されたとき、tokenなしで静的asset / SPA fallback |

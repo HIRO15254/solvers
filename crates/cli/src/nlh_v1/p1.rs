@@ -371,7 +371,7 @@ fn execute(
     if let Some(source) = fork_progress
         && let Err(error) = crate::run_dir::copy_if_present(source, &paths.progress)
     {
-        return recorder.finish(Err(error), None);
+        return recorder.finish(Err(error));
     }
     let mut metrics = None;
     let outcome = run::run(
@@ -435,7 +435,7 @@ fn execute(
             run::Diagnostic::Artifact(diagnostic) => print_artifact(diagnostic),
         },
     );
-    let outcome = outcome.and_then(|summary| -> Result<String> {
+    let outcome = outcome.and_then(|summary| {
         let status = summary.stop_reason.expect("run stop reason");
         let mut result = json!({
             "kind": "hu-postflop", "gameKind": "hu-postflop", "configSchema": SCHEMA,
@@ -459,9 +459,9 @@ fn execute(
             result["profile"]["lines"] = serde_json::to_value(&summary.lines)?;
         }
         crate::run_dir::write_result(&paths, &result)?;
-        Ok(status.as_str().into())
+        Ok(status)
     });
-    recorder.finish_segment(outcome)
+    recorder.finish(outcome)
 }
 
 pub(crate) fn print_memory_estimate(p: &hu_postflop::prepare::Prepared) {

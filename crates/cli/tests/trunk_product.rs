@@ -189,6 +189,73 @@ fn retired_solutions_explain_the_required_resolve() {
 }
 
 #[test]
+fn export_repeated_nodes_keeps_the_requested_reach_and_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let solution = dir.path().join("solution.mwsol");
+    common::write_uniform_trunk_solution(&solution, common::PREFLOP);
+    let path = text(&solution);
+    let range = |selectors: &[&str]| {
+        let mut args = vec!["export", path, "range", "--format", "csv"];
+        for selector in selectors {
+            args.extend(["--node", selector]);
+        }
+        String::from_utf8(ok(&args).stdout).unwrap()
+    };
+
+    let child = range(&["f"]);
+    let root = range(&["root"]);
+    let child_rows = child.split_once('\n').unwrap().1;
+    let root_rows = root.split_once('\n').unwrap().1;
+    assert_eq!(
+        range(&["f", "root", "f"]),
+        format!("{child}{root_rows}{child_rows}")
+    );
+}
+
+#[test]
+fn preflop_decision_matches_single_views_and_omits_inapplicable_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let solution = dir.path().join("solution.mwsol");
+    let path = text(&solution);
+    let export = |view: &str, nodes: &[&str]| {
+        let mut args = vec!["export", path, view];
+        for node in nodes {
+            args.extend(["--node", node]);
+        }
+        serde_json::from_slice::<serde_json::Value>(&ok(&args).stdout).unwrap()
+    };
+
+    common::write_uniform_trunk_solution_without_root_fold(&solution, common::PREFLOP);
+    let mixed = ["root", "f", "ff", "f"];
+    let decisions = ["root", "f", "f"];
+    let bundle = export("decision", &mixed);
+    assert_eq!(bundle["tree"][1]["stored"], false);
+    assert_eq!(bundle["tree"][2]["kind"], "terminal");
+    assert!(
+        bundle["strategy"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["history"] == "")
+    );
+    for view in ["tree", "actions", "strategy", "ev", "range"] {
+        let nodes = if matches!(view, "tree" | "range") {
+            &mixed[..]
+        } else {
+            &decisions[..]
+        };
+        assert_eq!(bundle[view], export(view, nodes), "{view}");
+    }
+
+    common::write_uniform_trunk_solution_without_evaluation(&solution, common::PREFLOP);
+    let bundle = export("decision", &["root"]);
+    assert_eq!(bundle["ev"], serde_json::json!([]));
+    for view in ["tree", "actions", "strategy", "range"] {
+        assert_eq!(bundle[view], export(view, &["root"]), "{view}");
+    }
+}
+
+#[test]
 fn export_and_inspect_action_values_follow_the_acting_seat() {
     let dir = tempfile::tempdir().unwrap();
     let solution = dir.path().join("solution.mwsol");
@@ -520,11 +587,9 @@ fn artifact_output_contracts() {
         assert_eq!(out.status.code(), Some(2));
         assert!(String::from_utf8_lossy(&out.stderr).contains("NLH003:"));
     }
-    for view in ["decision", "lock"] {
-        let out = cli(&["export", path, view]);
-        assert_eq!(out.status.code(), Some(2));
-        assert!(String::from_utf8_lossy(&out.stderr).contains("postflop .sol"));
-    }
+    let out = cli(&["export", path, "lock"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("postflop .sol"));
     let tree = json(&["export", path, "tree", "--node", "all"]);
     let tree = tree.as_array().unwrap();
     assert!(tree.iter().all(|n| n["kind"] == "action"));
