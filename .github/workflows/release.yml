@@ -88,9 +88,10 @@ jobs:
           # The oldest available runner keeps the glibc requirement low.
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, cpu: x86-64-v3, suffix: '' }
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, cpu: x86-64-v2, suffix: compat }
-          - { target: aarch64-apple-darwin, os: macos-14, cpu: apple-m1, suffix: '' }
+          # GitHub retired the macos-14 image; macos-15 is the oldest one left.
+          - { target: aarch64-apple-darwin, os: macos-15, cpu: apple-m1, suffix: '' }
           # Built on Apple Silicon; smoke-tested under Rosetta 2.
-          - { target: x86_64-apple-darwin, os: macos-14, cpu: x86-64-v2, suffix: '' }
+          - { target: x86_64-apple-darwin, os: macos-15, cpu: x86-64-v2, suffix: '' }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
