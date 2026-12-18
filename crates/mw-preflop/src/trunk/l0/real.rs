@@ -1,6 +1,6 @@
 //! Physical-deal evaluation with exact action expectations and common random numbers.
 use anyhow::{Result, ensure};
-use nlh::{Card, rank_of};
+use nlh::{Card, SeatId, class_of_combo as class, rank_of};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;
@@ -8,8 +8,8 @@ use rustc_hash::FxHashMap;
 use serde::Serialize;
 
 use super::{Profile, Tree};
-use crate::trunk::classes::{Ordering3, class};
-use crate::{HoldemGame, SampledWorld, SeatId};
+use crate::trunk::classes::Ordering3;
+use crate::{HoldemGame, SampledWorld};
 
 pub(crate) const MAX_SEATS: usize = 9;
 const CHUNK_DEALS: u64 = 4096;
@@ -107,14 +107,11 @@ impl Prepared {
             for i in 0..tree.seats {
                 let seat = SeatId(i as u8);
                 floor[i] = t.state.seats[seat].remaining.raw() + shape.refunds[seat].raw();
-                starting[i] = game.config().seats[seat].starting_stack.raw();
+                starting[i] = game.config().setup.starting_stacks[seat].raw();
             }
-            let pots = shape
-                .pots
-                .iter()
-                .map(|pot| {
-                    let eligible = pot
-                        .eligible
+            let pots = nlh::settlement::award_pots(&shape.pots)
+                .map(|(eligible, net)| {
+                    let eligible = eligible
                         .iter()
                         .fold(0, |mask, seat| mask | (1 << seat.index()));
                     let mut shares = vec![[0; MAX_SEATS]; 1 << tree.seats];
@@ -122,7 +119,7 @@ impl Prepared {
                         if winners & !eligible != 0 {
                             continue;
                         }
-                        let split = nlh::split_pot(pot.net, winners.count_ones() as usize);
+                        let split = nlh::split_pot(net, winners.count_ones() as usize);
                         let mut order = 0;
                         for step in 1..=tree.seats {
                             let i = (t.state.button.index() + step) % tree.seats;
@@ -144,7 +141,7 @@ impl Prepared {
         Ok(Self {
             ends,
             showdowns,
-            bb_chips: game.config().nominal_big_blind.raw(),
+            bb_chips: game.config().setup.nominal_big_blind.raw(),
             active: tree
                 .nodes
                 .iter()
@@ -297,8 +294,8 @@ impl Deal {
                 let showdown = prepared.showdowns[z].as_ref().unwrap();
                 let chips = self.stacks(prepared, z, tree.seats);
                 for i in 0..tree.seats {
-                    utility[i] =
-                        (chips[i] as f64 - showdown.starting[i] as f64) / prepared.bb_chips as f64;
+                    utility[i] = (i128::from(chips[i]) - i128::from(showdown.starting[i])) as f64
+                        / prepared.bb_chips as f64;
                 }
                 &utility[..tree.seats]
             }
@@ -599,10 +596,7 @@ pub fn evaluate_real(
     let seats = (0..tree.seats)
         .map(|i| RealSeat {
             seat: i,
-            name: game.config().seats[SeatId(i as u8)]
-                .name
-                .clone()
-                .unwrap_or_else(|| format!("seat {i}")),
+            name: format!("seat {i}"),
             value: total.values[i].estimate(total.n),
             value_by_active_count: total.by_count[i][..=tree.seats]
                 .iter()
@@ -809,7 +803,6 @@ pub fn fit_real_responses(
     Ok(fitted(
         tree,
         profile,
-        game,
         &lanes,
         (&terminal_indices, terminals),
         options,
@@ -857,7 +850,6 @@ pub(crate) fn fit_terminals(tree: &Tree, thresholds: &[f64]) -> Result<(Vec<usiz
 pub(crate) fn fitted(
     tree: &Tree,
     profile: &Profile,
-    game: &HoldemGame,
     lanes: &[Vec<f64>],
     (terminal_indices, terminals): (&[usize], usize),
     options: RealOptions,
@@ -920,10 +912,7 @@ pub(crate) fn fitted(
         let best_response = best_response / options.deals as f64;
         seats.push(FittedSeat {
             seat: i,
-            name: game.config().seats[SeatId(i as u8)]
-                .name
-                .clone()
-                .unwrap_or_else(|| format!("seat {i}")),
+            name: format!("seat {i}"),
             value,
             best_response,
             gain: best_response - value,

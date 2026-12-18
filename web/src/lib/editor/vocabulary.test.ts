@@ -23,9 +23,12 @@ describe("vocabulary", () => {
     expect(valueSettingAt(state, template.indexOf("three_way"))?.text).toMatch(/"solve".*"checkdown"/);
   });
 
-  it("lists every condition variable of crates/spot/src/dialect.rs with its kind and board flag", () => {
-    const rust = [...read("crates/spot/src/dialect.rs").matchAll(/\("(\w+)", (Bool|Number|Text), (true|false)\)/g)].map(
-      ([, name, kind, board]) => `${name}:${kind!.toLowerCase()}:${board}`,
+  it("lists every shared tree condition with its kind and board flag", () => {
+    const source = read("crates/nlh/src/script/context.rs").split("variables! {")[1]!;
+    const rust = [...source.matchAll(/(common|history|board)\s*\{([^}]+)\}/g)].flatMap(([, group, body]) =>
+      [...body!.matchAll(/\("(\w+)", (Bool|Number|Text)\)/g)].map(
+        ([, name, kind]) => `${name}:${kind!.toLowerCase()}:${group === "board"}`,
+      ),
     );
     expect(rust.length).toBeGreaterThan(0);
     expect(VARIABLES.map((v) => `${v.name}:${v.kind}:${v.board}`)).toEqual(rust);

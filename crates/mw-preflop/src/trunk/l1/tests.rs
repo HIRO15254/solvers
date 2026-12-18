@@ -1,16 +1,17 @@
 use super::pass::{Mapping, Pass, Scratch, class_values, inputs, terminal_values};
 use super::*;
+use crate::HoldemGame;
 use crate::trunk::{
-    classes::{Classes, class},
+    classes::Classes,
     l0::{
         self, EvaluationOptions, FlopValues, Model, Profile, SolveOptions, Tables, Tree,
         eval::reaches,
     },
     tables::HuShowdownTable,
 };
-use crate::{HoldemGame, Street};
 use anyhow::Result;
-use nlh::{Card, NUM_COMBOS};
+use nlh::class_of_combo as class;
+use nlh::{Card, NUM_COMBOS, Street};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use std::path::Path;
@@ -399,7 +400,7 @@ fn joint_streets_preserve_training_bits() {
     );
 }
 
-fn flop_state(game: &HoldemGame, tree: &Tree, mut z: usize) -> crate::BettingState {
+fn flop_state(game: &HoldemGame, tree: &Tree, mut z: usize) -> nlh::betting::BettingState {
     let mut path = Vec::new();
     while let Some((parent, action)) = tree.nodes[z].parent {
         path.push(action);
@@ -1244,13 +1245,106 @@ fn nonuniform_evaluation_fixture(tree: &Tree) -> (Profile, Strategies, Vec<Board
 }
 
 #[test]
+fn both_held_responses_match_independent_pure_profile_scoring() {
+    let g = game(&config(2, false));
+    let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
+    let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
+    let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
+    let reach = reaches(&tree, &profile, &model);
+    let evaluation = evaluate(
+        &tree,
+        &profile,
+        &model,
+        &strategies,
+        &boards,
+        (false, false),
+    )
+    .unwrap();
+    for (p, seat) in evaluation.seats.iter().enumerate() {
+        let halves: Vec<_> = boards
+            .iter()
+            .map(|board| {
+                strategies
+                    .leaves
+                    .iter()
+                    .map(|s| {
+                        let d = leaf_diagnostic(
+                            &tree,
+                            &profile,
+                            &model,
+                            &strategies,
+                            std::slice::from_ref(board),
+                            (s.terminal, p),
+                        )
+                        .unwrap();
+                        (s.terminal, d)
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let score = |values: &[[f64; 169]]| {
+            model.support[p]
+                .iter()
+                .map(|&c| Classes::get().n(c) as f64 * model.weights[p][c] * values[0][c])
+                .sum::<f64>()
+                / model.normalizers[p]
+        };
+        for auxiliary in [false, true] {
+            let leaves: Vec<_> = halves
+                .iter()
+                .map(|half| {
+                    half.iter()
+                        .map(|(z, d)| {
+                            let row = if auxiliary { &d.best } else { &d.profile };
+                            (*z, std::array::from_fn(|c| row[c]))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            for h in 0..2 {
+                let best = l0::best_response_values(&tree, &profile, &model, &reach, p, &leaves[h])
+                    .unwrap();
+                let mut actions = vec![0; tree.nodes.len() * 169];
+                for (z, node) in tree
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| n.actor == Some(p))
+                {
+                    for &c in &model.support[p] {
+                        actions[z * 169 + c] = node
+                            .children
+                            .iter()
+                            .position(|&child| best[child][c] == best[z][c])
+                            .unwrap() as u8;
+                    }
+                }
+                if !auxiliary {
+                    assert_eq!(evaluation.half_best_responses[h][p], actions);
+                }
+                let pure = profile.with_pure_rows(&tree, p, &actions).unwrap();
+                let held =
+                    l0::profile_values(&tree, &pure, &model, &reach, p, &leaves[1 - h]).unwrap();
+                let gain = score(&held) - [seat.value_b, seat.value_a][h];
+                let expected = if auxiliary {
+                    [seat.auxiliary_held_a_to_b, seat.auxiliary_held_b_to_a]
+                } else {
+                    [seat.held_a_to_b, seat.held_b_to_a]
+                };
+                near(gain, expected[h]);
+            }
+        }
+    }
+}
+
+#[test]
 fn action_values_without_postflop_match_l0_profile_values() {
     let g = game(&config(3, true));
     let tree = Tree::build_with(&g, FlopValues::CHECKDOWN).unwrap();
     let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
     let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
     let reach = reaches(&tree, &profile, &model);
-    let (_, values) = super::eval::evaluate_with_action_values(
+    let (_, values) = super::eval::evaluate_with_action_values::<true>(
         &tree,
         &profile,
         &model,
@@ -1301,7 +1395,7 @@ fn bunching_action_values_preserve_the_chip_ev_cost_of_folding() {
     let tree = Tree::build_with(&g, FlopValues::CHECKDOWN).unwrap();
     let model = Model::new(&g, &Disjoint, fold_cards()).unwrap();
     let (profile, strategies, boards) = folding_fixture(&tree);
-    let (_, values) = super::eval::evaluate_with_action_values(
+    let (_, values) = super::eval::evaluate_with_action_values::<true>(
         &tree,
         &profile,
         &model,
@@ -1345,7 +1439,7 @@ fn action_values_with_postflop_reconstruct_profile_ev_without_changing_metrics()
     let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
     let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
     let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
-    let (mut with_values, values) = super::eval::evaluate_with_action_values(
+    let (mut with_values, values) = super::eval::evaluate_with_action_values::<true>(
         &tree,
         &profile,
         &model,
@@ -1403,7 +1497,7 @@ fn action_values_with_postflop_match_the_leaf_diagnostic_route() {
         let (profile, strategies, boards) = nonuniform_evaluation_fixture(&tree);
         assert!(!strategies.leaves.is_empty());
         let reach = reaches(&tree, &profile, &model);
-        let (_, values) = super::eval::evaluate_with_action_values(
+        let (_, values) = super::eval::evaluate_with_action_values::<true>(
             &tree,
             &profile,
             &model,
@@ -2635,6 +2729,63 @@ fn phase_state_identity_and_resume() {
 }
 
 #[test]
+fn periodic_v1_resume_ignores_a_target_met_by_an_older_average() {
+    let g = game(&config(2, false));
+    let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
+    let model = Model::new(&g, &Synthetic, EvaluationOptions::default()).unwrap();
+    let mut options = Options {
+        action_values: true,
+        trunk: SolveOptions {
+            iterations: 4,
+            eval_every: 3,
+            ..Default::default()
+        },
+        l1_boards: 2,
+        l1_eval_boards: 2,
+        ..Default::default()
+    };
+    let mut periodic = Vec::new();
+    let mut evaluated = Vec::new();
+    let original = solve(&tree, &model, &Buckets, options, |p| {
+        if p.iteration == 1 {
+            assert!(p.checkpoint.is_none());
+            p.write_state(&mut periodic).unwrap();
+        } else if p.iteration == 3 {
+            p.write_state(&mut evaluated).unwrap();
+        }
+    })
+    .unwrap();
+    assert_eq!(u32::from_le_bytes(periodic[8..12].try_into().unwrap()), 1);
+    assert!(
+        original.checkpoints.iter().all(|c| c
+            .evaluation
+            .half_best_responses
+            .iter()
+            .all(Vec::is_empty))
+    );
+    options.trunk.target_nash_conv = Some(f64::MAX);
+    for (bytes, expected_new_evaluations) in [(periodic, vec![3]), (evaluated, vec![])] {
+        let state = read_state(&tree, &model, &Buckets, options, &mut bytes.as_slice()).unwrap();
+        let mut progress = Vec::new();
+        let resumed = solve_with_state(&tree, &model, &Buckets, options, Some(state), |p| {
+            if let Some(c) = p.checkpoint {
+                progress.push(c.iteration);
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(progress, expected_new_evaluations);
+        assert!(resumed.reached_target);
+        assert_eq!(resumed.iterations, 3);
+        assert_eq!(
+            resumed.checkpoints.last().unwrap().evaluation.seats,
+            original.checkpoints[1].evaluation.seats
+        );
+        assert!(resumed.action_values.is_some());
+    }
+}
+
+#[test]
 fn cancellation_saves_state_before_and_after_final_evaluation() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -2909,18 +3060,38 @@ fn check_finished_iteration_resume(source: &dyn BucketSource) {
         )
         .is_err()
     );
+    use crate::checkpoint::CheckpointError;
     for end in [0, 8, 44, bytes.len() / 2, bytes.len() - 1] {
-        assert!(load(&bytes[..end], options).is_err());
+        let error = load(&bytes[..end], options).err().unwrap();
+        assert!(matches!(
+            error.downcast_ref::<CheckpointError>(),
+            Some(CheckpointError::InvalidSnapshot(_))
+        ));
     }
+
+    struct ReadFailure;
+    impl std::io::Read for ReadFailure {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+    }
+    let error = read_state(&t2, &m2, source, options, &mut ReadFailure)
+        .err()
+        .unwrap();
+    assert_eq!(
+        error
+            .downcast_ref::<std::io::Error>()
+            .map(std::io::Error::kind),
+        Some(std::io::ErrorKind::PermissionDenied)
+    );
+
     let mut corrupt = bytes.clone();
     corrupt[100] ^= 1;
-    assert!(
-        load(&corrupt, options)
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("checksum mismatch")
-    );
+    let error = load(&corrupt, options).err().unwrap();
+    assert!(matches!(
+        error.downcast_ref::<CheckpointError>(),
+        Some(CheckpointError::ChecksumMismatch)
+    ));
     let mut trailing = bytes.clone();
     trailing.push(0);
     assert!(
@@ -3939,6 +4110,51 @@ fn per_leaf_cards_train_and_evaluate_a_leaf_like_its_own_whole_tree_mapping() {
             assert_eq!((x.profile, x.best), (y.profile, y.best));
         }
     }
+}
+
+#[test]
+fn oversized_relative_dimensions_are_rejected_before_storage() {
+    let tree = Tree::build_with(&game(&config(2, false)), FlopValues::JOINT).unwrap();
+    let cards = CardSpec::recommended();
+    let base = cards.source(&Buckets);
+    let mut spec = LeafCardSpec {
+        flops: vec![],
+        low_spr_levels: None,
+    };
+    for mapping in [
+        Relative {
+            counts: [usize::MAX; 3],
+            ..base
+        },
+        Relative {
+            levels: usize::MAX,
+            ..base
+        },
+        Relative {
+            hand: HandSplit {
+                made: usize::MAX,
+                ..base.hand
+            },
+            ..base
+        },
+        Relative {
+            hand: HandSplit {
+                category: usize::MAX,
+                ..Default::default()
+            },
+            ..base
+        },
+    ] {
+        assert!(LeafCards::new(&tree, mapping, &spec).is_err());
+        assert!(Strategies::layout(&tree, &mapping).is_err());
+    }
+    spec.low_spr_levels = Some(LowSprLevels {
+        max_spr: 100.0,
+        buckets: Some(usize::MAX),
+        levels: 2,
+    });
+    assert!(LeafCards::new(&tree, base, &spec).is_err());
+    assert_eq!(cards.flops.as_ref().unwrap().count(), OWN_FLOP_GROUPS);
 }
 
 #[test]
@@ -4986,10 +5202,10 @@ fn check_leaf3_three_resume(prizes: bool) {
         )
         .err()
         .unwrap();
-        assert_eq!(
-            err.to_string(),
-            "L1 state options/source/layout identity mismatch"
-        );
+        assert!(matches!(
+            err.downcast_ref::<crate::checkpoint::CheckpointError>(),
+            Some(crate::checkpoint::CheckpointError::InvalidSnapshot(_))
+        ));
     }
     let resumed = solve_with_state(
         &resumed_tree,

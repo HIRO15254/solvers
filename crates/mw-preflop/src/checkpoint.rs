@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 const CHECKPOINT_MAGIC: &[u8; 8] = b"SLVRMWCP";
-pub const TRUNK_CHECKPOINT_VERSION: u16 = 10;
+pub const TRUNK_CHECKPOINT_VERSION: u16 = 11;
 const TRUNK_METADATA_MAX: u64 = 256 * 1024 * 1024;
 
 /// The active phase of a two-pass trunk solve.
@@ -92,7 +92,7 @@ impl TrunkCheckpoint {
         let mut file = File::open(path)?;
         let mut prefix = [0u8; 10];
         file.read_exact(&mut prefix)
-            .map_err(|_| CheckpointError::Truncated)?;
+            .map_err(checkpoint_read_error)?;
         if &prefix[..8] != CHECKPOINT_MAGIC {
             return Err(CheckpointError::BadMagic.into());
         }
@@ -109,7 +109,7 @@ impl TrunkCheckpoint {
         }
         let mut header = [0u8; 40];
         file.read_exact(&mut header)
-            .map_err(|_| CheckpointError::Truncated)?;
+            .map_err(checkpoint_read_error)?;
         let len = u64::from_le_bytes(header[..8].try_into()?);
         if len > TRUNK_METADATA_MAX {
             return Err(CheckpointError::UncompressedTooLarge {
@@ -119,8 +119,7 @@ impl TrunkCheckpoint {
             .into());
         }
         let mut bytes = vec![0; len as usize];
-        file.read_exact(&mut bytes)
-            .map_err(|_| CheckpointError::Truncated)?;
+        file.read_exact(&mut bytes).map_err(checkpoint_read_error)?;
         if blake3::hash(&bytes).as_bytes() != &header[8..] {
             return Err(CheckpointError::ChecksumMismatch.into());
         }
@@ -135,6 +134,14 @@ impl TrunkCheckpoint {
             return Err(CheckpointError::ChecksumMismatch.into());
         }
         Ok((metadata, file))
+    }
+}
+
+fn checkpoint_read_error(error: std::io::Error) -> anyhow::Error {
+    if error.kind() == std::io::ErrorKind::UnexpectedEof {
+        CheckpointError::Truncated.into()
+    } else {
+        error.into()
     }
 }
 
@@ -162,8 +169,12 @@ pub enum CheckpointError {
         "checkpoint version {found} is no longer supported; re-solve from the current configuration"
     )]
     RetiredVersion { found: u16 },
-    #[error("invalid preflop checkpoint state: {0}")]
-    TrunkState(String),
+    #[error("invalid embedded preflop checkpoint config: {0:#}")]
+    EmbeddedConfig(#[source] anyhow::Error),
+    #[error("invalid preflop checkpoint first-pass profile: {0:#}")]
+    FirstPassProfile(#[source] anyhow::Error),
+    #[error("invalid preflop checkpoint state: {0:#}")]
+    TrunkState(#[source] anyhow::Error),
 }
 
 #[cfg(test)]
@@ -191,7 +202,10 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        assert_eq!(&std::fs::read(&path).unwrap()[8..10], &10u16.to_le_bytes());
+        assert_eq!(
+            &std::fs::read(&path).unwrap()[8..10],
+            &TRUNK_CHECKPOINT_VERSION.to_le_bytes()
+        );
         let (opened, mut state) = TrunkCheckpoint::open(&path).unwrap();
         assert_eq!(opened.phase, metadata.phase);
         assert_eq!(opened.pass1_iterations, 3);

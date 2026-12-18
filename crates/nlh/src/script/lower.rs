@@ -78,15 +78,15 @@ fn lower_body<V: Vars>(
 #[cfg(test)]
 mod tests {
     use super::super::ast::{ActionKind, Effect};
-    use super::super::cond::{CmpOp, Literal, PostflopVar, PreviousAggressor, RuleContext};
+    use super::super::{CmpOp, Literal, PreviousAggressor, RuleContext, TreeVar};
     use super::*;
     use crate::{BoardFacts, SizeSpec, Street};
 
-    fn truth(var: PostflopVar) -> Condition<PostflopVar> {
+    fn truth(var: TreeVar) -> Condition<TreeVar> {
         Condition::Truth(var)
     }
 
-    fn cmp(var: PostflopVar, op: CmpOp, value: f64) -> Condition<PostflopVar> {
+    fn cmp(var: TreeVar, op: CmpOp, value: f64) -> Condition<TreeVar> {
         Condition::Compare {
             var,
             op,
@@ -94,11 +94,7 @@ mod tests {
         }
     }
 
-    fn action(
-        effect: Effect,
-        action_kind: ActionKind,
-        sizes: Vec<SizeSpec>,
-    ) -> StmtAst<PostflopVar> {
+    fn action(effect: Effect, action_kind: ActionKind, sizes: Vec<SizeSpec>) -> StmtAst<TreeVar> {
         StmtAst::Action {
             effect,
             action: Some(action_kind),
@@ -109,12 +105,8 @@ mod tests {
     fn ctx(aggressions: u32, spr: f64) -> RuleContext {
         RuleContext {
             aggressions,
-            in_position: true,
-            spr,
-            pot: 100.0,
-            to_call: 0.0,
-            previous_aggressor: PreviousAggressor::None,
-            board: BoardFacts::default(),
+            effective_remaining: crate::MwChips((spr * 100.0) as u64),
+            ..RuleContext::fixture()
         }
     }
 
@@ -126,12 +118,12 @@ mod tests {
         let cb75 = SizeSpec::PotAfterCall { fraction: 0.75 };
         let allin = SizeSpec::AllIn;
         let wet = Condition::Or(
-            Box::new(truth(PostflopVar::FlushPossible)),
-            Box::new(truth(PostflopVar::StraightPossible)),
+            Box::new(truth(TreeVar::FlushPossible)),
+            Box::new(truth(TreeVar::StraightPossible)),
         );
         let block = StreetBlockAst {
             streets: vec![Street::Flop],
-            condition: Some(truth(PostflopVar::Cbet)),
+            condition: Some(truth(TreeVar::Cbet)),
             body: vec![
                 action(Effect::Replace, ActionKind::Bet, vec![cb]),
                 StmtAst::When {
@@ -139,7 +131,7 @@ mod tests {
                     body: vec![action(Effect::Replace, ActionKind::Bet, vec![cb, cb75])],
                 },
                 StmtAst::When {
-                    condition: cmp(PostflopVar::Spr, CmpOp::Le, 3.0),
+                    condition: cmp(TreeVar::Spr, CmpOp::Le, 3.0),
                     body: vec![action(Effect::Replace, ActionKind::Raise, vec![allin])],
                 },
             ],
@@ -192,16 +184,16 @@ mod tests {
         let size66 = SizeSpec::PotAfterCall { fraction: 0.66 };
         let size75 = SizeSpec::PotAfterCall { fraction: 0.75 };
         let wet = Condition::Or(
-            Box::new(truth(PostflopVar::FlushPossible)),
-            Box::new(truth(PostflopVar::StraightPossible)),
+            Box::new(truth(TreeVar::FlushPossible)),
+            Box::new(truth(TreeVar::StraightPossible)),
         );
         let block = StreetBlockAst {
             streets: vec![Street::Flop],
-            condition: Some(truth(PostflopVar::Cbet)),
+            condition: Some(truth(TreeVar::Cbet)),
             body: vec![StmtAst::If {
                 arms: vec![
                     (
-                        truth(PostflopVar::Paired),
+                        truth(TreeVar::Paired),
                         vec![action(
                             Effect::Replace,
                             ActionKind::Bet,
@@ -209,7 +201,7 @@ mod tests {
                         )],
                     ),
                     (
-                        truth(PostflopVar::Monotone),
+                        truth(TreeVar::Monotone),
                         vec![action(Effect::Replace, ActionKind::Bet, vec![size33])],
                     ),
                     (
@@ -271,7 +263,7 @@ mod tests {
             condition: None,
             body: vec![StmtAst::If {
                 arms: vec![(
-                    truth(PostflopVar::Paired),
+                    truth(TreeVar::Paired),
                     vec![action(Effect::Remove, ActionKind::Bet, vec![])],
                 )],
                 else_body: None,
@@ -292,7 +284,7 @@ mod tests {
     /// `Condition::Const(true)`, not a chain of vacuous `true && true`.
     #[test]
     fn unconditioned_statement_gets_const_true() {
-        let block: StreetBlockAst<PostflopVar> = StreetBlockAst {
+        let block: StreetBlockAst<TreeVar> = StreetBlockAst {
             streets: vec![Street::Turn],
             condition: None,
             body: vec![StmtAst::Action {
@@ -313,11 +305,11 @@ mod tests {
             streets: vec![Street::River],
             condition: None,
             body: vec![StmtAst::When {
-                condition: truth(PostflopVar::Unopened),
+                condition: truth(TreeVar::Unopened),
                 body: vec![StmtAst::When {
-                    condition: cmp(PostflopVar::Spr, CmpOp::Le, 2.0),
+                    condition: cmp(TreeVar::Spr, CmpOp::Le, 2.0),
                     body: vec![StmtAst::When {
-                        condition: truth(PostflopVar::Paired),
+                        condition: truth(TreeVar::Paired),
                         body: vec![action(
                             Effect::Force,
                             ActionKind::Bet,
@@ -339,7 +331,7 @@ mod tests {
         assert!(rules[0].condition.eval(&matching));
 
         let mut wrong_spr = matching;
-        wrong_spr.spr = 5.0;
+        wrong_spr.effective_remaining = crate::MwChips(500);
         assert!(!rules[0].condition.eval(&wrong_spr));
     }
 
@@ -350,7 +342,7 @@ mod tests {
     fn same_street_in_two_separate_blocks_lowers_independently() {
         let first = StreetBlockAst {
             streets: vec![Street::Turn],
-            condition: Some(truth(PostflopVar::Unopened)),
+            condition: Some(truth(TreeVar::Unopened)),
             body: vec![action(
                 Effect::Replace,
                 ActionKind::Bet,
@@ -359,7 +351,7 @@ mod tests {
         };
         let second = StreetBlockAst {
             streets: vec![Street::Turn, Street::River],
-            condition: Some(truth(PostflopVar::Monotone)),
+            condition: Some(truth(TreeVar::Monotone)),
             body: vec![StmtAst::Action {
                 effect: Effect::Checkdown,
                 action: None,

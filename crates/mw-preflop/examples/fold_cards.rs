@@ -6,10 +6,11 @@
 //! seat is expected to hold, given the line it took, are taken away.
 use anyhow::{Context, Result, bail, ensure};
 use mw_preflop::trunk::{
-    classes::{Classes, class},
+    classes::Classes,
     l0::{self, EvaluationOptions, Model, Profile, Reach, Tree},
     tables::{HuShowdownTable, ThreeWayTable},
 };
+use nlh::class_of_combo as class;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;

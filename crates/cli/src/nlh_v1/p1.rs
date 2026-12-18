@@ -1,25 +1,23 @@
 //! P1 arguments, display and run-directory lifecycle.
 use super::SCHEMA;
+use crate::run_dir::RunAction;
 use anyhow::{Context, Result};
 use hu_postflop::input;
-pub use hu_postflop::prepare::compatibility_hash;
 use hu_postflop::prepare::{bb, prepare, required_bytes, utility_unit, warnings};
 use hu_postflop::run::{self, RunSummary};
 use hu_postflop::{Player, Street};
 use serde_json::json;
-use spot::stop::StopReason;
 use std::path::Path;
 use std::time::Duration;
 
-pub fn validate(
-    raw: &str,
-    path: &Path,
+pub(super) fn validate(
+    document: spot::Document,
     format: crate::validate::ValidationFormat,
     show: bool,
     write: Option<&Path>,
     resources: bool,
 ) -> Result<()> {
-    let p = prepare(raw, path)?;
+    let p = hu_postflop::prepare::prepare_document(document)?;
     let profile = if p.document.spot.profile.is_some() {
         run::validate_profile(&p)?
     } else {
@@ -27,18 +25,19 @@ pub fn validate(
     };
     let mut summary = p.document.summary();
     summary.warnings.extend(warnings(&p));
-    let mut value = serde_json::to_value(&summary)?;
-    crate::validate::diagnostic_bb(&mut value, p.config.scale);
-    value["icm"] = serde_json::to_value(spot::icm_summary(&p.document.spot))?;
-    value["status"] = json!("valid");
-    value["schema"] = json!(SCHEMA);
-    value["gameKind"] = json!("hu-postflop");
-    value["amountUnit"] = json!("BB");
-    value["utilityUnit"] = json!(utility_unit(&p));
+    // The daemon queues the identity of the actual run, but writes the
+    // requested storage (including auto) back into its submitted config.
+    let mut value = super::validation_json(
+        &summary,
+        &p.document,
+        "hu-postflop",
+        utility_unit(&p),
+        &p.effective,
+    )?;
     if let Some(profile) = &profile {
         value["profile"] = serde_json::to_value(profile)?;
     }
-    let normalized = p.document.normalize(&input::P1Sections)?;
+    let normalized = p.normalized();
     if resources {
         value["resources"] = json!({
             "storage": p.settings.solver.storage.name(),
@@ -54,61 +53,46 @@ pub fn validate(
             "withinLimit": required_bytes(&p) <= p.limit,
         });
     }
-    if show {
-        value["effectiveConfig"] =
-            serde_json::to_value(toml::from_str::<toml::Value>(&normalized)?)?;
-    }
-    if let Some(path) = write {
-        std::fs::write(path, &normalized)?;
-    }
-    match format {
-        crate::validate::ValidationFormat::Json => {
-            println!("{}", serde_json::to_string_pretty(&value)?)
-        }
-        crate::validate::ValidationFormat::Human => {
+    if !super::write_validation(&mut value, format, show, write, normalized, None)? {
+        println!(
+            "valid: schema={SCHEMA} product=P1 (HU Postflop) amounts={} utility={}",
+            if p.config.scale.is_decimal() {
+                "BB"
+            } else {
+                "chips"
+            },
+            utility_unit(&p)
+        );
+        print!("{}", human_summary(&p));
+        if let Some(profile) = &profile {
             println!(
-                "valid: schema={SCHEMA} product=P1 (HU Postflop) amounts={} utility={}",
-                if p.config.scale.is_decimal() {
-                    "BB"
-                } else {
-                    "chips"
-                },
-                utility_unit(&p)
+                "profile: matched_nodes={} matched_hands={} iso_restricted={}",
+                profile.matched_nodes, profile.matched_hands, profile.iso_restricted
             );
-            print!("{}", human_summary(&p));
-            if let Some(profile) = &profile {
+            for selector in &profile.selectors {
                 println!(
-                    "profile: matched_nodes={} matched_hands={} iso_restricted={}",
-                    profile.matched_nodes, profile.matched_hands, profile.iso_restricted
+                    "  {} {}: nodes={} hands={}",
+                    selector.kind, selector.node, selector.matched_nodes, selector.matched_hands
                 );
-                for selector in &profile.selectors {
-                    println!(
-                        "  {} {}: nodes={} hands={}",
-                        selector.kind,
-                        selector.node,
-                        selector.matched_nodes,
-                        selector.matched_hands
-                    );
+            }
+        }
+        for warning in &summary.warnings {
+            println!("warning: {warning}");
+        }
+        if resources {
+            println!("resources:");
+            println!(
+                "  storage: {}",
+                hu_postflop::prepare::storage_description(&p)
+            );
+            for (key, value) in value["resources"].as_object().expect("resources object") {
+                if key != "storage" {
+                    println!("  {key}: {value}");
                 }
             }
-            for warning in &summary.warnings {
-                println!("warning: {warning}");
-            }
-            if resources {
-                println!("resources:");
-                println!(
-                    "  storage: {}",
-                    hu_postflop::prepare::storage_description(&p)
-                );
-                for (key, value) in value["resources"].as_object().expect("resources object") {
-                    if key != "storage" {
-                        println!("  {key}: {value}");
-                    }
-                }
-            }
-            if show {
-                println!("\n{}", normalized);
-            }
+        }
+        if show {
+            println!("\n{normalized}");
         }
     }
     Ok(())
@@ -207,111 +191,94 @@ fn human_summary(p: &hu_postflop::prepare::Prepared) -> String {
     out
 }
 
-pub(super) fn overrides(
-    raw: &str,
-    threads: Option<usize>,
-    memory: Option<&str>,
-    max_time: Option<&str>,
-    interval: Option<&str>,
-) -> Result<String> {
-    let mut document: toml_edit::DocumentMut = raw.parse()?;
-    if document
-        .get("run")
-        .is_some_and(|run| run.as_table_like().is_none())
-    {
-        return Err(spot::SpotError::new(spot::Code::NLH002, "run", "expected a table").into());
-    }
-    if !document.contains_key("run") {
-        document["run"] = toml_edit::Item::Table(toml_edit::Table::new());
-    }
-    if let Some(threads) = threads {
-        let threads = i64::try_from(threads).context("NLH003: threads exceeds integer limit")?;
-        document["run"]["threads"] = toml_edit::value(threads);
-    }
-    for (key, value) in [
-        ("memory", memory),
-        ("max_time", max_time),
-        ("checkpoint_interval", interval),
-    ] {
-        if let Some(value) = value {
-            document["run"][key] = if key == "memory"
-                && !value.is_empty()
-                && value.bytes().all(|b| b.is_ascii_digit())
-            {
-                toml_edit::value(
-                    value
-                        .parse::<i64>()
-                        .context("NLH003: memory exceeds integer limit")?,
-                )
-            } else {
-                toml_edit::value(value)
-            };
-        }
-    }
-    Ok(document.to_string())
-}
-
-pub fn solve(
-    raw: &str,
-    path: &Path,
-    out: &Path,
-    threads: Option<usize>,
-    memory: Option<&str>,
-    max_time: Option<&str>,
-) -> Result<()> {
-    let raw = overrides(raw, threads, memory, max_time, None)?;
-    let p = prepare(&raw, path)?;
+pub(super) fn solve(document: spot::Document, out: &Path) -> Result<()> {
+    let p = hu_postflop::prepare::prepare_document(document)?;
     hu_postflop::prepare::check_memory_limit(&p)?;
-    crate::run_dir::create_or_adopt(out)?;
-    execute(p, out, None, Vec::new(), Duration::ZERO, false)
+    let _lock = crate::run_dir::create_or_adopt(out)?;
+    execute(
+        p,
+        out,
+        None,
+        Vec::new(),
+        Duration::ZERO,
+        RunAction::Solve,
+        None,
+    )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn resume(
     checkpoint: hu_postflop::checkpoint::CheckpointReader,
-    edited: Option<&str>,
+    read_run_config: bool,
     directory: &Path,
     out: Option<&Path>,
-    threads: Option<usize>,
-    memory: Option<&str>,
-    max_time: Option<&str>,
-    max_iterations: Option<u64>,
-    stop_target: Option<&str>,
-    interval: Option<&str>,
+    overrides: crate::resume::Overrides<'_>,
 ) -> Result<()> {
-    let path = Path::new(runfiles::RUN_CONFIG_FILE);
-    let embedded = checkpoint
-        .config_toml
-        .as_deref()
-        .expect("checkpoint config checked");
-    let mut historical = prepare(embedded, path)?;
-    let edited = edited.filter(|&text| text != embedded);
+    let path = directory.join(runfiles::RUN_CONFIG_FILE);
+    let embedded = super::require_postflop_checkpoint_config(&checkpoint)?;
+    let document = spot::Document::parse_embedded(embedded, &path).context(
+        super::InvalidArtifact("invalid embedded postflop checkpoint config".into()),
+    )?;
+    if document
+        .spot
+        .profile
+        .as_ref()
+        .and_then(|profile| profile.freeze_upstream.as_ref())
+        .is_some_and(|freeze| freeze.line)
+    {
+        return Err(spot::SpotError::new(
+            spot::Code::NLH003,
+            "profile.freeze_upstream.line",
+            "a freeze_upstream.line run cannot be resumed; solve the line again",
+        )
+        .into());
+    }
+    let edited = if read_run_config {
+        super::read_artifact_run_config(directory)?.filter(|text| text != embedded)
+    } else {
+        None
+    };
+    let mut historical = hu_postflop::prepare::prepare_document(document)
+        .map_err(|error| super::embedded_config_error(error, "postflop"))?;
     let historical_limit = historical.settings.solver.stop.max_iterations;
-    let historical_target = historical.settings.solver.stop.target.take();
-    let checkpoint = hu_postflop::prepare::restore_embedded(checkpoint, &historical.effective)?;
-    let merged;
-    let raw = if let Some(edited) = edited {
-        super::require_artifact_config(edited)?;
-        let edited_effective = prepare(edited, path)?.effective;
-        merged = crate::resume::merge_config(
-            crate::resume::Product::Postflop,
-            &historical.effective,
-            edited,
-            &historical.effective,
-            &edited_effective,
-        )?;
-        &merged
-    } else {
-        &historical.effective
+    let historical_target = historical.settings.solver.stop.target.clone();
+    let has_frozen_base = historical
+        .document
+        .spot
+        .profile
+        .as_ref()
+        .is_some_and(|profile| profile.freeze_upstream.is_some());
+    let checkpoint = hu_postflop::prepare::restore_embedded(checkpoint, &historical.effective)
+        .context(super::InvalidArtifact(
+            "invalid postflop checkpoint identity".into(),
+        ))?;
+    let merged = edited
+        .as_deref()
+        .map(|edited| {
+            let edited_effective = prepare(edited, &path)?.effective;
+            crate::resume::merge_config(
+                crate::resume::Product::Postflop,
+                &historical.effective,
+                edited,
+                &historical.effective,
+                &edited_effective,
+            )
+        })
+        .transpose()?;
+    let p = match overrides.apply(merged.as_deref().unwrap_or(&historical.effective))? {
+        std::borrow::Cow::Borrowed(_) if merged.is_none() && !has_frozen_base => historical,
+        patched => {
+            let raw = match patched {
+                std::borrow::Cow::Owned(raw) => raw,
+                std::borrow::Cow::Borrowed(_) => {
+                    merged.unwrap_or_else(|| std::mem::take(&mut historical.effective))
+                }
+            };
+            drop(historical);
+            // The historical parser skipped touching the frozen base. Check
+            // it against the live file before reopening the run directory.
+            prepare(&raw, &path)?
+        }
     };
-    let raw = overrides(raw, threads, memory, max_time, interval)?;
-    drop(historical);
-    let raw = if max_iterations.is_some() || stop_target.is_some() {
-        crate::resume::stop_overrides(&raw, max_iterations, stop_target)?
-    } else {
-        raw
-    };
-    let p = prepare(&raw, path)?;
     if p.settings.solver.stop.target != historical_target
         && p.document
             .spot
@@ -319,7 +286,7 @@ pub(crate) fn resume(
             .as_ref()
             .is_some_and(|profile| profile.freeze_upstream.is_some())
     {
-        let key = if stop_target.is_some() {
+        let key = if overrides.target.is_some() {
             "--stop-target"
         } else {
             "solver.stop.target"
@@ -332,7 +299,11 @@ pub(crate) fn resume(
         .into());
     }
     let limit = p.settings.solver.stop.max_iterations;
-    crate::resume::check_iteration_limit(limit, checkpoint.state.iteration, max_iterations)?;
+    crate::resume::check_iteration_limit(
+        limit,
+        checkpoint.state.iteration,
+        overrides.max_iterations,
+    )?;
     if limit != historical_limit {
         let schedule = run::schedule(&p.settings.solver.algorithm);
         let reason = if schedule.requires_planned_iters() {
@@ -352,7 +323,7 @@ pub(crate) fn resume(
             None
         };
         if let Some(reason) = reason {
-            let key = crate::resume::iteration_limit_key(max_iterations);
+            let key = crate::resume::iteration_limit_key(overrides.max_iterations);
             return Err(spot::SpotError::new(
                 spot::Code::NLH003,
                 key,
@@ -368,16 +339,21 @@ pub(crate) fn resume(
         Some(elapsed) => elapsed,
         None => previous_elapsed(&progress).unwrap_or(Duration::ZERO),
     };
-    let active = out.unwrap_or(directory);
-    if out.is_some() {
-        crate::run_dir::create_or_adopt(active)?;
-        if let Ok(progress) = std::fs::read(&progress) {
-            std::fs::write(active.join(runfiles::RUN_PROGRESS_FILE), progress)?;
-        }
+    let _lock = out.map(crate::run_dir::create_or_adopt).transpose()?;
+    let action = if out.is_some() {
+        RunAction::Fork
     } else {
-        crate::run_dir::lock_directory(active)?;
-    }
-    execute(p, active, Some(checkpoint.state), history, elapsed, true)
+        RunAction::Resume
+    };
+    execute(
+        p,
+        out.unwrap_or(directory),
+        Some(checkpoint.state),
+        history,
+        elapsed,
+        action,
+        out.map(|_| progress.as_path()),
+    )
 }
 
 fn execute(
@@ -386,33 +362,17 @@ fn execute(
     state: Option<hu_postflop::checkpoint::CheckpointReader>,
     evaluation_history: Vec<(u64, f64)>,
     elapsed: Duration,
-    resumed: bool,
+    action: RunAction,
+    fork_progress: Option<&Path>,
 ) -> Result<()> {
     let paths = crate::run_dir::RunPaths::heads_up(directory);
-    let hash = runfiles::config_hash(p.effective.as_bytes());
-    let command = vec![
-        if resumed { "resume" } else { "solve" }.into(),
-        directory.display().to_string(),
-    ];
-    let mut recorder = if resumed {
-        crate::run_dir::RunRecorder::reopen(
-            directory,
-            "hu-postflop",
-            Some(SCHEMA.into()),
-            hash,
-            &p.effective,
-            command,
-        )?
-    } else {
-        crate::run_dir::RunRecorder::start(
-            directory,
-            "hu-postflop",
-            Some(SCHEMA.into()),
-            hash,
-            &p.effective,
-            command,
-        )?
-    };
+    let (mut recorder, hash) =
+        crate::run_dir::RunRecorder::begin(&paths, "hu-postflop", &p.effective, action)?;
+    if let Some(source) = fork_progress
+        && let Err(error) = crate::run_dir::copy_if_present(source, &paths.progress)
+    {
+        return recorder.finish(Err(error), None);
+    }
     let mut metrics = None;
     let outcome = run::run(
         run::RunRequest {
@@ -499,15 +459,9 @@ fn execute(
             result["profile"]["lines"] = serde_json::to_value(&summary.lines)?;
         }
         crate::run_dir::write_result(&paths, &result)?;
-        if status == StopReason::Cancelled {
-            crate::CLI_EXIT_CODE.store(130, std::sync::atomic::Ordering::SeqCst);
-        }
         Ok(status.as_str().into())
     });
-    match outcome {
-        Ok(completion) => recorder.finish(Ok(()), Some(completion)),
-        Err(error) => recorder.finish(Err(error), None),
-    }
+    recorder.finish_segment(outcome)
 }
 
 pub(crate) fn print_memory_estimate(p: &hu_postflop::prepare::Prepared) {
@@ -535,7 +489,7 @@ pub(crate) fn print_memory_estimate(p: &hu_postflop::prepare::Prepared) {
     );
 }
 
-pub(crate) fn previous_elapsed(path: &Path) -> Result<Duration> {
+fn previous_elapsed(path: &Path) -> Result<Duration> {
     use std::io::BufRead;
     let file = match std::fs::File::open(path) {
         Ok(file) => file,

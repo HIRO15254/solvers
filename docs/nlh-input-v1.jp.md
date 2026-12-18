@@ -98,16 +98,13 @@ confidence = 1.0
 
 | `[spot]` | 製品・扱い |
 |---|---|
-| `board`なし、`line`なし（空文字列を含む） | **P2**（Preflop rootから解く）。P1専用配布buildでは`NLH005` |
+| `board`なし、`line`なし（空文字列を含む） | **P2**（Preflop rootから解く） |
 | `board`あり、`line`でPreflopが閉じて2人が残る | **P1**（`board`の枚数でFlop/Turn/River開始） |
 | `board`なし、`line`あり | v1では`NLH005`（Preflop途中からの開始は未対応） |
 | `board`あり、3人以上が残る | `NLH005`（Multiway Postflopは対象外） |
 | 残る判断がない（terminal、またはP1で行動可能なplayerが2人未満） | `NLH005` |
 
 `line`が空で`board`だけがある場合は、Preflopが閉じていないため枚数の不一致として`NLH004`である。
-
-P1専用配布build（`cli`の`p2` featureなし）は、P2入力を型付き`spot::SpotError`の`NLH005`（exit 2）で拒否する。
-診断はP2（Multiway Preflop）が含まれないことと、`p2` feature付きbuildを使うことを示す。入力形式自体は変更しない。
 
 ## 4. `[meta]`
 
@@ -209,6 +206,7 @@ tree scriptは書いたまま残すため、丸めで変わるscriptのBB size�
 それ以外の卓では`Nc`（`8c`）である。どちらの卓でも額は正確に表される。
 
 showdownの各potは勝者へ等分し、余ったchipを決まった順の勝者へ1枚ずつ配る。
+fold席の拠出額などで会計上の層が分かれていても、勝者資格のある席が同じ層はrake控除後に合算してから等分する。
 P1はOOP、IPの順なので奇数chipはOOPが受け取り、P2はbuttonの次の席から時計回りの勝者順に配る。
 potの合計は保存する。rakeは別の丸め方式と整数chipの単位を使う（第6節）。
 
@@ -906,7 +904,7 @@ final_checkpoint = true      # P1のみ。既定true。falseは終了時の再�
 - memoryの単位は1024進である。整数＋`KiB` / `MiB` / `GiB`だけを受け、空白、小数、`GB`は不可。
   bytesは1..i64::MAX、threadsは正のTOML整数である。
 - P1 checkpointは木全体ではversion 5、頻度目標付きではversion 6、部分木modeではversion 8。metadataはbackend種別（`f32` / `i16` / `i16-f32avg`）と配列長を保持する。version 1〜4と旧部分木形式のversion 7は拒否し、現行configから再solveする。[P1第7節](hu-postflop.jp.md#7-solとcheckpoint)を参照。
-- P2 checkpointはversion 10。3人のFlopの表と更新設定を保存する。それより古いversionは拒否するため、現行configから再solveする。
+- P2 checkpointはversion 11。3人のFlopの表と更新設定を保存する。それより古いversionは拒否するため、現行configから再solveする。
 - 中断・`max_time`・checkpointの判定は計算の境界で行う。P1の`check_every = "auto"`は評価間を25 iteration以下のsub-batchに分け、その完了境界で判定する。P2はiteration単位で、3人の表の更新中は地点ごとの計算の間にも中断・`max_time`を判定する。I/Oや最終出力を中断するhard deadlineではない。
 - P1のauto再開はrun directoryの`progress.jsonl`からcheckpointのiteration以下の評価履歴を復元し、同じiterationの重複は最後の行を採用する。次の評価iterationは同じ方式で再計算する。progressが無い・読めない場合は履歴無しとし、checkpointのiteration＋25（max_iterationsで切る）を最初の評価とする。この場合は一度に解いたrunとの評価iteration一致を保証しない。checkpoint形式は変えない。
 
@@ -938,7 +936,7 @@ P2の`[ranges]`は全positionを書く（書かなかったpositionは`"random"`
 | `NLH002` | TOMLの構文・型error、未知key（第9節の削除済みtree keyを含む）、決定した製品や経済条件の種類に適用されないkey |
 | `NLH003` | 値が範囲外・grid外、range/board/script/size literalの解析error、P2でのboard述語 |
 | `NLH004` | lineの解析error（別表記、`f`の記述を含む）、違法な行動、未知position、street境界やboard枚数との不一致 |
-| `NLH005` | 対象外のspot（第3節）、P1専用配布buildへのP2入力 |
+| `NLH005` | 対象外のspot（第3節） |
 
 CLIの型付き入力errorはexit 2であり、利用者由来のdiagnostic text（`resource limit`等）で終了codeを変更しない。実際のmemory/node資源上限は別のerror型でexit 75へ分類する。
 
@@ -952,7 +950,7 @@ CLIの型付き入力errorはexit 2であり、利用者由来のdiagnostic text
 | `NLH002` | playersがstring、未知`table.foo`、旧単位付きkey`table.stack_bb`、額のkeyにboolean、削除済みtree key（第9節）、P1へP2の`solver.kind`、source/script同時指定、tournamentに`economics.rake`、cashに`economics.payouts`や`economics.outside_field` |
 | `NLH003` | `stack = "2.5c"`、`stack = "100BB"`、丸めると0 chipになる`stack`、重複board、全0 range、未知条件変数、`force raise []`で最終menuが空、P2のboard述語 |
 | `NLH004` | `BTN R2.5`、`BTN f`、`r2.50`、call額0で`c`、違法min-raise、lineが空でboard指定 |
-| `NLH005` | lineありboard無し、3人以上のPostflop、行動可能なP1 playerが2人未満、`p2` featureなしでP2入力 |
+| `NLH005` | lineありboard無し、3人以上のPostflop、行動可能なP1 playerが2人未満 |
 
 P2の入力の移行では、次の診断に従う。いずれもexit 2である。
 
@@ -1119,7 +1117,7 @@ P2の計算と品質の境界は[P2規範](mw-preflop.jp.md)に従う。
 | `checkdown`（第9節） | 一致した手番のmenuをx/fの1つにする。P2はx/fだけが残った手番を木から省略して自動で適用する（Q7） | 第9節・effectと合法性 |
 | rakeの丸め単位（第6節） | 正の整数chipを表す単位へ丸めてからcapで制限する。既定は1 chip、capは単位の倍数でなくてよい | 第6節 |
 | chip額面と正規化 | `bb_chips`・`chip_rounding`を常に出力し、額のkeyとlineの額は`Nc`で書く（Q16） | 第5・13節 |
-| split potの端数 | P1はOOP、P2はbuttonの次の席から時計回りの勝者順に余りを配る | 第5節 |
+| split potの端数 | 勝者資格の同じ拠出層は合算してから、P1はOOP、P2はbuttonの次の席から時計回りの勝者順に余りを配る | 第5節 |
 | 単位がpotより粗い場合（第6節） | 丸めた額がpotを超えればpotの額とする（Q11） | 第6節 |
 | `[meta]`（第4節） | 計算にもresume互換性にも使わない | 第4節 |
 | P2の未使用rule計測（第9節） | `validate`は`--resources`の有無にかかわらず未検査を表示する。`solve` / `resume`もrule hitを測定しない | 第9節・未使用ruleの警告 |

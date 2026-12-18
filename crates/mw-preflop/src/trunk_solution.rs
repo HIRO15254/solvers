@@ -1,21 +1,22 @@
 //! Pack the trunk's preflop class profile and public tree into a solution.
+use crate::HoldemGame;
 use crate::metrics::MULTIWAY_SCHEMA_VERSION;
 use crate::mwsol::{
     MultiwayHistoryNode, MultiwayPublicAction, MultiwayPublicState, MultiwaySolution,
     MultiwayStrategyBlock, MultiwayStrategyKey,
 };
-use crate::{HoldemGame, Street};
 use anyhow::Result;
+use nlh::{Street, betting::Action};
 
-fn public_action(action: &crate::Action) -> MultiwayPublicAction {
+fn public_action(action: &Action) -> MultiwayPublicAction {
     match action {
-        crate::Action::Fold => MultiwayPublicAction::Fold,
-        crate::Action::Check => MultiwayPublicAction::Check,
-        crate::Action::Call { amount, all_in } => MultiwayPublicAction::Call {
+        Action::Fold => MultiwayPublicAction::Fold,
+        Action::Check => MultiwayPublicAction::Check,
+        Action::Call { amount, all_in } => MultiwayPublicAction::Call {
             amount_chips: amount.raw(),
             all_in: *all_in,
         },
-        crate::Action::BetTo {
+        Action::BetTo {
             to,
             all_in,
             full_raise,
@@ -24,7 +25,7 @@ fn public_action(action: &crate::Action) -> MultiwayPublicAction {
             all_in: *all_in,
             full_raise: *full_raise,
         },
-        crate::Action::RaiseTo {
+        Action::RaiseTo {
             to,
             all_in,
             full_raise,
@@ -160,7 +161,7 @@ pub fn make_trunk_solution(
         abstraction_fingerprint: identity.abstraction_fingerprint,
         configuration_fingerprint: identity.configuration_fingerprint,
         stop_status: identity.stop_status,
-        bb_chips: game.config().nominal_big_blind.raw(),
+        bb_chips: game.config().setup.nominal_big_blind.raw(),
         histories,
         public_states,
         strategies,
@@ -224,7 +225,6 @@ mod tests {
             t3_seed: 0,
             k4_samples: crate::trunk::K4_SAMPLES,
             k4_min_samples: crate::trunk::K4_MIN_SAMPLES,
-            eval_seed: 9,
             alpha: 1.5,
             beta: 1.0,
             gamma: 2.0,

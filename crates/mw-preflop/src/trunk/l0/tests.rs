@@ -1,7 +1,9 @@
 use super::*;
+use crate::HoldemGame;
 use crate::trunk::classes::{Classes, Ordering3};
-use crate::{HoldemGame, SeatVec};
 use anyhow::Result;
+use nlh::SeatVec;
+use nlh::betting::Action;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use std::path::Path;
@@ -1104,7 +1106,7 @@ fn real_deal_reference(
                 return;
             }
             let actor = node.actor.unwrap();
-            let c = crate::trunk::classes::class(self.world.hole_combo(actor));
+            let c = nlh::class_of_combo(self.world.hole_combo(actor));
             for (a, &child) in node.children.iter().enumerate() {
                 let mut pi = pi.to_vec();
                 let mut beta = beta.to_vec();
@@ -2027,8 +2029,8 @@ fn mwsol_paged_import_without_running_solver() {
                 .legal_actions(&game.root_state())
                 .iter()
                 .map(|a| match a {
-                    crate::Action::Fold => MultiwayPublicAction::Fold,
-                    crate::Action::RaiseTo {
+                    Action::Fold => MultiwayPublicAction::Fold,
+                    Action::RaiseTo {
                         to,
                         all_in,
                         full_raise,
@@ -2094,8 +2096,8 @@ fn mwsol_paged_import_without_running_solver() {
             if catalog.combo_mask(h) & catalog.combo_mask(v) != 0 {
                 continue;
             }
-            let c = crate::trunk::classes::class(h);
-            let d = crate::trunk::classes::class(v);
+            let c = nlh::class_of_combo(h);
+            let d = nlh::class_of_combo(v);
             let weight = model.weights()[0][c] * model.weights()[1][d];
             total += weight;
             if c != 0 {
@@ -2174,16 +2176,12 @@ fn accepts_icm_and_rejects_postflop_and_zero_deal_and_warns_on_suits() {
             .to_string()
             .contains("postflop decision")
     );
-    let mut config = prepared.lowered.game;
-    config.seats[0].range = "AsAh".into();
-    config.seats[1].range = "AsAh".into();
-    // Class averaging means AA/AA still has disjoint combos; use zero weights.
-    let suit_game = HoldemGame::new(
-        &config,
-        &economics::UtilityConfig::ChipEv,
-        &economics::RakeConfig::None,
-    )
-    .unwrap();
+    // Class averaging gives AA/AA disjoint combos despite identical input hands.
+    let suit_game = game(
+        &config(2, false, false)
+            .replace("AA,AKs,KK", "AsAh")
+            .replace("AA,KK,QQ", "AsAh"),
+    );
     assert!(
         !Model::new(&suit_game, &Synthetic, EvaluationOptions::default())
             .unwrap()
@@ -2891,7 +2889,7 @@ fn dealt_lines(
     c: usize,
     seats: [usize; 2],
 ) -> ([f64; 169], f64) {
-    use crate::trunk::classes::class;
+    use nlh::class_of_combo as class;
     let catalog = Classes::get();
     let dead = catalog.combo_mask(catalog.representative(c));
     let mut lines = [0.0; 169];
@@ -3090,7 +3088,7 @@ fn fold_cards_count_partial_ranges_as_deals() {
 #[test]
 fn fold_cards_count_three_folds_of_partial_ranges() {
     use super::eval::reaches;
-    use crate::trunk::classes::class;
+    use nlh::class_of_combo as class;
     let catalog = Classes::get();
     let range = "'22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo'";
     let raw = config(4, false, false).replace(
@@ -3434,7 +3432,7 @@ fn board_cards_with_prizes_move_the_showdown_of_a_folded_seat_too() {
 fn folded_seat_errors(profile: impl Fn(&Tree) -> Profile) -> [f64; 2] {
     use super::eval::reaches;
     use super::leaves::{K4Plan, leaf_values};
-    use crate::trunk::classes::class;
+    use nlh::class_of_combo as class;
     let catalog = Classes::get();
     let game = prizes_three(false);
     let tree = Tree::build(&game).unwrap();
@@ -3640,7 +3638,7 @@ fn disjoint_hands_need_fold_cards_and_matching_tables() {
 fn disjoint_hands_deal_two_opponents_exactly() {
     use super::eval::reaches;
     use super::leaves::{K4Plan, leaf_values};
-    use crate::trunk::classes::class;
+    use nlh::class_of_combo as class;
     let catalog = Classes::get();
     let fold_cards = EvaluationOptions {
         fold_cards: true,
@@ -3764,7 +3762,7 @@ fn disjoint_hands_deal_two_opponents_exactly() {
 fn disjoint_hands_sample_only_deals_that_share_no_card() {
     use super::eval::reaches;
     use super::leaves::{K4Plan, leaf_values};
-    use crate::trunk::classes::class;
+    use nlh::class_of_combo as class;
     use nlh::{Card, rank_of};
     let catalog = Classes::get();
     let game = game(&config(4, false, true));

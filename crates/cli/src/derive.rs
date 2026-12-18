@@ -2,17 +2,7 @@
 use anyhow::{Context, Result};
 use mw_preflop::views::InputError;
 use std::collections::BTreeMap;
-use std::fmt;
 use std::path::Path;
-
-#[derive(Debug)]
-pub(crate) struct ArtifactError(String);
-impl fmt::Display for ArtifactError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-impl std::error::Error for ArtifactError {}
 
 pub fn run(
     run: &Path,
@@ -22,11 +12,10 @@ pub fn run(
     out: Option<&Path>,
 ) -> Result<()> {
     let solution = run.join(runfiles::RUN_SOLUTION_FILE);
-    let bytes = std::fs::read(&solution)
-        .map_err(|e| ArtifactError(format!("reading {}: {e}", solution.display())))?;
+    let derived = mw_preflop::derive::derive(&solution, line, board)
+        .with_context(|| format!("deriving from {}", solution.display()))?;
     let manifest = runfiles::RunManifest::read(run)
-        .map_err(|e| ArtifactError(format!("reading P2 run manifest: {e}")))?;
-    let derived = mw_preflop::derive::derive(&solution, line, board)?;
+        .map_err(|e| crate::nlh_v1::InvalidArtifact(format!("reading P2 run manifest: {e}")))?;
     let base_text = base
         .map(std::fs::read_to_string)
         .transpose()
@@ -44,13 +33,12 @@ pub fn run(
         &ranges,
         spot::DerivedFrom {
             run_id: Some(manifest.run_id),
-            solution_hash: Some(blake3::hash(&bytes).to_hex().to_string()),
+            solution_hash: Some(derived.solution_hash.to_hex().to_string()),
             line: Some(line.into()),
             board: Some(board.into()),
         },
     )?;
-    let effective = document.normalize(&hu_postflop::input::P1Sections)?;
-    let prepared = hu_postflop::prepare::prepare(&effective, Path::new("derived.toml"))
+    let prepared = hu_postflop::prepare::prepare_document(document)
         .context("validating derived P1 input")
         .map_err(|error| {
             if error.chain().any(|cause| {
@@ -82,13 +70,13 @@ pub fn run(
     }
     // All preparation must succeed before opening the requested output.
     if let Some(path) = out {
-        std::fs::write(path, &prepared.effective)
+        std::fs::write(path, prepared.normalized())
             .with_context(|| format!("writing {}", path.display()))?;
     } else {
         use std::io::Write;
         std::io::stdout()
             .lock()
-            .write_all(prepared.effective.as_bytes())?;
+            .write_all(prepared.normalized().as_bytes())?;
     }
     for warning in warnings {
         eprintln!("warning: {warning}");

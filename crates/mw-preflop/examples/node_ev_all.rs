@@ -14,7 +14,6 @@
 //! The model is `node_ev`'s: hero-conditioned classes, no opponent/opponent overlap, T3/K4 sampled.
 use anyhow::{Context, Result, bail, ensure};
 use mw_preflop::{
-    Street,
     card_abstraction::{Ehs2Abstraction, Ehs2Params},
     trunk::{
         classes::Classes,
@@ -23,6 +22,7 @@ use mw_preflop::{
         tables::{HuShowdownTable, ThreeWayTable},
     },
 };
+use nlh::Street;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 

@@ -62,15 +62,51 @@ pub fn install_signal_handler() -> anyhow::Result<()> {
 }
 
 pub fn error_exit_code(error: &anyhow::Error) -> i32 {
-    if error.is::<resume::ConfigMismatch>() {
+    use hu_postflop::{checkpoint::CheckpointError as HuCheckpoint, sol::SolError};
+    use mw_preflop::{checkpoint::CheckpointError as MwCheckpoint, mwsol::MwSolError};
+    use std::io::ErrorKind;
+
+    if let Some(error) = error.downcast_ref::<mw_preflop::derive::DeriveError>() {
+        return match error {
+            mw_preflop::derive::DeriveError::Artifact(_) => 3,
+            _ => 2,
+        };
+    }
+    if error.is::<resume::ConfigMismatch>()
+        || error.is::<nlh_v1::InvalidArtifact>()
+        || error.is::<spot::ArtifactConfigError>()
+    {
         return 3;
     }
-    #[cfg(feature = "p2")]
-    if matches!(
-        error.downcast_ref::<mw_preflop::checkpoint::CheckpointError>(),
-        Some(mw_preflop::checkpoint::CheckpointError::WriteIo { .. })
-    ) {
-        return 1;
+    for cause in error.chain() {
+        let io = if let Some(error) = cause.downcast_ref::<HuCheckpoint>() {
+            match error {
+                HuCheckpoint::Io(io) => io,
+                _ => return 3,
+            }
+        } else if let Some(error) = cause.downcast_ref::<SolError>() {
+            match error {
+                SolError::Io(io) => io,
+                _ => return 3,
+            }
+        } else if let Some(error) = cause.downcast_ref::<MwSolError>() {
+            match error {
+                MwSolError::Io(io) => io,
+                _ => return 3,
+            }
+        } else if let Some(error) = cause.downcast_ref::<MwCheckpoint>() {
+            return match error {
+                MwCheckpoint::WriteIo { .. } => 1,
+                _ => 3,
+            };
+        } else {
+            continue;
+        };
+        return if io.kind() == ErrorKind::UnexpectedEof {
+            3
+        } else {
+            1
+        };
     }
     if error
         .chain()
@@ -78,10 +114,10 @@ pub fn error_exit_code(error: &anyhow::Error) -> i32 {
     {
         return 1;
     }
-    if error
-        .chain()
-        .any(|cause| cause.is::<hu_postflop::views::NodeSelectionError>())
-    {
+    if error.chain().any(|cause| {
+        cause.is::<hu_postflop::views::NodeSelectionError>()
+            || cause.is::<hu_postflop::views::ComparisonMismatch>()
+    }) {
         return 2;
     }
     if error
@@ -90,103 +126,32 @@ pub fn error_exit_code(error: &anyhow::Error) -> i32 {
     {
         return 75;
     }
-    #[cfg(feature = "p2")]
-    if error
-        .chain()
-        .any(|cause| cause.is::<mw_preflop::trunk_run::ResourceLimit>())
-    {
+    if error.chain().any(|cause| {
+        cause.is::<mw_preflop::trunk_run::ResourceLimit>()
+            || cause.is::<mw_preflop::trunk::l1::LayoutOverflow>()
+    }) {
         return 75;
     }
-    if error.chain().any(|cause| cause.is::<relock::InputError>()) {
-        return 2;
-    }
     if error.chain().any(|cause| {
-        cause.is::<spot::SpotError>() || cause.is::<hu_postflop::profile::ProfileResolveError>()
+        cause.is::<relock::InputError>()
+            || cause.is::<spot::SpotError>()
+            || cause.is::<hu_postflop::profile::ProfileResolveError>()
+            || cause.is::<mw_preflop::views::InputError>()
     }) {
         return 2;
     }
-    #[cfg(feature = "p2")]
-    if error
-        .chain()
-        .any(|cause| cause.is::<mw_preflop::views::InputError>())
-    {
-        return 2;
-    }
-    #[cfg(feature = "p2")]
-    if let Some(error) = error.downcast_ref::<mw_preflop::derive::DeriveError>() {
-        return match error {
-            mw_preflop::derive::DeriveError::Artifact(_) => 3,
-            _ => 2,
-        };
-    }
-    #[cfg(feature = "p2")]
-    if error.is::<derive::ArtifactError>() {
-        return 3;
-    }
-    #[cfg(feature = "p2")]
-    if error.chain().any(|cause| {
-        cause.is::<mw_preflop::mwsol::MwSolError>()
-            || cause.is::<mw_preflop::checkpoint::CheckpointError>()
-    }) {
-        return 3;
-    }
-    #[cfg(not(feature = "p2"))]
-    if error
-        .chain()
-        .any(|cause| cause.is::<product_support::ArtifactError>())
-    {
-        return 3;
-    }
-    if error.chain().any(|cause| {
-        cause.is::<hu_postflop::sol::SolError>()
-            || cause.is::<hu_postflop::checkpoint::CheckpointError>()
-    }) {
-        return 3;
-    }
-    let message = format!("{error:#}").to_ascii_lowercase();
-    if message.contains("removed config family")
-        || message.contains("unsupported .mw")
-        || message.contains("bad magic")
-        || message.contains("fingerprint mismatch")
-        || message.contains("belongs to a different")
-        || message.contains("config hash") && message.contains("checkpoint")
-    {
-        3
-    } else if message.contains("resource limit")
-        || message.contains("memory budget")
-        || message.contains("exceeds memory")
-        || message.contains("memory limit")
-        || message.contains("node limit")
-    {
-        75
-    } else if message.contains("parsing config")
-        || message.contains("nlh00")
-        || message.contains("validating")
-        || message.contains("unknown field")
-        || message.contains("schema")
-        || message.contains("must be")
-        || message.contains("requires --out")
-    {
-        2
-    } else {
-        1
-    }
+    1
 }
 pub mod artifact_args;
-#[cfg(feature = "p2")]
 pub mod browse;
 pub mod cache;
 pub mod config_new;
-#[cfg(feature = "p2")]
 pub mod derive;
 pub mod inspect;
 pub mod line;
-#[cfg(feature = "p2")]
 pub mod multiway_artifact;
 pub mod nlh_v1;
 mod postflop_artifact;
-#[cfg(not(feature = "p2"))]
-mod product_support;
 mod relock;
 pub mod report;
 pub mod resume;
@@ -202,25 +167,14 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, parser::ValueSour
 #[derive(Parser)]
 #[command(
     name = "solvers",
-    version = if cfg!(feature = "p2") {
-        concat!(env!("CARGO_PKG_VERSION"), " (", env!("SOLVERS_GIT_HASH"), ")")
-    } else {
-        concat!(env!("CARGO_PKG_VERSION"), " (", env!("SOLVERS_GIT_HASH"), "), heads-up postflop only")
-    }
+    version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("SOLVERS_GIT_HASH"), ")")
 )]
 #[command(about = "Poker solver")]
-#[cfg_attr(
-    not(feature = "p2"),
-    command(
-        long_about = "Poker solver\n\nThis build supports heads-up postflop. Preflop solving is not included."
-    )
-)]
 struct Cli {
     /// Directory for machine-scoped caches (abstraction tables). Defaults to
     /// `SOLVERS_CACHE_DIR`, then the platform's per-user cache directory.
     /// Never write this into a config: a config naming a local path cannot
     /// be sent to another host.
-    #[cfg_attr(not(feature = "p2"), arg(hide = true))]
     #[arg(long, global = true)]
     cache_dir: Option<std::path::PathBuf>,
     #[command(subcommand)]
@@ -238,7 +192,6 @@ fn parse_poll_secs(value: &str) -> Result<f64, String> {
 #[derive(Subcommand)]
 enum Command {
     /// Generate a heads-up postflop input from a saved preflop average strategy.
-    #[cfg(feature = "p2")]
     Derive {
         /// Preflop run directory containing solution.mwsol.
         run: std::path::PathBuf,
@@ -391,20 +344,8 @@ enum Command {
     /// Continue heads-up postflop to its configured limits or preflop with new limits.
     /// Heads-up postflop updates solution.sol and run.json and keeps the cumulative time budget.
     /// Active in-place runs are rejected (exit 1); --out can fork an active source.
-    #[cfg_attr(
-        not(feature = "p2"),
-        command(
-            about = "Continue heads-up postflop to its configured limits. Updates solution.sol and run.json and keeps the cumulative time budget. Active in-place runs are rejected (exit 1); --out can fork an active source."
-        )
-    )]
     Resume {
-        /// Run directory from `solve --out`, or a bare heads-up postflop `.ckpt`.
-        #[cfg_attr(
-            feature = "p2",
-            arg(
-                help = "Run directory from `solve --out`, a bare heads-up postflop `.ckpt`, or a self-contained preflop `.mwckpt`."
-            )
-        )]
+        /// Run directory from `solve --out`, a bare heads-up postflop `.ckpt`, or a self-contained preflop `.mwckpt`.
         run: std::path::PathBuf,
         /// Fork the resumed run into a new, empty directory.
         #[arg(long)]
@@ -429,7 +370,6 @@ enum Command {
         #[arg(long)]
         checkpoint_interval: Option<String>,
     },
-    #[cfg(feature = "p2")]
     /// Browse a saved P2 .mwsol or experimental class-profile JSON interactively.
     Browse {
         file: std::path::PathBuf,
@@ -442,39 +382,24 @@ enum Command {
         #[arg(long, default_value = "root")]
         node: String,
     },
-    /// Open the heads-up postflop explorer.
-    #[cfg_attr(
-        feature = "p2",
-        command(about = "Open the heads-up postflop explorer or inspect a preflop artifact.")
-    )]
+    /// Open the heads-up postflop explorer or inspect a preflop artifact.
     Inspect {
-        /// Path to a heads-up postflop config.
-        #[cfg_attr(
-            feature = "p2",
-            arg(
-                help = "Path to a heads-up postflop config, a preflop run directory, or a preflop .mwsol artifact."
-            )
-        )]
+        /// Path to a heads-up postflop config, a run directory, or a preflop .mwsol artifact.
         #[arg(conflicts_with = "sol")]
         config: Option<std::path::PathBuf>,
-        #[cfg(feature = "p2")]
         /// Preflop node views: root, a history (`r2.5c`), slash-separated action labels/indices, or a 32-digit history key.
         #[arg(long, default_value = "root")]
         node: String,
-        #[cfg(feature = "p2")]
         /// Preflop artifact view to render.
-        #[arg(long, value_enum, default_value = "node")]
-        view: artifact_args::InspectView,
-        #[cfg(feature = "p2")]
+        #[arg(long, value_parser = artifact_args::inspect_view, default_value = "node")]
+        view: mw_preflop::views::InspectView,
         /// Preflop `node` and `strategy` views: override the grid seat by name or index.
         #[arg(long)]
         actor: Option<String>,
 
-        #[cfg(feature = "p2")]
         /// Evaluation boards for `--view ev` at the root of a preflop run directory.
         #[arg(long)]
         eval_boards: Option<usize>,
-        #[cfg(feature = "p2")]
         /// Evaluation seed for `--view ev` at the root of a preflop run directory.
         #[arg(long)]
         seed: Option<u64>,
@@ -497,7 +422,6 @@ enum Command {
         #[arg(long = "river-target")]
         river_target: Option<f64>,
     },
-    #[cfg(feature = "p2")]
     /// Re-evaluate a saved preflop average profile.
     Evaluate {
         solution: std::path::PathBuf,
@@ -525,11 +449,8 @@ enum Command {
         /// for every stored action node. Tree
         /// accepts any node kind; other node views require action nodes.
         /// Repeat to export nodes from one load in the given order.
-        #[cfg_attr(
-            feature = "p2",
-            arg(
-                help = "Which node the per-node views cover: `root`, a betting-line history (`xr10c`; wager amounts are street raise-to targets), slash-separated action labels or indices (`check/check/Th`, `raise to 2.5/0`), or (postflop) `all` for every stored action node; a preflop .mwsol also takes its 32-digit history keys. Tree accepts any node kind; other node views require action nodes. Repeat to export nodes from one load in the given order."
-            )
+        #[arg(
+            help = "Which node the per-node views cover: `root`, a betting-line history (`xr10c`; wager amounts are street raise-to targets), slash-separated action labels or indices (`check/check/Th`, `raise to 2.5/0`), or (postflop) `all` for every stored action node; a preflop .mwsol also takes its 32-digit history keys. Tree accepts any node kind; other node views require action nodes. Repeat to export nodes from one load in the given order."
         )]
         #[arg(long, default_value = "root")]
         node: Vec<String>,
@@ -566,11 +487,8 @@ enum Command {
         right: std::path::PathBuf,
         /// Allow heads-up postflop spot, sized-action and economics differences;
         /// topology, stored nodes, hand lists and utility units must still match.
-        #[cfg_attr(
-            feature = "p2",
-            arg(
-                long_help = "Allow heads-up postflop spot, sized-action and economics differences; topology, stored nodes, hand lists and utility units must still match. Preflop retains seat/unit checks."
-            )
+        #[arg(
+            long_help = "Allow heads-up postflop spot, sized-action and economics differences; topology, stored nodes, hand lists and utility units must still match. Preflop retains seat/unit checks."
         )]
         #[arg(long)]
         cross_game: bool,
@@ -611,19 +529,12 @@ enum ConfigCommand {
     /// Print or write a valid configuration template.
     New {
         /// Product to template (heads-up postflop DCFR: alpha=1.25, beta=0.5, gamma=4; pow4_reset defaults true only for i16).
-        #[cfg_attr(
-            feature = "p2",
-            arg(
-                long,
-                value_enum,
-                default_value = "p2",
-                hide_possible_values = true,
-                hide_default_value = true
-            )
-        )]
-        #[cfg_attr(
-            not(feature = "p2"),
-            arg(long, value_enum, default_value = "p1", hide = true)
+        #[arg(
+            long,
+            value_enum,
+            default_value = "p2",
+            hide_possible_values = true,
+            hide_default_value = true
         )]
         product: config_new::ConfigProduct,
         #[arg(long, value_enum, default_value = "minimal")]
@@ -641,9 +552,7 @@ pub fn main_impl() -> Result<()> {
             .subcommand_matches(command)
             .is_some_and(|args| args.value_source(id) == Some(ValueSource::CommandLine))
     };
-    #[cfg(feature = "p2")]
     let inspect_node_written = written("inspect", "node");
-    #[cfg(feature = "p2")]
     let inspect_view_written = written("inspect", "view");
     let inspect_river_iterations_written = written("inspect", "river_iterations");
     let export_river_iterations_written = written("export", "river_iterations");
@@ -652,7 +561,6 @@ pub fn main_impl() -> Result<()> {
         cache::set_root_override(root);
     }
     match cli.command {
-        #[cfg(feature = "p2")]
         Command::Derive {
             run,
             line,
@@ -768,7 +676,6 @@ pub fn main_impl() -> Result<()> {
             stop_target.as_deref(),
             checkpoint_interval.as_deref(),
         ),
-        #[cfg(feature = "p2")]
         Command::Browse {
             file,
             config,
@@ -777,15 +684,10 @@ pub fn main_impl() -> Result<()> {
         } => browse::run(&file, config.as_deref(), color, &node),
         Command::Inspect {
             config,
-            #[cfg(feature = "p2")]
             node,
-            #[cfg(feature = "p2")]
             view,
-            #[cfg(feature = "p2")]
             actor,
-            #[cfg(feature = "p2")]
             eval_boards,
-            #[cfg(feature = "p2")]
             seed,
             iterations,
             target_nash_conv,
@@ -793,7 +695,6 @@ pub fn main_impl() -> Result<()> {
             river_iterations,
             river_target,
         } => {
-            #[cfg(feature = "p2")]
             let preflop_flags = [
                 ("--node", inspect_node_written),
                 ("--view", inspect_view_written),
@@ -813,42 +714,45 @@ pub fn main_impl() -> Result<()> {
             let sol_input = "a heads-up postflop --sol artifact";
             let preflop_input = "a preflop artifact";
             match (config, sol) {
-                (Some(config), None)
-                    if config.is_dir()
-                        || config.extension().is_some_and(|value| value == "mwsol") =>
+                (Some(path), None)
+                    if path.is_dir() || nlh_v1::ArtifactKind::of(&path).is_some() =>
                 {
-                    reject_flags(&config_flags, config_input, preflop_input)?;
-                    reject_flags(&sol_flags, sol_input, preflop_input)?;
-                    #[cfg(feature = "p2")]
-                    {
+                    let (kind, file) = nlh_v1::solution_artifact(&path)?;
+                    if kind == nlh_v1::ArtifactKind::PreflopSolution {
+                        reject_flags(&config_flags, config_input, preflop_input)?;
+                        reject_flags(&sol_flags, sol_input, preflop_input)?;
                         multiway_artifact::inspect(
-                            &config,
+                            &path,
                             inspect_node_written.then_some(node.as_str()),
                             view,
                             actor.as_deref(),
                             seed,
                             eval_boards,
                         )
-                    }
-                    #[cfg(not(feature = "p2"))]
-                    {
-                        nlh_v1::require_current_artifact(&config)?;
-                        Err(product_support::artifact_error())
+                    } else {
+                        reject_flags(&config_flags, config_input, sol_input)?;
+                        reject_flags(&preflop_flags, preflop_input, sol_input)?;
+                        nlh_v1::require_solution_run_config(&path, &file)?;
+                        inspect::run_sol(&file, river_iterations, river_target)
                     }
                 }
                 (Some(config), None) => {
-                    #[cfg(feature = "p2")]
                     reject_flags(&preflop_flags, preflop_input, config_input)?;
                     reject_flags(&sol_flags, sol_input, config_input)?;
-                    nlh_v1::require_current_artifact(&config)?;
                     inspect::run(&config, iterations, target_nash_conv)
                 }
                 (None, Some(sol)) => {
                     reject_flags(&config_flags, config_input, sol_input)?;
-                    #[cfg(feature = "p2")]
                     reject_flags(&preflop_flags, preflop_input, sol_input)?;
-                    nlh_v1::require_current_artifact(&sol)?;
-                    inspect::run_sol(&sol, river_iterations, river_target)
+                    let (kind, file) = nlh_v1::solution_artifact(&sol)?;
+                    if kind != nlh_v1::ArtifactKind::PostflopSolution {
+                        return Err(nlh_v1::InvalidArtifact(
+                            "--sol requires a heads-up postflop solution".into(),
+                        )
+                        .into());
+                    }
+                    nlh_v1::require_solution_run_config(&sol, &file)?;
+                    inspect::run_sol(&file, river_iterations, river_target)
                 }
                 (None, None) => Err(inspect_missing_input()),
                 (Some(_), Some(_)) => {
@@ -856,7 +760,6 @@ pub fn main_impl() -> Result<()> {
                 }
             }
         }
-        #[cfg(feature = "p2")]
         Command::Evaluate {
             solution,
             eval_boards,
@@ -874,7 +777,8 @@ pub fn main_impl() -> Result<()> {
             river_target,
         } => {
             use artifact_args::ExportView;
-            if solution.extension().is_some_and(|value| value == "mwsol") {
+            let (kind, file) = nlh_v1::solution_artifact(&solution)?;
+            if kind == nlh_v1::ArtifactKind::PreflopSolution {
                 let postflop = "a heads-up postflop .sol artifact";
                 let preflop = "a preflop artifact";
                 reject_flags(
@@ -892,21 +796,16 @@ pub fn main_impl() -> Result<()> {
                     ExportView::Decision => reject_flags(&[("decision", true)], postflop, preflop)?,
                     _ => {}
                 }
-                nlh_v1::require_current_artifact(&solution)?;
-                #[cfg(feature = "p2")]
-                {
-                    multiway_artifact::export(&solution, view, format, &node, output.as_deref())
-                }
-                #[cfg(not(feature = "p2"))]
-                Err(product_support::artifact_error())
+                nlh_v1::require_solution_run_config(&solution, &file)?;
+                multiway_artifact::export(&file, view, format, &node, output.as_deref())
             } else {
-                nlh_v1::require_current_artifact(&solution)?;
+                nlh_v1::require_solution_run_config(&solution, &file)?;
                 let rivers = resolve_rivers.then_some(hu_postflop::views::RiverResolve {
                     iterations: river_iterations,
                     target: river_target,
                 });
                 postflop_artifact::export(
-                    &solution,
+                    &file,
                     view,
                     format,
                     &node,
@@ -921,22 +820,22 @@ pub fn main_impl() -> Result<()> {
             right,
             cross_game,
         } => {
-            #[cfg(not(feature = "p2"))]
-            {
-                product_support::require_artifact(&left)?;
-                product_support::require_artifact(&right)?;
+            let (left_kind, left_file) = nlh_v1::solution_artifact(&left)?;
+            let (right_kind, right_file) = nlh_v1::solution_artifact(&right)?;
+            nlh_v1::require_solution_run_config(&left, &left_file)?;
+            nlh_v1::require_solution_run_config(&right, &right_file)?;
+            if left_kind != right_kind {
+                return Err(spot::SpotError::new(
+                    spot::Code::NLH003,
+                    "compare",
+                    "compare requires solutions from the same solver",
+                )
+                .into());
             }
-            nlh_v1::require_current_artifact(&left)?;
-            nlh_v1::require_current_artifact(&right)?;
-            if left.extension().is_some_and(|value| value == "mwsol") {
-                #[cfg(feature = "p2")]
-                {
-                    multiway_artifact::compare(&left, &right, cross_game)
-                }
-                #[cfg(not(feature = "p2"))]
-                Err(product_support::artifact_error())
+            if left_kind == nlh_v1::ArtifactKind::PreflopSolution {
+                multiway_artifact::compare(&left_file, &right_file, cross_game)
             } else {
-                postflop_artifact::compare(&left, &right, cross_game)
+                postflop_artifact::compare(&left_file, &right_file, cross_game)
             }
         }
         Command::Report {
@@ -966,7 +865,12 @@ fn reject_flags(flags: &[(&str, bool)], applies_to: &str, input: &str) -> Result
 }
 
 fn inspect_missing_input() -> anyhow::Error {
-    anyhow::anyhow!("either <config> or --sol must be specified for inspect")
+    spot::SpotError::new(
+        spot::Code::NLH003,
+        "inspect",
+        "either <config> or --sol must be specified",
+    )
+    .into()
 }
 
 #[cfg(test)]
@@ -995,7 +899,18 @@ mod tests {
 
     #[test]
     fn typed_diagnostics_override_untrusted_context_text() {
-        for text in ["resource limit", "memory limit", "node limit", "bad magic"] {
+        for text in [
+            "resource limit",
+            "memory limit",
+            "node limit",
+            "bad magic",
+            "schema",
+            "fingerprint mismatch",
+        ] {
+            assert_eq!(
+                error_exit_code(&anyhow::anyhow!("worker failed in {text}")),
+                1
+            );
             let error = anyhow::Error::new(spot::SpotError::new(
                 spot::Code::NLH003,
                 "solver.storage",
@@ -1011,7 +926,6 @@ mod tests {
         })
         .context("NLH003: validating user config");
         assert_eq!(error_exit_code(&error), 75);
-        #[cfg(feature = "p2")]
         {
             let error = anyhow::Error::new(mw_preflop::trunk_run::ResourceLimit {
                 required: 2,

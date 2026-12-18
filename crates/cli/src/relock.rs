@@ -42,9 +42,11 @@ pub fn run(args: Args) -> Result<()> {
     }
     let solution = solution.canonicalize().map_err(input)?;
     // Always read the solution, including for run directories: a source must be solved.
-    let embedded = hu_postflop::sol::read_sol_config(&solution).map_err(input)?;
+    let embedded = hu_postflop::sol::read_sol_config(&solution)?;
+    spot::require_artifact_config(&embedded)?;
     let source = if args.source.is_dir() {
-        std::fs::read_to_string(args.source.join("run.toml")).map_err(input)?
+        crate::nlh_v1::read_artifact_run_config(&args.source)?
+            .ok_or_else(|| input("source run has no run.toml"))?
     } else {
         embedded
     };

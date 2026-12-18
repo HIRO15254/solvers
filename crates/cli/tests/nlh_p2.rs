@@ -1,5 +1,4 @@
 //! Preflop CLI validation and the saved run lifecycle.
-#![cfg(feature = "p2")]
 
 mod common;
 
@@ -167,6 +166,11 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
     assert_eq!(value["table"]["firstActor"], "BTN");
     assert_eq!(value["ranges"][0]["combos"], 1326);
     assert_eq!(value["schema"], "solvers.nlh/v1");
+    let effective_hash = runfiles::config_hash(&std::fs::read(&effective).unwrap());
+    assert_eq!(
+        value["configHash"],
+        runfiles::config_hash_hex(&effective_hash)
+    );
     assert_eq!(value["resources"]["withinLimit"], true);
     assert_eq!(value["ruleHitStatus"], "not-checked");
     assert!(value["resources"]["memoryEstimateBytes"].as_u64().unwrap() > 0);
@@ -505,6 +509,45 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     let (checkpoint, _) =
         mw_preflop::checkpoint::TrunkCheckpoint::open(&resumed.join("checkpoint.mwckpt")).unwrap();
     assert_eq!(checkpoint.config_toml, effective);
+}
+
+#[test]
+fn resume_rejects_an_edited_bb_chip_scale_before_forking() {
+    use mw_preflop::checkpoint::{TrunkCheckpoint, TrunkCheckpointMetadata, TrunkCheckpointPhase};
+
+    let temp = tempfile::tempdir().unwrap();
+    let run = temp.path().join("source");
+    std::fs::create_dir(&run).unwrap();
+    let raw =
+        "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nbb_chips = 3\nsb = '1c'\nstack = '60c'\n";
+    let config = run.join(runfiles::RUN_CONFIG_FILE);
+    let edited = raw.replace("bb_chips = 3", "bb_chips = 6");
+    std::fs::write(&config, &edited).unwrap();
+    let checkpoint = run.join(runfiles::RUN_CHECKPOINT_FILE);
+    TrunkCheckpoint::write_atomic(
+        &checkpoint,
+        &TrunkCheckpointMetadata {
+            method: "trunk-dcfr".into(),
+            config_toml: raw.into(),
+            phase: TrunkCheckpointPhase::FinalPass,
+            pass1_iterations: 0,
+            pass1_profile_hash: None,
+            pass1_profile_json: None,
+            t2_hash: [0; 32],
+            t3_hash: [0; 32],
+            elapsed_secs: 0.0,
+        },
+        |_| Ok(()),
+    )
+    .unwrap();
+
+    let fork = temp.path().join("fork");
+    let rejected = cli(&["resume", text(&run), "--out", text(&fork)]);
+    let diagnostic = String::from_utf8_lossy(&rejected.stderr);
+    assert_eq!(rejected.status.code(), Some(3), "{diagnostic}");
+    assert!(diagnostic.contains("table.bb_chips"), "{diagnostic}");
+    assert!(!fork.exists());
+    assert_eq!(std::fs::read_to_string(config).unwrap(), edited);
 }
 
 #[test]

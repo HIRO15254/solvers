@@ -2,13 +2,18 @@
 use super::three::{ThreeBoards, ThreeOptions, ThreeTable};
 use super::{Model, Profile, Reach, Terminal, Tree, eval::solver_reaches, solve::average_profile};
 use crate::HoldemGame;
+use crate::checkpoint::CheckpointError;
+use crate::input::invalid;
 use crate::trunk::classes::Classes;
 use anyhow::{Context, Result, ensure};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+#[cfg(any(test, feature = "research"))]
 use std::{
     io::Write,
     path::{Path, PathBuf},
+};
+use std::{
     sync::{
         Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -46,15 +51,21 @@ impl FlopValues {
         use FlopProvider::*;
         ensure!(
             matches!(self.two_way, Joint | Checkdown),
-            "two_way flop provider must be Joint or Checkdown"
+            invalid(
+                "solver.values.two_way",
+                "flop provider must be Joint or Checkdown"
+            )
         );
         ensure!(
             matches!(self.three_way, Solve | Checkdown),
-            "three_way flop provider must be Solve or Checkdown"
+            invalid(
+                "solver.values.three_way",
+                "flop provider must be Solve or Checkdown"
+            )
         );
         ensure!(
             self.four_plus == Checkdown,
-            "four_plus flop provider must be Checkdown"
+            invalid("solver.values.four_plus", "flop provider must be Checkdown")
         );
         Ok(())
     }
@@ -94,6 +105,7 @@ pub struct SolveValueOptions {
     pub every: u64,
     pub until: Option<u64>,
     pub solver: ThreeOptions,
+    #[cfg(any(test, feature = "research"))]
     #[serde(skip)]
     pub log: Option<PathBuf>,
 }
@@ -104,11 +116,13 @@ impl Default for SolveValueOptions {
             every: 100,
             until: None,
             solver: ThreeOptions::default(),
+            #[cfg(any(test, feature = "research"))]
             log: None,
         }
     }
 }
 
+#[cfg(any(test, feature = "research"))]
 #[derive(Serialize, Deserialize)]
 struct Sidecar<T> {
     three: Vec<T>,
@@ -136,7 +150,13 @@ pub struct SolveValues {
 
 impl SolveValues {
     pub(super) fn build(tree: &Tree, options: SolveValueOptions) -> Result<Self> {
-        ensure!(options.every > 0, "leaf3 refresh interval must be positive");
+        ensure!(
+            options.every > 0,
+            invalid(
+                "solver.values.solve.refresh_every",
+                "leaf3 refresh interval must be positive"
+            )
+        );
         let leaves: Vec<_> = tree
             .nodes
             .iter()
@@ -224,6 +244,7 @@ impl SolveValues {
         // Resume will retry it from the same completed iteration.
         let interrupted = match compute() {
             Ok(tables) if !stop() => {
+                #[cfg(any(test, feature = "research"))]
                 self.log_refresh(tree, iteration, &tables)?;
                 *self.tables.lock().unwrap() = tables;
                 false
@@ -241,6 +262,7 @@ impl SolveValues {
         }))
     }
 
+    #[cfg(any(test, feature = "research"))]
     fn log_refresh(
         &self,
         tree: &Tree,
@@ -278,7 +300,9 @@ impl SolveValues {
     }
 
     pub(crate) fn decode_state(&self, bytes: &[u8]) -> Result<Vec<Option<ThreeTable>>> {
-        let tables: Vec<_> = postcard::from_bytes(bytes).context("invalid leaf3 state cache")?;
+        let tables: Vec<_> = postcard::from_bytes(bytes)
+            .context("invalid leaf3 state cache")
+            .map_err(CheckpointError::TrunkState)?;
         self.validate_tables(&tables)?;
         Ok(tables)
     }
@@ -292,18 +316,19 @@ impl SolveValues {
     fn validate_tables(&self, tables: &[Option<ThreeTable>]) -> Result<()> {
         ensure!(
             tables.len() == self.leaves.len(),
-            "leaf3 frozen cache does not match tree"
+            CheckpointError::InvalidSnapshot("leaf3 frozen cache does not match tree")
         );
         ensure!(
             tables.iter().flatten().all(|table| {
                 table.active().len() == 3 && table.active().iter().all(|row| row.len() == 169)
             }),
-            "invalid leaf3 table shape"
+            CheckpointError::InvalidSnapshot("invalid leaf3 table shape")
         );
         Ok(())
     }
 
     // The experimental sidecar includes null slots for 4+ player checkdowns in DFS order.
+    #[cfg(any(test, feature = "research"))]
     fn sidecar_slots(tree: &Tree) -> impl Iterator<Item = FlopProvider> + '_ {
         tree.nodes.iter().filter_map(|node| {
             let t = node.terminal.as_ref()?;
@@ -311,6 +336,7 @@ impl SolveValues {
         })
     }
 
+    #[cfg(any(test, feature = "research"))]
     pub fn write_json(&self, tree: &Tree, path: &Path) -> Result<()> {
         let tables = self.tables.lock().unwrap();
         let mut next = tables.iter();
@@ -327,6 +353,7 @@ impl SolveValues {
         Ok(())
     }
 
+    #[cfg(any(test, feature = "research"))]
     pub fn read_json(&self, tree: &Tree, path: &Path) -> Result<()> {
         let Sidecar { three }: Sidecar<Option<ThreeTable>> =
             serde_json::from_slice(&std::fs::read(path)?)?;

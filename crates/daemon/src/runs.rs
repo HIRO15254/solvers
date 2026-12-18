@@ -9,8 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use protocol::RunSummary;
-use runfiles::{RunManifest, RunState, is_run_directory, last_progress_row};
+use runfiles::{RunSummary, is_run_directory};
 
 /// The directory holding every run this daemon knows about.
 pub struct RunsRoot {
@@ -36,15 +35,8 @@ impl RunsRoot {
     /// reference is refused, so a request cannot address a directory outside
     /// the root.
     pub fn directory(&self, run_id: &str) -> Result<PathBuf> {
-        let mut components = Path::new(run_id).components();
-        let only = components.next();
-        if components.next().is_some() || run_id.is_empty() {
-            anyhow::bail!("run id {run_id:?} must be a single path component");
-        }
-        match only {
-            Some(std::path::Component::Normal(name)) => Ok(self.path.join(name)),
-            _ => anyhow::bail!("run id {run_id:?} must be a single path component"),
-        }
+        validate_run_id(run_id)?;
+        Ok(self.path.join(run_id))
     }
 
     pub fn exists(&self, run_id: &str) -> bool {
@@ -53,63 +45,36 @@ impl RunsRoot {
             .unwrap_or(false)
     }
 
-    /// Every run directory directly under the root, oldest id first.
+    /// Read each run independently. Inspection of a corrupt run is still an
+    /// error, but must not prevent returning the other runs.
     pub fn list(&self) -> Result<Vec<RunSummary>> {
-        let mut directories: Vec<PathBuf> = std::fs::read_dir(&self.path)
-            .with_context(|| format!("reading {}", self.path.display()))?
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| is_run_directory(path))
-            .collect();
-        directories.sort();
-        directories
-            .iter()
-            .map(|directory| self.summarize(directory))
-            .collect()
+        let mut runs = Vec::new();
+        for directory in self.directories()? {
+            match read_summary(&directory) {
+                Ok(run) => runs.push(run),
+                Err(error) => eprintln!("warning: skipping run {}: {error}", directory.display()),
+            }
+        }
+        runs.sort_unstable_by(|a, b| a.run_id.cmp(&b.run_id));
+        Ok(runs)
+    }
+
+    pub fn directories(&self) -> Result<impl Iterator<Item = PathBuf>> {
+        let entries = std::fs::read_dir(&self.path)
+            .with_context(|| format!("reading {}", self.path.display()))?;
+        Ok(entries.filter_map(|entry| match entry {
+            Ok(entry) => Some(entry.path()).filter(|path| is_run_directory(path)),
+            Err(error) => {
+                eprintln!("warning: skipping unreadable runs-root entry: {error}");
+                None
+            }
+        }))
     }
 
     pub fn summary(&self, run_id: &str) -> Result<RunSummary> {
-        self.summarize(&self.directory(run_id)?)
-    }
-
-    fn summarize(&self, directory: &Path) -> Result<RunSummary> {
-        let manifest = RunManifest::read(directory)
-            .with_context(|| format!("reading the manifest in {}", directory.display()))?;
-        let observed = manifest.observed_state();
-        let progress_row = last_progress_row(directory)
-            .with_context(|| format!("reading progress in {}", directory.display()))?;
-        let events_offset =
-            match runfiles::complete_record_boundary(&runfiles::RunEventLog::path_in(directory)) {
-                Ok(boundary) => boundary,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-                Err(error) => return Err(error).context("reading the event record boundary"),
-            };
-        let checkpoint = directory.join(runfiles::RUN_CHECKPOINT_FILE).is_file()
-            || directory.join(runfiles::RUN_HU_CHECKPOINT_FILE).is_file();
-
-        Ok(RunSummary {
-            run_id: manifest.run_id,
-            relocked_from: manifest.relocked_from,
-            state: observed,
-            game_kind: manifest.game_kind,
-            config_schema: manifest.config_schema,
-            config_hash: manifest.config_hash,
-            completion: manifest.completion,
-            failure: manifest.failure,
-            progress: progress_row
-                .as_ref()
-                .and_then(|row| row.get("iteration")?.as_u64()),
-            elapsed_secs: progress_row
-                .as_ref()
-                .and_then(|row| row.get("elapsed_secs")?.as_f64()),
-            last_progress: progress_row,
-            events_offset,
-            resumable: checkpoint
-                && matches!(
-                    observed,
-                    RunState::Canceled | RunState::Interrupted | RunState::Failed
-                ),
-        })
+        let directory = self.directory(run_id)?;
+        read_summary(&directory)
+            .with_context(|| format!("reading status in {}", directory.display()))
     }
 
     /// Atomically reserves an unused directory name for a new run.
@@ -147,9 +112,36 @@ impl RunsRoot {
     }
 }
 
+fn read_summary(directory: &Path) -> Result<RunSummary> {
+    let summary = RunSummary::read(directory)?;
+    check_manifest_id(directory, &summary.run_id)?;
+    Ok(summary)
+}
+
+pub(crate) fn check_manifest_id(directory: &Path, run_id: &str) -> Result<()> {
+    anyhow::ensure!(
+        directory.file_name().and_then(|name| name.to_str()) == Some(run_id),
+        "{}: directory and manifest IDs differ",
+        directory.display()
+    );
+    Ok(())
+}
+
+pub(crate) fn validate_run_id(run_id: &str) -> Result<()> {
+    let mut components = Path::new(run_id).components();
+    anyhow::ensure!(
+        !run_id.contains(['/', '\\', '\0', ':'])
+            && matches!(components.next(), Some(std::path::Component::Normal(_)))
+            && components.next().is_none(),
+        "run id {run_id:?} must be a single path component"
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use runfiles::{RunManifest, RunState};
 
     fn root() -> (tempfile::TempDir, RunsRoot) {
         let directory = tempfile::tempdir().unwrap();

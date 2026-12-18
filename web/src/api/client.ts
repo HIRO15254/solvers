@@ -5,6 +5,7 @@ import type {
   EventPage,
   LineCursor,
   PreviewTreeRow,
+  ProgressPage,
   RelockRequest,
   RunSummary,
   ServerInfo,
@@ -109,6 +110,7 @@ export const api = {
   relock: (id: string, body: RelockRequest) =>
     post<CreateRunResponse>(`${run(id)}/relock`, body),
   events: (id: string, from: number) => json<EventPage>(`${run(id)}/events?from=${from}`),
+  progress: (id: string, from: number) => json<ProgressPage>(`${run(id)}/progress?from=${from}`),
   cancel: (id: string) => post<RunSummary>(`${run(id)}/cancel`),
   resume: (id: string) => post<CreateRunResponse>(`${run(id)}/resume`),
   artifacts: async (id: string) => (await json<{ artifacts: ArtifactEntry[] }>(`${run(id)}/artifacts`)).artifacts,

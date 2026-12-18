@@ -8,9 +8,6 @@ fn root() -> PathBuf {
 
 #[test]
 fn every_user_example_validates_and_normalizes_idempotently() {
-    #[cfg(not(feature = "p2"))]
-    let products = ["hu-postflop"];
-    #[cfg(feature = "p2")]
     let products = ["hu-postflop", "mw-preflop", "bench"];
     for product in products {
         let mut examples = 0;
@@ -34,7 +31,6 @@ fn every_user_example_validates_and_normalizes_idempotently() {
             let doc = spot::Document::parse(&raw, &path).unwrap();
             let normalize = |doc: &spot::Document| match product {
                 "hu-postflop" => doc.normalize(&hu_postflop::input::P1Sections).unwrap(),
-                #[cfg(feature = "p2")]
                 "mw-preflop" | "bench" => doc.normalize(&mw_preflop::input::P2Sections).unwrap(),
                 _ => unreachable!("only enabled products are enumerated"),
             };
@@ -79,7 +75,6 @@ fn small_p1_user_examples_solve() {
     }
 }
 
-#[cfg(feature = "p2")]
 #[test]
 #[ignore = "requires prebuilt trunk tables; run explicitly with --release --ignored"]
 fn small_preflop_examples_solve() {

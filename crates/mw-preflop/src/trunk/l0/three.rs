@@ -2,7 +2,10 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result, ensure};
-use nlh::{Card, NUM_CLASSES, NUM_COMBOS, SeatVec, Street, class_index, combo_cards, rank_of};
+use nlh::betting::{BettingState, HandPhase, SeatStatus};
+use nlh::{
+    Card, NUM_CLASSES, NUM_COMBOS, SeatId, SeatVec, Street, class_index, combo_cards, rank_of,
+};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;
@@ -11,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::tree::Terminal;
 use super::values::{FlopTable, StatelessFlopProvider};
-use crate::{BettingState, HoldemGame, SeatStatus, betting::HandPhase, trunk::classes::Ordering3};
+use crate::{HoldemGame, trunk::classes::Ordering3};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct ThreeOptions {
@@ -346,10 +349,15 @@ struct ThreeTree {
 }
 
 pub(crate) fn validate_tree(game: &HoldemGame, leaf: &Terminal) -> Result<()> {
-    ThreeTree::build(game, leaf).map(|_| ()).with_context(|| {
-        "three-player flop solve exceeds the script limits or cannot build its tree; \
-         simplify [tree] script, for example: \
-         flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }"
+    ThreeTree::build(game, leaf).map(|_| ()).map_err(|error| {
+        if error.is::<spot::SpotError>() {
+            return error;
+        }
+        error.context(
+            "three-player flop solve exceeds the script limits or cannot build its tree; \
+             simplify [tree] script, for example: \
+             flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }",
+        )
     })
 }
 
@@ -360,8 +368,20 @@ impl ThreeTree {
             children: Vec::new(),
         };
         let root = terminal.three_root.as_deref().unwrap_or(&terminal.state);
-        let mut pending = vec![(None, root.clone())];
-        while let Some((parent_edge, state)) = pending.pop() {
+        let mut pending = vec![(None, root.clone(), 1)];
+        while let Some((parent_edge, state, depth)) = pending.pop() {
+            if depth > crate::trunk::MAX_TREE_DEPTH {
+                return Err(spot::SpotError::new(
+                    spot::Code::NLH003,
+                    "tree",
+                    format!(
+                        "three-player action line on {:?} exceeds the maximum tree depth of {}",
+                        state.street,
+                        crate::trunk::MAX_TREE_DEPTH
+                    ),
+                )
+                .into());
+            }
             let index = tree.nodes.len();
             if let Some(edge) = parent_edge {
                 tree.children[edge] = index;
@@ -404,6 +424,7 @@ impl ThreeTree {
                 pending.push((
                     Some(first_child + a),
                     game.next_state_with(&state, &actions, a),
+                    depth + 1,
                 ));
             }
         }
@@ -607,7 +628,7 @@ impl Engine<'_> {
                 } else {
                     let mut seat_ranks = SeatVec::try_new(vec![None; state.num_seats()])?;
                     for (&seat, rank) in self.terminal.active.iter().zip(ranks) {
-                        let seat = crate::SeatId(seat as u8);
+                        let seat = SeatId(seat as u8);
                         if state.seats[seat].status != SeatStatus::Folded {
                             seat_ranks[seat] = Some(rank);
                         }
@@ -1076,10 +1097,8 @@ pub fn solve_leaf(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        Action, SeatId,
-        trunk::l0::{FlopValues, Tree, game_from_config},
-    };
+    use crate::trunk::l0::{FlopValues, Tree, game_from_config};
+    use nlh::betting::Action;
     use std::path::Path;
 
     const STANDARD: &str =
@@ -1249,6 +1268,59 @@ mod tests {
                     }
                     Node::Terminal(stored) => assert_eq!(**stored, state),
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn leaf3_forced_bet_keeps_an_unwagered_baseline_and_a_scripted_tree() {
+        let script = "flop when unopened { force bet [1bb] } turn, river { checkdown }";
+        let (game, trunk) = fixture(3, [10; 3], script);
+        let joint = trunk
+            .nodes
+            .iter()
+            .find_map(|n| n.terminal.as_ref()?.joint())
+            .unwrap();
+        assert_eq!(joint.nodes[0].labels, ["bet-to:1000"]);
+        let terminal = three_way(&trunk, false);
+        let root = terminal.three_root.as_deref().unwrap();
+        assert_eq!(terminal.state.pot_size(), root.pot_size());
+        assert_eq!(terminal.state.phase, HandPhase::Showdown);
+        let tree = ThreeTree::build(&game, terminal).unwrap();
+        let Node::Decision(first) = tree.nodes[0] else {
+            panic!("expected a forced flop bet");
+        };
+        assert_eq!(first.len, 1);
+        assert!(matches!(
+            game.legal_actions(root).as_slice(),
+            [Action::BetTo { .. }]
+        ));
+    }
+
+    #[test]
+    fn leaf3_depth_counts_both_root_and_terminal() {
+        // A bet, min-raises, then two calls. Turn and river checks are elided.
+        for raises in [509, 510] {
+            let script = format!(
+                "flop when flop_players == 3 {{
+                    if unopened {{ force bet [min] }}
+                    else if aggressions < {raises} {{ force raise [min] }}
+                    else {{ force call [] }}
+                }}
+                turn, river {{ checkdown }}"
+            );
+            let (game, trunk) = fixture(3, [600; 3], &script);
+            let result = ThreeTree::build(&game, three_way(&trunk, false));
+            if raises == 509 {
+                let tree = result.unwrap();
+                assert_eq!(tree.nodes.len(), crate::trunk::MAX_TREE_DEPTH);
+                assert!(matches!(tree.nodes.last(), Some(Node::Terminal(_))));
+            } else {
+                let error = result.err().expect("513 nodes must be rejected");
+                let error = error.downcast_ref::<spot::SpotError>().unwrap();
+                assert_eq!(error.code, spot::Code::NLH003);
+                assert_eq!(error.key.as_deref(), Some("tree"));
+                assert!(error.message.contains("maximum tree depth of 512"));
             }
         }
     }

@@ -13,7 +13,6 @@
 //! scheme change, once the old and new configs are shown to give equal games.
 use anyhow::{Context, Result, bail, ensure};
 use mw_preflop::{
-    Street,
     card_abstraction::{Ehs2Abstraction, Ehs2Params},
     trunk::{
         classes::Classes,
@@ -22,7 +21,7 @@ use mw_preflop::{
         tables::{HuShowdownTable, ThreeWayTable},
     },
 };
-use nlh::Card;
+use nlh::{Card, Street};
 use std::path::PathBuf;
 
 fn main() -> Result<()> {

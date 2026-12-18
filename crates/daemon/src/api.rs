@@ -4,15 +4,17 @@
 //! [`ErrorResponse`], so the routing in `http.rs` stays a translation of
 //! paths and status codes, and these can be tested without a socket.
 
+use std::fs::File;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 use protocol::{
     ArtifactEntry, ArtifactListResponse, CreateRunRequest, CreateRunResponse, ErrorCode,
-    ErrorResponse, EventPage, LineRequest, PROTOCOL_VERSION, RelockRequest, RunListResponse,
-    RunSummary, ServerInfo, SolutionView, TreeRequest, ValidateRequest, ValidateResponse,
+    ErrorResponse, EventPage, InspectView, LineRequest, PROTOCOL_VERSION, ProgressPage,
+    RelockRequest, RunListResponse, RunSummary, ServerInfo, SolutionView, TreeRequest,
+    ValidateRequest, ValidateResponse,
 };
-use runfiles::{RunEventLog, RunManifest, RunState, read_events};
+use runfiles::{RunDisplay, RunEventLog, RunManifest, RunState, read_events, read_progress};
 
 use crate::jobs::{CancelOutcome, JobCommand, JobRunner};
 use crate::runs::RunsRoot;
@@ -35,7 +37,7 @@ pub struct Api {
     pub jobs: JobRunner,
     /// The `solvers` binary. The daemon shells out for config work too, so
     /// there is exactly one implementation of the config contract (R4) and
-    /// nothing here parses TOML.
+    /// no solver config semantics are duplicated here.
     pub solver: std::path::PathBuf,
 }
 
@@ -71,6 +73,67 @@ fn reject_external_paths(config: &str) -> ApiResult<()> {
         ));
     }
     Ok(())
+}
+
+fn display_metadata(config: &toml::Value, summary: &serde_json::Value) -> RunDisplay {
+    let get = |keys: &[&str]| keys.iter().try_fold(config, |value, &key| value.get(key));
+    let text = |keys: &[&str]| get(keys).and_then(toml::Value::as_str).map(str::to_owned);
+    let numeric = |value: &toml::Value| {
+        value
+            .as_float()
+            .or_else(|| value.as_integer().map(|n| n as f64))
+    };
+    let prize_pool = get(&["economics", "payouts"])
+        .and_then(toml::Value::as_array)
+        .map(|payouts| serde_json::json!(payouts.iter().filter_map(numeric).sum::<f64>()));
+    let rake = get(&["economics", "rake", "rate"])
+        .and_then(numeric)
+        .map(|rate| serde_json::json!(rate));
+    let stack = get(&["table", "stack"]).and_then(|value| serde_json::to_value(value).ok());
+    RunDisplay {
+        name: text(&["meta", "name"]),
+        line: text(&["spot", "line"]),
+        board: text(&["spot", "board"]),
+        bb_chips: get(&["table", "bb_chips"])
+            .and_then(toml::Value::as_integer)
+            .and_then(|n| u64::try_from(n).ok()),
+        start: summary
+            .get("start")
+            .filter(|value| !value.is_null())
+            .cloned(),
+        utility_unit: summary["utilityUnit"].as_str().map(str::to_owned),
+        target: text(&["solver", "stop", "target"]),
+        threads: get(&["run", "threads"]).map(|value| {
+            value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_owned)
+        }),
+        resources: summary.get("resources").cloned(),
+        stack,
+        rake,
+        economics: text(&["economics", "kind"]),
+        prize_pool,
+        general_sum: ["incentive", "frequency"].iter().any(|&key| {
+            get(&["profile", key])
+                .and_then(toml::Value::as_array)
+                .is_some_and(|items| !items.is_empty())
+        }),
+    }
+}
+
+fn solution_output(output: Output) -> ApiResult<Vec<u8>> {
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(ErrorResponse::new(
+            if output.status.code() == Some(2) {
+                ErrorCode::InvalidRequest
+            } else {
+                ErrorCode::Internal
+            },
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ))
+    }
 }
 
 impl Api {
@@ -138,9 +201,19 @@ impl Api {
         } else {
             request.config_toml.clone()
         };
+        self.validate_trusted_config(&config_text, request.resources)
+    }
+
+    /// The input has either passed external-path checks or come from the
+    /// daemon's own CLI. Relock can contain its managed freeze path.
+    fn validate_trusted_config(
+        &self,
+        config_text: &str,
+        resources: bool,
+    ) -> ApiResult<ValidateResponse> {
         let scratch = tempfile::tempdir().map_err(internal)?;
         let config = scratch.path().join("submitted.toml");
-        std::fs::write(&config, &config_text).map_err(internal)?;
+        std::fs::write(&config, config_text).map_err(internal)?;
         let effective = scratch.path().join("effective.toml");
 
         let mut command = Command::new(&self.solver);
@@ -151,7 +224,7 @@ impl Api {
             .arg("json")
             .arg("--write-effective")
             .arg(&effective);
-        if request.resources {
+        if resources {
             command.arg("--resources");
         }
         let output = command.output().map_err(internal)?;
@@ -235,14 +308,19 @@ impl Api {
     /// The config is normalized first; external paths are rejected before
     /// the CLI is started.
     pub fn create_run(&self, request: &CreateRunRequest) -> ApiResult<CreateRunResponse> {
+        if let Some(run_id) = request.run_id.as_deref() {
+            crate::runs::validate_run_id(run_id).map_err(|error| {
+                ErrorResponse::new(ErrorCode::InvalidRequest, error.to_string())
+            })?;
+        }
         let effective = self.validate_config(&ValidateRequest {
             config_toml: request.config_toml.clone(),
-            resources: false,
+            resources: true,
             freeze_base_run_id: request.freeze_base_run_id.clone(),
         })?;
 
         self.submit_config(
-            &effective.effective_config_toml,
+            effective,
             request.run_id.as_deref(),
             request.freeze_base_run_id.as_deref(),
         )
@@ -324,15 +402,33 @@ impl Api {
             ));
         }
         let config = String::from_utf8(output.stdout).map_err(internal)?;
-        self.submit_config(&config, None, Some(run_id))
+        let effective = self.validate_trusted_config(&config, true)?;
+        self.submit_config(effective, None, Some(run_id))
     }
 
     fn submit_config(
         &self,
-        config: &str,
+        effective: ValidateResponse,
         requested_id: Option<&str>,
         relocked_from: Option<&str>,
     ) -> ApiResult<CreateRunResponse> {
+        let ValidateResponse {
+            effective_config_toml: config,
+            summary,
+        } = effective;
+        let document: toml::Value = config.parse().map_err(internal)?;
+        let game = summary["gameKind"]
+            .as_str()
+            .ok_or_else(|| internal("validated configuration has no gameKind"))?;
+        let schema = summary["schema"]
+            .as_str()
+            .ok_or_else(|| internal("validated configuration has no schema"))?;
+        // The CLI hashes the exact executable config. A written effective
+        // config may still request automatic storage (resolved at adoption).
+        let config_hash = summary["configHash"]
+            .as_str()
+            .ok_or_else(|| internal("validated configuration has no configHash"))?;
+        let display = display_metadata(&document, &summary);
         let directory = self
             .runs
             .allocate(requested_id, runfiles::unix_millis())
@@ -357,12 +453,14 @@ impl Api {
         // reported as queued -- from the moment it is accepted.
         let mut manifest = RunManifest::new(
             run_id.clone(),
-            "pending",
-            None,
-            "pending",
+            game,
+            Some(schema.to_owned()),
+            config_hash,
             vec!["solve".to_string(), run_id.clone()],
         );
+        manifest.display = Some(display);
         manifest.state = RunState::Queued;
+        manifest.pid = 0;
         manifest.relocked_from = relocked_from.map(str::to_owned);
         manifest.started_unix_ms = None;
         if let Err(error) = manifest.write_atomic(&directory) {
@@ -393,14 +491,30 @@ impl Api {
         let (events, next_offset) = match read_events(&path, from) {
             Ok(page) => page,
             // A run accepted a moment ago may not have written its first
-            // event yet; that is an empty page, not an error.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Vec::new(), from),
+            // event yet; the only valid offset in a missing log is zero.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Vec::new(), 0),
             Err(error) => return Err(internal(error)),
         };
         Ok(EventPage {
             events,
             next_offset,
             terminal,
+        })
+    }
+
+    pub fn progress(&self, run_id: &str, from: u64) -> ApiResult<ProgressPage> {
+        let directory = self.run_directory(run_id)?;
+        // The CLI publishes terminal state after all progress rows.
+        let stopped = RunManifest::read(&directory)
+            .map_err(internal)?
+            .observed_state()
+            .is_terminal();
+        let (rows, next_offset, end_of_snapshot) =
+            read_progress(&directory, from).map_err(internal)?;
+        Ok(ProgressPage {
+            rows,
+            next_offset,
+            terminal: stopped && end_of_snapshot,
         })
     }
 
@@ -463,7 +577,9 @@ impl Api {
         let directory = self.run_directory(run_id)?;
         let mut artifacts = Vec::new();
         for name in ARTIFACTS {
-            if let Ok(metadata) = std::fs::metadata(directory.join(name)) {
+            if let Ok(metadata) = std::fs::metadata(directory.join(name))
+                && metadata.is_file()
+            {
                 artifacts.push(ArtifactEntry {
                     name: (*name).to_string(),
                     bytes: metadata.len(),
@@ -473,8 +589,8 @@ impl Api {
         Ok(ArtifactListResponse { artifacts })
     }
 
-    /// One artifact's bytes, with the content type to serve it as.
-    pub fn artifact(&self, run_id: &str, name: &str) -> ApiResult<(Vec<u8>, &'static str)> {
+    /// Open an artifact once; the HTTP response streams this handle.
+    pub fn artifact(&self, run_id: &str, name: &str) -> ApiResult<(File, u64, &'static str)> {
         let directory = self.run_directory(run_id)?;
         if !ARTIFACTS.contains(&name) {
             return Err(ErrorResponse::new(
@@ -483,7 +599,7 @@ impl Api {
             ));
         }
         let path = directory.join(name);
-        let bytes = std::fs::read(&path).map_err(|error| {
+        let file = File::open(&path).map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
                 ErrorResponse::new(
                     ErrorCode::Unavailable,
@@ -493,7 +609,14 @@ impl Api {
                 internal(error)
             }
         })?;
-        Ok((bytes, content_type(name)))
+        let metadata = file.metadata().map_err(internal)?;
+        if !metadata.is_file() {
+            return Err(ErrorResponse::new(
+                ErrorCode::Unavailable,
+                format!("run {run_id:?} has not produced {name:?}"),
+            ));
+        }
+        Ok((file, metadata.len(), content_type(name)))
     }
 
     /// Renders a view of a finished run's solution artifact.
@@ -510,7 +633,7 @@ impl Api {
         query: &SolutionQuery,
     ) -> ApiResult<(Vec<u8>, &'static str)> {
         let directory = self.run_directory(run_id)?;
-        let postflop = directory.join("solution.sol");
+        let postflop = directory.join(runfiles::RUN_HU_SOLUTION_FILE);
         let multiway = directory.join(runfiles::RUN_SOLUTION_FILE);
         let (solution, is_postflop) = if postflop.is_file() {
             (postflop, true)
@@ -519,7 +642,11 @@ impl Api {
         } else {
             return Err(ErrorResponse::new(
                 ErrorCode::Unavailable,
-                format!("run {run_id:?} has no solution.sol or solution.mwsol"),
+                format!(
+                    "run {run_id:?} has no {} or {}",
+                    runfiles::RUN_HU_SOLUTION_FILE,
+                    runfiles::RUN_SOLUTION_FILE
+                ),
             ));
         };
         let postflop_only =
@@ -547,26 +674,66 @@ impl Api {
         if query.resolve_rivers {
             command.arg("--resolve-rivers");
         }
-        let output = command.output().map_err(internal)?;
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if !output.status.success() {
-            return Err(ErrorResponse::new(
-                if output.status.code() == Some(2) {
-                    ErrorCode::InvalidRequest
-                } else {
-                    ErrorCode::Internal
-                },
-                stderr.trim().to_string(),
-            ));
-        }
         Ok((
-            output.stdout,
+            solution_output(command.output().map_err(internal)?)?,
             if query.csv {
                 "text/csv"
             } else {
                 "application/json"
             },
         ))
+    }
+
+    /// A single Preflop node or summary through the CLI's artifact reader.
+    /// Passing the .mwsol (not the run directory) reads stored EV only.
+    pub fn inspect_preflop(
+        &self,
+        run_id: &str,
+        view: InspectView,
+        node: Option<&str>,
+        actor: Option<&str>,
+    ) -> ApiResult<Vec<u8>> {
+        let directory = self.run_directory(run_id)?;
+        let solution = directory.join(runfiles::RUN_SOLUTION_FILE);
+        if !solution.is_file() {
+            let (code, reason) = if directory.join(runfiles::RUN_HU_SOLUTION_FILE).is_file() {
+                (
+                    ErrorCode::InvalidRequest,
+                    "inspect views require a Preflop run",
+                )
+            } else {
+                (
+                    ErrorCode::Unavailable,
+                    "run has no Preflop solution artifact",
+                )
+            };
+            return Err(ErrorResponse::new(code, reason));
+        }
+        if node.is_some() && view == InspectView::Summary {
+            return Err(ErrorResponse::new(
+                ErrorCode::InvalidRequest,
+                "summary does not take a node",
+            ));
+        }
+        if actor.is_some() && !matches!(view, InspectView::Node | InspectView::Strategy) {
+            return Err(ErrorResponse::new(
+                ErrorCode::InvalidRequest,
+                "actor requires the node or strategy view",
+            ));
+        }
+        let mut command = Command::new(&self.solver);
+        command
+            .arg("inspect")
+            .arg(solution)
+            .arg("--view")
+            .arg(view.as_str());
+        if let Some(node) = node {
+            command.arg("--node").arg(node);
+        }
+        if let Some(actor) = actor {
+            command.arg("--actor").arg(actor);
+        }
+        solution_output(command.output().map_err(internal)?)
     }
 
     fn run_directory(&self, run_id: &str) -> ApiResult<std::path::PathBuf> {
@@ -584,38 +751,43 @@ impl Api {
     }
 
     /// Restores live children before rebuilding the persisted FIFO queue.
-    pub fn recover(&self) -> Recovered {
+    pub fn recover(&self) -> anyhow::Result<Recovered> {
         let mut recovered = Recovered::default();
-        let Ok(runs) = self.runs.list() else {
-            return recovered;
-        };
         let mut queued = Vec::new();
-        for run in runs {
-            let Ok(directory) = self.runs.directory(&run.run_id) else {
-                continue;
+        for directory in self.runs.directories()? {
+            let manifest = match RunManifest::read(&directory) {
+                Ok(manifest) => manifest,
+                Err(error) => {
+                    eprintln!(
+                        "warning: skipping recovery of {}: {error}",
+                        directory.display()
+                    );
+                    continue;
+                }
             };
-            let Ok(manifest) = RunManifest::read(&directory) else {
+            if let Err(error) = crate::runs::check_manifest_id(&directory, &manifest.run_id) {
+                eprintln!("warning: skipping recovery: {error}");
                 continue;
-            };
-            match run.state {
-                RunState::Queued => queued.push((run.run_id, directory, manifest)),
-                RunState::Running => self.jobs.restore(&run.run_id, &directory, &manifest),
-                RunState::Interrupted => recovered.interrupted.push(run.run_id),
+            }
+            match manifest.observed_state() {
+                RunState::Queued => queued.push((directory, manifest)),
+                RunState::Running => self.jobs.restore(&directory, &manifest),
+                RunState::Interrupted => recovered.interrupted.push(manifest.run_id),
                 _ => {}
             }
         }
         queued.sort_by(|a, b| {
-            a.2.queue_sequence
-                .unwrap_or(a.2.created_unix_ms)
-                .cmp(&b.2.queue_sequence.unwrap_or(b.2.created_unix_ms))
-                .then_with(|| a.0.cmp(&b.0))
+            a.1.queue_sequence
+                .unwrap_or(a.1.created_unix_ms)
+                .cmp(&b.1.queue_sequence.unwrap_or(b.1.created_unix_ms))
+                .then_with(|| a.1.run_id.cmp(&b.1.run_id))
         });
-        for (run_id, directory, manifest) in queued {
-            self.jobs.restore(&run_id, &directory, &manifest);
-            recovered.requeued.push(run_id);
+        for (directory, manifest) in queued {
+            self.jobs.restore(&directory, &manifest);
+            recovered.requeued.push(manifest.run_id);
         }
         self.pump();
-        recovered
+        Ok(recovered)
     }
 
     /// Restarts anything the finished jobs made room for.

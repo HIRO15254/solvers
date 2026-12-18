@@ -3,9 +3,10 @@
 //! hand-class proportions.
 use super::BucketSource;
 use super::refine::{FlopClass, FlopClusters, canonical_flop};
-use crate::trunk::classes::{Classes, class};
+use crate::trunk::classes::Classes;
 use crate::trunk::l0::{Model, Profile, Tree};
 use anyhow::{Result, ensure};
+use nlh::class_of_combo as class;
 use nlh::{Card, combo_cards};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;

@@ -1119,8 +1119,6 @@ fn economics(
                         "economics.rake.rounding",
                     )?;
                     let when = r.when.unwrap_or_else(|| "flop_dealt".into());
-                    economics::rake_condition::compile(&when)
-                        .map_err(|e| value_error("economics.rake.when", e))?;
                     RakeConfig::Generic {
                         rate,
                         cap_chips,
@@ -1191,9 +1189,12 @@ fn economics(
         }
         _ => return Err(value_error("economics.kind", "expected cash or tournament")),
     };
-    let compiled_rake = rake
-        .compile(scale)
-        .map_err(|e| value_error("economics.rake", e.to_string()))?;
+    let compiled_rake = rake.compile(scale).map_err(|e| match e {
+        economics::ConfigError::RakeCondition(message) => {
+            value_error("economics.rake.when", message)
+        }
+        other => value_error("economics.rake", other.to_string()),
+    })?;
     utility
         .validate(players)
         .map_err(|e| value_error("economics", e.to_string()))?;
@@ -1383,55 +1384,55 @@ fn tree(
         };
         overrides.insert(key.clone(), text);
     }
-    let probe = round_tree_bb(
-        &script,
-        &[],
-        &overrides,
-        scale,
-        rounding,
-        &mut Vec::new(),
-        true,
-    )?;
-    let schema = Script::compile(&probe, &overrides, &NLH_V1).map_err(|e| {
-        if e.line == 0 {
-            for key in overrides.keys() {
-                if e.message == format!("override {key:?} does not name a declared param") {
-                    return value_error(
-                        format!("tree.params.{key}"),
-                        "override does not name a declared param",
-                    );
+    let params = if overrides.is_empty() && !script.contains("param") {
+        Vec::new()
+    } else {
+        let probe = round_tree_bb(
+            &script,
+            &[],
+            &overrides,
+            scale,
+            rounding,
+            &mut Vec::new(),
+            true,
+        )?;
+        Script::compile(&probe, &overrides, &NLH_V1)
+            .map_err(|e| {
+                if e.line == 0 {
+                    for key in overrides.keys() {
+                        if e.message == format!("override {key:?} does not name a declared param") {
+                            return value_error(
+                                format!("tree.params.{key}"),
+                                "override does not name a declared param",
+                            );
+                        }
+                    }
                 }
-            }
-        }
-        value_error("tree.script", e.to_string())
-    })?;
+                value_error("tree.script", e.to_string())
+            })?
+            .params
+    };
     let transformed = round_tree_bb(
-        &script,
-        &schema.params,
-        &overrides,
-        scale,
-        rounding,
-        warnings,
-        false,
+        &script, &params, &overrides, scale, rounding, warnings, false,
     )?;
+    let preflop = product == Product::MultiwayPreflop;
     let compiled_dialect = nlh::script::Dialect {
+        vars: if preflop {
+            crate::dialect::PREFLOP_VARS
+        } else {
+            NLH_V1.vars
+        },
         size_parser: Some(crate::dialect::parse_compiled_size_literal),
         ..NLH_V1
     };
-    let compiled = Script::compile(&transformed, &overrides, &compiled_dialect)
-        .map_err(|e| value_error("tree.script", e.to_string()))?;
-    let preflop_dialect = nlh::script::Dialect {
-        vars: crate::dialect::PREFLOP_VARS,
-        ..compiled_dialect
-    };
-    if product == Product::MultiwayPreflop {
-        Script::compile(&transformed, &overrides, &preflop_dialect).map_err(|e| {
-            value_error(
-                "tree.script",
-                format!("P2 (Multiway Preflop) cannot read board variables: {e}"),
-            )
-        })?;
-    }
+    let compiled = Script::compile(&transformed, &overrides, &compiled_dialect).map_err(|e| {
+        let message = if preflop {
+            format!("P2 (Multiway Preflop): {e}")
+        } else {
+            e.to_string()
+        };
+        value_error("tree.script", message)
+    })?;
     Ok(Tree {
         script,
         compiled,

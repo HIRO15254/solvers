@@ -3,15 +3,7 @@
 //! weight-averaged values) by class. Used for reporting/display, not by any
 //! solve path.
 
-use nlh::{NUM_CLASSES, NUM_COMBOS, class_index, combo_cards};
-
-/// The 13x13 class index of a combo: same rank pair, suited-ness, as
-/// [`nlh::class_index`]. `combo_cards` always returns the higher-rank card
-/// first (see its doc comment), so `hi.rank() >= lo.rank()` holds here.
-pub fn class_of_combo(combo: usize) -> usize {
-    let (hi, lo) = combo_cards(combo);
-    class_index(hi.rank(), lo.rank(), hi.suit() == lo.suit())
-}
+use nlh::{NUM_CLASSES, NUM_COMBOS, class_of_combo};
 
 /// Sum of combo weights per class. `weights` must have length
 /// [`nlh::NUM_COMBOS`].

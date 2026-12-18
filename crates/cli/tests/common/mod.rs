@@ -130,7 +130,6 @@ fn write_uniform_solution(path: &Path, raw: &str, store_evaluation: bool) -> [u8
         t3_seed: 0,
         k4_samples: 256,
         k4_min_samples: 16,
-        eval_seed: 0,
         alpha: 1.5,
         beta: 1.0,
         gamma: 2.0,

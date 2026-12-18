@@ -166,7 +166,6 @@ mod tests {
             aggressive_actions: 0,
             flop_dealt: true,
             phase: HandPhase::Showdown,
-            preflop_voluntary_call_seen: false,
             preflop_limpers: 0,
             preflop_flats: 0,
             last_preflop_aggressor: None,

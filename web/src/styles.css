@@ -999,8 +999,13 @@ select.mono,
   outline-offset: 1px;
 }
 
-.hand-grid.large .hand-cell[aria-pressed="true"] {
+.hand-grid.large .hand-cell[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   box-shadow: inset 0 0 0 2px var(--foreground);
+  pointer-events: none;
 }
 
 .hand-grid.large .fill {

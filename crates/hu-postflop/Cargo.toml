@@ -46,9 +46,19 @@ hu-engine = { workspace = true, features = ["serde", "test-support"] }
 [features]
 # Toy games, legacy models and artifact helpers used only by tests.
 test-support = []
+research = []
+
+[[example]]
+name = "frequency_action_ev"
+required-features = ["research"]
+
+[[example]]
+name = "verify_save"
+required-features = ["research"]
 
 [[example]]
 name = "p1_bench"
+required-features = ["research"]
 test = true
 
 [[bench]]

@@ -1,5 +1,4 @@
-//! `browse`: interactive navigation of saved P2 solutions. The command exists
-//! only in builds with the `p2` feature, like `derive` and `evaluate`.
+//! `browse`: interactive navigation of saved Preflop solutions.
 use anyhow::Result;
 use std::path::Path;
 

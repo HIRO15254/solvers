@@ -3,10 +3,11 @@
 //! block is an explicit error unless the caller opts into [`RiverResolve`],
 //! which re-solves the river subgame through the artifact's provider.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use crate::index::TreeView;
-use crate::sol::StreetsStored;
+use crate::sol::{SolError, StreetsStored};
 use anyhow::{Context, Result, anyhow, bail};
 use hu_engine::{NodeId, NodeKind};
 use nlh::{PerPlayer, Player, Street, combo_cards};
@@ -38,7 +39,7 @@ pub enum ExportData {
 
 /// The `actions`, `strategy` and `ev` rows of the same selected nodes, read
 /// from one load so a river re-solve serves all three.
-#[derive(Serialize)]
+#[derive(Clone, Default, Serialize)]
 pub struct DecisionRows {
     pub actions: Vec<ActionRow>,
     pub strategy: Vec<StrategyRow>,
@@ -65,6 +66,11 @@ pub struct RiverResolve {
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
 pub struct NodeSelectionError(anyhow::Error);
+
+/// The two solutions do not meet the conditions for a node-by-node comparison.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct ComparisonMismatch(String);
 
 /// Which nodes a view covers.
 enum Selection {
@@ -97,10 +103,7 @@ pub fn export(
             reader.profile(),
         )?));
     }
-    let loaded = match rivers {
-        Some(rivers) => load_sol(path, rivers.iterations, rivers.target)?,
-        None => load_sol(path, 0, None)?,
-    };
+    let loaded = load_for_export(path, rivers)?;
     let selections = nodes
         .iter()
         .map(|node| {
@@ -117,23 +120,54 @@ pub fn export(
             .flat_map(|id| street_action_nodes(loaded.view(), id))
             .collect();
     }
-    let mut blocks = Blocks {
-        loaded: &loaded,
-        resolver: rivers.map(|_| SolProvider::new(&loaded, Box::new(|_| {}))),
-    };
     Ok(match view {
         ExportView::Summary => unreachable!("answered from metadata above"),
         ExportView::Tree => ExportData::Tree(tree_rows(&loaded, &ids)),
-        ExportView::Actions => ExportData::Actions(action_rows(&mut blocks, &ids)?),
-        ExportView::Strategy => ExportData::Strategy(strategy_rows(&mut blocks, &ids)?),
-        ExportView::Ev => ExportData::Ev(value_rows(&mut blocks, &ids)?),
-        ExportView::Decision => ExportData::Decision(DecisionRows {
-            actions: action_rows(&mut blocks, &ids)?,
-            strategy: strategy_rows(&mut blocks, &ids)?,
-            ev: value_rows(&mut blocks, &ids)?,
-        }),
         ExportView::Range => ExportData::Range(range_rows(&loaded)),
+        view => {
+            let rows = reached_export(&loaded, &ids, rivers, &view)?;
+            match view {
+                ExportView::Actions => ExportData::Actions(rows.actions),
+                ExportView::Strategy => ExportData::Strategy(rows.strategy),
+                ExportView::Ev => ExportData::Ev(rows.ev),
+                ExportView::Decision => ExportData::Decision(rows),
+                _ => unreachable!("non-reach view handled above"),
+            }
+        }
     })
+}
+
+fn load_for_export(path: &Path, rivers: Option<RiverResolve>) -> Result<LoadedSol> {
+    match rivers {
+        Some(rivers) => load_sol(path, rivers.iterations, rivers.target),
+        None => load_sol(path, 0, None),
+    }
+}
+
+/// Action labels and reachable strategies for a single lock node. Lock export
+/// uses labels only; it does not need action frequencies or utility values.
+pub fn export_lock(
+    path: &Path,
+    node: &str,
+    rivers: Option<RiverResolve>,
+) -> Result<(Vec<String>, Vec<StrategyRow>)> {
+    let loaded = load_for_export(path, rivers)?;
+    let Selection::One(id) = resolve_selection(loaded.view(), node).map_err(NodeSelectionError)?
+    else {
+        bail!(NodeSelectionError(anyhow!(
+            "export lock node must be exactly one action node"
+        )));
+    };
+    let rows = reached_export(&loaded, &[id], rivers, &ExportView::Strategy)?;
+    Ok((
+        loaded
+            .view()
+            .actions(id)
+            .into_iter()
+            .map(|label| label.to_string())
+            .collect(),
+        rows.strategy,
+    ))
 }
 
 /// Where the node views read strategy and value blocks: the stored blocks,
@@ -141,6 +175,8 @@ pub fn export(
 struct Blocks<'a> {
     loaded: &'a LoadedSol,
     resolver: Option<SolProvider<'a>>,
+    river_groups: HashMap<NodeId, Vec<NodeId>>,
+    river_values: HashMap<NodeId, Vec<f32>>,
 }
 
 impl Blocks<'_> {
@@ -156,16 +192,27 @@ impl Blocks<'_> {
 
     /// Per-hand values, OOP's support then IP's.
     fn values(&mut self, id: NodeId) -> Result<Vec<f32>> {
-        match &mut self.resolver {
-            Some(resolver) => resolver.values(id),
-            None => self
-                .loaded
-                .stored_values(id)?
-                .ok_or_else(|| unstored(self.loaded, id)),
+        if let Some(values) = self.loaded.stored_values(id)? {
+            return Ok(values);
         }
+        let resolver = self
+            .resolver
+            .as_mut()
+            .ok_or_else(|| unstored(self.loaded, id))?;
+        let entry = resolver.river_entry_for(id);
+        if let Some(nodes) = self.river_groups.remove(&entry) {
+            // DFS finishes this river subtree before visiting another, so only
+            // one group's not-yet-emitted value blocks are live at a time.
+            self.river_values = resolver.river_values(&nodes)?;
+        }
+        Ok(self
+            .river_values
+            .remove(&id)
+            .expect("requested river values"))
     }
 }
 
+// The selector is valid. The requested data is absent from this artifact.
 fn unstored(loaded: &LoadedSol, id: NodeId) -> anyhow::Error {
     anyhow!(
         "this artifact stores no strategy or values for {:?}: it was written with \
@@ -321,8 +368,9 @@ pub fn conditional_lines(
 }
 
 fn summary(metadata: &SolMetadata, profile: Option<&crate::run::ProfileReport>) -> Result<Summary> {
-    crate::prepare::require_artifact_config(&metadata.config_toml)?;
-    let config = crate::prepare::lower_config(&metadata.config_toml, Path::new("embedded.toml"))?;
+    spot::require_artifact_config(&metadata.config_toml)?;
+    let config = crate::prepare::lower_config(&metadata.config_toml, Path::new("embedded.toml"))
+        .map_err(SolError::Config)?;
     let meta = &metadata.meta;
     let profile_config = if profile.is_some() {
         metadata
@@ -573,108 +621,183 @@ fn action_node(loaded: &LoadedSol, id: NodeId) -> ActionNode {
     }
 }
 
-/// Visits the requested nodes in one forward reach pass. Ancestors are marked
-/// once; branches with no requested descendants are never decoded.
-fn reached_rows<'a, R: Clone>(
-    blocks: &mut Blocks<'a>,
-    ids: &[NodeId],
-    rows_of: impl Fn(&mut Blocks<'a>, NodeId, &PerPlayer<Vec<f32>>) -> Result<Vec<R>>,
-) -> Result<Vec<R>> {
-    let loaded = blocks.loaded;
+fn needed_nodes(parents: &[NodeId], ids: &[NodeId]) -> Vec<bool> {
+    let mut needed = vec![false; parents.len()];
     for &id in ids {
-        if loaded.game.tree.node(id).kind != NodeKind::Action {
+        let mut current = id;
+        while current != NodeId::MAX && !needed[current as usize] {
+            needed[current as usize] = true;
+            current = parents[current as usize];
+        }
+    }
+    needed
+}
+
+type Reach<'a> = PerPlayer<&'a [f32]>;
+
+fn root_reach(loaded: &LoadedSol) -> Reach<'_> {
+    loaded.game.index.root_ranges.as_ref().map(Vec::as_slice)
+}
+
+/// Walk one or more aligned strategies, decoding an action node once per
+/// strategy. Only the current paths' reaches and strategies stay live.
+fn walk_reaches<const N: usize>(
+    tree: &hu_engine::PublicTree,
+    id: NodeId,
+    reach: [Reach<'_>; N],
+    needed: &[bool],
+    buffers: &mut Vec<[Vec<f32>; N]>,
+    record: &mut impl FnMut(NodeId, [Reach<'_>; N], bool, &mut [Vec<f32>; N]) -> Result<()>,
+) -> Result<()> {
+    let children = || tree.children(id).filter(|&child| needed[child as usize]);
+    let descend = children().next().is_some();
+    let mut strategies = buffers
+        .pop()
+        .unwrap_or_else(|| std::array::from_fn(|_| Vec::new()));
+    record(id, reach, descend, &mut strategies)?;
+    if !descend {
+        buffers.push(strategies);
+        return Ok(());
+    }
+    let node = tree.node(id);
+    let mut scratch: [PerPlayer<Vec<f32>>; N] = std::array::from_fn(|_| PerPlayer::default());
+    for child in children() {
+        let position = (child - node.first_child) as usize;
+        let next = match node.kind {
+            NodeKind::Action => {
+                let actor = node.player;
+                let hands = tree.storage_ref(node).num_hands as usize;
+                for (side, out) in scratch.iter_mut().enumerate() {
+                    let column = &strategies[side][position * hands..(position + 1) * hands];
+                    out[actor].clear();
+                    out[actor].extend(reach[side][actor].iter().zip(column).map(|(r, p)| r * p));
+                }
+                std::array::from_fn(|side| {
+                    let mut next = reach[side];
+                    next[actor] = &scratch[side][actor];
+                    next
+                })
+            }
+            NodeKind::Chance => {
+                let deal = tree.deal(node, position);
+                for (side, out) in scratch.iter_mut().enumerate() {
+                    for seat in Player::BOTH {
+                        let map = deal.maps[seat];
+                        if !matches!(map, hu_engine::ReachMap::Identity) {
+                            let len = tree.mapped_dim(map, reach[side][seat].len() as u32);
+                            out[seat].resize(len as usize, 0.0);
+                            tree.map_reach_into(map, reach[side][seat], &mut out[seat]);
+                        }
+                    }
+                }
+                std::array::from_fn(|side| {
+                    PerPlayer::new(Player::P0, Player::P1).map(|seat| {
+                        if matches!(deal.maps[seat], hu_engine::ReachMap::Identity) {
+                            reach[side][seat]
+                        } else {
+                            &scratch[side][seat]
+                        }
+                    })
+                })
+            }
+            NodeKind::Terminal => unreachable!("terminal has no children"),
+        };
+        walk_reaches(tree, child, next, needed, buffers, record)?;
+    }
+    buffers.push(strategies);
+    Ok(())
+}
+
+fn reached_export(
+    loaded: &LoadedSol,
+    ids: &[NodeId],
+    rivers: Option<RiverResolve>,
+    view: &ExportView,
+) -> Result<DecisionRows> {
+    let actions = matches!(view, ExportView::Actions | ExportView::Decision);
+    let strategy = matches!(view, ExportView::Strategy | ExportView::Decision);
+    let ev = matches!(view, ExportView::Ev | ExportView::Decision);
+    let tree = &loaded.game.tree;
+    let mut remaining = HashMap::new();
+    let mut blocks = Blocks {
+        loaded,
+        resolver: rivers.map(|_| SolProvider::new(loaded, Box::new(|_| {}))),
+        river_groups: HashMap::new(),
+        river_values: HashMap::new(),
+    };
+    for &id in ids {
+        if tree.node(id).kind != NodeKind::Action {
             bail!(NodeSelectionError(anyhow!(
                 "node is not an action node; only action nodes carry strategies"
             )));
         }
+        let count = remaining.entry(id).or_insert(0);
+        if ev
+            && *count == 0
+            && !loaded.is_stored(id)
+            && let Some(resolver) = &blocks.resolver
+        {
+            blocks
+                .river_groups
+                .entry(resolver.river_entry_for(id))
+                .or_default()
+                .push(id);
+        }
+        *count += 1;
     }
-    let mut needed = vec![false; loaded.game.tree.nodes.len()];
-    let mut requested = vec![false; needed.len()];
-    let mut remaining = vec![0usize; needed.len()];
-    for &id in ids {
-        requested[id as usize] = true;
-        remaining[id as usize] += 1;
-        let mut current = id;
-        while current != NodeId::MAX && !needed[current as usize] {
-            needed[current as usize] = true;
-            current = loaded.game.index.parents[current as usize];
-        }
-    }
-    let mut parts = std::collections::HashMap::new();
-    fn visit<'a, R>(
-        blocks: &mut Blocks<'a>,
-        id: NodeId,
-        reach: &PerPlayer<Vec<f32>>,
-        needed: &[bool],
-        requested: &[bool],
-        rows_of: &impl Fn(&mut Blocks<'a>, NodeId, &PerPlayer<Vec<f32>>) -> Result<Vec<R>>,
-        parts: &mut std::collections::HashMap<NodeId, Vec<R>>,
-    ) -> Result<()> {
-        if requested[id as usize] {
-            parts.insert(id, rows_of(blocks, id, reach)?);
-        }
-        let loaded = blocks.loaded;
-        let tree = &loaded.game.tree;
-        let node = *tree.node(id);
-        if !tree.children(id).any(|child| needed[child as usize]) {
-            return Ok(());
-        }
-        let strategy = if node.kind == NodeKind::Action {
-            Some(blocks.strategy(id)?)
-        } else {
-            None
-        };
-        for child in tree.children(id).filter(|&child| needed[child as usize]) {
-            let position = (child - node.first_child) as usize;
-            let mut next = reach.clone();
-            match node.kind {
-                NodeKind::Action => {
-                    let hands = tree.storage_ref(&node).num_hands as usize;
-                    let column = &strategy.as_ref().expect("action strategy")
-                        [position * hands..(position + 1) * hands];
-                    for (r, &probability) in next[node.player].iter_mut().zip(column) {
-                        *r *= probability;
-                    }
-                }
-                NodeKind::Chance => {
-                    let deal = tree.deal(&node, position);
-                    for seat in Player::BOTH {
-                        let len = match deal.maps[seat] {
-                            hu_engine::ReachMap::Transition(t) => {
-                                tree.transitions[t as usize].out_dim as usize
-                            }
-                            _ => reach[seat].len(),
-                        };
-                        next[seat].resize(len, 0.0);
-                        tree.map_reach_into(deal.maps[seat], &reach[seat], &mut next[seat]);
-                    }
-                }
-                NodeKind::Terminal => unreachable!("terminal has no children"),
-            }
-            visit(blocks, child, &next, needed, requested, rows_of, parts)?;
-        }
-        Ok(())
-    }
-    if needed.first() == Some(&true) {
-        visit(
-            blocks,
+    let mut parts = HashMap::with_capacity(remaining.len());
+    if !ids.is_empty() {
+        let needed = needed_nodes(&loaded.game.index.parents, ids);
+        walk_reaches(
+            tree,
             0,
-            &loaded.game.index.root_ranges,
+            [root_reach(loaded)],
             &needed,
-            &requested,
-            &rows_of,
-            &mut parts,
+            &mut Vec::new(),
+            &mut |id, [reach], descend, [probabilities]| {
+                let requested = remaining.contains_key(&id);
+                if tree.node(id).kind == NodeKind::Action
+                    && (descend || requested && (actions || strategy))
+                {
+                    *probabilities = blocks.strategy(id)?;
+                }
+                if requested {
+                    let node = action_node(loaded, id);
+                    let mut rows = DecisionRows::default();
+                    if actions {
+                        rows.actions = action_rows(loaded.view(), id, &node, reach, probabilities);
+                    }
+                    if strategy {
+                        rows.strategy =
+                            strategy_rows(&loaded.game.index.hands, &node, reach, probabilities);
+                    }
+                    if ev {
+                        rows.ev = value_rows(
+                            &loaded.game.index.hands,
+                            &node.history,
+                            reach,
+                            &blocks.values(id)?,
+                        );
+                    }
+                    parts.insert(id, rows);
+                }
+                Ok(())
+            },
         )?;
     }
-    let mut rows = Vec::new();
-    // Repeated selections repeat rows, just like the original per-node export.
-    for &id in ids {
-        remaining[id as usize] -= 1;
-        if remaining[id as usize] == 0 {
-            rows.extend(parts.remove(&id).expect("requested node visited"));
+    let mut rows = DecisionRows::default();
+    // Repeated selections repeat rows in selector order.
+    for id in ids {
+        let count = remaining.get_mut(id).expect("requested node counted");
+        *count -= 1;
+        let part = if *count == 0 {
+            parts.remove(id).expect("requested node visited")
         } else {
-            rows.extend(parts[&id].iter().cloned());
-        }
+            parts[id].clone()
+        };
+        rows.actions.extend(part.actions);
+        rows.strategy.extend(part.strategy);
+        rows.ev.extend(part.ev);
     }
     Ok(rows)
 }
@@ -696,31 +819,31 @@ pub struct ActionRow {
     pub frequency: f64,
 }
 
-fn action_rows(blocks: &mut Blocks<'_>, ids: &[NodeId]) -> Result<Vec<ActionRow>> {
-    let loaded = blocks.loaded;
-    let view = loaded.view();
-    reached_rows(blocks, ids, |blocks, id, reach| {
-        let node = action_node(loaded, id);
-        let freqs = crate::prepare::action_frequencies(
-            &blocks.strategy(id)?,
-            &reach[node.actor],
-            node.num_actions,
-            node.num_hands,
-        );
-        let street = street_name(view.street(id));
-        Ok(view
-            .actions(id)
-            .into_iter()
-            .zip(freqs)
-            .map(|(label, frequency)| ActionRow {
-                history: node.history.clone(),
-                street: street.to_string(),
-                actor: seat_name(node.actor).to_string(),
-                action: label.to_string(),
-                frequency,
-            })
-            .collect())
-    })
+fn action_rows(
+    view: TreeView<'_>,
+    id: NodeId,
+    node: &ActionNode,
+    reach: Reach<'_>,
+    strategy: &[f32],
+) -> Vec<ActionRow> {
+    let freqs = crate::prepare::action_frequencies(
+        strategy,
+        reach[node.actor],
+        node.num_actions,
+        node.num_hands,
+    );
+    let street = street_name(view.street(id));
+    view.actions(id)
+        .into_iter()
+        .zip(freqs)
+        .map(|(label, frequency)| ActionRow {
+            history: node.history.clone(),
+            street: street.to_string(),
+            actor: seat_name(node.actor).to_string(),
+            action: label.to_string(),
+            frequency,
+        })
+        .collect()
 }
 
 // --- strategy ---------------------------------------------------------------
@@ -735,30 +858,29 @@ pub struct StrategyRow {
     pub probabilities: Vec<f32>,
 }
 
-fn strategy_rows(blocks: &mut Blocks<'_>, ids: &[NodeId]) -> Result<Vec<StrategyRow>> {
-    let loaded = blocks.loaded;
-    let hands = &loaded.game.index.hands;
-    reached_rows(blocks, ids, |blocks, id, reach| {
-        let node = action_node(loaded, id);
-        let strategy = blocks.strategy(id)?;
-        let mut rows = Vec::new();
-        for hand in 0..node.num_hands {
-            let weight = reach[node.actor][hand];
-            if weight <= 0.0 {
-                continue;
-            }
-            rows.push(StrategyRow {
-                history: node.history.clone(),
-                actor: seat_name(node.actor).to_string(),
-                combo: combo_label(hands.combos(node.actor)[hand] as usize),
-                weight,
-                probabilities: (0..node.num_actions)
-                    .map(|a| strategy[a * node.num_hands + hand])
-                    .collect(),
-            });
+fn strategy_rows(
+    hands: &crate::PostflopHands,
+    node: &ActionNode,
+    reach: Reach<'_>,
+    strategy: &[f32],
+) -> Vec<StrategyRow> {
+    let mut rows = Vec::new();
+    for hand in 0..node.num_hands {
+        let weight = reach[node.actor][hand];
+        if weight <= 0.0 {
+            continue;
         }
-        Ok(rows)
-    })
+        rows.push(StrategyRow {
+            history: node.history.clone(),
+            actor: seat_name(node.actor).to_string(),
+            combo: combo_label(hands.combos(node.actor)[hand] as usize),
+            weight,
+            probabilities: (0..node.num_actions)
+                .map(|a| strategy[a * node.num_hands + hand])
+                .collect(),
+        });
+    }
+    rows
 }
 
 // --- ev ---------------------------------------------------------------------
@@ -775,35 +897,32 @@ pub struct ValueRow {
     pub ev: f32,
 }
 
-fn value_rows(blocks: &mut Blocks<'_>, ids: &[NodeId]) -> Result<Vec<ValueRow>> {
-    let loaded = blocks.loaded;
-    let hands = &loaded.game.index.hands;
-    reached_rows(blocks, ids, |blocks, id, reach| {
-        let history = loaded.view().history(id);
-        let values = blocks.values(id)?;
-        let mut rows = Vec::new();
-        for seat in Player::BOTH {
-            let facing = crate::artifact::compatible_reach(hands, seat, &reach[seat.opponent()]);
-            let base = match seat {
-                Player::P0 => 0,
-                Player::P1 => hands.len(Player::P0),
-            };
-            for hand in 0..hands.len(seat) {
-                let weight = reach[seat][hand];
-                if weight <= 0.0 || facing[hand] <= 0.0 {
-                    continue;
-                }
-                rows.push(ValueRow {
-                    history: history.clone(),
-                    seat: seat_name(seat).to_string(),
-                    combo: combo_label(hands.combos(seat)[hand] as usize),
-                    weight,
-                    ev: values[base + hand],
-                });
+fn value_rows(
+    hands: &crate::PostflopHands,
+    history: &str,
+    reach: Reach<'_>,
+    values: &[f32],
+) -> Vec<ValueRow> {
+    let mut rows = Vec::new();
+    let mut base = 0;
+    for seat in Player::BOTH {
+        let facing = crate::artifact::compatible_reach(hands, seat, reach[seat.opponent()]);
+        for hand in 0..hands.len(seat) {
+            let weight = reach[seat][hand];
+            if weight <= 0.0 || facing[hand] <= 0.0 {
+                continue;
             }
+            rows.push(ValueRow {
+                history: history.to_owned(),
+                seat: seat_name(seat).to_string(),
+                combo: combo_label(hands.combos(seat)[hand] as usize),
+                weight,
+                ev: values[base + hand],
+            });
         }
-        Ok(rows)
-    })
+        base += hands.len(seat);
+    }
+    rows
 }
 
 // --- range ------------------------------------------------------------------
@@ -906,14 +1025,14 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
     let left_ids = selected_nodes(&left, &Selection::All);
     let right_ids = selected_nodes(&right, &Selection::All);
     if left.game.tree.nodes.len() != right.game.tree.nodes.len() || left_ids != right_ids {
-        bail!(
+        bail!(ComparisonMismatch(format!(
             "artifacts describe different trees ({} vs {} nodes, {} vs {} stored nodes); \
              only solves of the same tree can be compared node by node",
             left.game.tree.nodes.len(),
             right.game.tree.nodes.len(),
             left_ids.len(),
             right_ids.len(),
-        );
+        )));
     }
     let left_cash = matches!(
         left.nlh.0.economics.utility,
@@ -924,14 +1043,16 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
         economics::UtilityConfig::ChipEv
     );
     if left_cash != right_cash {
-        bail!("artifacts have different utility units (BB vs prize units)");
+        bail!(ComparisonMismatch(
+            "artifacts have different utility units (BB vs prize units)".into()
+        ));
     }
     for seat in Player::BOTH {
         if left.game.index.hands.combos(seat) != right.game.index.hands.combos(seat) {
-            bail!(
+            bail!(ComparisonMismatch(format!(
                 "artifacts have different {} hand lists; hand-by-hand comparison requires identical supports",
                 seat_name(seat)
-            );
+            )));
         }
     }
     for id in 0..left.game.tree.nodes.len() as NodeId {
@@ -942,17 +1063,20 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
             || a.first_child != b.first_child
             || (a.kind == NodeKind::Action && a.player != b.player)
         {
-            bail!("artifacts have different topology at node {id}");
+            bail!(ComparisonMismatch(format!(
+                "artifacts have different topology at node {id}"
+            )));
         }
         if a.kind == NodeKind::Chance {
             for pos in 0..a.num_children as usize {
-                if left.view().deal_card(id, pos) != right.view().deal_card(id, pos) {
-                    bail!("artifacts have different chance branches at node {id}");
-                }
                 let a_deal = left.game.tree.deal(a, pos);
                 let b_deal = right.game.tree.deal(b, pos);
-                if a_deal.weight != b_deal.weight {
-                    bail!("artifacts have different chance branches at node {id}");
+                if left.view().deal_card(id, pos) != right.view().deal_card(id, pos)
+                    || a_deal.weight != b_deal.weight
+                {
+                    bail!(ComparisonMismatch(format!(
+                        "artifacts have different chance branches at node {id}"
+                    )));
                 }
                 for seat in Player::BOTH {
                     use hu_engine::ReachMap;
@@ -969,7 +1093,9 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
                         _ => false,
                     };
                     if !same {
-                        bail!("artifacts have different chance branches at node {id}");
+                        bail!(ComparisonMismatch(format!(
+                            "artifacts have different chance branches at node {id}"
+                        )));
                     }
                 }
             }
@@ -978,6 +1104,7 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
     if !cross_game {
         for (name, differs) in [
             ("board", left.config.board != right.config.board),
+            ("bb_chips", left.config.scale != right.config.scale),
             ("pot", left.config.pot != right.config.pot),
             (
                 "effective stack",
@@ -985,11 +1112,15 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
             ),
         ] {
             if differs {
-                bail!("artifacts have different {name}; pass --cross-game to compare them anyway");
+                bail!(ComparisonMismatch(format!(
+                    "artifacts have different {name}; pass --cross-game to compare them anyway"
+                )));
             }
         }
         if let Some(key) = economics_difference(&left.nlh.0.economics, &right.nlh.0.economics) {
-            bail!("artifacts have different {key}; pass --cross-game to compare them anyway");
+            bail!(ComparisonMismatch(format!(
+                "artifacts have different {key}; pass --cross-game to compare them anyway"
+            )));
         }
         // Hand supports and topology must match even for cross-game comparisons.
         for id in 0..left.game.tree.nodes.len() as NodeId {
@@ -1002,115 +1133,14 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
                         .action_labels(id)
                         .eq(right.view().action_labels(id)))
             {
-                bail!(
+                bail!(ComparisonMismatch(format!(
                     "node {id} ({:?}) has different action labels (including sizes); pass --cross-game to compare them anyway",
                     left.view().history(id)
-                );
+                )));
             }
         }
     }
-    let reachable = |loaded: &LoadedSol, ids: &[NodeId]| -> Result<Vec<PerPlayer<Vec<bool>>>> {
-        let mut blocks = Blocks {
-            loaded,
-            resolver: None,
-        };
-        reached_rows(&mut blocks, ids, |_, _, reach| {
-            Ok(vec![PerPlayer::new(Player::P0, Player::P1).map(|seat| {
-                let facing = crate::artifact::compatible_reach(
-                    &loaded.game.index.hands,
-                    seat,
-                    &reach[seat.opponent()],
-                );
-                reach[seat]
-                    .iter()
-                    .zip(facing)
-                    .map(|(&own, opponent)| own > 0.0 && opponent > 0.0)
-                    .collect()
-            })])
-        })
-    };
-    let left_reach = reachable(&left, &left_ids)?;
-    let right_reach = reachable(&right, &right_ids)?;
-
-    // Per-node deltas run in parallel; the fold below stays in node order so
-    // sums and first-maximum ties match a serial walk.
-    use rayon::prelude::*;
-    let deltas: Vec<Result<_>> = left_ids
-        .par_iter()
-        .enumerate()
-        .map_init(
-            || (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
-            |(a_strategy, b_strategy, a_values, b_values), (position, &id)| {
-                let a_node = left.game.tree.node(id);
-                let b_node = right.game.tree.node(id);
-                let a = left.game.tree.storage_ref(a_node);
-                let b = right.game.tree.storage_ref(b_node);
-                let a_len =
-                    left.game.index.hands.len(Player::P0) + left.game.index.hands.len(Player::P1);
-                let b_len =
-                    right.game.index.hands.len(Player::P0) + right.game.index.hands.len(Player::P1);
-                if a.len() != b.len() || a_len != b_len {
-                    bail!(
-                        "node {:?} has different shapes in the two artifacts",
-                        left.view().history(id)
-                    );
-                }
-                for (loaded, sref, strategy, values, len) in [
-                    (&left, a, &mut *a_strategy, &mut *a_values, a_len),
-                    (&right, b, &mut *b_strategy, &mut *b_values, b_len),
-                ] {
-                    let aux = loaded.game.tree.node(id).aux;
-                    loaded
-                        .store
-                        .strategy_into(
-                            aux,
-                            sref.num_actions as usize,
-                            sref.num_hands as usize,
-                            strategy,
-                        )?
-                        .ok_or_else(|| anyhow!("artifact has no strategy for sref {aux}"))?;
-                    loaded
-                        .store
-                        .values_into(aux, len, values)?
-                        .ok_or_else(|| anyhow!("artifact has no values for sref {aux}"))?;
-                }
-                // Per-hand L1 over the action distribution, averaged over hands:
-                // the usual "how differently does this node play" number, bounded
-                // by 2 and independent of how many actions the node offers.
-                let mut node_l1 = 0.0f64;
-                let mut strategy_hands = 0usize;
-                let mut excluded = 0usize;
-                let actor = a_node.player;
-                for hand in 0..a.num_hands as usize {
-                    if !left_reach[position][actor][hand] || !right_reach[position][actor][hand] {
-                        excluded += 1;
-                        continue;
-                    }
-                    strategy_hands += 1;
-                    for action in 0..a.num_actions as usize {
-                        let index = action * a.num_hands as usize + hand;
-                        node_l1 += (a_strategy[index] - b_strategy[index]).abs() as f64;
-                    }
-                }
-                let node_l1 = (strategy_hands > 0).then(|| node_l1 / strategy_hands as f64);
-                let mut node_ev: Option<f64> = None;
-                let mut ev_excluded = 0usize;
-                let mut base = 0;
-                for seat in Player::BOTH {
-                    for hand in 0..left.game.index.hands.len(seat) {
-                        if !left_reach[position][seat][hand] || !right_reach[position][seat][hand] {
-                            ev_excluded += 1;
-                            continue;
-                        }
-                        let delta = (a_values[base + hand] - b_values[base + hand]).abs() as f64;
-                        node_ev = Some(node_ev.map_or(delta, |old| old.max(delta)));
-                    }
-                    base += left.game.index.hands.len(seat);
-                }
-                Ok((id, node_l1, node_ev, excluded, ev_excluded))
-            },
-        )
-        .collect();
+    let deltas = comparison_deltas(&left, &right, &left_ids)?;
 
     let view = left.view();
     let nodes = deltas.len();
@@ -1124,8 +1154,7 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
     let mut worst_ev = None;
     let mut excluded_strategy_hands = 0usize;
     let mut excluded_ev_hands = 0usize;
-    for delta in deltas {
-        let (id, node_l1, node_ev, excluded, ev_excluded) = delta?;
+    for (id, node_l1, node_ev, excluded, ev_excluded) in deltas {
         excluded_strategy_hands += excluded;
         excluded_ev_hands += ev_excluded;
         if let Some(value) = node_l1 {
@@ -1166,6 +1195,105 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
         profile_changed: left.nlh.0.profile != right.nlh.0.profile,
     };
     Ok(report)
+}
+
+type NodeDelta = (NodeId, Option<f64>, Option<f64>, usize, usize);
+
+/// The caller has verified matching topology, chance maps and hand supports.
+fn comparison_deltas(
+    left: &LoadedSol,
+    right: &LoadedSol,
+    ids: &[NodeId],
+) -> Result<Vec<NodeDelta>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tree = &left.game.tree;
+    let hands = &left.game.index.hands;
+    let values_len = hands.len(Player::P0) + hands.len(Player::P1);
+    let mut a_values = Vec::new();
+    let mut b_values = Vec::new();
+    let mut deltas = Vec::with_capacity(ids.len());
+    let needed = needed_nodes(&left.game.index.parents, ids);
+    walk_reaches(
+        tree,
+        0,
+        [root_reach(left), root_reach(right)],
+        &needed,
+        &mut Vec::new(),
+        &mut |id, [left_reach, right_reach], _, [a_strategy, b_strategy]| {
+            let a_node = tree.node(id);
+            if a_node.kind != NodeKind::Action {
+                return Ok(());
+            }
+            let b_node = right.game.tree.node(id);
+            let a = tree.storage_ref(a_node);
+            let b = right.game.tree.storage_ref(b_node);
+            if a.num_actions != b.num_actions || a.num_hands != b.num_hands {
+                bail!(ComparisonMismatch(format!(
+                    "node {:?} has different shapes in the two artifacts",
+                    left.view().history(id)
+                )));
+            }
+            for (loaded, aux, strategy, values) in [
+                (left, a_node.aux, &mut *a_strategy, &mut a_values),
+                (right, b_node.aux, &mut *b_strategy, &mut b_values),
+            ] {
+                loaded
+                    .store
+                    .strategy_into(aux, a.num_actions as usize, a.num_hands as usize, strategy)?
+                    .ok_or(SolError::Malformed("missing strategy block"))
+                    .with_context(|| format!("artifact has no strategy for sref {aux}"))?;
+                loaded
+                    .store
+                    .values_into(aux, values_len, values)?
+                    .ok_or(SolError::Malformed("missing value block"))
+                    .with_context(|| format!("artifact has no values for sref {aux}"))?;
+            }
+
+            let mut node_l1 = 0.0f64;
+            let mut strategy_hands = 0usize;
+            let mut excluded = 0usize;
+            let mut node_ev: Option<f64> = None;
+            let mut ev_excluded = 0usize;
+            let mut base = 0;
+            for seat in Player::BOTH {
+                let left_facing =
+                    crate::artifact::compatible_reach(hands, seat, left_reach[seat.opponent()]);
+                let right_facing =
+                    crate::artifact::compatible_reach(hands, seat, right_reach[seat.opponent()]);
+                for hand in 0..hands.len(seat) {
+                    let actor = seat == a_node.player;
+                    if !(left_reach[seat][hand] > 0.0
+                        && right_reach[seat][hand] > 0.0
+                        && left_facing[hand] > 0.0
+                        && right_facing[hand] > 0.0)
+                    {
+                        ev_excluded += 1;
+                        excluded += usize::from(actor);
+                        continue;
+                    }
+                    let delta = (a_values[base + hand] - b_values[base + hand]).abs() as f64;
+                    node_ev = Some(node_ev.map_or(delta, |old| old.max(delta)));
+                    if actor {
+                        strategy_hands += 1;
+                        // Per-hand L1 over the action distribution, bounded by 2.
+                        for action in 0..a.num_actions as usize {
+                            let index = action * a.num_hands as usize + hand;
+                            node_l1 += (a_strategy[index] - b_strategy[index]).abs() as f64;
+                        }
+                    }
+                }
+                base += hands.len(seat);
+            }
+            let node_l1 = (strategy_hands > 0).then(|| node_l1 / strategy_hands as f64);
+            deltas.push((id, node_l1, node_ev, excluded, ev_excluded));
+            Ok(())
+        },
+    )?;
+    // Preserve node order for floating-point sums and first-maximum ties.
+    deltas.sort_unstable_by_key(|delta| delta.0);
+    Ok(deltas)
 }
 
 #[derive(Serialize)]

@@ -1,10 +1,11 @@
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::time::Instant;
 
 use super::{Profile, Tree};
 use crate::HoldemGame;
+use crate::input::invalid;
 use crate::trunk::{
     classes::Classes,
     tables::{BoardRankTable, HuShowdownTable, OpponentDeal, ThreeWayTable},
@@ -153,32 +154,44 @@ impl<'a> Model<'a> {
         tables: &'a dyn Tables,
         options: EvaluationOptions,
     ) -> Result<Self> {
-        ensure!(options.k4_samples > 0, "k4 sample count must be positive");
         ensure!(
-            !options.disjoint_hands || options.fold_cards,
-            "disjoint_hands needs fold_cards"
+            options.k4_samples > 0,
+            invalid("evaluation.k4_samples", "k4 sample count must be positive")
         );
         ensure!(
-            tables.disjoint() == options.disjoint_hands,
-            "disjoint_hands needs a three-way table of disjoint hands, and only it takes one"
+            !options.disjoint_hands || options.fold_cards,
+            invalid(
+                "evaluation.disjoint_hands",
+                "disjoint_hands needs fold_cards"
+            )
+        );
+        ensure!(
+            game.num_players() == 2 || tables.disjoint() == options.disjoint_hands,
+            invalid(
+                "evaluation.disjoint_hands",
+                "disjoint_hands needs a three-way table of disjoint hands, and only it takes one"
+            )
         );
         ensure!(
             !options.board_cards || options.fold_cards,
-            "board_cards needs fold_cards"
+            invalid("evaluation.board_cards", "board_cards needs fold_cards")
         );
         ensure!(
             !options.fold_cards || options.disjoint_hands || game.is_chip_ev(),
-            "fold_cards with tournament prizes needs disjoint_hands"
+            invalid(
+                "evaluation.fold_cards",
+                "fold_cards with tournament prizes needs disjoint_hands"
+            )
         );
         let catalog = Classes::get();
         let mut warnings = Vec::new();
         let weights: Vec<_> = game
             .config()
-            .seats
+            .ranges
             .iter()
             .enumerate()
-            .map(|(i, s)| {
-                let w = catalog.weights(&s.range);
+            .map(|(i, range)| {
+                let w = catalog.weights(&range.range);
                 warnings.extend(w.warnings.iter().map(|w| {
                     format!(
                         "seat {i}: suit-asymmetric {} ({}..{}), using class mean",
@@ -216,9 +229,12 @@ impl<'a> Model<'a> {
             board.reserve_exact(169 * 169);
             for c in 0..169 {
                 for d in 0..169 {
-                    let ranks = tables
-                        .board_ranks(c, d)?
-                        .context("board_cards needs a table of T2 by board rank")?;
+                    let ranks = tables.board_ranks(c, d)?.ok_or_else(|| {
+                        invalid(
+                            "evaluation.board_cards",
+                            "board_cards needs a table of T2 by board rank",
+                        )
+                    })?;
                     board.push(ranks.map(|outcomes| outcomes.map(|x| x as f32)));
                 }
             }
@@ -285,7 +301,7 @@ pub(crate) fn deal_normalizers(weights: &[[f64; 169]], support: &[Vec<usize>]) -
         .collect();
     ensure!(
         normalizers.iter().all(|&t| t.is_finite() && t > 0.0),
-        "ranges have T_p = 0 (no hero-conditioned deal)"
+        invalid("ranges", "ranges have T_p = 0 (no hero-conditioned deal)")
     );
     Ok(normalizers)
 }
@@ -741,10 +757,7 @@ pub fn evaluate(tree: &Tree, profile: &Profile, model: &Model<'_>) -> Result<Eva
             .collect();
         seats.push(SeatEvaluation {
             seat: p,
-            name: model.game.config().seats[crate::SeatId(p as u8)]
-                .name
-                .clone()
-                .unwrap_or_else(|| format!("seat {p}")),
+            name: format!("seat {p}"),
             value,
             best_response,
             gain: gain.max(0.0),

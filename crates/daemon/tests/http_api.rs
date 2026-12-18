@@ -162,8 +162,8 @@ impl Daemon {
         let mut stream = TcpStream::connect(("127.0.0.1", self.port)).expect("connect");
         let body = body.unwrap_or("");
         let mut request = format!(
-            "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
-             Content-Type: application/json\r\nContent-Length: {}\r\n",
+            "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close, TE\r\n\
+             TE: identity\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
             body.len()
         );
         if let Some(token) = token {
@@ -625,8 +625,109 @@ fn unknown_runs_and_routes_report_not_found() {
     assert_eq!(status, 404);
 
     // A run id must not be able to address anything outside the runs root.
-    let (status, _) = daemon.get("/v1/runs/..%2Fescape");
+    for id in [
+        "..%2Fescape",
+        "nested%5Cescape",
+        "%2E%2E",
+        "run%00suffix",
+        "run%FF",
+        "run%",
+    ] {
+        let (status, error) = daemon.get(&format!("/v1/runs/{id}"));
+        assert_eq!(status, 400, "{id}: {error}");
+        assert_eq!(error["code"], "invalid-request");
+    }
+}
+
+#[test]
+fn audited_runs_decode_ids_once_without_form_decoding() {
+    let daemon = Daemon::start(1);
+    let request = serde_json::json!({
+        "configToml": "schema = \"solvers.nlh/v1\"\n",
+        "runId": "手 run+%2F"
+    });
+    let (status, created) = daemon.post("/v1/runs", &request.to_string());
+    assert_eq!(status, 200, "{created}");
+    let encoded = "/v1/runs/%E6%89%8B%20run+%252F";
+    let run = poll_until("encoded run to complete", || {
+        let (status, run) = daemon.get(encoded);
+        assert_eq!(status, 200, "{run}");
+        (run["state"] == "completed").then_some(run)
+    });
+    assert_eq!(run["runId"], "手 run+%2F");
+    let (status, events) = daemon.get(&format!("{encoded}/events"));
+    assert_eq!(status, 200, "{events}");
+    assert_eq!(events["events"].as_array().unwrap().len(), 2);
+    let (status, _) = daemon.get("/v1/runs/%E6%89%8B%20run%20%252F");
     assert_eq!(status, 404);
+}
+
+#[test]
+fn both_products_persist_validated_metadata_while_queued_and_after_cancel() {
+    let home = tempfile::tempdir().unwrap();
+    // Keep the only slot occupied by a recovered live owner. Exercise the real
+    // validators, but do not start either solve or build any Preflop tables.
+    let occupied = home.path().join("runs").join("occupied");
+    std::fs::create_dir_all(&occupied).unwrap();
+    runfiles::RunManifest::new("occupied", "hu-postflop", None, "aa", vec![])
+        .write_atomic(&occupied)
+        .unwrap();
+    let daemon = Daemon::start_with_solver(home.path(), 1, &real_solver());
+    let fixtures = [
+        (
+            "hu-postflop",
+            include_str!("../../../examples/hu-postflop/tournament_icm.toml"),
+            "5000c",
+            5.0,
+            2,
+        ),
+        (
+            "mw-preflop",
+            include_str!("../../../examples/mw-preflop/tournament_icm.toml"),
+            "2000c",
+            1.5,
+            3,
+        ),
+    ];
+    for (kind, config, stack, pot, seats) in fixtures {
+        let config = config.replace("[solver.stop]", "[solver.stop]\ntarget = \"0.1%prizes\"");
+        let request = serde_json::json!({"configToml": config, "runId": kind}).to_string();
+        let validation = serde_json::json!({"configToml": config, "resources": true}).to_string();
+        let (status, validated) = daemon.post("/v1/validate", &validation);
+        assert_eq!(status, 200, "{validated}");
+        let (status, created) = daemon.post("/v1/runs", &request);
+        assert_eq!(status, 200, "{created}");
+        assert_eq!(created["state"], "queued");
+        let path = format!("/v1/runs/{kind}");
+        let (status, queued) = daemon.get(&path);
+        assert_eq!(status, 200, "{queued}");
+        assert_eq!(queued["gameKind"], kind);
+        assert_eq!(queued["configHash"], validated["summary"]["configHash"]);
+        assert_eq!(queued["configHash"].as_str().unwrap().len(), 64);
+        assert_eq!(queued["configSchema"], "solvers.nlh/v1");
+        let display = &queued["display"];
+        assert_eq!(display["start"]["pot"].as_f64(), Some(pot));
+        assert_eq!(display["start"]["seats"].as_array().unwrap().len(), seats);
+        assert_eq!(display["start"], validated["summary"]["start"]);
+        assert!(display["resources"]["nodes"].as_u64().unwrap() > 0);
+        assert_eq!(display["resources"], validated["summary"]["resources"]);
+        assert_eq!(display["stack"], stack);
+        assert_eq!(display["bbChips"], 1000);
+        assert_eq!(display["economics"], "tournament");
+        assert_eq!(display["utilityUnit"], "prizes");
+        assert_eq!(display["prizePool"].as_f64(), Some(160.0));
+        assert_eq!(display["target"], "0.1%prizes");
+        assert_eq!(display["threads"], "1");
+
+        let (_, empty) = daemon.get(&format!("{path}/events?from=100"));
+        assert_eq!(empty["nextOffset"], 0);
+        assert_eq!(empty["terminal"], false);
+        let (status, canceled) = daemon.post(&format!("{path}/cancel"), "");
+        assert_eq!(status, 200, "{canceled}");
+        assert_eq!(canceled["state"], "canceled");
+        assert_eq!(canceled["display"], *display);
+        assert_eq!(canceled["configHash"], queued["configHash"]);
+    }
 }
 
 #[test]
@@ -702,6 +803,38 @@ fn a_run_past_the_limit_is_queued_and_visible() {
     );
 }
 
+#[test]
+fn audited_runs_page_progress_without_replaying_previous_rows() {
+    let daemon = Daemon::start(1);
+    let (_, created) = daemon.post("/v1/runs", &config("progress"));
+    let run_id = created["runId"].as_str().unwrap();
+    daemon.await_terminal(run_id);
+    let path = daemon.runs.join(run_id).join(runfiles::RUN_PROGRESS_FILE);
+    let rows = r#"{"sweeps":1,"auxiliary_nash_conv":0.5}"#.to_owned() + "\n";
+    let mut contents = rows.repeat(1024);
+    let boundary = contents.len();
+    contents.push_str("{\"sweeps\":2,\"auxiliary_nash_conv\":0.25}\n{\"partial\":");
+    std::fs::write(path, &contents).unwrap();
+    let endpoint = format!("/v1/runs/{run_id}/progress");
+    let (status, first) = daemon.get(&endpoint);
+    assert_eq!(status, 200, "{first}");
+    assert_eq!(first["rows"].as_array().unwrap().len(), 1024);
+    assert_eq!(first["nextOffset"], boundary);
+    assert_eq!(first["terminal"], false);
+    let (status, tail) = daemon.get(&format!("{endpoint}?from={boundary}"));
+    assert_eq!(status, 200, "{tail}");
+    assert_eq!(
+        tail["rows"],
+        serde_json::json!([{"sweeps": 2, "auxiliary_nash_conv": 0.25}])
+    );
+    assert_eq!(tail["nextOffset"], contents.rfind('\n').unwrap() + 1);
+    assert_eq!(tail["terminal"], true);
+    let (_, summary) = daemon.get(&format!("/v1/runs/{run_id}"));
+    assert_eq!(summary["progress"], 2);
+    assert_eq!(summary["lastProgress"], tail["rows"][0]);
+    assert_eq!(daemon.get(&format!("{endpoint}?from=bad")).0, 400);
+}
+
 /// A client needs the run's outputs, not just its status. The listing is an
 /// allow-list of the contract's file names, so a run directory never
 /// becomes a general file share.
@@ -747,6 +880,46 @@ fn artifacts_are_listed_and_downloadable_by_contract_name() {
     );
     assert_eq!(status, 200);
     assert!(body.contains("solvers.nlh/v1"), "{body:?}");
+}
+
+#[test]
+fn audited_runs_stream_binary_artifacts_to_the_client() {
+    let daemon = Daemon::start(1);
+    let (_, created) = daemon.post("/v1/runs", &config("artifact-stream"));
+    let run_id = created["runId"].as_str().unwrap();
+    daemon.await_terminal(run_id);
+    let artifact = (0..=255u8).cycle().take(512 * 1024).collect::<Vec<_>>();
+    std::fs::write(
+        daemon.runs.join(run_id).join(runfiles::RUN_SOLUTION_FILE),
+        &artifact,
+    )
+    .unwrap();
+    let mut stream = TcpStream::connect(("127.0.0.1", daemon.port)).unwrap();
+    write!(
+        stream,
+        "GET /v1/runs/{run_id}/artifacts/{} HTTP/1.0\r\nAuthorization: Bearer test-token\r\n\r\n",
+        runfiles::RUN_SOLUTION_FILE,
+    )
+    .unwrap();
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).unwrap();
+    let split = response
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .unwrap();
+    let headers = std::str::from_utf8(&response[..split])
+        .unwrap()
+        .to_ascii_lowercase();
+    assert!(headers.contains("200 ok"), "{headers}");
+    assert!(
+        headers.contains("content-type: application/octet-stream"),
+        "{headers}"
+    );
+    assert!(
+        headers.contains(&format!("content-length: {}", artifact.len())),
+        "{headers}"
+    );
+    assert_eq!(&response[split + 4..], artifact);
 }
 
 /// Anything outside the contract is not reachable, however it is spelled.
@@ -1072,6 +1245,20 @@ confidence = 1.0
     );
     let effective = std::fs::read_to_string(daemon.runs.join(derived).join("run.toml")).unwrap();
     assert!(effective.contains("freeze_upstream"));
+    assert_eq!(finished["gameKind"], "hu-postflop");
+    assert_eq!(finished["configSchema"], "solvers.nlh/v1");
+    assert_eq!(
+        finished["configHash"],
+        runfiles::config_hash_hex(&runfiles::config_hash(effective.as_bytes()))
+    );
+    assert_eq!(finished["display"]["utilityUnit"], "BB");
+    assert_eq!(finished["display"]["start"]["pot"].as_f64(), Some(20.0));
+    assert!(
+        finished["display"]["resources"]["memoryEstimateBytes"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
     let result: serde_json::Value =
         serde_json::from_slice(&std::fs::read(daemon.runs.join(derived).join("run.json")).unwrap())
             .unwrap();
@@ -1144,6 +1331,29 @@ threads = 1
         serde_json::from_slice(&std::fs::read(daemon.runs.join(run_id).join("run.json")).unwrap())
             .unwrap();
     assert_eq!(result["status"], "cancelled");
+}
+
+#[test]
+fn audited_runs_inspect_one_preflop_artifact_view() {
+    let daemon = Daemon::start(1);
+    let (_, created) = daemon.post("/v1/runs", &config("inspect-preflop"));
+    let run_id = created["runId"].as_str().unwrap();
+    daemon.await_terminal(run_id);
+    let path = format!("/v1/runs/{run_id}/inspect");
+    assert_eq!(daemon.get(&format!("{path}/summary")).0, 409);
+    std::fs::write(
+        daemon.runs.join(run_id).join(runfiles::RUN_SOLUTION_FILE),
+        b"stub artifact",
+    )
+    .unwrap();
+    let (status, view) = daemon.get(&format!("{path}/node?node=raise+to+2.5%2Fcall&actor=SB"));
+    assert_eq!(status, 200, "{view}");
+    assert_eq!(
+        view,
+        serde_json::json!({"view": "node", "node": "raise to 2.5/call", "actor": "SB"})
+    );
+    assert_eq!(daemon.get(&format!("{path}/summary?node=root")).0, 400);
+    assert_eq!(daemon.get(&format!("{path}/range?actor=SB")).0, 400);
 }
 
 #[test]
@@ -1411,6 +1621,48 @@ fn a_restart_picks_up_a_run_that_was_still_queued() {
 }
 
 #[test]
+fn audited_runs_recover_manifests_without_reading_progress() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("runs");
+    let corrupt = root.join("a-corrupt-manifest");
+    let queued = root.join("b-queued");
+    let wrong_id = root.join("c-mismatched-id");
+    std::fs::create_dir_all(&corrupt).unwrap();
+    std::fs::write(corrupt.join(runfiles::RUN_MANIFEST_FILE), "malformed").unwrap();
+    std::fs::create_dir_all(&wrong_id).unwrap();
+    std::fs::create_dir_all(&queued).unwrap();
+    std::fs::write(
+        queued.join(runfiles::RUN_CONFIG_FILE),
+        "schema = \"solvers.nlh/v1\"\n",
+    )
+    .unwrap();
+    std::fs::write(queued.join(runfiles::RUN_PROGRESS_FILE), "malformed\n").unwrap();
+    let mut manifest = runfiles::RunManifest::new(
+        "b-queued",
+        "hu-postflop",
+        Some("solvers.nlh/v1".into()),
+        "aa",
+        vec!["solve".into()],
+    );
+    manifest.state = runfiles::RunState::Queued;
+    manifest.write_atomic(&queued).unwrap();
+    manifest.write_atomic(&wrong_id).unwrap();
+
+    let daemon = Daemon::start_in(home.path(), 1);
+    assert_eq!(daemon.await_terminal("b-queued")["state"], "completed");
+    assert!(!wrong_id.join("stub-invocations").exists());
+    for id in ["a-corrupt-manifest", "c-mismatched-id"] {
+        let (status, error) = daemon.get(&format!("/v1/runs/{id}"));
+        assert_eq!(status, 500, "{error}");
+        assert_eq!(error["code"], "internal");
+    }
+    let (status, list) = daemon.get("/v1/runs");
+    assert_eq!(status, 200, "{list}");
+    assert_eq!(list["runs"][0]["runId"], "b-queued");
+    assert_eq!(list["runs"].as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn recovered_queue_advances_in_fifo_order_without_requests() {
     let home = tempfile::tempdir().expect("temp home");
     let daemon = Daemon::start_in(home.path(), 1);
@@ -1455,13 +1707,25 @@ fn cancelling_a_queued_run_survives_restart() {
     let daemon = Daemon::start_in(home.path(), 1);
     let (_, blocking) = daemon.post("/v1/runs", &config("BLOCK"));
     assert_eq!(blocking["state"], "running");
-    let (_, waiting) = daemon.post("/v1/runs", &config("cancel-queued"));
+    let config = "schema = \"solvers.nlh/v1\"\n[meta]\nname = \"Queued for cancel\"\n";
+    let (_, waiting) = daemon.post(
+        "/v1/runs",
+        &serde_json::json!({"configToml": config}).to_string(),
+    );
     assert_eq!(waiting["state"], "queued");
     let id = waiting["runId"].as_str().unwrap().to_string();
+    let (_, queued) = daemon.get(&format!("/v1/runs/{id}"));
+    assert_eq!(queued["gameKind"], "hu-postflop");
+    assert_eq!(queued["configSchema"], "solvers.nlh/v1");
+    assert_eq!(queued["display"]["name"], "Queued for cancel");
+    assert_eq!(queued["configHash"], "a".repeat(64));
     let (status, canceled) = daemon.post(&format!("/v1/runs/{id}/cancel"), "");
     assert_eq!(status, 200);
     assert_eq!(canceled["state"], "canceled");
     assert_eq!(canceled["resumable"], false);
+    for field in ["gameKind", "configSchema", "configHash", "display"] {
+        assert_eq!(canceled[field], queued[field], "{field} changed");
+    }
     let manifest_path = daemon.runs.join(&id).join("manifest.json");
     let manifest: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
@@ -1523,6 +1787,8 @@ threads = 1
         let (status, result) = daemon.get(&format!("/v1/runs/{run_id}/solution/{view}"));
         assert_eq!(status, 200, "{view}: {result}");
     }
+    let (status, result) = daemon.get(&format!("/v1/runs/{run_id}/inspect/summary"));
+    assert_eq!(status, 200, "{result}");
 }
 
 /// Exercises the real P2 child rather than the process-orchestration stub.

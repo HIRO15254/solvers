@@ -2,6 +2,7 @@
 //! Board/K4 streams depend only on seeds and t. Scratch pools are reset before
 //! use; terminal ordering caches memoize pure settlement results, not learning.
 use super::{ActionValues, BucketSource, Checkpoint, Options, Strategies, Timings, solve::Moments};
+use crate::checkpoint::CheckpointError;
 use crate::trunk::l0::{Model, Profile, Tree, eval::Reach};
 use anyhow::{Context, Result, ensure};
 use serde::{Serialize, Serializer, ser::SerializeSeq};
@@ -97,7 +98,10 @@ pub(super) fn identity(
     options.trunk.iterations = 0;
     options.trunk.target_nash_conv = None;
     options.max_seconds = None;
-    options.stop_file = None;
+    #[cfg(any(test, feature = "research"))]
+    {
+        options.stop_file = None;
+    }
     let mut hash = blake3::Hasher::new();
     use super::tree::StreetProvider::Joint;
     hash.update(b"flop-values.v1;turn=");
@@ -118,8 +122,9 @@ pub(super) fn identity(
         m.seed,
         m.top_infosets,
     ))?);
-    #[cfg(test)]
-    hash.update(&[u8::from(m.sample_three_way)]);
+    if model.sample_three_way() {
+        hash.update(b"sample_three_way");
+    }
     if m.fold_cards {
         hash.update(b"fold_cards");
     }
@@ -134,11 +139,7 @@ pub(super) fn identity(
             hash.update(&x.to_le_bytes());
         }
     }
-    for street in [
-        crate::Street::Flop,
-        crate::Street::Turn,
-        crate::Street::River,
-    ] {
+    for street in [nlh::Street::Flop, nlh::Street::Turn, nlh::Street::River] {
         hash.update(&(source.count(street) as u64).to_le_bytes());
         hash.update(&(source.classes(street) as u64).to_le_bytes());
     }
@@ -249,17 +250,28 @@ impl StateRef<'_> {
     }
 }
 
+fn read_exact(input: &mut impl Read, bytes: &mut [u8], truncated: &'static str) -> Result<()> {
+    input.read_exact(bytes).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::UnexpectedEof {
+            CheckpointError::InvalidSnapshot(truncated).into()
+        } else {
+            error.into()
+        }
+    })
+}
+
 /// Read the fixed state header for admission checks. Full state authentication
 /// remains the responsibility of `read_state` before the state is used.
 pub fn peek_iteration(input: &mut impl Read) -> Result<u64> {
     let mut header = [0u8; 84];
-    input
-        .read_exact(&mut header)
-        .context("truncated L1 state header")?;
-    ensure!(&header[..8] == b"P2L1STA1", "wrong L1 state magic");
+    read_exact(input, &mut header, "truncated L1 state header")?;
+    ensure!(
+        &header[..8] == b"P2L1STA1",
+        CheckpointError::InvalidSnapshot("wrong L1 state magic")
+    );
     ensure!(
         matches!(u32::from_le_bytes(header[8..12].try_into()?), 1 | 2),
-        "unsupported L1 state version"
+        CheckpointError::InvalidSnapshot("unsupported L1 state version")
     );
     Ok(u64::from_le_bytes(header[76..84].try_into()?))
 }
@@ -277,37 +289,38 @@ pub fn read_state(
     let mut hash = blake3::Hasher::new();
     fn get<const N: usize>(input: &mut impl Read, hash: &mut blake3::Hasher) -> Result<[u8; N]> {
         let mut b = [0; N];
-        input
-            .read_exact(&mut b)
-            .context("truncated L1 state or read error")?;
+        read_exact(input, &mut b, "truncated L1 state")?;
         hash.update(&b);
         Ok(b)
     }
     ensure!(
         &get::<8>(&mut input, &mut hash)? == b"P2L1STA1",
-        "wrong L1 state magic"
+        CheckpointError::InvalidSnapshot("wrong L1 state magic")
     );
     let version = u32::from_le_bytes(get(&mut input, &mut hash)?);
-    ensure!(matches!(version, 1 | 2), "unsupported L1 state version");
+    ensure!(
+        matches!(version, 1 | 2),
+        CheckpointError::InvalidSnapshot("unsupported L1 state version")
+    );
     ensure!(
         get::<32>(&mut input, &mut hash)? == tree.game_fingerprint,
-        "L1 state game fingerprint mismatch"
+        CheckpointError::InvalidSnapshot("L1 state game fingerprint mismatch")
     );
-    let mut postflop = Strategies::new(tree, source);
+    let mut postflop = Strategies::try_new_for(tree, source, None)?;
     let expected = identity(tree, model, source, options, &postflop)?;
     ensure!(
         get::<32>(&mut input, &mut hash)? == expected,
-        "L1 state options/source/layout identity mismatch"
+        CheckpointError::InvalidSnapshot("L1 state options/source/layout identity mismatch")
     );
     let iteration = u64::from_le_bytes(get(&mut input, &mut hash)?);
     ensure!(
         iteration <= options.trunk.iterations,
-        "L1 state iteration exceeds iterations upper bound"
+        CheckpointError::InvalidSnapshot("L1 state iteration exceeds iterations upper bound")
     );
     let elapsed = f64::from_le_bytes(get(&mut input, &mut hash)?);
     ensure!(
         elapsed.is_finite() && elapsed >= 0.0,
-        "invalid L1 state elapsed time"
+        CheckpointError::InvalidSnapshot("invalid L1 state elapsed time")
     );
     let mut profile = Profile::uniform(tree);
     let mut regrets = Profile::uniform(tree);
@@ -351,11 +364,12 @@ pub fn read_state(
     }
     let flop_tables = if let Some(solve) = tree.solve_values() {
         let len = u64::from_le_bytes(get(&mut input, &mut hash)?);
-        ensure!(len <= 64 * 1024 * 1024, "invalid leaf3 state cache length");
+        ensure!(
+            len <= 64 * 1024 * 1024,
+            CheckpointError::InvalidSnapshot("invalid leaf3 state cache length")
+        );
         let mut bytes = vec![0; len as usize];
-        input
-            .read_exact(&mut bytes)
-            .context("truncated leaf3 state cache")?;
+        read_exact(&mut input, &mut bytes, "truncated leaf3 state cache")?;
         hash.update(&bytes);
         Some(solve.decode_state(&bytes)?)
     } else {
@@ -368,9 +382,7 @@ pub fn read_state(
     while remaining > 0 {
         let n = remaining.min(8192) as usize;
         let mut b = [0; 8192];
-        input
-            .read_exact(&mut b[..n])
-            .context("truncated L1 state metadata")?;
+        read_exact(&mut input, &mut b[..n], "truncated L1 state metadata")?;
         hash.update(&b[..n]);
         metadata.extend_from_slice(&b[..n]);
         remaining -= n as u64;
@@ -398,16 +410,18 @@ pub fn read_state(
         None
     };
     let mut checksum = [0; 32];
-    input
-        .read_exact(&mut checksum)
-        .context("truncated L1 state checksum")?;
+    read_exact(&mut input, &mut checksum, "truncated L1 state checksum")?;
     ensure!(
         checksum == *hash.finalize().as_bytes(),
-        "L1 state checksum mismatch"
+        CheckpointError::ChecksumMismatch
     );
-    ensure!(input.read(&mut [0; 1])? == 0, "trailing bytes in L1 state");
-    let (trunk, phases, saved): Metadata =
-        postcard::from_bytes(&metadata).context("invalid L1 state metadata")?;
+    ensure!(
+        input.read(&mut [0; 1])? == 0,
+        CheckpointError::InvalidSnapshot("trailing bytes in L1 state")
+    );
+    let (trunk, phases, saved): Metadata = postcard::from_bytes(&metadata)
+        .context("invalid L1 state metadata")
+        .map_err(CheckpointError::TrunkState)?;
     let timings = Timings {
         trunk,
         board_preparation: phases[0],
@@ -424,7 +438,7 @@ pub fn read_state(
         .collect();
     ensure!(
         checkpoints.iter().all(|c| c.iteration <= iteration),
-        "L1 state checkpoint beyond saved iteration"
+        CheckpointError::InvalidSnapshot("L1 state checkpoint beyond saved iteration")
     );
     Ok(State {
         iteration,
@@ -445,11 +459,13 @@ pub fn read_state(
 
 /// Atomic checkpoint settings for fixed-profile Postflop training.
 #[derive(Clone, Copy)]
+#[cfg(any(test, feature = "research"))]
 pub struct FixedState<'a> {
     pub path: &'a std::path::Path,
     pub every_seconds: f64,
 }
 
+#[cfg(any(test, feature = "research"))]
 pub(super) fn fixed_identity(
     base: [u8; 32],
     profile: &Profile,
@@ -486,6 +502,7 @@ pub(super) fn fixed_identity(
     *hash.finalize().as_bytes()
 }
 
+#[cfg(any(test, feature = "research"))]
 pub(super) fn write_fixed(
     path: &std::path::Path,
     identity: &[u8; 32],
@@ -530,6 +547,7 @@ pub(super) fn write_fixed(
     Ok(())
 }
 
+#[cfg(any(test, feature = "research"))]
 pub(super) fn read_fixed(
     path: &std::path::Path,
     identity: &[u8; 32],

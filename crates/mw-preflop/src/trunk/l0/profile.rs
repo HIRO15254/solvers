@@ -110,7 +110,7 @@ impl Profile {
     pub(crate) fn validate(&self, tree: &Tree) -> Result<()> {
         ensure!(
             self.fingerprint == tree.game_fingerprint && self.rows.len() == tree.nodes.len(),
-            "profile/tree mismatch"
+            crate::input::invalid("profile", "profile/tree mismatch")
         );
         Ok(())
     }

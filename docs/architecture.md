@@ -38,7 +38,7 @@
 | `hu-engine` | HUのpublic tree、vector CFR/BR、storage、discount schedule |
 | `hu-postflop` | P1のlower・木・payoff・資源preflight・solve/resume、checkpoint、`.sol`、typed queryとboard report。payoffを通すtoy gameはunit testまたは`test-support` feature限定 |
 | `mw-preflop` | P2のlower・資源preflight・EHS²・trunk solve/resume・停止評価、checkpoint、`.mwsol`、typed query |
-| `runfiles` | run directoryの共通DTO・manifest・events・HU metrics・config hash |
+| `runfiles` | run directoryの共通DTO・manifest・表示用metadata・events/progressの読取り・HU metrics・config hash |
 | `cli` | `solvers`の引数・dispatch・cache policy・signal、run lifecycle、符号化と表示、P1 REPL、P2 `browse` REPL、exit code |
 | `protocol` | daemonのHTTP request/responseとrun wire型 |
 | `daemon` | `solversd`の認証・queue・子process管理・監視・artifact配信 |
@@ -58,13 +58,13 @@ hu-postflop            → nlh, economics, spot, hu-engine, runfiles
 mw-preflop             → nlh, economics, spot, runfiles
 protocol               → runfiles
 daemon                 → runfiles, protocol
-cli                    → spot, hu-postflop, runfiles, mw-preflop (optional: p2)
+cli                    → spot, hu-postflop, runfiles, mw-preflop
 ```
 
-`cli`の`p2` featureは既定で有効で、optional dependencyの`mw-preflop`を含める。
-`cargo build --release -p cli -p daemon --no-default-features`はP1専用配布buildであり、
-P2とderiveの計算・codecをリンクしない。共通Input・runfilesとdaemonの監視は製品非依存のまま保つ。
-P2入力・成果物の拒否と移行案内はCLI境界で行う（[CLI reference](cli-reference.jp.md)）。
+CLIは両製品と`derive`を常に含み、`p2` featureは持たない。
+`cargo build --release -p cli -p daemon`で配布と同じ製品範囲をbuildする。
+共通Input・runfilesとdaemonの監視は製品非依存のまま保つ。
+製品crateの非既定`research` featureはCargo exampleなどの研究経路に使い、配布buildには不要である。
 
 製品crateは`cli`・`protocol`・`daemon`へ依存しない。CLIが公開APIで必要とする下位型は
 製品crateが個別にre-exportする。`Player`・`PerPlayer`はHU専用であり、P2のseat型へ一般化しない。
@@ -309,15 +309,16 @@ P2 tree identityはv1 public treeのnode数・整数状態・action順のhashを
 `spot::Document`が共通Inputをparse・正規化する。製品の`input`が自分のsettingsを解釈する。
 `run.toml`は実行したeffective configであり、config hashがartifactと計算identityを結ぶ。
 額のkeyとlineの額は全卓で`Nc`に正規化し、tree scriptは本文を保持する。実効configの再正規化は同じbytesとなり、keyとlineの額の丸めwarningは生じない（丸めで変わるscriptのBB sizeは再読込でも警告する）。人向けhistory・action labelは卓の尺度に応じた表示表記を使う（[共通Input第5節](nlh-input-v1.jp.md#chip単位)）。
-HU resumeはhistorical/embedded configとcheckpointの互換hashを検証する。
+HU resumeは`run.toml`と埋込みconfigを現在の正規化で読み、checkpointの互換hashを検証する。
+旧profile表記から作ったhashが一致しなければ再solveが必要である。
 operational overrideは互換identityから分ける。P2の再開はcheckpointのidentityを検査する。
 
 | 保存物 | 所有箇所 | 内容 |
 |---|---|---|
 | `.ckpt` | `hu_postflop::checkpoint`、`run` | HUの再開stateとconfig、累積solve時間 |
 | `.sol` | `hu_postflop::sol`、`artifact` | 量子化平均戦略・per-hand値、保存範囲、configとmetadata |
-| `.mwckpt` | `mw_preflop::checkpoint` | phase・state（Postflop戦略累積と3人の値の表を含む）・config・identity |
-| `.mwsol` | `mw_preflop::trunk_solution`、`mwsol`、`views` | Preflopの木と平均profile、手番の席のaction別の値（任意、f32）、最終評価のmetadata |
+| `.mwckpt` v11 | `mw_preflop::checkpoint` | phase・state（Postflop戦略累積と3人の値の表を含む）・config・identity |
+| `.mwsol` v10 | `mw_preflop::trunk_solution`、`mwsol`、`views` | Preflopの木と平均profile、手番の席のaction別の値（任意、f32）、最終評価のmetadata |
 | run記録 | `runfiles`とCLI | manifest、progress、event、結果summary |
 
 P1 checkpoint v5/v6はborrowしたstorage配列から64 KiB単位で逐次LE書込み・並列圧縮し、resumeは最終arenaへ直接展開する。頻度目標付きv6はcontrollerのλも保存する。metadataのbackendは3種類のenumで、Mixedの配列順はregrets（i16）、strategy_sum（f32）、regret_scales（f32）。backendと配列長は書込み前に検査し、v1〜4は再solveを案内して拒否する。

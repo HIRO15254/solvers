@@ -1,9 +1,9 @@
 //! V1 public-tree regressions. History-node counts retain the values proven
 //! equal to the former implementations by the M5/M6 exhaustive comparisons.
-use mw_preflop::BettingState;
 use mw_preflop::betting::BettingMenu;
 use mw_preflop::config::BettingConfig;
 use mw_preflop::input::{P2Sections, Settings, lower};
+use nlh::betting::BettingState;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -17,13 +17,43 @@ fn lowered(raw: &str) -> mw_preflop::input::Lowered {
 /// sampling or floating-point solver output is included. These legacy fixtures
 /// do not use the `flop_players` selector, so omit it from their state digest.
 fn walk(
-    mut state: BettingState,
+    state: BettingState,
+    saw_preflop_call: bool,
     betting: &BettingConfig,
     cache: &mut HashMap<Vec<u8>, (u64, [u8; 32])>,
 ) -> (u64, [u8; 32]) {
-    let flop_players = std::mem::take(&mut state.flop_players);
-    let key = postcard::to_stdvec(&state).unwrap();
-    state.flop_players = flop_players;
+    // Encode the original fixture's public facts independent of BettingState's
+    // storage layout. The old flag tracks calls even across later raises.
+    let key = postcard::to_stdvec(&(
+        (
+            &state.seats,
+            state.button,
+            state.small_blind_seat,
+            state.big_blind_seat,
+            state.big_blind,
+            state.street,
+            state.street_active_players,
+            state.to_act,
+            state.bet_to_match,
+            state.last_full_raise,
+            state.full_wager_established,
+            state.pending,
+            state.aggressive_actions,
+            state.flop_dealt,
+            state.phase,
+        ),
+        (
+            saw_preflop_call,
+            state.preflop_limpers,
+            state.preflop_flats,
+            state.last_preflop_aggressor,
+            state.last_street_aggressor,
+            state.previous_street_aggressor,
+            state.preflop_participants,
+            state.preflop_open_cold_calls,
+        ),
+    ))
+    .unwrap();
     if let Some(identity) = cache.get(&key) {
         return *identity;
     }
@@ -36,7 +66,14 @@ fn walk(
         let mut next = state.clone();
         next.apply_from_actions(action.clone(), &actions, betting)
             .unwrap();
-        let (nodes, suffix) = walk(next, betting, cache);
+        let (nodes, suffix) = walk(
+            next,
+            saw_preflop_call
+                || (state.street == nlh::Street::Preflop
+                    && matches!(action, nlh::betting::Action::Call { .. })),
+            betting,
+            cache,
+        );
         count += nodes;
         hash.update(&suffix);
     }
@@ -48,9 +85,9 @@ fn walk(
 }
 
 fn identity(raw: &str) -> (u64, String) {
-    let game = lowered(raw).game.validated().unwrap();
-    let root = BettingState::from_config(&game).unwrap();
-    let (nodes, hash) = walk(root, &game.betting, &mut HashMap::new());
+    let game = lowered(raw).game;
+    let root = BettingState::new(&game.setup, &game.betting).unwrap();
+    let (nodes, hash) = walk(root, false, &game.betting, &mut HashMap::new());
     (nodes, blake3::Hash::from(hash).to_hex().to_string())
 }
 
@@ -134,10 +171,7 @@ fn full_surface_has_an_explicit_unrepresentable_first_actor_boundary() {
     let raw = include_str!("fixtures/preflop_multiway_v1_full_surface.toml");
     assert_normalizes_idempotently(raw);
     let new = lowered(raw);
-    assert_eq!(
-        new.game.forced_bets.as_ref().unwrap().first_to_act.index(),
-        3
-    );
+    assert_eq!(new.game.setup.preflop_first_to_act.index(), 3);
     let attempted_override = raw.replace("[table]", "[table]\npreflop_first_to_act = 4");
     assert!(
         spot::Document::parse(&attempted_override, Path::new("fixture.toml"))

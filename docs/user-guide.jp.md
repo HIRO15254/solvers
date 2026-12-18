@@ -5,9 +5,8 @@ P1は2人が残ったFlop/Turn/Riverのstreet開始、P2は2〜9人のPreflop ro
 入力は[共通Input規範](nlh-input-v1.jp.md)、全flagは[CLI reference](cli-reference.jp.md)を参照する。
 P2は、Preflopの木を解き、Flopから先を近似で扱う方式であり、3人以上の結果にNash/GTO保証は無い。
 
-現行versionは`0.2.1`。`solvers --version`（`-V`）は`solvers 0.2.1 (<git-hash>)`、
-P1専用buildでは`solvers 0.2.1 (<git-hash>), heads-up postflop only`と表示する。
-`solversd --version`は`solversd 0.2.1 (<git-hash>)`で、Git情報が無いbuildのhashは`unknown`である。
+`solvers --version`（`-V`）と`solversd --version`で、手元のbinaryのversionとgit hashを確認できる。
+Git情報が無いbuildのhashは`unknown`である。以下は現行ソースの仕様で、公開済みの0.2.1配布物はP1専用である。
 0.xでは入力schema `solvers.nlh/v1`を互換性単位とし、`.sol`・checkpointはminor releaseで変更し得る。
 minor releaseで`solvers.nlh/v1`のkeyを削除することがあり、削除したkeyはunknown-key errorになる。
 非対応の旧solutionやcheckpointは、[変更履歴](../CHANGELOG.md)に従ってconfigを現行形式へ移行し、再solveする。
@@ -17,8 +16,9 @@ minor releaseで`solvers.nlh/v1`のkeyを削除することがあり、削除し
 ### 配布物を使う
 
 開発環境は不要。[GitHub Releases](https://github.com/HIRO15254/solvers/releases)から
-対象versionのarchiveと`SHA256SUMS`をdownloadする。配布binaryは**P1（HU Postflop）専用**であり、
-P2とderiveは含まない。[P1専用buildのコマンド表](cli-reference.jp.md#build-featureと配布範囲)を参照する。
+対象versionのarchiveと`SHA256SUMS`をdownloadする。利用できる機能は、そのversionのRelease noteで確認する。
+公開済みの0.2.1にはP2と`derive`は含まれない。現行ソースの配布構成は両製品を含む。
+両製品を含むarchiveが公開されていない場合は、下記の手順でソースからbuildする。
 
 archive名は`solvers-<version>-<target>[-compat]`である。
 
@@ -112,13 +112,11 @@ tokenを含むGUI URL・ログ・browser保存値も秘密情報として扱う�
 Rust stable、Cargo、Gitを用意し、repositoryを取得する。OS別の準備は[development.md](development.md)を参照する。
 
 ```sh
-cargo build --release -p cli -p daemon --no-default-features
+cargo build --release -p cli -p daemon
 ```
 
 binaryは`target/release/solvers`と`solversd`（Windowsでは`.exe`）である。
-これはP1専用配布buildで、P2とderiveは利用できない。P2入力の拒否診断は`p2` feature付きbuildを案内する。
-P2も使う開発用buildは`--no-default-features`を外す（`cli`の`p2` featureは既定で有効）。
-以下のP2・deriveの手順は`p2` feature付きbuildを前提とする。
+`solvers`はP1・P2と`derive`を含む。製品を切り替える旧`p2` featureはない。
 以下はbinaryをPATHへ置いた場合の例である。
 
 ## 2. spotを書く
@@ -134,7 +132,7 @@ solvers config new --product p1 --template minimal --out spot.toml
 solvers config new --product p2 --template full --out table-full.toml
 ```
 
-`config new`の既定は`p2`である。P1専用配布buildでは既定が`p1`になり、`--product p2`は`NLH005`（exit 2）になる。
+`config new`の既定は`p2`である。Postflopのひな形には`--product p1`を指定する。
 P2のminimal・fullはどちらも`[solver.values]`と`[solver.values.solve]`を含み、3人でFlopへ進んだときの木を小さくするruleを用意する。
 `full`は既定値のある全keyを並べ、額は既定tableでは`stack = 10`、`sb = 0.5`のようなBB数値で書く（runの実効configは`"10000c"`のようなchip表記）。既定の無い任意keyは省略する。
 P1の`full`末尾にはcommentのprofile例がある。`freeze_upstream`以外はそのtemplateの木でそのままcomment解除して使える。
@@ -147,7 +145,10 @@ stack・blindなどは1つのkeyに単位を値で書く。例えば`stack = 100
 BB額と計算したsizeは`table.chip_rounding`（`down` / `nearest` / `up`、既定`nearest`）で整数chipへ丸める。`nearest`の中間値は切り上げ、`Nc`は正確に扱う。
 例えば`bb_chips = 3`の既定SB 0.5 BBは`nearest`なら2 chipsになる。1 chipのSBが必要なら`sb = "1c"`と書く。
 丸めで変わったBB値はvalidateの警告に位置（key、line action、script位置または既定SB）、元のBB値、結果のchip数と丸め方式が表示される。構文と丸め後の合法性は引き続き検査する。
-rakeの丸めは`economics.rake.rounding_unit`（既定`"1c"`）と`economics.rake.rounding`で別に指定する。P1のrange指定やline文法は規範の例に従う。
+cashのrakeは、`economics.rake.when`に該当するとき（既定はFlopを配ったhand）、未コールの賭けを返した後のpot合計に率を掛ける。
+`economics.rake.rounding_unit`（既定`"1c"`）と`economics.rake.rounding`で丸め、pot総額と指定したcapを上限に控除する。
+丸め単位は整数chipへ変換した後で1 chip以上が必要であり、side potがある場合の配分は`economics.rake.allocation`で指定する。
+tournamentにrakeを書くと`NLH002`となる。詳しくは[共通Inputの経済条件](nlh-input-v1.jp.md#6-economics)を参照する。
 sizeの百分率は保持された比率へ戻る10進百分率を復元して計算する。例えば5250 chipのpotの`35%`は`nearest`で1838 chipとなる。
 P1ではPreflop ruleは効果を持たず、指定すると警告が出る。
 `checkdown`は一致した手番のmenuをcheck、賭けに直面していればfoldだけにする。後続ruleはこのmenuをさらに編集できる。
@@ -205,7 +206,7 @@ solvers validate spot.toml --resources
 
 製品・開始状態・暗黙fold・tree ruleを確認する。実効入力は既定値を展開し、外部scriptをinline化する。
 実効configは全tableで額のkeyと`spot.line`の額を`Nc`文字列にし、stackが異なる場合は全positionを`[table.stacks]`に書く。script本文はそのまま保持する。`--show-effective`・`--write-effective`、`run.toml`、relockの`--print-config`、solution・checkpointに埋め込まれるconfigはこの形式である。再正規化は同じbytesになり、keyとlineの額の丸め警告は繰り返さない。scriptは書いたまま残るため、丸めで変わるscriptのBB sizeは再読込でも警告する。
-実効configのprofileはlock、incentive、frequency、freeze_upstreamの順に出力する。旧版の並びで保存したrunやcheckpointも互換性hashを維持して再開できる。
+実効configのprofileはlock、incentive、frequency、freeze_upstreamの順に出力する。旧版で保存したprofile付きcheckpointは、現在の正規化で計算した互換性hashが一致しなければ再開できない。その場合は現行configから再solveする。
 ただしv0.2.0のconfigでbet sizeまたはrakeが小数の丸め境界にあった場合、額が1 chip変わり、木の形状も変わるとcheckpointのresumeは`storage backend or lengths mismatch`で失敗するため、そのspotを再solveする。
 P1は木と3種類のstorage bytes（JSON: `f32Bytes`・`i16Bytes`・`i16F32avgBytes`）を見積もる。
 P2の`--resources`は木の規模とmemoryを見積もる。rule hitは測らないため、`--resources`の有無にかかわらず
@@ -278,7 +279,7 @@ P2のEHS² tableは初回に構築し、以後はmachine cacheを利用する。
 cache場所は`--cache-dir`または`SOLVERS_CACHE_DIR`で指定する。
 
 停止目標を指定すると、P1は`NashConv / 2`、P2は`NashConv / 席数`を目標と比べる。
-反復・時間の上限で終わったことは品質目標の達成を意味しない。
+反復・時間の上限で終わったことは品質目標の達成を意味しない。時間予算が短い場合や、再開時に予算を使い切っている場合は、新しい反復を1回も行わず`time-limit`で終わることがある。時間上限は処理の区切りで判定され、初期化・最終評価・保存を途中で強制終了する制限ではない。
 保存物はrun.toml、manifest.json、events.jsonl、progress.jsonl、run.jsonと、
 P1のcheckpoint.ckpt / solution.solまたはP2のcheckpoint.mwckpt / solution.mwsolである。
 P2は、2つのpassで解いた場合に`pass1.profile.json`も保持する。第一pass中の時間切れ・キャンセルではcheckpointを保存するが`solution.mwsol`は生成しない。`.mwsol`はPreflopのみで、Postflop戦略の累積と3人の値の表は再開用の`.mwckpt`にある。再評価にはrun directoryまたはcheckpointを使う。
@@ -539,7 +540,7 @@ P1のsolution同士もcompareでき、木の接続・手番・chance branch、�
 通常はboard・pot・effective stack、各nodeのaction label（size込み）、実効`[economics]`も一致させる。
 賞金やrakeなどの経済条件が異なる解を比較するには`--cross-game`を指定する。
 rangeの重みやalgorithmだけの違いは許す。両側で到達可能なhandだけを比較し、除外hand-node数を出す。比較可能なhandが全nodeにない指標はnullとなる。
-P2の`.mwsol` v9はPreflopのみの戦略と、手番の席のclass別・action別の値、境界の値の出し方を保存する。再開用は`.mwckpt` v10である。それより古いversionはexit 3で拒否する。現行configから再solveする。
+P2の`.mwsol` v10はPreflopのみの戦略と、手番の席のclass別・action別の値、境界の値の出し方を保存する。再開用は`.mwckpt` v11である。それより古いversionはexit 3で拒否する。現行configから再solveする。
 
 ### P2からP1の入力を作る（derive）
 
@@ -593,7 +594,8 @@ nodes省略・空配列ならrootだけで、childrenの履歴を次のnodesへ�
 外部source参照は拒否されるため、先にvalidate --write-effectiveでinline化する。
 daemonは同じCLIを起動し、run directoryに状態を保存する。再起動後もrun rootから一覧を復元する。
 待機中のsolveとresumeはFIFO順で保存され、再起動後も復元される。空きslotができると操作を待たずに次を開始する。再起動前から生存するprocessも同時実行数に含まれ、cancelできる。起動前の失敗は`failed`とfailureに記録される。
-run一覧・詳細は`lastProgress`に最後のraw進捗行を含み、P1では`nash_conv / 2`を一覧のExploitabilityに使える。進捗行がまだ無ければこのfieldは省略される。
+run一覧・詳細は進捗があれば`lastProgress`に最後のraw進捗行を含む。投入時に検証したspotや資源の情報は、待機中から`display`で確認できる（旧runには無い場合がある）。
+`GET /v1/runs/{id}/progress?from=OFFSET`は完全な進捗行を製品固有のfieldのまま返す。最初はoffset 0から読み、以降は応答の`nextOffset`を使う。停止済みで最後の行まで返したページでは`terminal`がtrueになる。
 停止済みP1 solutionからは`POST /v1/runs/{id}/relock`へ
 `{"profileToml":"...", "replace":true, "clearProfile":false, "freezeUpstream":false}`を送り、
 新しいrunを投入できる。`profileToml`は`[[profile.lock]]`等のTOML fragmentである。
@@ -604,7 +606,9 @@ HTTPのsolution viewはP1・P2に対応する。P1では、例えば
 `GET /v1/runs/{id}/solution/tree?node=root`や
 `GET /v1/runs/{id}/solution/strategy?node=root&format=csv`で照会できる。
 `node`は繰り返せ、履歴中の`[`・`]`・`/`・space・`*`はURL encodingする（`+`もspaceとして復号）。
-P2も`node`を指定できる。不正selectorはHTTP 400 `invalid-request`としてCLIの診断を返す。P2では`restOfStreet=true`・`resolve=rivers`・`decision`を使えず、`lock` viewはHTTPでは提供しない。
+P2も`node`を指定できる。不正selectorはHTTP 400 `invalid-request`としてCLIのstderrを`message`に返す。P2では`restOfStreet=true`・`resolve=rivers`・`decision`を使えず、`lock` viewはHTTPでは提供しない。
+P2の保存解は`GET /v1/runs/{id}/inspect/{view}`でも照会できる。`summary`・`node`・`strategy`・`range`・`ev`のJSONを返し、
+`summary`以外では`node=SELECTOR`で1節点を指定できる（省略時はroot）。`node`と`strategy`のviewでは`actor=POSITION`も指定できる。
 P1の`resolve=rivers`はno-riversで未保存のRiver節点を`export --resolve-rivers`で再solveして返す（requestごとにRiverを解く）。
 Riverのlock・incentive・固定祖先は再solveにも適用され、frequencyは元runの最終λを固定して使う。基準`.sol`は閲覧に不要で、再solveの値は元runの保存値ではない。
 同じnodeの`actions`・`strategy`・`ev`は`GET /v1/runs/{id}/solution/decision?node=...`の1 requestにまとめられる（P1のみ、JSONのみ）。
@@ -639,23 +643,23 @@ UI無しで`--open`を指定すると起動errorになる。endpointとflagは[C
 
 GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付きの操作手順を示す。
 
-- Setup: P1入力をTable・Start・Range・Tree・Solverの5つのstepで編集する。step tabで行き来し、各stepの下の
+- Setup: ProductでHU PostflopまたはPreflopを選び、対応するひな形を開く。HU PostflopはTable・Start・Range・Tree・Profile・Solverの6 step、PreflopはTable・Range・Tree・Solverの4 stepで編集する。step tabで行き来し、各stepの下の
   「Next」で順に進む。TOMLの読込み・保存（Open TOML・Save TOML）もできる。step tabの右の「Load template」は
-  `examples/hu-postflop/`の例をdialogで選び、入力を置き換える（例の`meta.name`は外す）。stepとは別に、区切り線の右端の
+  選択製品の同梱例をdialogで選び、入力を置き換える（例の`meta.name`は外す）。stepとは別に、区切り線の右端の
   「Edit TOML」で文書全体のTOMLを開き、もう一度押すと開く前のstepへ戻る。SolveはheaderとSolver stepの下にあり、
   検証が通りTOMLが読めるときだけrunを投入する。cardは4色deck（♠文字色・♥赤・♦青・♣緑）で示す。
-  - 右列: 卓の図・検証・Treeを常に示す（狭い画面ではstepの下）。卓の図の上の名前は`meta.name`で、spot名・run名・TOMLの
+  - 右列: 卓の図・検証と、HU Postflopの場合はTreeを示す（狭い画面ではstepの下）。卓の図の上の名前は`meta.name`で、spot名・run名・TOMLの
     保存名を兼ねる。空なら自動の名前（例: `6max BTN vs BB Ks7h2d`。spotに追従する）をplaceholderに示し、検証・Solve・
     保存する文書の`meta.name`に書く。run名とTOMLのfile名は、名前の英数字・`.`・`_`・`-`以外（空白など）を`_`に置き換えたもの
     （例: `6max_BTN_vs_BB_Ks7h2d`）で、既存のrunと重なれば`-2`などを付ける。
     卓の図は`[table]`と`spot.line`をdaemonの`solvers line`でreplayした席・stack・street wager・fold・button・pot・board、
     effective stack・SPR、手に残る2人のOOP / IPの印を描き、検証の結果は書かない。検証は編集のたびにdaemonの
-    `validate --resources`を呼び、node数・terminal数・storage・memory見積り・warningを示し、
+    `validate --resources`を呼び、node数・terminal数・memory見積り・warningと、製品に応じたstorageまたはstrategy slot数を示し、
     実効config（既定値をすべて明示した正規化済みの文書）を保存できる（Save effective config）。errorが名指すkeyに入力欄があれば、その入力欄の直下に
     理由を示し（サイズ表は`tree.script`のerrorの行を書いたcell、Rangeは席のtabにも印、席ごとのstack・blind・anteは該当する欄、
     `meta.name`は名前の欄）、そのstepのtabに印を付けて「Fix in（step名）」でそのstepを開く。どのstepにも入力欄の無いkeyのerrorは
     「Edit TOML」に印を付けてTOMLへ導き、TOMLの上に理由を示す。daemonは一度に1件のerrorを返す。
-    Treeは検証が通るとdaemonの`POST /v1/tree`（`solvers tree --rest-of-street`と同じ行）で、1 streetの全decisionを字下げで示す。
+    HU Postflopでは検証が通ると、右列のTreeがdaemonの`POST /v1/tree`（`solvers tree --rest-of-street`と同じ行）で、1 streetの全decisionを字下げで示す。
     各decisionは手番（席とOOP / IP）とpot、その下に各actionを並べる。actionはResultsと同じ色の印、表示表記の額、
     betはpotに対する%、raiseはcall後のpotに対する%と直面額の倍率（scriptのsize literalと同じ読み方）、全stackならAll-inを示す。
     次のdecisionがあるactionは押すと開閉し、最初の2段は開いている。右上のbuttonで全て開く・閉じる。
@@ -670,7 +674,7 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
     経済条件はcash（rake率・cap・rakeの条件）かtournamentで、rakeはcashだけ、賞金・卓外fieldはtournamentだけに付く。
     種類を切り替えると他方のkeyを外し、page内で戻すと外したkeyを戻す。tournamentの賞金は専用dialogで編集し、
     preset（勝者総取り・65/35・50/30/20・40/30/20/10・9位まで・上位N人同額のサテライト）と賞金総額から埋めて行ごとに直せる。
-  - Start: 卓の図の席を押すとactive playerの選択・解除になり、2人を選ぶとその2人が手に残るpreflopの経緯
+  - Start（HU Postflopのみ）: 卓の図の席を押すとactive playerの選択・解除になり、2人を選ぶとその2人が手に残るpreflopの経緯
     （2bet・3bet・4bet・5bet・squeeze vs open・squeeze vs call・limp・iso・limp-iso）が並ぶ。
     squeezeやisoの3人目は、条件を満たす最も近い席である。経緯を選ぶとすぐ`spot.line`へ書き、
     開始street・開始前のpostflopの進行（check-check・OOP check→IP bet→call・OOP bet→call）を変えても書き直す。
@@ -689,11 +693,11 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
     残りのcardは薄く破線で示して無視する（検証・Solve・TOMLの保存は必要な枚数のboardで行い、文書には残すので、
     lineを伸ばせばそのcardを使う）。lineを再生できなければ卓の図にPreflop rootを示し、理由は検証がline欄の下に示す。
     postflopのstreetの開始に届かなければ次の手番を示す。
-  - Range: lineが手に残す2人のrangeをOOP・IPのtabで編集し、「Swap OOP and IP」で中身を交換する。
+  - Range（HU Postflop）: lineが手に残す2人のrangeをOOP・IPのtabで編集し、「Swap OOP and IP」で中身を交換する。
     lineの変更で手に残る2人が変わると`[ranges]`のkeyを付け替える。残る席はそのrangeのまま、新しい席はこの文書で
     その席が前に使ったrange、無ければ同じ役（OOP・IP）だった席のrange、それも無ければ外れた唯一のrangeを受け取る。
     移したrangeの中身は変えないため、その席のrangeに直す。付け替えた内容をRange stepに示し、TOMLを直接編集している間は付け替えない。
-  - Tree: bet sizeを「Size table」か「Script」のtabで書く。サイズ表はstreetごとにOOP・IPのbetとraiseのsize
+  - Tree（HU Postflop）: bet sizeを「Size table」か「Script」のtabで書く。サイズ表はstreetごとにOOP・IPのbetとraiseのsize
     （[size literal](nlh-input-v1.jp.md#size-literalと解決順序)。`33%`はpotの33%、`3`・`3bb`は3 BB、`300c`は300 chip、`a`はall-in。カンマか空白で区切り、
     空ならそのactionを作らない）を並べ、`tree.script`を`in_position`・`donk`・`aggressions`の条件だけのscriptへ書き直す。
     「No donk bets」は前のstreetで最後にbet・raiseした相手へOOPが先にbetしない木、
@@ -704,14 +708,17 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
     全nodeでall-inを候補にするには、Scriptのtabでscriptの先頭へ`add bet [a]`と`add raise [a]`を書く。
     scriptの`param`宣言は入力欄として表示し、変更を`[tree.params]`の同名keyへ書く（script本文の既定値は変えない）。
     Scriptのtabとscriptの編集欄は下の「script・TOMLの編集欄」の機能を持つ。
-  - Solver: Stopping（Target・Max iterations・Check every・Max time）、Resources and output（Threads・Memory limit・
-    Saved streets・Checkpoint interval・Checkpoint at the end）、Algorithm（Schedule・CFR precision・Storage）を書く。
-    Profileではlock・incentive・頻度目標を編集できる。上流固定のCLI用pathはTOMLの保存用であり、
+  - Profile（HU Postflopのみ）: lock・incentive・頻度目標を編集する。上流固定のCLI用pathはTOMLの保存用であり、
     daemonでは停止済みP1のsolutionを持つrunを別に選ぶ。選択中はCLI用pathを保存文書に残しつつ検証・solveの送信から除く。
+  - Solver: 両製品とも停止条件、Threads、Memory limit、Checkpoint intervalを設定する。HU Postflopでは保存street・最終checkpoint・algorithm・精度・storageを設定する。
+    Preflopでは保存確率の形式とclass・action EVの有無、bunching、2人・3人でFlopへ進んだ先の近似設定を編集する。
+  - PreflopのRange・Tree: すべての席の開始rangeを席ごとに編集する。TreeはPreflopとその先のruleをscriptで指定し、HU PostflopのOOP/IPサイズ表やsolve前のTree表示は使わない。
   - Edit TOML: stepではなく、文書全体を色分け付きで直接編集する。読めるTOMLになるたびに各stepへ反映し、各stepの変更はTOMLへ反映する。
     読めない間はerrorを示し、構文errorの行・列に印を付ける。他のstepと検証は直前に読めた内容のままでSolveできない。自分で書いたcommentや順序は、
     TOMLを直接編集している間は保持し、stepで変更するとformの書式で書き直す。複数行の文字列（`tree.script`）は
     `'''`の複数行literalで書き、その中はscriptとして色分け・補完する。どのstepにも入力欄の無いkeyは消さずに保持し、TOMLの下に一覧で示す。
+    browserには最後に検証できたdraftが残る。旧draftが読めない場合は「Reset draft」で解除するか、新しいひな形を開く。
+    draftを解除しても保存済みrunとTOML fileは変わらない。
   - script・TOMLの編集欄: 行番号・現在行の強調・括弧の対応と自動の閉じ括弧・`{ }`の折りたたみ・折り返しを持つ。
     補完はCtrl+Spaceか入力中に、文脈に合う語（topではstreet・`param`・`define`、block内ではeffect・`when`・`if`、
     `jam`・`merge`の後はaction・`>=`/`>`・`within`、条件では変数と`define`名、`position ==`の後は席名、`[`の中はsize literalと`param`名）と
@@ -721,21 +728,24 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
     Ctrl+/ comment切替、Ctrl+[ / Ctrl+] indent、Ctrl+Shift+[ / Ctrl+Shift+] 折りたたみ・展開、Alt+↑/↓ 行の移動、Ctrl+Z / Ctrl+Y 取消・やり直し。
     Tabはindentで、編集欄から出るにはEscの後にTabを押す。
 - Runs: run一覧、経過時間、event、artifact download、cancel・再開を扱う。
-  P1に限り、iterationと`nash_conv / 2`（cashは%pot、ICMは%prizes）の収束chartを表示する。
-  cancel後は保存が終わるまで「Stopping (saving)」と表示する。
-- Results: 完了したP1 runをroot から節点ごとに辿る。action cardで手を選び、chance nodeではcardを選ぶ。
-  action cardは画面幅に収まらなければ次の行へ折り返し、狭い画面（1280px以下）では詰めて表示する。
-  13×13 gridは戦略・EV・Rangeをclassごとに到達weightで集計し、hand tabでcombo別の値を見る。戦略の色はセル幅いっぱいに
-  actionの割合で区切り線なしに塗り分ける。actionの色はGTO Wizardの既定に揃え、foldは青、check・callは緑、bet・raiseは
-  menuの小さい順に4段の赤（5つ以上は最も明るい赤から最も暗い赤までを等分）である。
-  Rangeで手番でない席を選ぶと、hand tabはその席の到達weightとEVを表示する（戦略は手番の席のみ）。
-  RunsのResults buttonはsolutionがある終了済みrunに表示し、再開後の待機中・実行中は表示しない。
-  「Lock & re-solve」では現在の節点にlock・incentive・頻度目標を追加し、不要なentryを取り除いてから
-  再solveできる。replaceと上流固定の選択はまとめて送るprofileに適用される。
-  エクスポートは現在節点の`strategy` CSVを保存する。no-riversのrunで未保存のRiver節点を開くと、そのRiverの部分木を
-  保存済みの到達rangeからその場で再solveして表示し（数秒かかり得る）、gridの上に再計算値である旨を示す。
-  1回の再solveでそのRiverの全節点を得るため、同じRiverの中の移動は待たない。River cardを選び直すと（同じcardでも）
-  再solveの結果を捨てて解き直す。到達しない等で再solveできない節点は理由を示す。
+  収束chartはHU Postflopで`NashConv / 2`、Preflopで`NashConv / 席数`を示す。開始potまたは賞金総額が分かる場合は%potまたは%prizesへ換算する。
+  Preflopではpass・pass内の反復数、held・auxiliary評価、席別EV・利得も確認できる。停止目標は最終passに適用する。
+  実行中の停止eventから終了状態になるまでは「Stopping (saving)」と表示する。
+- Results: 両製品とも、終了状態（`completed`・`failed`・`canceled`・`interrupted`）で対応するsolutionがあるrunを閲覧できる。再開後の待機中・実行中は開かない。解が無い場合はその旨を表示する。
+  - Preflop: 保存されたPreflopの木を辿り、action頻度と13×13のclass gridを見る。Strategyの色はclassごとのactionの割合、Rangeのセルの高さはその席のclass内の平均到達weightを示す。
+    EVを保存した解では、手番の席のclass別・action別EVも確認できる。`?`は不明または未保存で、0とは異なる。
+    Preflopの終端では到達rangeだけを表示し、Flop以降の戦略、lock、River再解決はない。保存戦略がある節点はCSVでも保存できる。
+  - HU Postflop: rootから節点ごとに辿る。action cardで手を選び、chance nodeではcardを選ぶ。
+    action cardは画面幅に収まらなければ次の行へ折り返し、狭い画面では詰めて表示する。
+    13×13 gridは戦略・EV・Rangeをclassごとに到達weightで集計し、hand tabでcombo別の値を見る。戦略の色はセル幅いっぱいに
+    actionの割合で区切り線なしに塗り分ける。foldは青、check・callは緑、bet・raiseはmenuの小さい順に赤を濃くする。
+    Rangeで手番でない席を選ぶと、hand tabはその席の到達weightとEVを表示する（戦略は手番の席のみ）。
+    「Lock & re-solve」では現在の節点にlock・incentive・頻度目標を追加し、不要なentryを取り除いてから
+    再solveできる。replaceと上流固定の選択はまとめて送るprofileに適用される。
+    エクスポートは現在節点の`strategy` CSVを保存する。no-riversのrunで未保存のRiver節点を開くと、そのRiverの部分木を
+    保存済みの到達rangeからその場で再solveして表示し（数秒かかり得る）、gridの上に再計算値である旨を示す。
+    1回の再solveでそのRiverの全節点を得るため、同じRiverの中の移動は待たない。River cardを選び直すと（同じcardでも）
+    再solveの結果を捨てて解き直す。到達しない等で再solveできない節点は理由を示す。
 
 `npm run dev`（`web/`内）は`/v1`を`127.0.0.1:38127`のdaemonへproxyする開発用serverである。
 
@@ -753,14 +763,16 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
 | 非互換・破損 / 3 | embedded config、fingerprint、artifact version、fileの完全性を確認 |
 | `range-vector and single-hand were removed` / 2 | `solver.kind`を省くか`"trunk"`とし、[共通Input規範](nlh-input-v1.jp.md)に従って旧keyを省き、現行configから再solveする |
 | `unexpected argument` / 2 | [CLI reference](cli-reference.jp.md#拒否と終了code)に従って削除済みflagを省く |
-| `checkpoint version ... is no longer supported` / 3 | 現行configから再solveする。P2の再開にはversion 10のcheckpointが必要 |
-| `.mwsol version ... is no longer supported` / 3 | 現行configから再solveする。P2の解の読込みにはversion 9の`.mwsol`が必要 |
+| `checkpoint version ... is no longer supported` / 3 | 現行configから再solveする。P2の再開にはversion 11のcheckpointが必要 |
+| `.mwsol version ... is no longer supported` / 3 | 現行configから再solveする。P2の解の読込みにはversion 10の`.mwsol`が必要 |
+| `checkpoint config hash does not match run.toml` / 3 | `run.toml`を元に戻しても一致しない場合（旧profile表記など）は、現行configから再solveする |
 | `L1 state options/source/layout identity mismatch` / 3 | P2のcheckpointが、現行と異なる学習の設定、手の組の決め方、またはstateの配置で作られている。現行configから再solveする |
 | 資源上限 / 75 | validate --resourcesで規模を確認し、treeやmemory予算を見直す |
 | `NLH003: tree: action line … exceeds the maximum tree depth of 512` | rootを含む経路が512 nodeを超えた。`preflop when aggressions >= 4 { remove raise }`のようにraiseの回数を制限する |
 | 協調停止 / 130 | 保存checkpointからresume |
 | その他 / 1 | 使用中runへのresumeなら停止を待つか別directoryへfork。その他はfile path・権限・I/O診断を確認 |
 
+CLIのエラー診断・solve/resumeの警告は標準エラー出力（stderr）へ出る。JSONやCSVを標準出力から保存するときは、stderrを混ぜない。
 未一致ruleのwarningはerrorではない。P2の`not-checked`はrule hitを測定しないことを示す。
 型付き入力errorの診断に`resource limit`・`memory limit`・`node limit`等が含まれてもexit 2である。実際の資源上限errorだけがexit 75となる。
 P1の一般和設定とP2の品質上の制約は製品規範を参照し、予算終了と収束を区別する。

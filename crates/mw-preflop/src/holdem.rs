@@ -2,26 +2,25 @@
 //! utility layers into one generative no-limit Hold'em game.
 
 use crate::betting::BettingMenu;
-#[cfg(test)]
-use crate::{betting::HandPhase, settlement::settle_showdown};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-
-#[cfg(test)]
-use nlh::combo_cards;
-use rustc_hash::FxHashMap;
-
-use crate::betting::{Action, BettingState};
-use crate::config::{MultiwayConfig, ValidatedMultiwayConfig};
+use crate::config::MultiwayConfig;
 #[cfg(test)]
 use crate::sampler::SampledWorld;
+#[cfg(any(test, feature = "research"))]
 use crate::sampler::{DealSampler, SampleError};
-use crate::settlement::{
-    Settlement, SettlementError, build_rated_pots, settle_ranked, settle_uncontested,
-};
-use crate::types::{MAX_SEATS, MwChips, SeatId, SeatVec};
 use economics::icm::PreparedIcm;
-use economics::{CompiledRake, RakeConfig, UtilityConfig};
+use economics::{CompiledRake, UtilityConfig};
+use nlh::betting::{Action, BettingState};
+#[cfg(test)]
+use nlh::settlement::settle_showdown;
+use nlh::settlement::{Settlement, settle_ranked, settle_uncontested};
+#[cfg(any(test, feature = "research"))]
+use nlh::settlement::{SettlementError, build_rated_pots};
+use nlh::{MAX_SEATS, MwChips, SeatId, SeatVec};
+#[cfg(test)]
+use nlh::{betting::HandPhase, combo_cards};
+use rustc_hash::FxHashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 const ICM_TERMINAL_CACHE_ENTRIES: usize = 65_536;
 
@@ -45,7 +44,7 @@ enum UtilityRuntime {
 /// A lazy public game. No betting tree is expanded up front; every child is
 /// generated from a cloned [`BettingState`] when requested.
 pub struct HoldemGame {
-    config: ValidatedMultiwayConfig,
+    config: Arc<MultiwayConfig>,
     root: BettingState,
     utility: UtilityRuntime,
     rake: CompiledRake,
@@ -54,36 +53,29 @@ pub struct HoldemGame {
 
 impl HoldemGame {
     pub fn new(
-        config: &MultiwayConfig,
+        config: &Arc<MultiwayConfig>,
         utility: &UtilityConfig,
-        rake: &RakeConfig,
+        rake: &CompiledRake,
     ) -> Result<Self, HoldemGameError> {
-        config.validate_economics(utility, rake)?;
-        let validated = config.validated()?;
-        let root = BettingState::from_config(&validated)?;
-        let scale = nlh::ChipScale::new(config.bb_chips).expect("validated chip scale");
-        let compiled_rake = rake
-            .compile(scale)
-            .map_err(crate::config::ConfigError::from)?;
+        let root = BettingState::new(&config.setup, &config.betting)?;
         let utility_runtime = match utility {
             UtilityConfig::ChipEv => UtilityRuntime::ChipEv,
             UtilityConfig::TournamentIcm {
                 outside_field,
                 payouts,
             } => {
+                if !matches!(rake, CompiledRake::None) {
+                    return Err(HoldemGameError::IcmWithRake);
+                }
                 let outside_field = outside_field
                     .iter()
                     .map(|player| MwChips(player.stack_chips))
                     .collect();
-                let starting = SeatVec::try_new(
-                    validated
-                        .seats
-                        .iter()
-                        .map(|seat| seat.starting_stack)
-                        .collect(),
-                )
-                .expect("validated seat count is supported");
-                let calculator = PreparedIcm::new(starting, outside_field, payouts.clone())?;
+                let calculator = PreparedIcm::new(
+                    config.setup.starting_stacks.clone(),
+                    outside_field,
+                    payouts.clone(),
+                )?;
                 UtilityRuntime::TournamentIcm {
                     calculator: Arc::new(calculator),
                     terminal_cache: Arc::new(Mutex::new(FxHashMap::default())),
@@ -92,48 +84,28 @@ impl HoldemGame {
             }
         };
 
-        let mut hasher = blake3::Hasher::new();
-        // v3 identifies chip-denominated game configuration.
-        hasher.update(b"solvers.multiway.holdem.v3");
-        hasher.update(&config.game_identity_bytes()?);
-
-        hasher.update(&serde_json::to_vec(utility)?);
-        hasher.update(&serde_json::to_vec(rake)?);
-        let game_fingerprint = *hasher.finalize().as_bytes();
         Ok(Self {
-            config: validated,
+            config: Arc::clone(config),
             root,
             utility: utility_runtime,
-            rake: compiled_rake,
-            game_fingerprint,
+            rake: *rake,
+            game_fingerprint: config.game_fingerprint(utility, rake)?,
         })
     }
 
-    pub fn config(&self) -> &ValidatedMultiwayConfig {
+    pub fn config(&self) -> &MultiwayConfig {
         &self.config
     }
 
+    #[cfg(any(test, feature = "research"))]
     pub fn deal_sampler(&self) -> Result<DealSampler, SampleError> {
-        DealSampler::new(
-            self.config
-                .seats
-                .iter()
-                .map(|seat| seat.range.clone())
-                .collect(),
-        )
+        DealSampler::new(self.config.ranges.iter().map(|seat| &seat.range))
     }
 
     pub fn legal_actions(&self, state: &BettingState) -> Vec<Action> {
         state
-            .legal_actions(self.betting_for_state(state))
+            .legal_actions(&self.config.betting)
             .expect("a game-created state must preserve betting invariants")
-    }
-
-    fn betting_for_state(&self, state: &BettingState) -> &crate::config::BettingConfig {
-        state
-            .to_act
-            .and_then(|seat| self.config.seats[seat].betting.as_ref())
-            .unwrap_or(&self.config.betting)
     }
 
     pub fn action_label(action: &Action) -> String {
@@ -181,7 +153,7 @@ impl HoldemGame {
             HandPhase::Uncontested { .. } => settle_uncontested(state, self.rake),
             HandPhase::Runout | HandPhase::Showdown => {
                 let holes = SeatVec::try_new(
-                    (0..self.config.seats.len())
+                    (0..self.num_players())
                         .map(|seat| {
                             let (first, second) = combo_cards(world.hole_combo(seat));
                             Some([first, second])
@@ -230,11 +202,12 @@ impl HoldemGame {
         Ok(self.utilities(&settlement)?.iter().copied().collect())
     }
 
+    #[cfg(any(test, feature = "research"))]
     /// Card-independent showdown structure for allocation-free physical deals.
     pub(crate) fn l0_rated_pots(
         &self,
         state: &BettingState,
-    ) -> Result<crate::settlement::PotConstruction, SettlementError> {
+    ) -> Result<nlh::settlement::PotConstruction, SettlementError> {
         build_rated_pots(state, self.rake)
     }
 
@@ -251,6 +224,7 @@ impl HoldemGame {
         self.stack_utilities(&settlement.final_stacks)
     }
 
+    #[cfg(any(test, feature = "research"))]
     /// The seats' utilities with `final_stacks`, as a settlement that leaves them gives.
     pub(crate) fn l0_stack_utilities(&self, final_stacks: &[u64]) -> anyhow::Result<Vec<f64>> {
         let stacks = SeatVec::try_new(final_stacks.iter().map(|&raw| MwChips(raw)).collect())?;
@@ -264,12 +238,14 @@ impl HoldemGame {
         match &self.utility {
             UtilityRuntime::ChipEv => Ok(SeatVec::try_new(
                 self.config
-                    .seats
+                    .setup
+                    .starting_stacks
                     .seats()
                     .map(|seat| {
-                        (final_stacks[seat].raw() as f64
-                            - self.config.seats[seat].starting_stack.raw() as f64)
-                            / self.config.nominal_big_blind.raw() as f64
+                        (i128::from(final_stacks[seat].raw())
+                            - i128::from(self.config.setup.starting_stacks[seat].raw()))
+                            as f64
+                            / self.config.setup.nominal_big_blind.raw() as f64
                     })
                     .collect(),
             )
@@ -311,7 +287,7 @@ impl HoldemGame {
     }
 
     pub fn num_players(&self) -> usize {
-        self.config.seats.len()
+        self.config.setup.starting_stacks.len()
     }
 
     pub fn root_state(&self) -> BettingState {
@@ -338,8 +314,7 @@ impl HoldemGame {
             })
             .clone();
         let mut next = state.clone();
-        let betting = self.betting_for_state(state);
-        next.apply_from_actions(action, actions, betting)
+        next.apply_from_actions(action, actions, &self.config.betting)
             .expect("legal action must apply");
         next
     }
@@ -351,14 +326,10 @@ impl HoldemGame {
 
 #[derive(Debug, thiserror::Error)]
 pub enum HoldemGameError {
+    #[error("per-hand rake and tournament ICM cannot be combined")]
+    IcmWithRake,
     #[error(transparent)]
-    Config(#[from] crate::config::ConfigError),
-    #[error(transparent)]
-    Chips(#[from] crate::types::ChipAmountError),
-    #[error(transparent)]
-    Betting(#[from] crate::betting::BettingError),
-    #[error(transparent)]
-    Settlement(#[from] SettlementError),
+    Betting(#[from] nlh::betting::BettingError),
     #[error(transparent)]
     Icm(#[from] economics::icm::IcmError),
     #[error("ICM terminal utility cache lock was poisoned")]
@@ -370,45 +341,26 @@ pub enum HoldemGameError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::betting::SeatStatus;
-    use crate::config::{AnteConfig, BettingConfig, BlindConfig, SeatConfig};
-    use crate::types::Street;
-    use nlh::combo_index;
+    use nlh::betting::SeatStatus;
+    use nlh::{Street, combo_index};
 
-    fn betting(script: &str) -> BettingConfig {
+    fn game(stacks: &str, script: &str) -> HoldemGame {
         let raw = format!(
-            "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 10\n[tree]\nscript = '''{script}'''\n"
+            "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 10\n{stacks}\n[tree]\nscript = '''{script}'''\n"
         );
-        crate::prepare::prepare(&raw, std::path::Path::new("unit.toml"))
-            .unwrap()
-            .lowered
-            .game
-            .betting
+        crate::trunk::l0::game_from_config(&raw, std::path::Path::new("unit.toml")).unwrap()
     }
 
-    fn config() -> MultiwayConfig {
-        MultiwayConfig {
-            seats: (0..3)
-                .map(|_| SeatConfig {
-                    name: None,
-                    stack_chips: MwChips(10_000),
-                    range: String::new(),
-                    betting: None,
-                })
-                .collect(),
-            button: SeatId(0),
-            blinds: BlindConfig::default(),
-            ante: AnteConfig::None,
-            betting: betting("preflop { replace raise [2.5bb, a] }"),
-            forced_bets: None,
-            bb_chips: 1000,
-            chip_rounding: nlh::Rounding::Nearest,
-        }
+    #[test]
+    fn one_chip_loss_survives_large_stack_conversion() {
+        let game = game("[table.stacks]\nBTN = '9007199254740993c'", "");
+        let values = game.l0_stack_utilities(&[1 << 53, 10_001, 10_000]).unwrap();
+        assert_eq!(values, [-0.001, 0.001, 0.0]);
     }
 
     #[test]
     fn adapter_generates_three_seat_root_and_structured_actions() {
-        let game = HoldemGame::new(&config(), &UtilityConfig::ChipEv, &RakeConfig::None).unwrap();
+        let game = game("", "preflop { replace raise [2.5bb, a] }");
         let root = game.root_state();
         assert_eq!(game.actor(&root), Some(0));
         let labels: Vec<_> = game
@@ -426,11 +378,11 @@ mod tests {
     }
 
     #[test]
-    fn actor_specific_betting_profile_overrides_global_sizes() {
-        let mut config = config();
-        let seat_profile = betting("preflop { replace raise [7bb] }");
-        config.seats[0].betting = Some(seat_profile);
-        let game = HoldemGame::new(&config, &UtilityConfig::ChipEv, &RakeConfig::None).unwrap();
+    fn position_rule_overrides_global_sizes() {
+        let game = game(
+            "",
+            "preflop { replace raise [2.5bb] } preflop when position == BTN { replace raise [7bb] }",
+        );
         let root = game.root_state();
         let labels: Vec<_> = game
             .legal_actions(&root)
@@ -447,8 +399,8 @@ mod tests {
     /// 3000-chip main pot (all three seats eligible), a 4000-chip side pot
     /// (only seats 0 and 1 eligible), and a 2000-chip refund to seat 0.
     fn manual_three_way_allin() -> BettingState {
-        use crate::betting::SeatState;
-        use crate::types::SeatMask;
+        use nlh::SeatMask;
+        use nlh::betting::SeatState;
         let individual = [5_000u64, 3_000, 1_000];
         let seats = individual
             .iter()
@@ -479,7 +431,6 @@ mod tests {
             aggressive_actions: 0,
             flop_dealt: true,
             phase: HandPhase::Showdown,
-            preflop_voluntary_call_seen: false,
             preflop_limpers: 0,
             preflop_flats: 0,
             last_preflop_aggressor: None,

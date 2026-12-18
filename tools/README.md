@@ -27,7 +27,7 @@ their tests are archived with the corresponding experiments in
   `sh packaging/third-party.sh --offline --check` runs. `--output PATH` selects
   another output; `PYTHON` selects a Python executable (including a path with
   spaces on Windows Git Bash). The four-target union covers the `cli` and
-  `daemon` normal/build dependency graph with `--no-default-features`, including
+  `daemon` normal/build dependency graph with release default features, including
   proc macros/build tools conservatively but excluding dev-only dependencies.
   Production npm dependencies (including peers/transitives) and all vendored
   font assets are inventoried separately. The generator rejects any SPDX

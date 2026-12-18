@@ -127,12 +127,16 @@ class SourceTextTests(unittest.TestCase):
                                    side_effect=[metadata, *([tree] * len(POLICY["targets"]))]) as cargo:
                 result = notices.rust_notices(root, POLICY, True)
             self.assertEqual([entry["name"] for entry in result], ["sample"])
-            for call in cargo.call_args_list[1:]:
-                arguments = call.args[0]
-                self.assertIn("--no-default-features", arguments)
-                self.assertEqual(arguments[arguments.index("--edges") + 1], "normal,build")
-                self.assertIn("cli", arguments)
-                self.assertIn("daemon", arguments)
+            self.assertEqual(cargo.call_args_list[0].args[0], ["metadata", "--format-version", "1"])
+            self.assertEqual(
+                [call.args[0] for call in cargo.call_args_list[1:]],
+                [
+                    ["tree", "--target", target, "--edges", "normal,build",
+                     "--prefix", "none", "--format", "{p}", "--charset", "ascii",
+                     "--package", "cli", "--package", "daemon"]
+                    for target in sorted(POLICY["targets"])
+                ],
+            )
 
 
 class NpmGraphTests(unittest.TestCase):

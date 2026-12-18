@@ -353,7 +353,9 @@ def rename(registry: Registry, old: str, new: str, dry_run: bool = False) -> lis
             key = document.resolve()
             text = changed.get(key) or document.read_text(encoding="utf-8")
             lines, edits = text.split("\n"), 0
-            for index, line in enumerate(lines):
+            for index, line, kind in lines_in_scope(text):
+                if kind != "prose":
+                    continue
                 rewrites = []
                 for start, end, target in link_targets(line):
                     found = resolve(document, target)

@@ -91,10 +91,7 @@ fn normalize(product: ConfigProduct, raw: &str, display: bool) -> Result<String>
     let document = spot::Document::parse(raw, Path::new("template.toml"))?;
     Ok(match product {
         ConfigProduct::P1 => write(&document, &hu_postflop::input::P1Sections, display)?,
-        #[cfg(feature = "p2")]
         ConfigProduct::P2 => write(&document, &mw_preflop::input::P2Sections, display)?,
-        #[cfg(not(feature = "p2"))]
-        ConfigProduct::P2 => return Err(crate::product_support::input_error()),
     })
 }
 
@@ -235,11 +232,7 @@ pub fn run(product: ConfigProduct, template: ConfigTemplate, out: Option<&Path>)
 mod tests {
     use super::*;
 
-    const PRODUCTS: &[ConfigProduct] = &[
-        ConfigProduct::P1,
-        #[cfg(feature = "p2")]
-        ConfigProduct::P2,
-    ];
+    const PRODUCTS: &[ConfigProduct] = &[ConfigProduct::P1, ConfigProduct::P2];
 
     #[test]
     fn all_templates_validate_and_normalize_idempotently() {
@@ -284,7 +277,6 @@ mod tests {
                         );
                         hu_postflop::input::lower(&document.spot, &settings).unwrap();
                     }
-                    #[cfg(feature = "p2")]
                     ConfigProduct::P2 => {
                         assert!(!raw.contains("final_checkpoint"));
                         assert!(!effective.contains("final_checkpoint"));
@@ -296,8 +288,6 @@ mod tests {
                         .unwrap();
                         mw_preflop::input::lower(&document.spot, &settings).unwrap();
                     }
-                    #[cfg(not(feature = "p2"))]
-                    ConfigProduct::P2 => unreachable!("P2 templates are excluded from this build"),
                 }
             }
         }

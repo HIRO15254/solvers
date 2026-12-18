@@ -20,7 +20,7 @@ use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub const RUN_MANIFEST_VERSION: u16 = 1;
 
@@ -147,6 +147,8 @@ pub struct RunManifest {
     /// Source run identifier for a daemon-created relock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relocked_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<RunDisplay>,
     /// Durable daemon queue ordering and operation, present while queued.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue_sequence: Option<u64>,
@@ -154,10 +156,9 @@ pub struct RunManifest {
     pub queued_command: Option<String>,
     pub state: RunState,
     pub game_kind: String,
-    /// The config's `schema` value, or `None` for a config family that does
-    /// not declare one yet.
+    /// The input schema. Old manifests may not record it.
     pub config_schema: Option<String>,
-    /// Hex blake3 of the raw config bytes, matching the checkpoint stamp.
+    /// Hex BLAKE3 of the effective config, not a checkpoint compatibility key.
     pub config_hash: String,
     pub cli_version: String,
     /// Argv tail that produced the run, for reproducing it by hand.
@@ -185,6 +186,7 @@ impl RunManifest {
             schema_version: RUN_MANIFEST_VERSION,
             run_id: run_id.into(),
             relocked_from: None,
+            display: None,
             queue_sequence: None,
             queued_command: None,
             state: RunState::Running,
@@ -262,6 +264,116 @@ impl RunManifest {
     }
 }
 
+/// Display metadata captured from the accepted config, without revalidating it
+/// on list/detail requests. Older runs may not have it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RunDisplay {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bb_chips: Option<u64>,
+    /// The product validation summary's start state, with monetary fields in BB.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub utility_unit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threads: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resources: Option<serde_json::Value>,
+    /// Uniform configured stack, in the effective TOML's amount syntax.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stack: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rake: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub economics: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prize_pool: Option<serde_json::Value>,
+    pub general_sum: bool,
+}
+
+/// One run as observed by both local status and the daemon.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunSummary {
+    pub run_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relocked_from: Option<String>,
+    pub state: RunState,
+    /// The manifest state when it differs from the observed state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_state: Option<RunState>,
+    pub game_kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_schema: Option<String>,
+    pub config_hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<RunDisplay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
+    /// Solver iterations, including the legacy multiway `sweeps` spelling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_secs: Option<f64>,
+    /// The most recent raw row. Product-specific metrics are not translated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_progress: Option<serde_json::Value>,
+    /// The byte offset after the most recent complete event.
+    pub events_offset: u64,
+    pub resumable: bool,
+}
+
+impl RunSummary {
+    pub fn read(directory: &Path) -> io::Result<Self> {
+        let manifest = RunManifest::read(directory)?;
+        let state = manifest.observed_state();
+        let last_progress = last_progress_row(directory)?;
+        let events_offset = missing_file(
+            complete_record_boundary(&RunEventLog::path_in(directory)),
+            0,
+        )?;
+        let resumable = matches!(
+            state,
+            RunState::Canceled | RunState::Interrupted | RunState::Failed
+        ) && (directory.join(RUN_CHECKPOINT_FILE).is_file()
+            || directory.join(RUN_HU_CHECKPOINT_FILE).is_file());
+        Ok(Self {
+            run_id: manifest.run_id,
+            relocked_from: manifest.relocked_from,
+            state,
+            recorded_state: (state != manifest.state).then_some(manifest.state),
+            game_kind: manifest.game_kind,
+            config_schema: manifest.config_schema,
+            config_hash: manifest.config_hash,
+            display: manifest.display,
+            completion: manifest.completion,
+            failure: manifest.failure,
+            progress: last_progress.as_ref().and_then(|row| {
+                row.get("iteration")
+                    .and_then(serde_json::Value::as_u64)
+                    .or_else(|| row.get("sweeps")?.as_u64())
+            }),
+            elapsed_secs: last_progress
+                .as_ref()
+                .and_then(|row| row.get("elapsed_secs")?.as_f64()),
+            last_progress,
+            events_offset,
+            resumable,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RunEventLevel {
@@ -301,7 +413,7 @@ pub enum RunEventPayload {
 
 /// Append-only writer for `events.jsonl`.
 pub struct RunEventLog {
-    file: File,
+    writer: JsonlWriter,
     next_seq: u64,
     failed: bool,
 }
@@ -321,7 +433,7 @@ impl RunEventLog {
             Err(error) => return Err(error),
         };
         Ok(Self {
-            file: open_jsonl_append(&path)?,
+            writer: JsonlWriter::create_or_append(&path)?,
             next_seq,
             failed: false,
         })
@@ -339,13 +451,7 @@ impl RunEventLog {
             level,
             payload,
         };
-        let mut line = serde_json::to_string(&event).map_err(io::Error::other)?;
-        line.push('\n');
-        if let Err(error) = self
-            .file
-            .write_all(line.as_bytes())
-            .and_then(|()| self.file.flush())
-        {
+        if let Err(error) = self.writer.append(&event) {
             self.failed = true;
             eprintln!("warning: run event log disabled after write failure: {error}");
             return Err(error);
@@ -369,14 +475,20 @@ pub fn complete_record_boundary(path: &Path) -> io::Result<u64> {
 }
 
 fn file_record_boundary(file: &mut File) -> io::Result<u64> {
-    let mut end = file.metadata()?.len();
+    let end = file.metadata()?.len();
+    previous_boundary(file, end, |byte| byte == b'\n')
+}
+
+/// Search backwards within a captured length, returning the byte after the
+/// match (or zero). Appends after `end` never affect the result.
+fn previous_boundary(file: &mut File, mut end: u64, test: impl Fn(u8) -> bool) -> io::Result<u64> {
     let mut buffer = [0u8; 8192];
     while end != 0 {
         let start = end.saturating_sub(buffer.len() as u64);
         let length = (end - start) as usize;
         file.seek(SeekFrom::Start(start))?;
         file.read_exact(&mut buffer[..length])?;
-        if let Some(index) = buffer[..length].iter().rposition(|byte| *byte == b'\n') {
+        if let Some(index) = buffer[..length].iter().rposition(|&byte| test(byte)) {
             return Ok(start + index as u64 + 1);
         }
         end = start;
@@ -385,7 +497,7 @@ fn file_record_boundary(file: &mut File) -> io::Result<u64> {
 }
 
 /// Reopen a JSONL writer, removing only an unterminated final record.
-pub fn open_jsonl_append(path: &Path) -> io::Result<File> {
+fn open_jsonl_append(path: &Path) -> io::Result<File> {
     let mut file = OpenOptions::new()
         .create(true)
         .read(true)
@@ -400,56 +512,119 @@ pub fn open_jsonl_append(path: &Path) -> io::Result<File> {
     OpenOptions::new().append(true).open(path)
 }
 
-/// Reads `events.jsonl` from `from_offset` bytes, returning the events and
-/// the offset to resume from.
-///
-/// A trailing partial line (the writer was mid-append) is left unread, and
-/// its bytes are excluded from the returned offset, so the next call sees
-/// the complete line.
-pub fn read_events(path: &Path, from_offset: u64) -> io::Result<(Vec<RunEvent>, u64)> {
-    let mut file = File::open(path)?;
-    let length = file.metadata()?.len();
-    if from_offset >= length {
-        return Ok((Vec::new(), file_record_boundary(&mut file)?));
-    }
-    file.seek(SeekFrom::Start(from_offset))?;
-    let mut buffer = Vec::new();
-    file.read_to_end(&mut buffer)?;
-    let complete = match buffer.iter().rposition(|byte| *byte == b'\n') {
-        Some(index) => std::str::from_utf8(&buffer[..=index]).map_err(io::Error::other)?,
-        None => return Ok((Vec::new(), from_offset)),
-    };
-    let mut events = Vec::new();
-    for line in complete.lines() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        events.push(serde_json::from_str(line).map_err(io::Error::other)?);
-    }
-    Ok((events, from_offset + complete.len() as u64))
+/// Appends a whole serialized record and flushes it to observers.
+pub struct JsonlWriter {
+    file: File,
+    line: Vec<u8>,
 }
 
-/// Reads the last `progress.jsonl` row as raw JSON, if the file has one.
+impl JsonlWriter {
+    pub fn create_or_append(path: &Path) -> io::Result<Self> {
+        Ok(Self {
+            file: open_jsonl_append(path)?,
+            line: Vec::new(),
+        })
+    }
+
+    pub fn append(&mut self, row: &impl Serialize) -> io::Result<()> {
+        self.line.clear();
+        serde_json::to_writer(&mut self.line, row).map_err(io::Error::other)?;
+        self.line.push(b'\n');
+        self.file.write_all(&self.line)?;
+        self.file.flush()
+    }
+}
+
+/// Reads complete events from `from_offset`, leaving a partial row for the next
+/// poll. Use one snapshot length for both reading and clamping a stale offset.
+pub fn read_events(path: &Path, from_offset: u64) -> io::Result<(Vec<RunEvent>, u64)> {
+    let (rows, next, _) = read_jsonl(path, from_offset, usize::MAX)?;
+    Ok((rows, next))
+}
+
+/// At most 1024 progress rows per page. The offset excludes any partial row.
+pub fn read_progress(
+    directory: &Path,
+    from_offset: u64,
+) -> io::Result<(Vec<serde_json::Value>, u64, bool)> {
+    missing_file(
+        read_jsonl(&directory.join(RUN_PROGRESS_FILE), from_offset, 1024),
+        (Vec::new(), 0, true),
+    )
+}
+
+fn missing_file<T>(result: io::Result<T>, default: T) -> io::Result<T> {
+    match result {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(default),
+        result => result,
+    }
+}
+
+fn read_jsonl<T: DeserializeOwned>(
+    path: &Path,
+    from: u64,
+    limit: usize,
+) -> io::Result<(Vec<T>, u64, bool)> {
+    let file = File::open(path)?;
+    let length = file.metadata()?.len();
+    read_jsonl_snapshot(file, length, from, limit)
+}
+
+fn read_jsonl_snapshot<T: DeserializeOwned>(
+    mut file: File,
+    length: u64,
+    from: u64,
+    limit: usize,
+) -> io::Result<(Vec<T>, u64, bool)> {
+    if from == length {
+        return Ok((Vec::new(), from, true));
+    }
+    if from > length {
+        return Ok((
+            Vec::new(),
+            previous_boundary(&mut file, length, |byte| byte == b'\n')?,
+            true,
+        ));
+    }
+    file.seek(SeekFrom::Start(from))?;
+    let mut reader = BufReader::new(file.take(length - from));
+    let mut line = Vec::new();
+    let mut rows = Vec::new();
+    let mut next = from;
+    while rows.len() < limit {
+        reader.read_until(b'\n', &mut line)?;
+        if line.last() != Some(&b'\n') {
+            return Ok((rows, next, true));
+        }
+        next += line.len() as u64;
+        if !line.iter().all(u8::is_ascii_whitespace) {
+            rows.push(serde_json::from_slice(&line).map_err(io::Error::other)?);
+        }
+        line.clear();
+    }
+    Ok((rows, next, next == length))
+}
+
+/// Reads only the most recent nonblank complete row, even if older rows are
+/// corrupt. A malformed latest complete row is still an error.
 pub fn last_progress_row(directory: &Path) -> io::Result<Option<serde_json::Value>> {
-    let path = directory.join(RUN_PROGRESS_FILE);
-    let file = match File::open(&path) {
+    let mut file = match File::open(directory.join(RUN_PROGRESS_FILE)) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    let mut reader = BufReader::new(file);
-    let mut line = Vec::new();
-    let mut last = None;
-    while reader.read_until(b'\n', &mut line)? != 0 {
-        if line.last() != Some(&b'\n') {
-            break;
-        }
-        if !line.iter().all(u8::is_ascii_whitespace) {
-            last = Some(serde_json::from_slice(&line).map_err(io::Error::other)?);
-        }
-        line.clear();
+    let end = file_record_boundary(&mut file)?;
+    let data_end = previous_boundary(&mut file, end, |byte| !byte.is_ascii_whitespace())?;
+    if data_end == 0 {
+        return Ok(None);
     }
-    Ok(last)
+    let start = previous_boundary(&mut file, data_end, |byte| byte == b'\n')?;
+    file.seek(SeekFrom::Start(start))?;
+    let mut row = Vec::new();
+    file.take(data_end - start).read_to_end(&mut row)?;
+    serde_json::from_slice(&row)
+        .map(Some)
+        .map_err(io::Error::other)
 }
 
 /// True when `directory` looks like a run directory.
@@ -464,8 +639,9 @@ pub fn unix_millis() -> u64 {
         .unwrap_or(0)
 }
 
+/// Check whether the run owner is still live on the current host.
 #[cfg(unix)]
-fn process_is_alive(pid: u32, _started_unix_ms: u64) -> bool {
+pub fn process_is_alive(pid: u32, _started_unix_ms: u64) -> bool {
     // Non-positive values address process groups (or all permitted processes)
     // rather than one process. Reject both zero and out-of-range manifest pids.
     let Ok(pid) = libc::pid_t::try_from(pid) else {
@@ -484,8 +660,9 @@ fn process_is_alive(pid: u32, _started_unix_ms: u64) -> bool {
     io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
+/// Check whether the recorded pid still identifies a live process on this host.
 #[cfg(windows)]
-fn process_is_alive(pid: u32, started_unix_ms: u64) -> bool {
+pub fn process_is_alive(pid: u32, started_unix_ms: u64) -> bool {
     use windows_sys::Win32::Foundation::{
         CloseHandle, ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, GetLastError,
         STILL_ACTIVE,
@@ -529,8 +706,9 @@ fn process_is_alive(pid: u32, started_unix_ms: u64) -> bool {
     }
 }
 
+/// Conservatively keeps the run live on hosts without a liveness probe.
 #[cfg(not(any(unix, windows)))]
-fn process_is_alive(_pid: u32, _started_unix_ms: u64) -> bool {
+pub fn process_is_alive(_pid: u32, _started_unix_ms: u64) -> bool {
     // Other platforms have no liveness probe; conservatively keep running.
     true
 }
@@ -693,9 +871,9 @@ mod tests {
         let path = RunEventLog::path_in(directory.path());
         let mut log = RunEventLog::create_or_append(directory.path()).unwrap();
         log.state(RunState::Running).unwrap();
-        log.file = File::open(&path).unwrap();
+        log.writer.file = File::open(&path).unwrap();
         assert!(log.state(RunState::Completed).is_err());
-        log.file = OpenOptions::new().append(true).open(&path).unwrap();
+        log.writer.file = OpenOptions::new().append(true).open(&path).unwrap();
         assert!(log.state(RunState::Failed).is_err());
         let (events, _) = read_events(&path, 0).unwrap();
         assert_eq!(events.len(), 1);
@@ -791,6 +969,47 @@ mod tests {
         let (tail, _) = read_events(&path, offset).unwrap();
         assert_eq!(tail.len(), 1);
         assert_eq!(tail[0].seq, 1);
+    }
+
+    #[test]
+    fn an_event_appended_at_the_snapshot_eof_remains_unread() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = RunEventLog::path_in(directory.path());
+        let mut log = RunEventLog::create_or_append(directory.path()).unwrap();
+        log.state(RunState::Running).unwrap();
+        let reader = File::open(&path).unwrap();
+        let eof = reader.metadata().unwrap().len();
+        log.state(RunState::Completed).unwrap();
+
+        let (events, next, _) =
+            read_jsonl_snapshot::<RunEvent>(reader, eof, eof, usize::MAX).unwrap();
+        assert!(events.is_empty());
+        assert_eq!(next, eof);
+        let (events, _) = read_events(&path, next).unwrap();
+        assert_eq!(events[0].seq, 1);
+
+        // An out-of-range cursor is clamped to this same snapshot, not the
+        // newer end of the file that the next poll still needs to read.
+        let (events, next, _) =
+            read_jsonl_snapshot::<RunEvent>(File::open(&path).unwrap(), eof, u64::MAX, usize::MAX)
+                .unwrap();
+        assert!(events.is_empty());
+        assert_eq!(next, eof);
+        assert_eq!(read_events(&path, next).unwrap().0[0].seq, 1);
+    }
+
+    #[test]
+    fn progress_tail_uses_the_last_complete_row_across_scan_blocks() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(RUN_PROGRESS_FILE);
+        let row = serde_json::json!({"iteration": 2, "extra": "x".repeat(20_000)});
+        let mut file = File::create(&path).unwrap();
+        writeln!(file, "corrupt interior row\n{row}\n ").unwrap();
+        write!(file, "{{\"partial\":\"{}", "y".repeat(20_000)).unwrap();
+
+        assert_eq!(last_progress_row(directory.path()).unwrap(), Some(row));
+        writeln!(file).unwrap();
+        assert!(last_progress_row(directory.path()).is_err());
     }
 
     #[test]

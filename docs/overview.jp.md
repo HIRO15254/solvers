@@ -28,7 +28,7 @@ flowchart LR
     D -.->|"derive：Preflop solverの解から<br/>Postflop solverの入力を作る"| I
 ```
 
-配布している版（0.2.1）に入っているのは、Postflop solverだけである。Preflop solverは、sourceからbuildすると使える。Preflop solverを入れた配布は、[計画](plans/release-preflop.jp.md)の途中である。
+現行ソースからのbuildと配布用の構成には、両方のsolverが入る。既に公開した0.2.1の配布物はPostflop solverだけであり、これは新しい版の公開を意味しない。入手とbuildの手順は[手引き](user-guide.jp.md#1-インストールする)にある。
 
 ## 2. 入力
 
@@ -211,10 +211,10 @@ commandは`solvers`の1つで、次の順に使う。flagの全部は、[command
 
 - **そのほかのcommand。** `solvers line`は、`line`を1手ずつ再生して、次に書ける行動を示す。`solvers tree`は、解く前に木を見る（Postflop solverだけ）。`solvers relock`は、Postflop solverの解を元に、`[profile]`を変えて解き直す。
 - **止め方。** Ctrl-Cの1回目は、区切りのよい所で止まり、再開するための状態を保存する。2回目は、すぐに終わる。
-- **止まる理由。** 目標に届いた（`target-reached`）、反復の上限（`max-iterations`）、時間の上限（`time-limit`）、取り消し（`cancelled`）の4つである。上限で止まったことは、目標に届いたことを意味しない。
-- **終わりの番号。** 0は成功（上限で止まった場合も0）、2は入力のerror、3は壊れたfileか版の合わないfile、75はmemoryなどの資源の上限、130はCtrl-Cでの停止、1はそのほかの失敗である。
+- **止まる理由。** 目標に届いた（`target-reached`）、反復の上限（`max-iterations`）、時間の上限（`time-limit`）、取り消し（`cancelled`）の4つである。時間が短ければ、新しい反復を1回も行わずに止まることがある。上限で止まったことは、目標に届いたことを意味しない。
+- **終わりの番号。** 0は成功（上限で止まった場合も0）、2は入力のerror、3は壊れたfileか版の合わないfile、75はmemoryなどの資源の上限、130はCtrl-Cでの停止、1はそのほかの失敗である。CLIの診断は標準エラー出力で読む。
 - **版の合わないfile。** 対応していない古い版の解と、再開するための状態は、読めない。自動の変換は無い。今の入力から解き直す。
-- **browserの画面。** `solversd`というもう1つのprogramが、`solvers`を子のprocessとして動かし、順番待ちと、HTTPの窓口を受け持つ。画面は、その窓口を使い、入力の編集（Setup）、runの一覧と進み具合（Runs）、結果（Results）を持つ。Setupが編集するのは、Postflop solverの入力である。Preflop solverを画面で扱えるようにする作業は、[配布の計画](plans/release-preflop.jp.md)の手順9にある。
+- **browserの画面。** `solversd`というもう1つのprogramが、`solvers`を子のprocessとして動かし、順番待ちとHTTPの窓口を受け持つ。Setupでは両方の製品の入力を編集し、Runsでは一覧と進み具合を見る。終了したrunに解のfileがあれば、Resultsで木を辿れる。Postflopは各combo、Preflopは169種類のclassで戦略を表示する。
 
 使う手順は、[手引き](user-guide.jp.md)にある（解くのは第4節、止めると再開は第5節、読むのは第6節、`solversd`と画面は第7節、errorへの対処は第8節）。
 

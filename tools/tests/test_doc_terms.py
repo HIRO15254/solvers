@@ -63,6 +63,7 @@ class DocTermsTests(unittest.TestCase):
             "See [above](#results-on-the-simple-tree).",
             "```",
             "Simple tree",
+            "[link example](other.md#simple-tree-notes)",
             "```",
         ]))
         self.write("campaign/other.md", "## Simple tree notes\n\n[back](report.md#results-on-the-simple-tree)\n")
@@ -79,6 +80,7 @@ class DocTermsTests(unittest.TestCase):
             "See [above](#results-on-the-easy-tree).",
             "```",
             "Simple tree",
+            "[link example](other.md#simple-tree-notes)",
             "```",
         ])
         self.assertEqual(self.read("campaign/other.md"), "## Easy tree notes\n\n[back](report.md#results-on-the-easy-tree)\n")

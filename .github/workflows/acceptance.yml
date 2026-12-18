@@ -18,12 +18,26 @@ jobs:
     name: Release tests (includes ignored)
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      SOLVERS_CACHE_DIR: ${{ github.workspace }}/.cache/solvers-acceptance
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build the CLI the daemon spawns
         run: cargo build --release -p cli
+      - name: Prepare real Preflop tables
+        run: |
+          # The tests exercise both bunching settings (different T3 models).
+          for deal in independent disjoint; do
+            cargo run --release -p mw-preflop --features research --example trunk_tables -- \
+              --dir "$SOLVERS_CACHE_DIR/p2-trunk" --t3-deal "$deal"
+          done
+          # A short solve with flop decisions prepares the board-rank and EHS² tables.
+          config="$RUNNER_TEMP/preflop-table-preparation.toml"
+          sed 's/flop, turn, river { checkdown }/flop { replace bet [a] remove raise }\
+          turn, river { checkdown }/' examples/mw-preflop/3max_smoke.toml > "$config"
+          target/release/solvers solve "$config" --threads "$(nproc)" --out "$RUNNER_TEMP/preflop-table-preparation"
       - name: Test release profile, including long-running ignored tests
         env:
           SKIP: ${{ inputs.skip }}

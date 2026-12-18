@@ -1,5 +1,4 @@
 //! Product-level trunk contracts. Table-building tests require a release build.
-#![cfg(feature = "p2")]
 
 mod common;
 
@@ -152,7 +151,7 @@ fn retired_checkpoints_explain_the_required_resolve() {
     let mut header = [0u8; 50];
     header[..8].copy_from_slice(b"SLVRMWCP");
     let out = dir.path().join("resumed");
-    for version in [5u16, 7, 8, 9] {
+    for version in [5u16, 7, 8, 9, 10] {
         header[8..10].copy_from_slice(&version.to_le_bytes());
         std::fs::write(&checkpoint, header).unwrap();
         let failed = cli(&["resume", text(&checkpoint), "--out", text(&out)]);
@@ -174,7 +173,7 @@ fn retired_solutions_explain_the_required_resolve() {
     let solution = dir.path().join("solution.mwsol");
     let mut header = [0u8; mw_preflop::mwsol::MWSOL_HEADER_LEN];
     header[..8].copy_from_slice(b"SLVRMWSL");
-    for version in [2u16, 5, 6, 7, 8] {
+    for version in [2u16, 5, 6, 7, 8, 9] {
         header[8..10].copy_from_slice(&version.to_le_bytes());
         std::fs::write(&solution, header).unwrap();
         let failed = cli(&["inspect", text(&solution)]);

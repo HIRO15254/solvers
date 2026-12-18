@@ -7,9 +7,10 @@
 //! arrays of 13 f32, or dense ordered arrays of 13 T2 triples of u64. Selected classes are
 //! ascending. T3 pairs are (0,0),(0,1),…,(1,1),… .
 
-use super::classes::{Classes, Ordering3, class};
+use super::classes::{Classes, Ordering3};
 use crate::card_abstraction::buckets::canonical_river_sets;
 use anyhow::{Context, Result, bail, ensure};
+use nlh::class_of_combo as class;
 use nlh::{Card, NUM_CLASSES, NUM_COMBOS, rank_of};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;

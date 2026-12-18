@@ -34,6 +34,7 @@ fn main() {
         "line" => line(&args[1..]),
         "solve" | "resume" => solve_or_resume(command, &args[1..]),
         "export" => export(&args[1..]),
+        "inspect" => inspect(&args[1..]),
         _ => {}
     }
 }
@@ -45,6 +46,26 @@ fn export(args: &[std::ffi::OsString]) {
         .map(|pair| format!("{:?}", pair[1].to_string_lossy()))
         .unwrap_or_else(|| "null".to_string());
     println!(r#"{{"node":{node}}}"#);
+}
+
+fn inspect(args: &[std::ffi::OsString]) {
+    assert!(
+        Path::new(&args[0])
+            .extension()
+            .is_some_and(|ext| ext == "mwsol")
+    );
+    let flag = |name: &str| {
+        args.windows(2)
+            .find(|pair| pair[0] == name)
+            .map(|pair| format!("{:?}", pair[1].to_string_lossy()))
+            .unwrap_or_else(|| "null".to_string())
+    };
+    println!(
+        r#"{{"view":{},"node":{},"actor":{}}}"#,
+        flag("--view"),
+        flag("--node"),
+        flag("--actor")
+    );
 }
 
 fn validate(args: &[std::ffi::OsString]) {
@@ -60,7 +81,10 @@ fn validate(args: &[std::ffi::OsString]) {
         .map(|pair| Path::new(&pair[1]))
         .expect("--write-effective path");
     std::fs::copy(config, effective).expect("write effective config");
-    println!(r#"{{"status":"valid","schema":"solvers.nlh/v1"}}"#);
+    println!(
+        r#"{{"status":"valid","schema":"solvers.nlh/v1","gameKind":"hu-postflop","utilityUnit":"BB","configHash":"{}"}}"#,
+        "a".repeat(64)
+    );
 }
 
 fn line(args: &[std::ffi::OsString]) {

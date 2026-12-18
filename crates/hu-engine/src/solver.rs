@@ -854,7 +854,8 @@ impl<E: TerminalEvaluator, S: Storage> Solver<E, S> {
         )
     }
 
-    fn has_incentives(&self) -> bool {
+    /// Whether evaluating the current profile includes a nonzero bonus.
+    pub fn has_incentives(&self) -> bool {
         self.profile.as_ref().is_some_and(|p| {
             p.incentives
                 .iter()

@@ -1,10 +1,9 @@
 //! P2-owned common-input settings and typed lowering. No method choices live in `spot`.
-use crate::config::{
-    AnteConfig, BettingConfig, BlindConfig, ForcedBetConfig, MultiwayConfig, SeatConfig,
-};
-use economics::{RakeConfig, UtilityConfig};
+use crate::config::MultiwayConfig;
+use economics::{CompiledRake, UtilityConfig};
 use serde::{Deserialize, Serialize};
 use spot::{Code, Product, ProductSections, Spot, SpotError};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -118,6 +117,7 @@ impl Values {
                 seed: s.seed,
                 ..Default::default()
             },
+            #[cfg(any(test, feature = "research"))]
             log: None,
         }
     }
@@ -179,7 +179,7 @@ pub struct Settings {
     trunk: TrunkSolver,
 }
 
-fn invalid(key: &str, message: impl Into<String>) -> SpotError {
+pub(crate) fn invalid(key: &str, message: impl Into<String>) -> SpotError {
     SpotError::new(Code::NLH003, key, message)
 }
 fn decode_error(section: &str, error: toml::de::Error) -> SpotError {
@@ -359,6 +359,7 @@ fn validate_trunk(spot: &Spot, trunk: &TrunkSolver) -> Result<(), SpotError> {
             "low_spr_levels needs flop,turn,river; set solver.leaves.low_spr_levels = \"none\" to use fewer streets",
         ));
     }
+    crate::trunk::l1::validate_product_dimensions(l, low)?;
     if let Some(target) = &trunk.stop.target {
         spot::stop::resolve_target(spot, target)?;
     }
@@ -433,8 +434,6 @@ impl Settings {
                 &["target", "max_iterations", "check_every"],
                 &[],
             )?;
-        }
-        if let Some(t) = nested(solver, "stop", "solver.stop")? {
             spot::stop::check_every(t)?;
             spot::stop::max_iterations(t, DEFAULT_MAX_ITERATIONS)?;
             spot::stop::target(t)?;
@@ -472,13 +471,24 @@ impl ProductSections for P2Sections {
         solver: &toml::Table,
         output: &toml::Table,
     ) -> Result<(toml_edit::Table, toml_edit::Table), SpotError> {
-        let settings = Settings::parse(spot, solver, output)?;
+        Settings::parse(spot, solver, output)?.normalize(spot, solver, output)
+    }
+}
+
+impl ProductSections for Settings {
+    fn normalize(
+        &self,
+        spot: &Spot,
+        _: &toml::Table,
+        _: &toml::Table,
+    ) -> Result<(toml_edit::Table, toml_edit::Table), SpotError> {
+        require_p2(spot)?;
         fn table(value: &impl Serialize) -> Result<toml_edit::Table, SpotError> {
             toml_edit::ser::to_document(value)
                 .map(|doc| doc.as_table().clone())
                 .map_err(|e| invalid("solver", e.to_string()))
         }
-        let mut solver = table(&settings.trunk)?;
+        let mut solver = table(&self.trunk)?;
         for key in ["leaves", "values", "stop"] {
             let item = solver.remove(key).expect("serialized trunk section");
             solver.insert(
@@ -494,7 +504,7 @@ impl ProductSections for P2Sections {
             "solve",
             toml_edit::Item::Table(solve.into_table().expect("serialized table")),
         );
-        Ok((solver, table(&settings.output)?))
+        Ok((solver, table(&self.output)?))
     }
 }
 
@@ -508,9 +518,9 @@ pub struct Run {
 
 #[derive(Clone, Debug)]
 pub struct Lowered {
-    pub game: MultiwayConfig,
+    pub game: Arc<MultiwayConfig>,
     pub utility: UtilityConfig,
-    pub rake: RakeConfig,
+    pub rake: CompiledRake,
     pub run: Run,
     pub output: Output,
     pub trunk: TrunkSettings,
@@ -519,63 +529,6 @@ pub struct Lowered {
 /// Pure lowering; session construction accepts this typed result directly.
 pub fn lower(spot: &Spot, settings: &Settings) -> Result<Lowered, SpotError> {
     require_p2(spot)?;
-    validate_trunk(spot, &settings.trunk)?;
-    let betting = BettingConfig {
-        nlh_rules: spot
-            .tree
-            .compiled
-            .rules
-            .iter()
-            .cloned()
-            .map(crate::tree_rules::NlhTreeRule::from_compiled)
-            .collect(),
-    };
-    let setup = &spot.table.setup;
-    let game = MultiwayConfig {
-        seats: spot
-            .table
-            .positions
-            .seats()
-            .map(|seat| SeatConfig {
-                name: None,
-                stack_chips: spot.table.stacks[seat],
-                range: if spot.ranges[seat].text == "random" {
-                    String::new()
-                } else {
-                    spot.ranges[seat].text.clone()
-                },
-                betting: None,
-            })
-            .collect(),
-        // The forced-bet vector is authoritative, as in the old-family adapter.
-        button: setup.button,
-        blinds: BlindConfig {
-            small_chips: spot.table.sb,
-            big_chips: setup.scale().bb(),
-        },
-        ante: AnteConfig::None,
-        betting,
-        forced_bets: Some(ForcedBetConfig {
-            blinds_chips: setup.forced_blinds.iter().copied().collect(),
-            antes_chips: setup.forced_antes.iter().copied().collect(),
-            common_ante_chips: setup.common_ante,
-            nominal_big_blind_chips: setup.scale().bb(),
-            first_to_act: setup.preflop_first_to_act,
-            straddles: setup.straddles.clone(),
-        }),
-        bb_chips: setup.scale().chips_per_bb(),
-        chip_rounding: setup.chip_rounding,
-    };
-    game.validate_economics(&spot.economics.utility, &spot.economics.rake)
-        .map_err(|e| {
-            use crate::config::ConfigError;
-            let key = match &e {
-                ConfigError::Economics(_) | ConfigError::IcmWithRake => "economics",
-                ConfigError::TreeRule(_) | ConfigError::RaiseFactor => "tree",
-                _ => "spot",
-            };
-            invalid(key, e.to_string())
-        })?;
     let threads = match spot.run.threads {
         Some(n) => usize::try_from(n).map_err(|_| invalid("run.threads", "exceeds usize"))?,
         None => std::thread::available_parallelism()
@@ -592,9 +545,9 @@ pub fn lower(spot: &Spot, settings: &Settings) -> Result<Lowered, SpotError> {
     };
     let t = &settings.trunk;
     Ok(Lowered {
-        game,
+        game: Arc::new(MultiwayConfig::from_spot(spot)),
         utility: spot.economics.utility.clone(),
-        rake: spot.economics.rake.clone(),
+        rake: spot.economics.compiled_rake,
         run: Run {
             threads,
             memory_bytes,

@@ -31,16 +31,15 @@ impl NlhPayoff {
             .ok_or_else(|| invalid("spot", "missing IP"))?;
         let seats = PerPlayer::new(oop.seat, ip.seat);
         let scale = spot.table.setup.scale();
-        let remaining = seats.map(|id| spot.context.seats[id.index()].remaining_stack.0 as f64);
-        let contributions =
-            seats.map(|id| spot.context.seats[id.index()].total_contribution.0 as f64);
+        let remaining = seats.map(|id| spot.context.seats[id.index()].remaining_stack.0);
+        let contributions = seats.map(|id| spot.context.seats[id.index()].total_contribution.0);
         let pot = spot.context.pot.0;
         let shares = PerPlayer::new(pot / 2, pot - pot / 2);
         let effective = spot
             .context
             .effective_stack
             .ok_or_else(|| invalid("spot", "missing effective stack"))?
-            .0 as f64;
+            .0;
         let utility = match &spot.economics.utility {
             UtilityConfig::ChipEv => Utility::ChipEv(scale),
             UtilityConfig::TournamentIcm {
@@ -80,7 +79,7 @@ impl NlhPayoff {
         };
         // Actual shares need not exhaust the pot: folded players supply dead
         // money. In that case even free affine utilities are general-sum.
-        let zero_sum = contributions[Player::P0] + contributions[Player::P1] == pot as f64
+        let zero_sum = contributions[Player::P0] + contributions[Player::P1] == pot
             && match &utility {
                 Utility::ChipEv(_) => true,
                 Utility::Icm { zero_sum_field, .. } => *zero_sum_field,
@@ -90,6 +89,7 @@ impl NlhPayoff {
         let baseline = utility.try_values(zip(remaining, contributions, |a, b| a + b))?;
         let utility = NlhUtility {
             remaining,
+            contributions,
             baseline,
             effective,
             utility,
@@ -114,6 +114,12 @@ impl NlhPayoff {
 
     /// Add this to solver EV (including hand EV) to report from subgame start.
     pub fn ev_offset(&self) -> PerPlayer<f64> {
+        if let Utility::ChipEv(scale) = self.utility.utility {
+            return self
+                .utility
+                .contributions
+                .map(|c| c as f64 / scale.chips_per_bb() as f64);
+        }
         let before = self.utility.baseline;
         let behind = self.utility.values(self.utility.remaining);
         zip(before, behind, |a, b| a - b)
@@ -187,40 +193,27 @@ enum Utility {
 /// Its baseline credits each actor's actual contribution, leaving folded
 /// players at their final stacks in every utility evaluation.
 pub struct NlhUtility {
-    remaining: PerPlayer<f64>,
+    remaining: PerPlayer<u64>,
+    contributions: PerPlayer<u64>,
     baseline: PerPlayer<f64>,
-    effective: f64,
+    effective: u64,
     utility: Utility,
     zero_sum: bool,
 }
 impl Utility {
-    fn try_values(&self, actual: PerPlayer<f64>) -> Result<PerPlayer<f64>, SpotError> {
+    fn try_values(&self, actual: PerPlayer<u64>) -> Result<PerPlayer<f64>, SpotError> {
         match self {
-            Utility::ChipEv(scale) => Ok(actual.map(|v| v / scale.chips_per_bb() as f64)),
+            Utility::ChipEv(scale) => Ok(actual.map(|v| v as f64 / scale.chips_per_bb() as f64)),
             Utility::Icm { prepared, memo, .. } => {
-                // Stacks are whole chips: rake and tied-pot awards are integral.
-                let pair = actual.map(|v| {
-                    if !v.is_finite() || v < 0.0 || v.fract() != 0.0 || v >= 2.0_f64.powi(64) {
-                        Err(invalid(
-                            "economics",
-                            "terminal stack must be a whole number of chips",
-                        ))
-                    } else {
-                        Ok(MwChips(v as u64))
-                    }
-                });
-                let a = pair[Player::P0]
-                    .as_ref()
-                    .map_err(|e| invalid("economics", e.to_string()))?;
-                let b = pair[Player::P1]
-                    .as_ref()
-                    .map_err(|e| invalid("economics", e.to_string()))?;
-                let key = (a.0, b.0);
+                let key = (actual[Player::P0], actual[Player::P1]);
                 if let Some(value) = memo.lock().expect("ICM cache").get(&key) {
                     return Ok(*value);
                 }
                 let values = prepared
-                    .terminal_values(&SeatVec::new_unchecked(vec![*a, *b]))
+                    .terminal_values(&SeatVec::new_unchecked(vec![
+                        MwChips(key.0),
+                        MwChips(key.1),
+                    ]))
                     .map_err(|e| invalid("economics", e.to_string()))?;
                 let value = PerPlayer::new(values.as_slice()[0], values.as_slice()[1]);
                 memo.lock().expect("ICM cache").insert(key, value);
@@ -230,7 +223,7 @@ impl Utility {
     }
 }
 impl NlhUtility {
-    fn values(&self, actual: PerPlayer<f64>) -> PerPlayer<f64> {
+    fn values(&self, actual: PerPlayer<u64>) -> PerPlayer<f64> {
         self.utility
             .try_values(actual)
             .expect("validated P1 terminal stacks")
@@ -239,8 +232,22 @@ impl NlhUtility {
 impl UtilityModel for NlhUtility {
     fn utility(&self, synthetic: &PerPlayer<f64>) -> PerPlayer<f64> {
         self.values(zip(*synthetic, self.remaining, |s, remaining| {
-            remaining + s - self.effective
+            debug_assert!(s >= 0.0 && s.fract() == 0.0);
+            remaining - self.effective + s as u64
         }))
+    }
+    fn relative_utility(
+        &self,
+        synthetic: &PerPlayer<f64>,
+        baseline: PerPlayer<f64>,
+    ) -> PerPlayer<f64> {
+        match self.utility {
+            Utility::ChipEv(scale) => zip(*synthetic, self.contributions, |s, c| {
+                (s as i128 - i128::from(self.effective) - i128::from(c)) as f64
+                    / scale.chips_per_bb() as f64
+            }),
+            Utility::Icm { .. } => zip(self.utility(synthetic), baseline, |a, b| a - b),
+        }
     }
     fn baseline(&self, _t: &TerminalDescriptor) -> PerPlayer<f64> {
         self.baseline
@@ -250,7 +257,11 @@ impl UtilityModel for NlhUtility {
     }
 }
 
-fn zip(a: PerPlayer<f64>, b: PerPlayer<f64>, f: impl Fn(f64, f64) -> f64) -> PerPlayer<f64> {
+fn zip<A: Copy, B: Copy, C>(
+    a: PerPlayer<A>,
+    b: PerPlayer<B>,
+    f: impl Fn(A, B) -> C,
+) -> PerPlayer<C> {
     PerPlayer::new(
         f(a[Player::P0], b[Player::P0]),
         f(a[Player::P1], b[Player::P1]),

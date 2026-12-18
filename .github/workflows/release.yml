@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the P1-only distribution (docs/plans/release-v0.1.jp.md) for every
+# Builds the unified distribution (docs/plans/release-preflop.jp.md) for every
 # target, smoke-tests each archive's binaries, and attaches the archives and
 # SHA256SUMS to a draft GitHub Release. Publishing the draft stays manual.
 on:
@@ -27,11 +27,15 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - name: Tag matches the workspace version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: sh packaging/check-version.sh "${GITHUB_REF_NAME}"
-      - id: version
-        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)" >> "$GITHUB_OUTPUT"
+      - name: Read the workspace version and check the release tag
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=$(sh packaging/check-version.sh "$GITHUB_REF_NAME")
+          else
+            version=$(sh packaging/check-version.sh)
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
   notices:
     # Cargo resolves build-dependencies for the host. The Windows host graph is
@@ -103,16 +107,17 @@ jobs:
         with:
           name: ui
           path: dist/ui
-      - name: Build the P1-only binaries
+      - name: Build the distribution binaries
         run: |
           # Always set: an unset RUSTFLAGS would fall back to target-cpu=native.
           export RUSTFLAGS="-C target-cpu=${{ matrix.cpu }}"
-          cargo build --release --locked --no-default-features \
-            -p cli -p daemon --target ${{ matrix.target }}
+          cargo build --release --locked -p cli -p daemon --target ${{ matrix.target }}
       - name: Package
         id: package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          archive=$(sh packaging/package.sh "${{ needs.version.outputs.version }}" \
+          archive=$(sh packaging/package.sh "$VERSION" \
             ${{ matrix.target }} target/${{ matrix.target }}/release dist/ui dist "${{ matrix.suffix }}")
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
           echo "stage=${archive%.zip}" | sed 's/\.tar\.gz$//' >> "$GITHUB_OUTPUT"
@@ -125,11 +130,8 @@ jobs:
           "$stage/solvers$exe" validate examples/hu-postflop/river_small.toml
           "$stage/solvers$exe" solve examples/hu-postflop/river_small.toml --out smoke-run
           "$stage/solvers$exe" export smoke-run/solution.sol summary
-          set +e
-          "$stage/solvers$exe" validate examples/mw-preflop/3max_smoke.toml
-          code=$?
-          set -e
-          test "$code" -eq 2
+          "$stage/solvers$exe" validate "$stage/examples/mw-preflop/3max_smoke.toml" --resources
+          "$stage/solvers$exe" derive --help
       - uses: actions/upload-artifact@v7
         with:
           name: archive-${{ matrix.target }}-${{ matrix.cpu }}
@@ -153,8 +155,10 @@ jobs:
         working-directory: dist
         run: sha256sum solvers-* > SHA256SUMS && cat SHA256SUMS
       - name: Release notes from CHANGELOG
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          awk -v v="${{ needs.version.outputs.version }}" -f packaging/release-notes.awk CHANGELOG.md > notes.md
+          awk -v v="$VERSION" -f packaging/release-notes.awk CHANGELOG.md > notes.md
           test -s notes.md
       - name: Draft release
         env:

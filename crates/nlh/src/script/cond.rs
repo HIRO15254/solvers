@@ -13,8 +13,10 @@
 use std::fmt;
 
 use super::ScriptError;
+#[cfg(test)]
+use super::TreeVar;
 use super::token::{Token, TokenKind, expect_punct, is_punct, is_word, line_at, tokenize};
-use crate::{BoardFacts, SizeUnit, Street, rank_name};
+use crate::{SizeUnit, Street};
 
 /// The type a variable reads as, used to type-check conditions at parse
 /// time.
@@ -40,111 +42,6 @@ pub trait Vars: Copy + Eq + fmt::Debug + 'static {
     /// comparisons a condition may use against it.
     fn kind(self) -> VarKind;
 }
-
-/// Postflop values supplied by [`RuleContext`] to product variable adapters.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PostflopVar {
-    Aggressions,
-    Raises,
-    Unopened,
-    InPosition,
-    Position,
-    Players,
-    FlopPlayers,
-    Spr,
-    Pot,
-    ToCall,
-    FacingPct,
-    Cbet,
-    Donk,
-    BoardCards,
-    BoardSuits,
-    BoardRanks,
-    StraightRanks,
-    Paired,
-    Monotone,
-    TwoTone,
-    Rainbow,
-    FlushPossible,
-    StraightPossible,
-    HighCard,
-    LowCard,
-}
-
-#[cfg(test)]
-impl Vars for PostflopVar {
-    fn name(self) -> &'static str {
-        use PostflopVar::*;
-        match self {
-            Aggressions => "aggressions",
-            Raises => "raises",
-            Unopened => "unopened",
-            InPosition => "in_position",
-            Position => "position",
-            Players => "players",
-            FlopPlayers => "flop_players",
-            Spr => "spr",
-            Pot => "pot",
-            ToCall => "to_call",
-            FacingPct => "facing_pct",
-            Cbet => "cbet",
-            Donk => "donk",
-            BoardCards => "board_cards",
-            BoardSuits => "board_suits",
-            BoardRanks => "board_ranks",
-            StraightRanks => "straight_ranks",
-            Paired => "paired",
-            Monotone => "monotone",
-            TwoTone => "two_tone",
-            Rainbow => "rainbow",
-            FlushPossible => "flush_possible",
-            StraightPossible => "straight_possible",
-            HighCard => "high_card",
-            LowCard => "low_card",
-        }
-    }
-
-    fn kind(self) -> VarKind {
-        use PostflopVar::*;
-        match self {
-            Aggressions | Raises | Players | FlopPlayers | Spr | Pot | ToCall | FacingPct
-            | BoardCards | BoardSuits | BoardRanks | StraightRanks => VarKind::Number,
-            Unopened | InPosition | Cbet | Donk | Paired | Monotone | TwoTone | Rainbow
-            | FlushPossible | StraightPossible => VarKind::Bool,
-            Position | HighCard | LowCard => VarKind::Text,
-        }
-    }
-}
-
-/// Variables in the parser's independent test dialect.
-#[cfg(test)]
-const TEST_VARS: &[PostflopVar] = &[
-    PostflopVar::Aggressions,
-    PostflopVar::Raises,
-    PostflopVar::Unopened,
-    PostflopVar::InPosition,
-    PostflopVar::Position,
-    PostflopVar::Players,
-    PostflopVar::FlopPlayers,
-    PostflopVar::Spr,
-    PostflopVar::Pot,
-    PostflopVar::ToCall,
-    PostflopVar::FacingPct,
-    PostflopVar::Cbet,
-    PostflopVar::Donk,
-    PostflopVar::BoardCards,
-    PostflopVar::BoardSuits,
-    PostflopVar::BoardRanks,
-    PostflopVar::StraightRanks,
-    PostflopVar::Paired,
-    PostflopVar::Monotone,
-    PostflopVar::TwoTone,
-    PostflopVar::Rainbow,
-    PostflopVar::FlushPossible,
-    PostflopVar::StraightPossible,
-    PostflopVar::HighCard,
-    PostflopVar::LowCard,
-];
 
 /// Which action a rule's `add` / `remove` / `replace` / `force` names.
 /// [`Dialect::actions`] controls the accepted names: the common-input dialect
@@ -188,10 +85,10 @@ pub struct Dialect<V: Vars> {
 /// A family's optional size-literal grammar, used only during script compilation.
 pub type SizeParser = fn(&str) -> Result<crate::SizeSpec, crate::ParseSizeError>;
 
-/// Independent parser test vocabulary.
+/// Restricted dialect for parser tests.
 #[cfg(test)]
-pub(crate) static TEST_DIALECT: Dialect<PostflopVar> = Dialect {
-    vars: TEST_VARS,
+pub(crate) static TEST_DIALECT: Dialect<TreeVar> = Dialect {
+    vars: TreeVar::TEST_VARS,
     streets: &[
         ("flop", Street::Flop),
         ("turn", Street::Turn),
@@ -244,29 +141,6 @@ pub(crate) fn is_reserved<V: Vars>(name: &str, dialect: &Dialect<V>) -> bool {
             .any(|(street_name, _)| *street_name == name)
 }
 
-/// Which side, if any, made the last bet or raise before the current
-/// street started. Read by the `cbet` / `donk` derived variables.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PreviousAggressor {
-    None,
-    Actor,
-    Opponent,
-}
-
-/// Street and board facts for a postflop decision node. Product adapters
-/// supply position and preflop facts alongside this allocation-free context.
-/// Implements [`VarSource<PostflopVar>`] below for the test dialect.
-#[derive(Clone, Copy, Debug)]
-pub struct RuleContext {
-    pub aggressions: u32,
-    pub in_position: bool,
-    pub spr: f64,
-    pub pot: f64,
-    pub to_call: f64,
-    pub previous_aggressor: PreviousAggressor,
-    pub board: BoardFacts,
-}
-
 /// A comparison operator between a variable and a literal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CmpOp {
@@ -313,64 +187,9 @@ pub enum Value {
     Text(&'static str),
 }
 
-/// A source of variable values at a node. Product-specific `NlhContext`
-/// adapters implement this trait, keeping evaluation generic and avoiding
-/// dynamic dispatch.
+/// A source of variable values at a node, evaluated by static dispatch.
 pub trait VarSource<V> {
     fn value(&self, var: V) -> Value;
-}
-
-impl VarSource<PostflopVar> for RuleContext {
-    fn value(&self, var: PostflopVar) -> Value {
-        use PostflopVar::*;
-        match var {
-            Aggressions | Raises => Value::Number(f64::from(self.aggressions)),
-            Unopened => Value::Bool(self.aggressions == 0),
-            InPosition => Value::Bool(self.in_position),
-            // Test dialect convention only; production position is a seat name.
-            Position => Value::Text(if self.in_position { "IP" } else { "OOP" }),
-            Players | FlopPlayers => Value::Number(2.0),
-            Spr => Value::Number(self.spr),
-            Pot => Value::Number(self.pot),
-            ToCall => Value::Number(self.to_call),
-            FacingPct => Value::Number(if self.pot <= 0.0 {
-                0.0
-            } else {
-                self.to_call / self.pot * 100.0
-            }),
-            Cbet => Value::Bool(
-                self.aggressions == 0
-                    && matches!(self.previous_aggressor, PreviousAggressor::Actor),
-            ),
-            Donk => Value::Bool(
-                self.aggressions == 0
-                    && matches!(self.previous_aggressor, PreviousAggressor::Opponent),
-            ),
-            BoardCards | BoardSuits | BoardRanks | StraightRanks | Paired | Monotone | TwoTone
-            | Rainbow | FlushPossible | StraightPossible | HighCard | LowCard => {
-                board_value(var, self.board)
-            }
-        }
-    }
-}
-
-fn board_value(var: PostflopVar, board: BoardFacts) -> Value {
-    use PostflopVar::*;
-    match var {
-        BoardCards => Value::Number(f64::from(board.cards)),
-        BoardSuits => Value::Number(f64::from(board.suits)),
-        BoardRanks => Value::Number(f64::from(board.ranks)),
-        StraightRanks => Value::Number(f64::from(board.straight_ranks)),
-        Paired => Value::Bool(board.paired()),
-        Monotone => Value::Bool(board.monotone()),
-        TwoTone => Value::Bool(board.two_tone()),
-        Rainbow => Value::Bool(board.rainbow()),
-        FlushPossible => Value::Bool(board.flush_possible()),
-        StraightPossible => Value::Bool(board.straight_possible()),
-        HighCard => Value::Text(rank_name(board.high_rank)),
-        LowCard => Value::Text(rank_name(board.low_rank)),
-        _ => unreachable!("board_value called with a non-board var"),
-    }
 }
 
 impl<V: Vars> Condition<V> {
@@ -784,13 +603,6 @@ fn check_member_type<V: Vars>(
     }
 }
 
-#[cfg(test)]
-impl fmt::Display for PostflopVar {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.name())
-    }
-}
-
 /// Renders a condition back to source-like text, using the tree script's own
 /// precedence (`||` lowest, `&&` next, unary `!` tightest, comparisons /
 /// membership / truth tightest of all): a subexpression is parenthesized
@@ -891,20 +703,15 @@ fn render_literal(literal: &Literal) -> String {
 mod tests {
     use super::*;
 
-    fn parse(source: &str) -> Result<Condition<PostflopVar>, ScriptError> {
+    use crate::script::{PreviousAggressor, RuleContext};
+    use crate::{BoardFacts, MwChips};
+
+    fn parse(source: &str) -> Result<Condition<TreeVar>, ScriptError> {
         Condition::parse(source, &TEST_DIALECT)
     }
 
     fn ctx() -> RuleContext {
-        RuleContext {
-            aggressions: 0,
-            in_position: true,
-            spr: 5.0,
-            pot: 100.0,
-            to_call: 0.0,
-            previous_aggressor: PreviousAggressor::None,
-            board: BoardFacts::default(),
-        }
+        RuleContext::fixture()
     }
 
     #[test]
@@ -1029,8 +836,9 @@ mod tests {
     #[test]
     fn cbet_and_donk_and_facing_pct_at_pot_zero() {
         let mut context = ctx();
-        context.pot = 0.0;
-        context.to_call = 10.0;
+        context.pot = MwChips::ZERO;
+        context.to_call = MwChips(10);
+        assert!(parse("spr > 1e20").unwrap().eval(&context));
         context.previous_aggressor = PreviousAggressor::Actor;
         assert!(parse("facing_pct == 0").unwrap().eval(&context));
         assert!(parse("cbet").unwrap().eval(&context));
@@ -1052,8 +860,8 @@ mod tests {
     #[test]
     fn facing_pct_is_to_call_over_pot() {
         let mut context = ctx();
-        context.pot = 200.0;
-        context.to_call = 50.0;
+        context.pot = MwChips(200);
+        context.to_call = MwChips(50);
         assert!(parse("facing_pct == 25").unwrap().eval(&context));
     }
 

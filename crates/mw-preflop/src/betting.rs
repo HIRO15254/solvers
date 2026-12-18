@@ -1,8 +1,22 @@
 //! P2 action-menu and street-transition policy over the shared NLH state.
-use crate::config::{BettingConfig, RuleEffect, ValidatedMultiwayConfig};
-use crate::types::{MwChips, SeatId, SeatVec};
-pub use nlh::betting::{Action, BettingError, BettingState, HandPhase, SeatState, SeatStatus};
-use nlh::{StreetPolicy, TableSetup};
+use crate::config::BettingConfig;
+use nlh::betting::{Action, BettingError, BettingState, HandPhase};
+use nlh::script::{BettingMenuState, Condition, Effect, Rule, RuleContext, TreeVar};
+use nlh::{MwChips, SeatId, StreetPolicy};
+
+/// Street filtering and checkdown's fast path need no seat scans. Materialize
+/// the common facts once, only if a condition actually needs evaluating.
+fn matcher(state: &BettingState, actor: SeatId) -> impl FnMut(&Rule<TreeVar>) -> bool + '_ {
+    let mut context = None;
+    move |rule| {
+        rule.street == state.street
+            && match &rule.condition {
+                Condition::Const(value) => *value,
+                condition => condition
+                    .eval(context.get_or_insert_with(|| RuleContext::from_state(state, actor))),
+            }
+    }
+}
 
 impl StreetPolicy for BettingConfig {
     fn forced_action(&self, state: &BettingState, actor: SeatId) -> Option<Action> {
@@ -10,9 +24,10 @@ impl StreetPolicy for BettingConfig {
         // matches. A later matching edit requires the ordinary final menu.
         let mut checkdown = false;
         let mut later_edit = false;
+        let mut matches = matcher(state, actor);
         for rule in &self.nlh_rules {
-            if (checkdown || rule.effect == RuleEffect::Checkdown) && rule.matches(state, actor) {
-                if rule.effect == RuleEffect::Checkdown {
+            if (checkdown || rule.effect == Effect::Checkdown) && matches(rule) {
+                if rule.effect == Effect::Checkdown {
                     checkdown = true;
                     later_edit = false;
                 } else {
@@ -34,14 +49,10 @@ impl StreetPolicy for BettingConfig {
             None
         }
     }
-    fn skip_street(&self, _street: crate::types::Street, _players: u8) -> bool {
-        false
-    }
 }
 
 /// P2 menu expansion and checked application of menu actions.
 pub trait BettingMenu: Sized {
-    fn from_config(config: &ValidatedMultiwayConfig) -> Result<Self, BettingError>;
     fn legal_actions(&self, config: &BettingConfig) -> Result<Vec<Action>, BettingError>;
     fn apply(&mut self, action: Action, config: &BettingConfig) -> Result<(), BettingError>;
     /// `actions` must be the exact menu for this state, not a stale list.
@@ -55,23 +66,19 @@ pub trait BettingMenu: Sized {
 }
 
 impl BettingMenu for BettingState {
-    fn from_config(config: &ValidatedMultiwayConfig) -> Result<Self, BettingError> {
-        from_config_with_policy(config, &config.betting)
-    }
     fn legal_actions(&self, config: &BettingConfig) -> Result<Vec<Action>, BettingError> {
         if self.phase != HandPhase::Betting {
             return Ok(Vec::new());
         }
         let actor = self.actor()?;
-        nlh::script::apply_rules(
-            &nlh::script::BettingMenuState { state: self, actor },
-            config
-                .nlh_rules
-                .iter()
-                .filter(|rule| rule.matches(self, actor))
-                .map(|rule| (rule.effect, rule.action, rule.sizes.as_slice())),
-        )
-        .map_err(BettingError::TreeRule)
+        let mut matches = matcher(self, actor);
+        let matched = config
+            .nlh_rules
+            .iter()
+            .filter(|rule| matches(rule))
+            .map(|rule| (rule.effect, rule.action, rule.sizes.as_slice()));
+        nlh::script::apply_rules(&BettingMenuState::from_state(self, actor), matched)
+            .map_err(BettingError::TreeRule)
     }
     fn apply(&mut self, action: Action, config: &BettingConfig) -> Result<(), BettingError> {
         let actions = self.legal_actions(config)?;
@@ -91,31 +98,6 @@ impl BettingMenu for BettingState {
     }
 }
 
-pub(crate) fn from_config_with_policy<P: StreetPolicy>(
-    config: &ValidatedMultiwayConfig,
-    policy: &P,
-) -> Result<BettingState, BettingError> {
-    // Construct once at the root, never during traversal transitions.
-    let setup = TableSetup {
-        button: config.button,
-        starting_stacks: SeatVec::new_unchecked(
-            config
-                .seats
-                .iter()
-                .map(|seat| seat.starting_stack)
-                .collect(),
-        ),
-        forced_antes: config.forced_antes.clone(),
-        common_ante: config.common_ante,
-        forced_blinds: config.forced_blinds.clone(),
-        straddles: config.straddles.clone(),
-        nominal_big_blind: config.nominal_big_blind,
-        preflop_first_to_act: config.preflop_first_to_act,
-        chip_rounding: config.chip_rounding,
-    };
-    BettingState::new(&setup, policy)
-}
-
 fn check_or_fold(state: &BettingState, actor: SeatId) -> Action {
     if state.amount_to_call(actor) == MwChips::ZERO {
         Action::Check
@@ -127,50 +109,77 @@ fn check_or_fold(state: &BettingState, actor: SeatId) -> Action {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AnteConfig, BlindConfig, MultiwayConfig, SeatConfig};
-    use crate::types::Street;
+    use nlh::Street;
+    use nlh::betting::SeatStatus;
 
-    fn state(stacks: &[f64], button: u8, ante: AnteConfig) -> (BettingState, BettingConfig) {
-        let config = MultiwayConfig {
-            seats: stacks
-                .iter()
-                .map(|&stack_bb| SeatConfig {
-                    name: None,
-                    stack_chips: nlh::ChipScale::DEFAULT.from_bb(stack_bb).unwrap(),
-                    range: String::new(),
-                    betting: None,
-                })
-                .collect(),
-            button: SeatId(button),
-            blinds: BlindConfig::default(),
-            ante,
-            betting: BettingConfig::default(),
-            forced_bets: None,
-            bb_chips: 1000,
-            chip_rounding: nlh::Rounding::Nearest,
-        }
-        .validated()
-        .unwrap();
-        let betting = config.betting.clone();
-        (BettingState::from_config(&config).unwrap(), betting)
+    fn state(stack_bb: u16, players: usize) -> (BettingState, BettingConfig) {
+        let raw = format!(
+            "schema = 'solvers.nlh/v1'\n[table]\nplayers = {players}\nstack = {stack_bb}\n"
+        );
+        let doc = spot::Document::parse(&raw, std::path::Path::new("unit.toml")).unwrap();
+        (doc.spot.start, BettingConfig::default())
     }
 
     fn with_script(betting: &mut BettingConfig, script: &str) {
         betting.nlh_rules =
             nlh::script::Script::compile(script, &Default::default(), &spot::NLH_V1)
                 .unwrap()
-                .rules
-                .into_iter()
-                .map(crate::tree_rules::NlhTreeRule::from_compiled)
-                .collect();
-        for rule in &betting.nlh_rules {
-            rule.validate().unwrap();
+                .rules;
+    }
+
+    #[test]
+    fn huge_percentage_raise_caps_without_wrapping_a_jam_threshold() {
+        let (state, mut betting) = state(20, 3);
+        with_script(
+            &mut betting,
+            "preflop { replace raise [min, 100000000000000000000%] jam raise >= 100000000000000000000% }",
+        );
+        let actions = state.legal_actions(&betting).unwrap();
+        assert!(matches!(
+            actions.as_slice(),
+            [
+                Action::Fold,
+                Action::Call { .. },
+                Action::RaiseTo {
+                    to: MwChips(2000),
+                    all_in: false,
+                    ..
+                },
+                Action::RaiseTo {
+                    to: MwChips(20_000),
+                    all_in: true,
+                    ..
+                },
+            ]
+        ));
+    }
+
+    #[test]
+    fn a_script_can_stop_min_raises_at_256_aggressions() {
+        let (mut state, mut betting) = state(300, 2);
+        with_script(
+            &mut betting,
+            "preflop { if raises < 256 { force raise [min] } else { force call [] } }",
+        );
+        for _ in 0..256 {
+            let actions = state.legal_actions(&betting).unwrap();
+            let [raise @ Action::RaiseTo { .. }] = actions.as_slice() else {
+                panic!("expected one minimum raise");
+            };
+            state
+                .apply_from_actions(raise.clone(), &actions, &betting)
+                .unwrap();
         }
+        assert_eq!(state.aggressive_actions, 256);
+        assert!(matches!(
+            state.legal_actions(&betting).unwrap().as_slice(),
+            [Action::Call { .. }]
+        ));
     }
 
     #[test]
     fn short_stack_sizes_become_all_in_after_open() {
-        let (mut state, mut betting) = state(&[3.0, 3.0, 3.0], 0, AnteConfig::None);
+        let (mut state, mut betting) = state(3, 3);
         with_script(&mut betting, "preflop { replace raise [2.5bb, 2.8bb] }");
         let open = state
             .legal_actions(&betting)
@@ -205,7 +214,7 @@ mod tests {
 
     #[test]
     fn baseline_is_passive_and_script_adds_wagers() {
-        let (state, mut betting) = state(&[20.0, 20.0, 20.0], 0, AnteConfig::None);
+        let (state, mut betting) = state(20, 3);
         assert!(
             !state
                 .legal_actions(&betting)
@@ -227,7 +236,7 @@ mod tests {
 
     #[test]
     fn preflop_open_sizes_are_scripted() {
-        let (mut state, mut betting) = state(&[20.0, 20.0, 20.0], 0, AnteConfig::None);
+        let (mut state, mut betting) = state(20, 3);
         with_script(&mut betting, "preflop { add raise [2.5bb, 4bb] }");
         let opening_actions = state.legal_actions(&betting).unwrap();
         assert!(opening_actions.iter().any(|action| matches!(
@@ -253,7 +262,7 @@ mod tests {
     }
 
     fn state_with_bb_facing_a_raise(betting: &mut BettingConfig) -> BettingState {
-        let (mut bb_state, _) = state(&[100.0, 100.0, 100.0], 0, AnteConfig::None);
+        let (mut bb_state, _) = state(100, 3);
         let open_raise = bb_state
             .legal_actions(betting)
             .unwrap()
@@ -282,7 +291,7 @@ mod tests {
 
     #[test]
     fn min_raise_size_emits_exactly_the_minimum_full_raise_target() {
-        let (_, mut betting) = state(&[100.0, 100.0, 100.0], 0, AnteConfig::None);
+        let (_, mut betting) = state(100, 3);
         with_script(
             &mut betting,
             "preflop { add raise [3bb] } preflop when aggressions >= 1 { replace raise [min, 3x] }",
@@ -312,7 +321,7 @@ mod tests {
 
     #[test]
     fn stack_fraction_ladder_scales_off_the_actors_maximum() {
-        let (_, mut betting) = state(&[100.0, 100.0, 100.0], 0, AnteConfig::None);
+        let (_, mut betting) = state(100, 3);
         with_script(
             &mut betting,
             "preflop { add raise [3bb] } preflop when aggressions >= 1 { replace raise [25%stack, 50%stack] }",
@@ -342,7 +351,7 @@ mod tests {
     #[test]
     fn jam_raise_above_a_third_of_the_stack_is_strict_and_deduplicates_all_in() {
         let actions_for = |raise_to_bb: f64, script: &str| {
-            let (mut state, mut betting) = state(&[99.0, 99.0, 99.0], 0, AnteConfig::None);
+            let (mut state, mut betting) = state(99, 3);
             with_script(
                 &mut betting,
                 &format!(
@@ -405,7 +414,7 @@ mod tests {
 
         // The condition keeps the threshold away from an opening size, even
         // when that open is above one third of the stack.
-        let (opening_state, mut opening_betting) = state(&[99.0, 99.0, 99.0], 0, AnteConfig::None);
+        let (opening_state, mut opening_betting) = state(99, 3);
         with_script(
             &mut opening_betting,
             &format!("preflop {{ add raise [40bb] }} {above}"),
@@ -417,7 +426,7 @@ mod tests {
     #[test]
     fn merge_raise_keeps_the_larger_target_with_a_pot_or_bb_width() {
         let raises_for = |script: &str| {
-            let (state, mut betting) = state(&[99.0, 99.0, 99.0], 0, AnteConfig::None);
+            let (state, mut betting) = state(99, 3);
             with_script(
                 &mut betting,
                 &format!("preflop {{ add raise [2bb, 2.5bb, 3bb, a] }} {script}"),
@@ -455,20 +464,8 @@ mod tests {
 
     #[test]
     fn tree_checkdown_skips_a_matching_street_without_decision_nodes() {
-        let (mut state, mut betting) = state(&[20.0, 20.0, 20.0], 0, AnteConfig::None);
-        betting.nlh_rules = nlh::script::Script::compile(
-            "flop when players >= 3 { checkdown }",
-            &Default::default(),
-            &spot::NLH_V1,
-        )
-        .unwrap()
-        .rules
-        .into_iter()
-        .map(crate::tree_rules::NlhTreeRule::from_compiled)
-        .collect();
-        for rule in &betting.nlh_rules {
-            rule.validate().unwrap();
-        }
+        let (mut state, mut betting) = state(20, 3);
+        with_script(&mut betting, "flop when players >= 3 { checkdown }");
         while state.street == Street::Preflop {
             let actions = state.legal_actions(&betting).unwrap();
             let action = actions
@@ -482,14 +479,8 @@ mod tests {
     }
 
     fn flop(script: &str, players: usize) -> (BettingState, BettingConfig) {
-        let (mut state, mut betting) = state(&vec![20.0; players], 0, AnteConfig::None);
-        betting.nlh_rules =
-            nlh::script::Script::compile(script, &Default::default(), &spot::NLH_V1)
-                .unwrap()
-                .rules
-                .into_iter()
-                .map(crate::tree_rules::NlhTreeRule::from_compiled)
-                .collect();
+        let (mut state, mut betting) = state(20, players);
+        with_script(&mut betting, script);
         while state.street == Street::Preflop {
             let action = state
                 .legal_actions(&betting)

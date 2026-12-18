@@ -5,7 +5,7 @@
 #
 # <bin-dir> holds solvers/solversd (".exe" on Windows targets). The archive is
 # solvers-<version>-<target>[-<suffix>].zip on Windows targets and .tar.gz
-# elsewhere, with the layout in docs/plans/release-v0.1.jp.md. <suffix> names
+# elsewhere, with the archive and launchers for both solvers. <suffix> names
 # a non-default build such as the x86-64-v2 `compat` archive. Prints the
 # archive path.
 set -eu
@@ -30,7 +30,7 @@ esac
 name="solvers-$version-$target${suffix:+-$suffix}"
 stage="$out_dir/$name"
 rm -rf "$stage"
-mkdir -p "$stage/ui"
+mkdir -p "$stage/ui" "$stage/examples/mw-preflop"
 
 cp "$bin_dir/solvers$exe" "$bin_dir/solversd$exe" "$stage/"
 [ -f "$ui_dir/index.html" ] || { echo "missing $ui_dir/index.html" >&2; exit 1; }
@@ -39,6 +39,7 @@ cp "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/CHANGELOG.md" "$stage/"
 cp "$root/packaging/README.md" "$stage/README.md"
 cp "$root/packaging/README.jp.md" "$stage/README.jp.md"
 cp "$root/packaging/THIRD-PARTY-LICENSES.txt" "$stage/"
+cp "$root/examples/mw-preflop/3max_smoke.toml" "$stage/examples/mw-preflop/"
 case "$target" in
     *windows*) cp "$root/packaging/start-gui.cmd" "$stage/" ;;
     *)

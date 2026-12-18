@@ -1,5 +1,5 @@
 //! Resume a self-contained common-input checkpoint or its run directory.
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use std::path::Path;
 
 #[allow(clippy::too_many_arguments)]
@@ -13,90 +13,138 @@ pub fn run(
     stop_target: Option<&str>,
     checkpoint_interval: Option<&str>,
 ) -> Result<()> {
-    #[cfg(not(feature = "p2"))]
-    crate::product_support::require_artifact(run_directory)?;
-    let checkpoint = resolve_checkpoint(run_directory);
-    // An incompatible P2 checkpoint takes precedence over the directory
-    // config. Without one, keep the directory's config-family diagnostic.
-    if !matches!(&checkpoint, Ok(path) if path.extension().is_some_and(|ext| ext == "mwckpt")) {
-        require_directory_config(run_directory)?;
-    }
-    let checkpoint = checkpoint?;
-    if checkpoint
-        .extension()
-        .is_some_and(|extension| extension == "mwckpt")
-    {
-        #[cfg(not(feature = "p2"))]
-        return Err(crate::product_support::artifact_error());
-        #[cfg(feature = "p2")]
-        {
-            let (metadata, _) = mw_preflop::checkpoint::TrunkCheckpoint::open(&checkpoint)
-                .with_context(|| format!("reading {}", checkpoint.display()))?;
-            require_directory_config(run_directory)?;
-            crate::nlh_v1::require_artifact_config(&metadata.config_toml)?;
-            let config = run_directory.join(runfiles::RUN_CONFIG_FILE);
-            let raw = if run_directory.is_dir() && config.is_file() {
-                merge_preflop_config(
-                    &metadata.config_toml,
-                    &std::fs::read_to_string(&config)?,
-                    &config,
-                )?
-            } else {
-                metadata.config_toml
-            };
-            return crate::nlh_v1::p2::resume(
-                &raw,
-                &checkpoint,
-                out,
-                threads,
-                memory,
-                max_time,
-                max_iterations,
-                stop_target,
-                checkpoint_interval,
-            );
+    use crate::nlh_v1::{self, ArtifactKind};
+
+    let is_directory = match std::fs::metadata(run_directory) {
+        Ok(metadata) => metadata.is_dir(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => {
+            return Err(error).with_context(|| format!("reading {}", run_directory.display()));
         }
-    }
-    let payload = hu_postflop::checkpoint::CheckpointReader::open(&checkpoint)
-        .with_context(|| format!("reading {}", checkpoint.display()))?;
-    let embedded = payload.config_toml.as_deref().ok_or_else(||
-        anyhow!("removed config family solvers.postflop/v1 checkpoint; re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"))?;
-    crate::nlh_v1::require_artifact_config(embedded)?;
-    let directory = if run_directory.is_dir() {
+    };
+    let directory = if is_directory {
         run_directory
     } else {
-        checkpoint
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."))
+        parent(run_directory)
     };
-    let config = directory.join(runfiles::RUN_CONFIG_FILE);
-    let edited = run_directory
-        .is_dir()
-        .then(|| std::fs::read_to_string(&config))
-        .transpose()?;
-    crate::nlh_v1::resume(
-        payload,
-        edited.as_deref(),
-        directory,
-        out,
+    let _lock = if out.is_none() {
+        Some(runfiles::RunLock::acquire(directory)?)
+    } else {
+        None
+    };
+    let checkpoint = resolve_checkpoint(run_directory, is_directory)?;
+    let overrides = Overrides {
         threads,
         memory,
         max_time,
         max_iterations,
-        stop_target,
-        checkpoint_interval,
-    )
+        target: stop_target,
+        interval: checkpoint_interval,
+    };
+    match ArtifactKind::of(&checkpoint) {
+        Some(ArtifactKind::PreflopCheckpoint) => {
+            let (metadata, file) = mw_preflop::checkpoint::TrunkCheckpoint::open(&checkpoint)
+                .with_context(|| format!("reading {}", checkpoint.display()))?;
+            spot::require_artifact_config(&metadata.config_toml)?;
+            let edited = if is_directory {
+                nlh_v1::read_artifact_run_config(directory)?
+            } else {
+                None
+            };
+            nlh_v1::p2::resume(
+                &checkpoint,
+                directory,
+                out,
+                metadata,
+                file,
+                edited.as_deref(),
+                overrides,
+            )
+        }
+        Some(ArtifactKind::PostflopCheckpoint) | None => {
+            let payload = hu_postflop::checkpoint::CheckpointReader::open(&checkpoint)
+                .with_context(|| format!("reading {}", checkpoint.display()))?;
+            nlh_v1::p1::resume(payload, is_directory, directory, out, overrides)
+        }
+        _ => Err(
+            nlh_v1::InvalidArtifact("resume requires a checkpoint, not a solution".into()).into(),
+        ),
+    }
 }
 
-fn require_directory_config(path: &Path) -> Result<()> {
-    if path.is_dir() {
-        let config = path.join(runfiles::RUN_CONFIG_FILE);
-        if config.is_file() {
-            crate::nlh_v1::require_artifact_config(&std::fs::read_to_string(config)?)?;
+fn parent(path: &Path) -> &Path {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
+#[derive(Default)]
+pub(crate) struct Overrides<'a> {
+    pub(crate) threads: Option<usize>,
+    pub(crate) memory: Option<&'a str>,
+    pub(crate) max_time: Option<&'a str>,
+    pub(crate) max_iterations: Option<u64>,
+    pub(crate) target: Option<&'a str>,
+    pub(crate) interval: Option<&'a str>,
+}
+
+impl Overrides<'_> {
+    pub(crate) fn apply<'a>(&self, raw: &'a str) -> Result<std::borrow::Cow<'a, str>> {
+        let run = [
+            ("memory", self.memory),
+            ("max_time", self.max_time),
+            ("checkpoint_interval", self.interval),
+        ];
+        let replace_run = self.threads.is_some() || run.iter().any(|(_, value)| value.is_some());
+        let replace_stop = self.max_iterations.is_some() || self.target.is_some();
+        if !replace_run && !replace_stop {
+            return Ok(std::borrow::Cow::Borrowed(raw));
         }
+        let mut doc: toml_edit::DocumentMut =
+            raw.parse()
+                .map_err(|error: toml_edit::TomlError| spot::SpotError {
+                    code: spot::Code::NLH002,
+                    key: None,
+                    message: error.to_string(),
+                })?;
+        if replace_run {
+            if !doc.contains_key("run") {
+                doc["run"] = toml_edit::Item::Table(toml_edit::Table::new());
+            }
+            if doc["run"].as_table_like().is_none() {
+                return Err(
+                    spot::SpotError::new(spot::Code::NLH002, "run", "expected a table").into(),
+                );
+            }
+            if let Some(threads) = self.threads {
+                let threads = i64::try_from(threads).map_err(|_| {
+                    spot::SpotError::new(spot::Code::NLH003, "run.threads", "exceeds integer limit")
+                })?;
+                doc["run"]["threads"] = toml_edit::value(threads);
+            }
+            for (key, value) in run {
+                let Some(value) = value else { continue };
+                doc["run"][key] = if key == "memory"
+                    && !value.is_empty()
+                    && value.bytes().all(|b| b.is_ascii_digit())
+                {
+                    toml_edit::value(value.parse::<i64>().map_err(|_| {
+                        spot::SpotError::new(
+                            spot::Code::NLH003,
+                            "run.memory",
+                            "exceeds integer limit",
+                        )
+                    })?)
+                } else {
+                    toml_edit::value(value)
+                };
+            }
+        }
+        if replace_stop {
+            apply_stop_overrides(&mut doc, self.max_iterations, self.target)?;
+        }
+        Ok(std::borrow::Cow::Owned(doc.to_string()))
     }
-    Ok(())
 }
 
 /// Accepts either a run directory or a checkpoint file.
@@ -105,38 +153,34 @@ fn require_directory_config(path: &Path) -> Result<()> {
 /// produces and what `status`/`watch` read -- so pointing `resume` at one is
 /// the normal case. A bare `.mwckpt` still works for a checkpoint that was
 /// moved out of its directory.
-fn resolve_checkpoint(path: &Path) -> Result<std::path::PathBuf> {
-    if !path.is_dir() {
+fn resolve_checkpoint(path: &Path, is_directory: bool) -> Result<std::path::PathBuf> {
+    if !is_directory {
         return Ok(path.to_path_buf());
     }
-    // Which checkpoint a run left behind identifies its engine, so the
-    // caller routes on the extension rather than re-parsing the config.
-    for name in [
-        runfiles::RUN_CHECKPOINT_FILE,
-        runfiles::RUN_HU_CHECKPOINT_FILE,
-    ] {
-        let checkpoint = path.join(name);
-        if checkpoint.is_file() {
-            return Ok(checkpoint);
-        }
+    if let Some(checkpoint) =
+        crate::nlh_v1::find_run_artifact(path, &crate::nlh_v1::ArtifactKind::CHECKPOINTS)?
+    {
+        return Ok(checkpoint);
     }
-    let omitted = std::fs::read_to_string(path.join(runfiles::RUN_CONFIG_FILE))
-        .ok()
+    let omitted = crate::nlh_v1::read_artifact_run_config(path)?
         .and_then(|raw| spot::Document::parse(&raw, &path.join(runfiles::RUN_CONFIG_FILE)).ok())
         .is_some_and(|document| {
             document.spot.product == spot::Product::HuPostflop
                 && !document.spot.run.final_checkpoint
         });
-    if omitted {
-        return Err(anyhow!(
-            "run directory {} has no checkpoint; no resumable state was saved (final_checkpoint = false may omit it); re-solve from run.toml",
+    let reason = if omitted {
+        "no resumable state was saved (final_checkpoint = false may omit it); re-solve from run.toml"
+    } else {
+        "it never reached its first one"
+    };
+    Err(std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        format!(
+            "run directory {} has no checkpoint; {reason}",
             path.display()
-        ));
-    }
-    Err(anyhow!(
-        "run directory {} has no checkpoint; it never reached its first one",
-        path.display()
-    ))
+        ),
+    )
+    .into())
 }
 
 #[cfg(test)]
@@ -148,7 +192,7 @@ mod tests {
     #[test]
     fn a_run_directory_without_a_checkpoint_is_rejected() {
         let directory = tempfile::tempdir().unwrap();
-        let error = resolve_checkpoint(directory.path())
+        let error = resolve_checkpoint(directory.path(), true)
             .unwrap_err()
             .to_string();
         assert!(error.contains("never reached its first one"), "{error}");
@@ -163,7 +207,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            resolve_checkpoint(directory.path())
+            resolve_checkpoint(directory.path(), true)
                 .unwrap_err()
                 .to_string(),
             format!(
@@ -180,7 +224,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let checkpoint = directory.path().join("moved.mwckpt");
         std::fs::write(&checkpoint, b"x").unwrap();
-        assert_eq!(resolve_checkpoint(&checkpoint).unwrap(), checkpoint);
+        assert_eq!(resolve_checkpoint(&checkpoint, false).unwrap(), checkpoint);
     }
 
     /// The multiway branch is chosen by the checkpoint's extension, so a
@@ -193,8 +237,28 @@ mod tests {
             b"x",
         )
         .unwrap();
-        let resolved = resolve_checkpoint(directory.path()).unwrap();
+        let resolved = resolve_checkpoint(directory.path(), true).unwrap();
         assert_eq!(resolved.extension().unwrap(), "ckpt");
+    }
+
+    #[test]
+    fn resume_distinguishes_missing_from_malformed_checkpoints() {
+        for name in [
+            runfiles::RUN_HU_CHECKPOINT_FILE,
+            runfiles::RUN_CHECKPOINT_FILE,
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let checkpoint = dir.path().join(name);
+            let exit = |path: &Path| {
+                let error = run(path, None, None, None, None, None, None, None).unwrap_err();
+                crate::error_exit_code(&error)
+            };
+            assert_eq!(exit(dir.path()), 1);
+            assert_eq!(exit(&checkpoint), 1);
+            std::fs::write(&checkpoint, b"short").unwrap();
+            assert_eq!(exit(dir.path()), 3);
+            assert_eq!(exit(&checkpoint), 3);
+        }
     }
 
     fn refused(path: &Path, family: &str) {
@@ -225,6 +289,47 @@ mod tests {
     }
 
     #[test]
+    fn frozen_line_resume_is_refused_even_without_the_base_solution() {
+        let dir = tempfile::tempdir().unwrap();
+        let checkpoint = dir.path().join(runfiles::RUN_HU_CHECKPOINT_FILE);
+        let raw = r#"
+schema = "solvers.nlh/v1"
+[table]
+players = 2
+stack = 5
+[spot]
+line = "BTN c, BB x / BB x, BTN x / BB x, BTN x"
+board = "Ks 7h 2d 3c 9s"
+[ranges]
+BTN = "AhAd"
+BB = "JhJd"
+[profile]
+freeze_upstream = { solution = "missing.sol", line = true }
+[[profile.lock]]
+node = "root"
+strategy = { check = 1.0 }
+"#;
+        hu_postflop::checkpoint::write_checkpoint_with_config(
+            &checkpoint,
+            [0; 32],
+            &hu_state(),
+            raw,
+            0.0,
+        )
+        .unwrap();
+        let fork = dir.path().join("fork");
+        let error = run(dir.path(), Some(&fork), None, None, None, None, None, None).unwrap_err();
+        assert_eq!(crate::error_exit_code(&error), 2);
+        assert!(
+            error
+                .to_string()
+                .contains("a freeze_upstream.line run cannot be resumed")
+        );
+        assert!(!fork.exists());
+        assert!(!dir.path().join(runfiles::RUN_LOCK_FILE).exists());
+    }
+
+    #[test]
     fn removed_family_hu_checkpoints_are_refused_embedded_or_legacy() {
         let directory = tempfile::tempdir().unwrap();
         let checkpoint = directory.path().join("checkpoint.ckpt");
@@ -242,7 +347,6 @@ mod tests {
         refused(&checkpoint, family);
     }
 
-    #[cfg(feature = "p2")]
     #[test]
     fn removed_family_multiway_checkpoint_is_refused() {
         let directory = tempfile::tempdir().unwrap();
@@ -272,7 +376,7 @@ mod tests {
     }
 
     #[test]
-    fn removed_family_hu_run_directories_are_refused_before_loading_the_checkpoint() {
+    fn removed_family_hu_run_directories_are_refused_with_or_without_a_checkpoint() {
         let directory = tempfile::tempdir().unwrap();
         let family = "solvers.postflop/v1";
         std::fs::write(
@@ -281,13 +385,19 @@ mod tests {
         )
         .unwrap();
         let checkpoint = directory.path().join(runfiles::RUN_HU_CHECKPOINT_FILE);
-        std::fs::write(&checkpoint, b"unused").unwrap();
+        hu_postflop::checkpoint::write_checkpoint_with_config(
+            &checkpoint,
+            [0; 32],
+            &hu_state(),
+            &format!("schema = '{family}'"),
+            0.0,
+        )
+        .unwrap();
         refused(directory.path(), family);
         std::fs::remove_file(checkpoint).unwrap();
         refused(directory.path(), family);
     }
 
-    #[cfg(feature = "p2")]
     #[test]
     fn retired_checkpoint_in_a_run_directory_reports_its_version() {
         let dir = tempfile::tempdir().unwrap();
@@ -312,7 +422,6 @@ mod tests {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Product {
     Postflop,
-    #[cfg(feature = "p2")]
     Preflop,
 }
 
@@ -326,7 +435,6 @@ impl Product {
         ];
         let extra: &[&[&str]] = match self {
             Self::Postflop => &[&["solver", "cfr_precision"]],
-            #[cfg(feature = "p2")]
             Self::Preflop => &[],
         };
         SHARED.iter().chain(extra).copied()
@@ -363,17 +471,6 @@ impl std::fmt::Display for ConfigMismatch {
     }
 }
 impl std::error::Error for ConfigMismatch {}
-
-#[cfg(feature = "p2")]
-fn merge_preflop_config(embedded: &str, edited: &str, path: &Path) -> Result<String> {
-    merge_config(
-        Product::Preflop,
-        embedded,
-        edited,
-        &mw_preflop::prepare::prepare(embedded, path)?.effective,
-        &mw_preflop::prepare::prepare(edited, path)?.effective,
-    )
-}
 
 pub(crate) fn merge_config(
     product: Product,
@@ -443,31 +540,39 @@ pub(crate) fn merge_config(
     Ok(toml::to_string(&merged)?)
 }
 
-pub(crate) fn stop_overrides(
-    raw: &str,
+fn apply_stop_overrides(
+    doc: &mut toml_edit::DocumentMut,
     max_iterations: Option<u64>,
     target: Option<&str>,
-) -> Result<String> {
-    let mut doc: toml_edit::DocumentMut = raw.parse()?;
+) -> Result<()> {
     if !doc.contains_key("solver") {
         doc["solver"] = toml_edit::Item::Table(toml_edit::Table::new());
     }
     if doc["solver"].as_table_like().is_none() {
-        anyhow::bail!("NLH002: solver: expected a table");
+        return Err(spot::SpotError::new(spot::Code::NLH002, "solver", "expected a table").into());
     }
     if doc["solver"].get("stop").is_none() {
         doc["solver"]["stop"] = toml_edit::Item::Table(toml_edit::Table::new());
     }
     if doc["solver"]["stop"].as_table_like().is_none() {
-        anyhow::bail!("NLH002: solver.stop: expected a table");
+        return Err(
+            spot::SpotError::new(spot::Code::NLH002, "solver.stop", "expected a table").into(),
+        );
     }
     if let Some(value) = max_iterations {
-        doc["solver"]["stop"]["max_iterations"] = toml_edit::value(i64::try_from(value)?);
+        let value = i64::try_from(value).map_err(|_| {
+            spot::SpotError::new(
+                spot::Code::NLH003,
+                "--max-iterations",
+                "exceeds integer limit",
+            )
+        })?;
+        doc["solver"]["stop"]["max_iterations"] = toml_edit::value(value);
     }
     if let Some(value) = target {
         doc["solver"]["stop"]["target"] = toml_edit::value(value);
     }
-    Ok(doc.to_string())
+    Ok(())
 }
 
 pub(crate) fn iteration_limit_key(max_iterations: Option<u64>) -> &'static str {
@@ -485,14 +590,31 @@ pub(crate) fn check_iteration_limit(
 ) -> Result<()> {
     if limit < iteration {
         let key = iteration_limit_key(max_iterations);
-        anyhow::bail!("NLH003: {key} is below the checkpoint iteration ({iteration})");
+        return Err(spot::SpotError {
+            code: spot::Code::NLH003,
+            key: None,
+            message: format!("{key} is below the checkpoint iteration ({iteration})"),
+        }
+        .into());
     }
     Ok(())
 }
 
-#[cfg(all(test, feature = "p2"))]
+#[cfg(test)]
 mod preflop_config_tests {
     use super::*;
+
+    fn merge_preflop_config(embedded: &str, edited: &str, path: &Path) -> Result<String> {
+        let prepare = |raw| mw_preflop::prepare::prepare(raw, path);
+        merge_config(
+            Product::Preflop,
+            embedded,
+            edited,
+            &prepare(embedded)?.effective,
+            &prepare(edited)?.effective,
+        )
+    }
+
     #[test]
     fn normalized_comparison_and_absent_overrides() {
         let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 10\n[tree]\nscript = 'flop, turn, river { checkdown }'\n";

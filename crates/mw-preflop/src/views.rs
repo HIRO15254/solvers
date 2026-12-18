@@ -1,5 +1,6 @@
 //! Typed P2 artifact queries and comparisons.
-use std::collections::{BTreeMap, BTreeSet};
+use crate::mwsol::{MultiwaySolutionMetadata, MultiwayStrategyBlock, MwSolReader};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
@@ -162,23 +163,32 @@ pub enum InspectData {
     Summary(InspectSummary),
 }
 
-fn parse_solution_config(config_toml: &str) -> Result<crate::input::Lowered> {
-    crate::prepare::require_artifact_config(config_toml)?;
-    Ok(crate::prepare::prepare(config_toml, Path::new("embedded.toml"))?.lowered)
+pub(crate) fn prepare_solution(
+    metadata: &MultiwaySolutionMetadata,
+) -> Result<crate::prepare::Prepared> {
+    spot::require_artifact_config(&metadata.config_toml)?;
+    let prepared = crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?;
+    let table = &prepared.document.spot.table;
+    if metadata.bb_chips != table.setup.nominal_big_blind.raw()
+        || metadata
+            .public_states
+            .first()
+            .is_some_and(|state| state.remaining_stacks_chips.len() != table.positions.len())
+    {
+        return Err(crate::mwsol::MwSolError::InvalidPublicStates.into());
+    }
+    Ok(prepared)
 }
 
 /// Configured position names in artifact seat order.
-pub fn seat_positions(metadata: &crate::mwsol::MultiwaySolutionMetadata) -> Result<Vec<String>> {
-    crate::prepare::require_artifact_config(&metadata.config_toml)?;
-    let prepared = crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?;
-    Ok(prepared
+pub fn seat_positions(metadata: &MultiwaySolutionMetadata) -> Result<Vec<String>> {
+    Ok(prepare_solution(metadata)?
         .document
         .spot
         .table
         .positions
-        .iter()
-        .cloned()
-        .collect())
+        .as_slice()
+        .to_vec())
 }
 
 fn position_at(positions: &[String], seat: usize) -> Result<&str> {
@@ -205,35 +215,33 @@ pub fn trunk_evaluation_json(
     Ok(value)
 }
 
-fn inspect_ranges(
-    metadata: &crate::mwsol::MultiwaySolutionMetadata,
-    strategies: &[crate::mwsol::MultiwayStrategyBlock],
-    history: [u8; 16],
-    positions: &[String],
-) -> Result<Vec<serde_json::Value>> {
-    let mut ranges = range_matrix(metadata, strategies, history)?;
-    for (seat, range) in ranges.iter_mut().enumerate() {
-        range["seat"] = serde_json::json!(position_at(positions, seat)?);
-        if let Some(rows) = range["grid"].as_array_mut() {
-            for (row, cells) in rows.iter_mut().enumerate() {
-                if let Some(cells) = cells.as_array_mut() {
-                    for (col, cell) in cells.iter_mut().enumerate() {
-                        let combos = if row == col {
-                            6.0
-                        } else if row < col {
-                            4.0
-                        } else {
-                            12.0
-                        };
-                        if let Some(weight) = cell["reach_weight"].as_f64() {
-                            cell["reach_weight"] = serde_json::json!(weight / combos);
-                        }
+fn inspect_ranges(ranges: &[Vec<Option<f64>>], positions: &[String]) -> Vec<SeatRange> {
+    ranges
+        .iter()
+        .zip(positions)
+        .map(|(values, position)| {
+            let total: f64 = values.iter().flatten().sum();
+            let grid = grid(|bucket| {
+                let reach = values[bucket];
+                RangeCell {
+                    hand: nlh::class_label(bucket),
+                    bucket,
+                    status: if reach.is_some() {
+                        "known"
+                    } else {
+                        "unvisited"
                     }
+                    .into(),
+                    reach_weight: combo_weight(bucket, reach),
+                    normalized_weight: reach.filter(|_| total > 0.0).map(|v| v / total),
                 }
+            });
+            SeatRange {
+                seat: position.clone(),
+                grid,
             }
-        }
-    }
-    Ok(ranges)
+        })
+        .collect()
 }
 
 fn key_hex(key: [u8; 16]) -> String {
@@ -246,10 +254,14 @@ pub(crate) fn read_solution(
     crate::mwsol::MultiwaySolutionMetadata,
     Vec<crate::mwsol::MultiwayStrategyBlock>,
 )> {
-    let mut reader = crate::mwsol::MwSolReader::open(path)
-        .with_context(|| format!("opening {}", path.display()))?;
-    let metadata = reader.metadata().clone();
-    crate::prepare::require_artifact_config(&metadata.config_toml)?;
+    let mut reader =
+        MwSolReader::open(path).with_context(|| format!("opening {}", path.display()))?;
+    spot::require_artifact_config(&reader.metadata().config_toml)?;
+    let strategies = all_rows(&mut reader)?;
+    Ok((reader.into_metadata(), strategies))
+}
+
+pub(crate) fn all_rows(reader: &mut MwSolReader) -> Result<Vec<MultiwayStrategyBlock>> {
     let mut strategies = Vec::with_capacity(reader.strategy_count());
     let mut cursor = 0;
     while cursor < reader.strategy_count() {
@@ -257,7 +269,7 @@ pub(crate) fn read_solution(
         cursor += page.strategies.len();
         strategies.extend(page.strategies);
     }
-    Ok((metadata, strategies))
+    Ok(strategies)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -311,14 +323,10 @@ pub fn display_history(metadata: &crate::mwsol::MultiwaySolutionMetadata, key: [
     let mut edges = Vec::new();
     let mut current = key;
     while current != [0; 16] {
-        let Some(edge) = metadata.histories.iter().find(|edge| edge.key == current) else {
+        let Some(edge) = metadata.edge(current) else {
             return key_hex(key);
         };
-        let Some(state) = metadata
-            .public_states
-            .iter()
-            .find(|state| state.history == edge.parent)
-        else {
+        let Some(state) = metadata.state(edge.parent) else {
             return key_hex(key);
         };
         let Some(action) = state.legal_actions.get(edge.action_index as usize) else {
@@ -339,6 +347,16 @@ pub fn parse_history(
     metadata: &crate::mwsol::MultiwaySolutionMetadata,
     requested: &str,
 ) -> Result<[u8; 16]> {
+    parse_selector(metadata, requested, || {
+        Ok(prepare_solution(metadata)?.lowered.game.setup.chip_rounding)
+    })
+}
+
+fn parse_selector(
+    metadata: &MultiwaySolutionMetadata,
+    requested: &str,
+    rounding: impl FnOnce() -> Result<nlh::Rounding>,
+) -> Result<[u8; 16]> {
     if requested.len() > 4096 {
         return Err(input("NLH003: invalid node selector"));
     }
@@ -351,11 +369,7 @@ pub fn parse_history(
             *byte = u8::from_str_radix(&requested[index * 2..index * 2 + 2], 16)
                 .context("invalid history hex")?;
         }
-        if metadata
-            .public_states
-            .iter()
-            .any(|state| state.history == key)
-        {
+        if metadata.state(key).is_some() {
             return Ok(key);
         }
         return Err(input(format!(
@@ -363,19 +377,14 @@ pub fn parse_history(
         )));
     }
     let scale = nlh::ChipScale::new(metadata.bb_chips).expect("validated chip scale");
-    let rounding = parse_solution_config(&metadata.config_toml)?
-        .game
-        .chip_rounding;
+    let rounding = rounding()?;
     walk_selector(
         requested,
         scale,
         rounding,
         [0; 16],
         |current| {
-            let state = metadata
-                .public_states
-                .iter()
-                .find(|state| state.history == current)?;
+            let state = metadata.state(current)?;
             Some(
                 state
                     .legal_actions
@@ -386,9 +395,7 @@ pub fn parse_history(
         },
         |current, index| {
             metadata
-                .histories
-                .iter()
-                .find(|edge| edge.parent == current && edge.action_index as usize == index)
+                .child(current, metadata.state(current)?.actor?, index as u32)
                 .map(|edge| edge.key)
         },
     )
@@ -445,213 +452,206 @@ pub fn walk_selector<N: Copy>(
     None
 }
 
-fn parse_runtime_range(raw: &str) -> Result<nlh::Range> {
-    if raw.trim().is_empty() {
-        Ok(nlh::Range::full())
-    } else {
-        Ok(raw.parse()?)
-    }
+fn grid<T>(mut cell: impl FnMut(usize) -> T) -> Vec<Vec<T>> {
+    (0..13)
+        .map(|row| (row * 13..row * 13 + 13).map(&mut cell).collect())
+        .collect()
 }
 
-pub(crate) fn hand_label(index: usize) -> String {
-    const RANKS: [char; 13] = [
-        'A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2',
-    ];
-    let row = index / 13;
-    let column = index % 13;
-    if row == column {
-        format!("{}{}", RANKS[row], RANKS[column])
-    } else if row < column {
-        format!("{}{}s", RANKS[row], RANKS[column])
-    } else {
-        format!("{}{}o", RANKS[column], RANKS[row])
-    }
+pub fn combo_weight(class: usize, mass: Option<f64>) -> Option<f64> {
+    mass.map(|v| v / nlh::class_combos(class) as f64)
 }
 
-fn matrix(mut cells: Vec<serde_json::Value>) -> Vec<Vec<serde_json::Value>> {
-    (0..13).map(|_| cells.drain(..13).collect()).collect()
+/// Sorted strategy rows have a single actor and opponent count per history.
+pub fn class_rows(
+    blocks: &[MultiwayStrategyBlock],
+    history: [u8; 16],
+    actor: u8,
+) -> [Option<&MultiwayStrategyBlock>; nlh::NUM_CLASSES] {
+    let mut rows = [None; nlh::NUM_CLASSES];
+    let first = blocks.partition_point(|b| b.key.history < history);
+    for block in blocks[first..]
+        .iter()
+        .take_while(|b| b.key.history == history)
+    {
+        if block.key.actor == actor {
+            rows[block.key.bucket_path[0] as usize] = Some(block);
+        }
+    }
+    rows
 }
 
 fn strategy_matrix(
-    strategies: &[crate::mwsol::MultiwayStrategyBlock],
-    ranges: &[serde_json::Value],
+    strategies: &[MultiwayStrategyBlock],
+    ranges: &[SeatRange],
     history: [u8; 16],
     actor: u8,
-    actions: &[crate::mwsol::MultiwayPublicAction],
-    bb_chips: u64,
-) -> Vec<Vec<serde_json::Value>> {
-    let cells = (0..nlh::NUM_CLASSES)
-        .map(|bucket| {
-            let block = strategies.iter().find(|block| {
-                block.key.history == history
-                    && block.key.actor == actor
-                    && block.key.street == 0
-                    && block.key.bucket_path[0] == bucket as u32
-            });
-            let weight =
-                ranges[actor as usize]["grid"][bucket / 13][bucket % 13]["reach_weight"].as_f64();
-            match block {
-                Some(block) => serde_json::json!({
-                    "class": hand_label(bucket),
-                    "bucket": bucket,
-                    "status": "visited",
-                    "weight": weight,
-                    "strategy": actions.iter().map(|action| display_action(action, bb_chips))
-                        .zip(block.probabilities.iter().copied())
-                        .collect::<BTreeMap<_, _>>(),
-                    "ev": block.ev(),
-                    "action_ev": (!block.action_ev.is_empty()).then(|| actions.iter()
-                        .map(|action| display_action(action, bb_chips))
-                        .zip(block.action_ev.iter().copied())
-                        .collect::<BTreeMap<_, _>>()),
-                }),
-                None => serde_json::json!({
-                    "class": hand_label(bucket),
-                    "bucket": bucket,
-                    "status": "unvisited",
-                    "weight": weight,
-                    "strategy": null,
-                    "ev": null,
-                    "action_ev": null,
-                }),
+    labels: &[String],
+) -> Vec<Vec<StrategyCell>> {
+    let rows = class_rows(strategies, history, actor);
+    let labeled = |values: &[f32]| labels.iter().cloned().zip(values.iter().copied()).collect();
+    grid(|bucket| {
+        let block = rows[bucket];
+        StrategyCell {
+            hand: nlh::class_label(bucket),
+            bucket,
+            status: if block.is_some() {
+                "visited"
+            } else {
+                "unvisited"
             }
-        })
-        .collect();
-    matrix(cells)
+            .into(),
+            weight: ranges[actor as usize].grid[bucket / 13][bucket % 13].reach_weight,
+            strategy: block.map(|b| labeled(&b.probabilities)),
+            ev: block.and_then(|b| b.ev()),
+            action_ev: block
+                .filter(|b| !b.action_ev.is_empty())
+                .map(|b| labeled(&b.action_ev)),
+        }
+    })
 }
 
-/// Compute each seat's class reach at a public history.
-pub fn range_matrix(
-    metadata: &crate::mwsol::MultiwaySolutionMetadata,
-    strategies: &[crate::mwsol::MultiwayStrategyBlock],
-    target: [u8; 16],
-) -> Result<Vec<serde_json::Value>> {
-    let config = parse_solution_config(&metadata.config_toml)?;
-    let game = config.game;
-    let mut ranges = game
-        .seats
-        .iter()
-        .map(|seat| {
-            let parsed = parse_runtime_range(&seat.range)?;
-            let mut classes = vec![Some(0.0_f64); nlh::NUM_CLASSES];
-            for combo in 0..nlh::NUM_COMBOS {
-                let (first, second) = nlh::combo_cards(combo);
-                let (hi, lo) = if first.rank() >= second.rank() {
-                    (first, second)
-                } else {
-                    (second, first)
-                };
-                let class = nlh::class_index(hi.rank(), lo.rank(), hi.suit() == lo.suit());
-                *classes[class].as_mut().expect("initialized") += f64::from(parsed.weight(combo));
-            }
-            Ok::<_, anyhow::Error>(classes)
-        })
-        .collect::<Result<Vec<_>>>()?;
+/// Incremental own-action reach. Moving between siblings rolls back only the
+/// changed actors; unvisited and known-zero classes remain distinct.
+pub struct ReachCursor {
+    ranges: Vec<Vec<Option<f64>>>,
+    path: Vec<ReachStep>,
+}
 
-    let path = metadata
-        .resolve_history(target)
-        .ok_or_else(|| anyhow!("history {} is absent from the public tree", key_hex(target)))?;
-    let mut current = [0; 16];
-    for step in path {
-        apply_class_action(
-            &mut ranges[step.actor as usize],
-            strategies,
-            current,
-            step.actor,
-            step.action_index,
-        );
-        current = metadata
-            .histories
-            .iter()
-            .find(|edge| {
-                edge.parent == current
-                    && edge.actor == step.actor
-                    && edge.action_index == step.action_index
-            })
-            .map(|edge| edge.key)
-            .ok_or_else(|| anyhow!("public history is internally inconsistent"))?;
+struct ReachStep {
+    key: [u8; 16],
+    actor: usize,
+    previous: Vec<Option<f64>>,
+}
+
+pub(crate) fn prior_classes(
+    prepared: &crate::prepare::Prepared,
+) -> impl Iterator<Item = Vec<f64>> + '_ {
+    prepared.document.spot.ranges.iter().map(|seat| {
+        let mut classes = vec![0.0; nlh::NUM_CLASSES];
+        for (combo, &w) in seat.range.weights().iter().enumerate() {
+            classes[nlh::class_of_combo(combo)] += f64::from(w);
+        }
+        classes
+    })
+}
+
+impl ReachCursor {
+    pub fn new(prepared: &crate::prepare::Prepared) -> Self {
+        let ranges = prior_classes(prepared)
+            .map(|row| row.into_iter().map(Some).collect())
+            .collect();
+        Self {
+            ranges,
+            path: Vec::new(),
+        }
     }
 
-    Ok(ranges
-        .into_iter()
-        .enumerate()
-        .map(|(seat, values)| {
-            let total: f64 = values.iter().flatten().sum();
-            let cells = values
-                .into_iter()
-                .enumerate()
-                .map(|(bucket, reach)| serde_json::json!({
-                    "class": hand_label(bucket),
-                    "bucket": bucket,
-                    "status": if reach.is_some() { "known" } else { "unvisited" },
-                    "reach_weight": reach,
-                    "normalized_weight": reach.filter(|_| total > 0.0).map(|value| value / total),
-                }))
-                .collect();
-            serde_json::json!({ "seat": seat, "grid": matrix(cells) })
-        })
-        .collect())
+    pub fn at(
+        &mut self,
+        metadata: &MultiwaySolutionMetadata,
+        strategies: &[MultiwayStrategyBlock],
+        mut key: [u8; 16],
+    ) -> Result<&[Vec<Option<f64>>]> {
+        let mut edges = Vec::new();
+        while key != [0; 16] {
+            let edge = metadata.edge(key).context("missing public history edge")?;
+            edges.push(edge);
+            key = edge.parent;
+        }
+        edges.reverse();
+        let common = self
+            .path
+            .iter()
+            .zip(&edges)
+            .take_while(|(old, edge)| old.key == edge.key)
+            .count();
+        while self.path.len() > common {
+            let ReachStep {
+                actor, previous, ..
+            } = self.path.pop().unwrap();
+            self.ranges[actor] = previous;
+        }
+        for edge in &edges[common..] {
+            let actor = edge.actor as usize;
+            let range = self.ranges.get_mut(actor).context("actor outside table")?;
+            self.path.push(ReachStep {
+                key: edge.key,
+                actor,
+                previous: range.clone(),
+            });
+            apply_class_action(
+                range,
+                strategies,
+                edge.parent,
+                edge.actor,
+                edge.action_index,
+            );
+        }
+        Ok(&self.ranges)
+    }
 }
 
-/// Shared saved-average lookup: absence is unvisited, never a uniform fallback.
-pub(crate) fn action_probability(
-    strategies: &[crate::mwsol::MultiwayStrategyBlock],
-    history: [u8; 16],
-    actor: u8,
-    bucket: usize,
-    action: u32,
-) -> Option<f32> {
-    strategies
-        .iter()
-        .find(|block| {
-            block.key.history == history
-                && block.key.actor == actor
-                && block.key.street == 0
-                && block.key.bucket_path[0] == bucket as u32
-        })
-        .and_then(|block| block.probabilities.get(action as usize))
-        .copied()
-}
-
-/// Condition one seat's class vector on its own action, preserving unvisited status.
 pub(crate) fn apply_class_action(
     values: &mut [Option<f64>],
-    strategies: &[crate::mwsol::MultiwayStrategyBlock],
+    strategies: &[MultiwayStrategyBlock],
     history: [u8; 16],
     actor: u8,
     action: u32,
 ) {
+    let rows = class_rows(strategies, history, actor);
+    condition_classes(values, |bucket| {
+        rows[bucket]?
+            .probabilities
+            .get(action as usize)
+            .copied()
+            .map(f64::from)
+    });
+}
+
+pub(crate) fn condition_classes(
+    values: &mut [Option<f64>],
+    probability: impl Fn(usize) -> Option<f64>,
+) {
     for (bucket, reach) in values.iter_mut().enumerate() {
-        let probability = action_probability(strategies, history, actor, bucket, action);
-        *reach = match (*reach, probability) {
-            (Some(0.0), _) => Some(0.0),
-            (Some(reach), Some(probability)) => Some(reach * f64::from(probability)),
-            _ => None,
-        };
+        if let Some(w) = *reach
+            && w != 0.0
+        {
+            *reach = probability(bucket).map(|p| w * p);
+        }
     }
 }
 
 /// Read a P2 artifact and return the requested typed node view.
 pub fn inspect(path: &Path, request: InspectRequest<'_>) -> Result<InspectData> {
+    inspect_reader(MwSolReader::open(path)?, request)
+}
+
+pub fn inspect_reader(mut reader: MwSolReader, request: InspectRequest<'_>) -> Result<InspectData> {
     let InspectRequest {
         history: requested_history,
         view,
         actor: actor_override,
     } = request;
-    let (metadata, strategies) = read_solution(path)?;
-    let history = parse_history(&metadata, requested_history)?;
-    let state = metadata
-        .public_states
-        .binary_search_by_key(&history, |state| state.history)
-        .ok()
-        .map(|index| &metadata.public_states[index])
-        .ok_or_else(|| {
-            anyhow!(
-                "history {} is absent from the public tree",
-                key_hex(history)
-            )
-        })?;
-    let positions = seat_positions(&metadata)?;
+    let prepared = prepare_solution(reader.metadata())?;
+    let history = parse_selector(reader.metadata(), requested_history, || {
+        Ok(prepared.lowered.game.setup.chip_rounding)
+    })?;
+    let stored_nodes = reader.stored_nodes();
+    let visited_infosets = reader.strategy_count();
+    let strategies = if view == InspectView::Summary {
+        Vec::new()
+    } else {
+        reader.read_path(history)?
+    };
+    let metadata = reader.into_metadata();
+    let state = metadata.state(history).ok_or_else(|| {
+        anyhow!(
+            "history {} is absent from the public tree",
+            key_hex(history)
+        )
+    })?;
+    let positions = prepared.document.spot.table.positions.as_slice();
     let actor = match actor_override.filter(|_| view != InspectView::Ev) {
         Some(value) => {
             let index = value
@@ -663,13 +663,13 @@ pub fn inspect(path: &Path, request: InspectRequest<'_>) -> Result<InspectData> 
                         "NLH003: unknown actor {value:?}; expected a position name or seat index"
                     ))
                 })?;
-            position_at(&positions, index).map_err(|e| input(format!("NLH003: {e}")))?;
+            position_at(positions, index).map_err(|e| input(format!("NLH003: {e}")))?;
             Some(u8::try_from(index).map_err(|_| anyhow!("seat index {index} is too large"))?)
         }
         None => state.actor,
     };
     if let Some(seat) = actor {
-        position_at(&positions, seat as usize)?;
+        position_at(positions, seat as usize)?;
     }
     let summary_seats = match &metadata.trunk.evaluation {
         Some(evaluation) => evaluation
@@ -677,7 +677,7 @@ pub fn inspect(path: &Path, request: InspectRequest<'_>) -> Result<InspectData> 
             .iter()
             .map(|seat| {
                 Ok(InspectSeatResult {
-                    seat: position_at(&positions, seat.seat)?.to_owned(),
+                    seat: position_at(positions, seat.seat)?.to_owned(),
                     profile_ev: seat.value,
                     gain: seat.gain,
                 })
@@ -685,182 +685,192 @@ pub fn inspect(path: &Path, request: InspectRequest<'_>) -> Result<InspectData> 
             .collect::<Result<Vec<_>>>()?,
         None => Vec::new(),
     };
-    let path = metadata
-        .resolve_history(history)
-        .map(|path| {
-            let mut current = [0; 16];
-            path.into_iter()
-                .map(|step| {
-                    let action = metadata
-                        .public_states
-                        .iter()
-                        .find(|state| state.history == current)
-                        .and_then(|parent| parent.legal_actions.get(step.action_index as usize))
-                        .map(|action| display_action(action, metadata.bb_chips))
-                        .unwrap_or(step.action);
-                    if let Some(edge) = metadata.histories.iter().find(|edge| {
-                        edge.parent == current && edge.action_index == step.action_index
-                    }) {
-                        current = edge.key;
-                    }
-                    Ok(InspectHistoryAction {
-                        actor: position_at(&positions, step.actor as usize)?.to_owned(),
-                        action_index: step.action_index,
-                        action,
-                    })
-                })
-                .collect::<Result<Vec<_>>>()
-        })
-        .transpose()?;
-    let stored_histories: BTreeSet<_> = strategies.iter().map(|block| block.key.history).collect();
-    let stored_nodes = metadata
-        .public_states
-        .iter()
-        .filter(|node| node.actor.is_some() && stored_histories.contains(&node.history))
-        .count();
     let trunk = &metadata.trunk;
     let trunk_evaluation = trunk
         .evaluation
         .as_ref()
-        .map(|evaluation| trunk_evaluation_json(evaluation, &positions))
+        .map(|evaluation| trunk_evaluation_json(evaluation, positions))
         .transpose()?;
-    let summary = serde_json::json!({
-        "utility_unit": crate::prepare::utility_unit(&crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?),
-        "format_version": crate::mwsol::MWSOL_FORMAT_VERSION,
-        "schema_version": metadata.schema_version,
-        "iterations": trunk.iterations,
-        "wall_secs": trunk.wall_secs,
-        "pot": metadata.public_states.iter().find(|node| node.history == [0; 16]).map(|node| node.pot_chips as f64 / metadata.bb_chips as f64),
-        "effective_stack": null,
-        "nodes": metadata.public_states.len(),
-        "stored_nodes": stored_nodes,
-        "profile_type": "trunk-average",
-        "visited_infosets": strategies.len(),
-        "public_history_edges": metadata.histories.len(),
-        "typed_action_entries": metadata.public_states.iter().map(|state| state.legal_actions.len()).sum::<usize>(),
-        "seats": summary_seats,
-        "trunk": {
+    let unit = crate::prepare::utility_unit(&prepared).to_owned();
+    let summary = InspectSummary {
+        utility_unit: unit.clone(),
+        format_version: crate::mwsol::MWSOL_FORMAT_VERSION,
+        schema_version: metadata.schema_version,
+        iterations: trunk.iterations,
+        wall_secs: Some(trunk.wall_secs),
+        pot: metadata
+            .state([0; 16])
+            .map(|s| s.pot_chips as f64 / metadata.bb_chips as f64),
+        effective_stack: None,
+        nodes: metadata.public_states.len(),
+        stored_nodes,
+        profile_type: "trunk-average".into(),
+        visited_infosets,
+        public_history_edges: metadata.histories.len(),
+        typed_action_entries: metadata
+            .public_states
+            .iter()
+            .map(|s| s.legal_actions.len())
+            .sum(),
+        seats: summary_seats,
+        trunk: Some(serde_json::json!({
             "pass1_iterations": trunk.pass1_iterations,
             "evaluation": trunk_evaluation,
             "evaluation_boards": trunk.evaluation_boards,
             "evaluation_seed": trunk.evaluation_seed,
             "value_providers": trunk.value_providers,
-        },
-    });
-    // Children follow `legal_actions` order, as in the postflop views.
-    let mut child_edges = metadata
-        .histories
+        })),
+    };
+    if view == InspectView::Summary {
+        return Ok(InspectData::Summary(summary));
+    }
+    let mut path = Vec::new();
+    let mut current = history;
+    while current != [0; 16] {
+        let edge = metadata.edge(current).context("unknown public history")?;
+        let action = metadata
+            .state(edge.parent)
+            .and_then(|s| s.legal_actions.get(edge.action_index as usize))
+            .context("unknown parent action")?;
+        path.push(InspectHistoryAction {
+            actor: position_at(positions, edge.actor as usize)?.to_owned(),
+            action_index: edge.action_index,
+            action: display_action(action, metadata.bb_chips),
+        });
+        current = edge.parent;
+    }
+    path.reverse();
+    let legal_actions: Vec<_> = state
+        .legal_actions
         .iter()
-        .filter(|edge| edge.parent == history)
-        .collect::<Vec<_>>();
-    child_edges.sort_by_key(|edge| edge.action_index);
-    let children = child_edges
-        .into_iter()
-        .map(|edge| {
-            serde_json::json!({
-                "history": display_history(&metadata, edge.key),
-                "action_index": edge.action_index,
-                "action": state.legal_actions.get(edge.action_index as usize).map(|action| display_action(action, metadata.bb_chips)),
+        .map(|a| display_action(a, metadata.bb_chips))
+        .collect();
+    let children = legal_actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, label)| {
+            let edge = metadata.child(history, state.actor?, i as u32)?;
+            Some(NodeChild {
+                history: display_history(&metadata, edge.key),
+                action_index: edge.action_index,
+                action: label.clone(),
             })
         })
-        .collect::<Vec<_>>();
-    let node = serde_json::json!({
-        "history": display_history(&metadata, history),
-        "path": path,
-        "street": street_name(state.street),
-        "actor": state.actor.map(|seat| position_at(&positions, seat as usize)).transpose()?,
-        "pot": state.pot_chips as f64 / metadata.bb_chips as f64,
-        "remaining_stacks": state.remaining_stacks_chips.iter().map(|chips| *chips as f64 / metadata.bb_chips as f64).collect::<Vec<_>>(),
-        "legal_actions": state.legal_actions.iter().map(|action| display_action(action, metadata.bb_chips)).collect::<Vec<_>>(),
-        "children": children,
-    });
-    let ranges = if matches!(
-        view,
-        InspectView::Node | InspectView::Strategy | InspectView::Range | InspectView::Ev
-    ) {
-        inspect_ranges(&metadata, &strategies, history, &positions)?
-    } else {
-        Vec::new()
+        .collect();
+    let node = NodeView {
+        history: display_history(&metadata, history),
+        path: Some(path),
+        street: street_name(state.street).into(),
+        actor: state
+            .actor
+            .map(|seat| position_at(positions, seat as usize).map(str::to_owned))
+            .transpose()?,
+        pot: state.pot_chips as f64 / metadata.bb_chips as f64,
+        remaining_stacks: state
+            .remaining_stacks_chips
+            .iter()
+            .map(|v| *v as f64 / metadata.bb_chips as f64)
+            .collect(),
+        legal_actions,
+        children,
     };
-    let rendered = match view {
-        InspectView::Summary => summary,
-        InspectView::Node => serde_json::json!({
-            "summary": summary,
-            "node": node,
-            "strategy13x13": actor.map(|actor| strategy_matrix(
-                &strategies,
-                &ranges,
-                history,
-                actor,
-                &state.legal_actions,
-                metadata.bb_chips,
-            )),
-            "ranges13x13": ranges,
-        }),
-        InspectView::Strategy => serde_json::json!({
-            "node": node,
-            "actor": actor.map(|seat| position_at(&positions, seat as usize)).transpose()?,
-            "grid": actor.map(|actor| strategy_matrix(
-                &strategies,
-                &ranges,
-                history,
-                actor,
-                &state.legal_actions,
-                metadata.bb_chips,
-            )),
-        }),
-        InspectView::Range => serde_json::json!({
-            "node": node,
-            "ranges": ranges,
-        }),
-        InspectView::Ev => {
-            let prepared =
-                crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?;
-            let mut rendered = serde_json::json!({
-                "unit": crate::prepare::utility_unit(&prepared),
-                "node": node,
-                "actor": actor.map(|seat| position_at(&positions, seat as usize)).transpose()?,
-                "grid": actor.map(|actor| strategy_matrix(
-                    &strategies, &ranges, history, actor, &state.legal_actions, metadata.bb_chips,
-                )),
-            });
-            if history == [0; 16] {
-                rendered["stored_evaluation"] = trunk
-                    .evaluation
-                    .as_ref()
-                    .map(|e| evaluation_json(e, &positions))
-                    .transpose()?
-                    .unwrap_or(serde_json::Value::Null);
-            }
-            rendered
-        }
-    };
-    Ok(serde_json::from_value(rendered)?)
-}
-
-/// Raw typed artifact data for export; callers choose their own output encoding.
-pub struct ExportData {
-    pub metadata: crate::mwsol::MultiwaySolutionMetadata,
-    pub strategies: Vec<crate::mwsol::MultiwayStrategyBlock>,
-}
-
-/// Read export data, validating embedded input before returning it.
-pub fn export(path: &Path) -> Result<ExportData> {
-    let (metadata, strategies) = read_solution(path)?;
-    Ok(ExportData {
-        metadata,
-        strategies,
+    let mut reach = ReachCursor::new(&prepared);
+    let ranges = inspect_ranges(reach.at(&metadata, &strategies, history)?, positions);
+    if view == InspectView::Range {
+        return Ok(InspectData::Range { node, ranges });
+    }
+    let grid =
+        actor.map(|a| strategy_matrix(&strategies, &ranges, history, a, &node.legal_actions));
+    let actor = actor.map(|a| positions[a as usize].clone());
+    Ok(match view {
+        InspectView::Node => InspectData::Node {
+            summary,
+            node,
+            strategy: grid,
+            ranges,
+        },
+        InspectView::Strategy => InspectData::Strategy { node, actor, grid },
+        InspectView::Ev if history == [0; 16] => InspectData::RootEv {
+            unit,
+            node,
+            actor,
+            grid,
+            stored_evaluation: trunk
+                .evaluation
+                .as_ref()
+                .map(|e| evaluation_json(e, positions))
+                .transpose()?,
+        },
+        InspectView::Ev => InspectData::Ev {
+            unit,
+            node,
+            actor,
+            grid,
+        },
+        InspectView::Summary | InspectView::Range => unreachable!(),
     })
 }
 
-fn comparison_mapping(config_toml: &str) -> Result<(usize, &'static str)> {
-    let config = parse_solution_config(config_toml)?;
-    let game = &config.game;
-    let unit = match &config.utility {
-        crate::UtilityConfig::ChipEv => "bb",
-        crate::UtilityConfig::TournamentIcm { .. } => "prize",
+/// Visit public decisions in action order. Boundaries are included only when
+/// selected explicitly; they have no strategy of their own.
+fn select_nodes(
+    metadata: &MultiwaySolutionMetadata,
+    selectors: &[String],
+    rounding: nlh::Rounding,
+) -> Result<Vec<[u8; 16]>> {
+    let mut selected = Vec::new();
+    for selector in selectors {
+        if selector != "all" {
+            selected.push(parse_selector(metadata, selector, || Ok(rounding))?);
+            continue;
+        }
+        let mut pending = vec![[0; 16]];
+        while let Some(key) = pending.pop() {
+            let Some(state) = metadata.state(key) else {
+                continue;
+            };
+            let Some(actor) = state.actor else { continue };
+            selected.push(key);
+            pending.extend(
+                (0..state.legal_actions.len())
+                    .rev()
+                    .filter_map(|i| metadata.child(key, actor, i as u32).map(|edge| edge.key)),
+            );
+        }
+    }
+    Ok(selected)
+}
+
+pub struct ExportData {
+    pub reader: MwSolReader,
+    pub selected: Vec<[u8; 16]>,
+    pub strategies: Vec<MultiwayStrategyBlock>,
+    pub prepared: crate::prepare::Prepared,
+}
+
+/// Summary and tree need only the validated directory. A single selected node
+/// needs only its own strategy and the decisions on its path.
+pub fn export(path: &Path, selectors: &[String], with_strategy: bool) -> Result<ExportData> {
+    let mut reader = MwSolReader::open(path)?;
+    let prepared = prepare_solution(reader.metadata())?;
+    let selected = select_nodes(
+        reader.metadata(),
+        selectors,
+        prepared.lowered.game.setup.chip_rounding,
+    )?;
+    let strategies = if !with_strategy || selected.is_empty() {
+        Vec::new()
+    } else if let [key] = selected.as_slice() {
+        reader.read_path(*key)?
+    } else {
+        all_rows(&mut reader)?
     };
-    Ok((game.seats.len(), unit))
+    Ok(ExportData {
+        reader,
+        selected,
+        strategies,
+        prepared,
+    })
 }
 
 #[derive(Serialize)]
@@ -870,8 +880,8 @@ pub struct Comparison {
     pub shared_infosets: usize,
     pub only_left: usize,
     pub only_right: usize,
-    pub mean_strategy_l1: f64,
-    pub max_strategy_l1: f64,
+    pub mean_strategy_l1: Option<f64>,
+    pub max_strategy_l1: Option<f64>,
     pub iteration_delta: i128,
     pub left_stop_status: String,
     pub right_stop_status: String,
@@ -921,11 +931,7 @@ fn compare_class_infosets(
         shared,
         left.len() - shared,
         right.len() - shared,
-        if shared == 0 {
-            0.0
-        } else {
-            sum / shared as f64
-        },
+        sum,
         maximum,
     ))
 }
@@ -933,43 +939,45 @@ fn compare_class_infosets(
 // The config fingerprint does not include resolved menus. Rebuild only the
 // preflop tree before comparison so artifacts from earlier sizing semantics
 // cannot be treated as strategies for the current game.
-fn validate_comparison_tree(metadata: &crate::mwsol::MultiwaySolutionMetadata) -> Result<()> {
-    use crate::trunk::l0::{FlopValues, Tree, game_from_config};
-    let game = game_from_config(&metadata.config_toml, Path::new("embedded.toml"))?;
+fn validate_comparison_tree(metadata: &MultiwaySolutionMetadata) -> Result<(usize, &'static str)> {
+    use crate::trunk::l0::{FlopValues, Tree};
+    let prepared = prepare_solution(metadata)?;
+    let config = &prepared.lowered;
+    let game = crate::HoldemGame::new(&config.game, &config.utility, &config.rake)?;
     let tree = Tree::build_with(&game, FlopValues::CHECKDOWN)?;
-    let stored: std::collections::HashMap<_, _> = metadata
+    let stored = metadata
         .public_states
         .iter()
         .filter(|n| n.street == 0 && n.actor.is_some())
-        .map(|n| (n.history, n))
-        .collect();
-    let decisions: Vec<_> = tree.nodes.iter().filter(|n| n.actor.is_some()).collect();
+        .count();
+    let decisions = tree.nodes.iter().filter(|n| n.actor.is_some());
     anyhow::ensure!(
-        stored.len() == decisions.len()
-            && decisions.iter().all(|n| {
-                stored.get(&n.history.0).is_some_and(|old| {
-                    old.actor == n.actor.map(|a| a as u8)
+        stored == decisions.clone().count()
+            && decisions.into_iter().all(|n| {
+                metadata.state(n.history.0).is_some_and(|old| {
+                    old.street == 0
+                        && old.actor == n.actor.map(|a| a as u8)
                         && old
                             .legal_actions
                             .iter()
                             .map(|a| a.label())
-                            .collect::<Vec<_>>()
-                            == n.labels
+                            .eq(n.labels.iter().map(String::as_str))
                 })
             }),
-        "fingerprint mismatch: the solution's preflop tree is not the tree this version builds from its config; re-solve the config"
+        crate::mwsol::MwSolError::TreeMismatch
     );
-    Ok(())
+    Ok((
+        config.game.setup.starting_stacks.len(),
+        crate::prepare::utility_unit(&prepared),
+    ))
 }
 
 /// Compare two artifact profiles by their preflop class infosets.
 pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<Comparison> {
     let (left_meta, left_blocks) = read_solution(left_path)?;
     let (right_meta, right_blocks) = read_solution(right_path)?;
-    validate_comparison_tree(&left_meta)?;
-    validate_comparison_tree(&right_meta)?;
-    let left_mapping = comparison_mapping(&left_meta.config_toml)?;
-    let right_mapping = comparison_mapping(&right_meta.config_toml)?;
+    let left_mapping = validate_comparison_tree(&left_meta)?;
+    let right_mapping = validate_comparison_tree(&right_meta)?;
     if !cross_game && left_meta.game_fingerprint != right_meta.game_fingerprint {
         return Err(input(
             "solutions have different game fingerprints; pass --cross-game to compare explicitly",
@@ -985,15 +993,15 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
             "cannot compare preflop solutions with different value providers",
         ));
     }
-    let (shared, only_left, only_right, mean, maximum) =
+    let (shared, only_left, only_right, sum, maximum) =
         compare_class_infosets(&left_blocks, &right_blocks)?;
     Ok(Comparison {
         basis: "class-infoset",
         shared_infosets: shared,
         only_left,
         only_right,
-        mean_strategy_l1: mean,
-        max_strategy_l1: maximum,
+        mean_strategy_l1: (shared > 0).then(|| sum / shared as f64),
+        max_strategy_l1: (shared > 0).then_some(maximum),
         iteration_delta: i128::from(right_meta.trunk.iterations)
             - i128::from(left_meta.trunk.iterations),
         left_stop_status: left_meta.stop_status,
@@ -1080,7 +1088,7 @@ pub(crate) mod tests {
                 .map(|_| ()),
                 compare(&old, &current, false).map(|_| ()),
                 compare(&current, &old, false).map(|_| ()),
-                export(&old).map(|_| ()),
+                export(&old, &[], false).map(|_| ()),
             ];
             for result in outcomes {
                 let error = result.unwrap_err();

@@ -15,8 +15,8 @@ pub(super) fn run(file: &Path, config: Option<&Path>, color: Color, selector: &s
                 || cause.is::<std::io::Error>()
                 || cause.is::<spot::SpotError>()
                 || cause.is::<InputError>()
-        }) || format!("{error:#}").contains("removed config family")
-        {
+                || cause.is::<spot::ArtifactConfigError>()
+        }) {
             error
         } else {
             InputError(error).into()
@@ -172,7 +172,7 @@ fn command(solution: &Solution, current: &mut usize, line: &str, color: bool) ->
             let density: Vec<_> = range
                 .iter()
                 .enumerate()
-                .map(|(c, w)| w.map(|w| w / class_combos(c)))
+                .map(|(c, w)| w.map(|w| w / class_combos(c) as f64))
                 .collect();
             let max = density.iter().flatten().copied().fold(0.0, f64::max);
             render(|c| {

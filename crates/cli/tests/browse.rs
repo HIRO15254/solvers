@@ -1,5 +1,4 @@
 //! P2 browse CLI contracts, piped REPL and product-owned range queries.
-#![cfg(feature = "p2")]
 
 mod common;
 
@@ -298,6 +297,48 @@ fn assert_mwsol_browses_without_cache(file: &Path, config: &Path, ev_output: &st
     let child = missing.select("0").unwrap();
     assert_eq!(missing.range(child, 0).unwrap()[0], None);
     assert_eq!(missing.range(child, 0).unwrap()[1], Some(0.0));
+    let decision = missing
+        .nodes
+        .iter()
+        .enumerate()
+        .find(|(index, node)| {
+            *index != missing.root && node.actor == Some(0) && node.probabilities[0].is_some()
+        })
+        .expect("BTN acts again after a raise")
+        .0;
+    let selector = missing.selector(decision);
+    let export = |view: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_solvers"))
+            .arg("export")
+            .arg(&missing_file)
+            .args([view, "--node", &selector])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Vec<serde_json::Value>>(&output.stdout).unwrap()
+    };
+    let rows = export("strategy");
+    let aa = rows.iter().find(|row| row["class"] == "AA").unwrap();
+    assert_eq!(aa["actor"], "BTN");
+    assert_eq!(aa.get("weight"), Some(&serde_json::Value::Null));
+    assert!(
+        aa["probabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p.as_f64().unwrap() > 0.0)
+    );
+    let actions = export("actions");
+    assert_eq!(actions.len(), missing.nodes[decision].actions.len());
+    assert!(
+        actions
+            .iter()
+            .all(|row| row.get("frequency") == Some(&serde_json::Value::Null))
+    );
     assert!(
         success(browse(&missing_file, "root", "combos AA\nquit\n"))
             .contains("not available (unvisited)")

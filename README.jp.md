@@ -2,7 +2,8 @@
 
 [English](README.md) | 日本語
 
-No-Limit Hold'emのheads-up postflop（flop・turn・river）を解くsolverです。ブラウザーのGUIで使えます。
+No-Limit Hold'emのheads-up postflop（flop・turn・river）と、2〜9人の
+Preflop（cash・トーナメントICM）を解くソルバーです。Heads-up postflopはブラウザーのGUIで使えます。
 
 ## クイックスタート
 
@@ -62,7 +63,10 @@ GUIを使っている間は、起動したときに開いた黒いウィンド�
 ## 詳しく知りたいとき
 
 - [利用ガイド](docs/user-guide.jp.md): 動作要件、ダウンロードの確認（SHA256SUMS）、CLIの使い方、結果の読み方。
-- v0.2.1の配布版はHU Postflop（P1）専用です。2〜9人のPreflop solver（P2）を使うには、既定のfeatureでソースからbuildし、[利用ガイドのPreflopの例](docs/user-guide.jp.md#保存した解を見る)を参照してください。
+- v0.2.1の配布版にはheads-up postflopのみが入っています。このソースでは
+  `cargo build --release -p cli -p daemon`で両方をビルドできます。
+  [利用ガイドのPreflopの例](docs/user-guide.jp.md#保存した解を見る)では、コマンドラインから
+  入力を検査して解き、保存した戦略を閲覧します。
 - 開発者向けの情報は[docs/README.md](docs/README.md)と[開発ガイド](docs/development.md)にあります。
 
 ## ライセンス

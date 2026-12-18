@@ -1,17 +1,8 @@
 //! The standard 169 classes and the hero-conditioned card-removal model.
 
-use nlh::{Card, NUM_CLASSES, NUM_COMBOS, Range, class_index, combo_cards};
+use nlh::class_of_combo as class;
+use nlh::{Card, NUM_CLASSES, NUM_COMBOS, Range, combo_cards};
 use std::sync::OnceLock;
-
-/// Class of an unordered physical combo, using the standard range matrix.
-pub fn class(combo: usize) -> usize {
-    let (a, b) = combo_cards(combo);
-    class_index(
-        a.rank().max(b.rank()),
-        a.rank().min(b.rank()),
-        a.suit() == b.suit(),
-    )
-}
 
 pub(crate) fn mask(cards: [Card; 2]) -> u64 {
     (1 << cards[0].index()) | (1 << cards[1].index())
@@ -136,21 +127,7 @@ impl Classes {
     }
 
     pub fn name(&self, c: usize) -> String {
-        let [a, b] = self.cards(self.representative(c));
-        let hi = a.rank().max(b.rank());
-        let lo = a.rank().min(b.rank());
-        format!(
-            "{}{}{}",
-            char::from(b"23456789TJQKA"[hi as usize]),
-            char::from(b"23456789TJQKA"[lo as usize]),
-            if hi == lo {
-                ""
-            } else if a.suit() == b.suit() {
-                "s"
-            } else {
-                "o"
-            }
-        )
+        nlh::class_label(c)
     }
 
     /// Average within each class, recording every suit-asymmetric class.

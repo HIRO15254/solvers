@@ -73,7 +73,6 @@ fn inspect_resolves_scaled_action_labels() {
     for (flag, value) in [("--iterations", "5"), ("--target-nash-conv", "0.1")] {
         rejected(&["inspect", "--sol", path(&sol), flag, value], flag);
     }
-    #[cfg(feature = "p2")]
     {
         rejected(
             &[
@@ -126,6 +125,44 @@ fn solve_for_comparison(dir: &Path, name: &str, config: &str) -> PathBuf {
 }
 
 #[test]
+fn comparison_checks_chip_scale_unless_cross_game() {
+    let temp = tempfile::tempdir().unwrap();
+    let raw = RIVER
+        .replace(
+            "players = 6\nstack = 12.75",
+            "players = 2\nbb_chips = 3\nsb = '1c'\nstack = '75c'",
+        )
+        .replace("BTN r2.5", "BTN r15c")
+        .replace(
+            "river { replace bet [3.3bb] replace raise [a] }",
+            "river { checkdown }",
+        );
+    let left = solve_for_comparison(temp.path(), "scale3", &raw);
+    let right = solve_for_comparison(
+        temp.path(),
+        "scale6",
+        &raw.replace("bb_chips = 3", "bb_chips = 6"),
+    );
+
+    let result = cli(&["compare", path(left.parent().unwrap()), path(&right)], "");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("bb_chips"), "{stderr}");
+
+    let report: serde_json::Value = serde_json::from_str(&ok(
+        &[
+            "compare",
+            path(&left),
+            path(right.parent().unwrap()),
+            "--cross-game",
+        ],
+        "",
+    ))
+    .unwrap();
+    assert_eq!(report["max_strategy_l1"], 0.0);
+}
+
+#[test]
 fn comparison_checks_economics_unless_cross_game() {
     let temp = tempfile::tempdir().unwrap();
     let solve = |name: &str, economics: &str| {
@@ -160,7 +197,7 @@ fn comparison_checks_economics_unless_cross_game() {
     ] {
         let result = cli(&["compare", path(left), path(right)], "");
         let stderr = String::from_utf8_lossy(&result.stderr);
-        assert_eq!(result.status.code(), Some(1), "{stderr}");
+        assert_eq!(result.status.code(), Some(2), "{stderr}");
         assert!(
             stderr.contains(&format!("different {key}; pass --cross-game")),
             "{stderr}"
@@ -176,7 +213,7 @@ fn comparison_checks_economics_unless_cross_game() {
         "",
     );
     let stderr = String::from_utf8_lossy(&result.stderr);
-    assert_eq!(result.status.code(), Some(1), "{stderr}");
+    assert_eq!(result.status.code(), Some(2), "{stderr}");
     assert!(stderr.contains("different utility units"), "{stderr}");
 }
 
@@ -444,12 +481,16 @@ fn exports_inspection_report_and_comparison_use_bb() {
     let mut artifact = hu_postflop::sol::read_sol(&sol).unwrap();
     artifact.config_toml = "schema = 'solvers.postflop/v1'\n".into();
     hu_postflop::sol::write_sol(&old_sol, &artifact).unwrap();
+    let old_run = temp.path().join("old");
+    std::fs::create_dir(&old_run).unwrap();
+    std::fs::copy(&old_sol, old_run.join(runfiles::RUN_HU_SOLUTION_FILE)).unwrap();
     for args in [
+        vec!["export", path(&old_run), "summary"],
+        vec!["inspect", path(&old_run)],
         vec!["compare", path(&sol), path(&old_sol), "--cross-game"],
         vec!["export", path(&old_sol), "summary"],
         vec!["inspect", path(&old_sol)],
         vec!["inspect", "--sol", path(&old_sol)],
-        #[cfg(feature = "p2")]
         vec!["evaluate", path(&old_sol)],
     ] {
         let refused = cli(&args, "");

@@ -6,14 +6,13 @@
 //! (experiments/p2-method-2026-10/gtow-fixed/flop_subset.py).
 use anyhow::{Context, Result};
 use mw_preflop::{
-    Street,
     card_abstraction::{Ehs2Abstraction, Ehs2Params},
     trunk::{
-        classes::{Classes, class},
+        classes::Classes,
         l1::{BucketSource, FlopClass, canonical_flop},
     },
 };
-use nlh::{Card, NUM_COMBOS, combo_cards};
+use nlh::{Card, NUM_COMBOS, Street, class_of_combo as class, combo_cards};
 use std::{collections::BTreeMap, io::Write, path::PathBuf};
 
 fn main() -> Result<()> {

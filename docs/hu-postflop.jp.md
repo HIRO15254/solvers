@@ -95,7 +95,7 @@ P0はOOP、P1はIPである。ハンド別EVも元のspot開始基準であり�
 到達nodeのpotや投入額を足し戻さない。exploitabilityはbaselineの定数移動で変わらない。
 
 `compare`は木の接続・手番・chance branch、保存node集合・seat別comboリスト・utility単位の一致を常に要求する。
-通常はboard・pot・effective stack、node別action label（size込み）、実効`[economics]`も一致を要求する。
+通常はboard・`bb_chips`・pot・effective stack、node別action label（size込み）、実効`[economics]`も一致を要求する。
 rangeの重みの違いは許す。賞金・rake・卓外のstackなどが異なる解を比較するには`--cross-game`を指定する。
 `--cross-game`でも木・combo・単位の一致は外せない。
 両側で自分と互換な相手の到達weightが正のhandだけを比較し、除外したhand-node数を`excluded_strategy_hands`と`excluded_ev_hands`に出す。比較可能なhandがないnodeは平均から外し、全nodeで無い指標はnullである。
@@ -388,7 +388,7 @@ progressが無い・読めない場合は履歴無しとしてcheckpoint iterati
 固定したactionのlabel `action`、線のnodeのhistory `node`、そのnodeのpot `pot_bb`（BB）、
 仮定のもとで線に到達するdealの割合`reach`、線のexploitability `exploitability`（runの利得単位）、
 その閾値`target`（targetが無ければnull）である。`line`を使わないrunには`conditional`も`lines`も出さない。
-`profile.frozen_nodes`は固定したnode IDの配列、`general_sum`は一般和評価を示すbool、
+`profile.frozen_nodes`は固定したnode IDの配列、`general_sum`はrake・卓外の選手を含むICM・加点などによる一般和評価を示すbool、
 `frequencies`は目標nodeごとの配列である。各要素の`entry`は入力目標のindex、
 `node`はnode ID、`target`は目標、`achieved`は平均戦略の達成頻度、
 `error`は絶対差、`lambda`は最終加点である。到達weightが0なら`achieved`と`error`はnull。
@@ -397,6 +397,7 @@ checkpoint eventは実際にatomic置換したときだけ記録する。終了�
 checkpointの置換失敗は約10秒間backoffして再試行する。定期保存が失敗した場合は警告し、前のfileを保持して次の間隔で再試行する。最終保存が失敗した場合も`.sol`を出力するが、診断を表示してrunは失敗となる。checkpoint metadataは16 MiB以下でなければならず、実効configとfrequency stateを含むサイズを反復開始前に検査する。
 そのcheckpointのelapsed_secsは直前の保存境界の累積時間を保持し、run.jsonのwallSecsとの差には保存所要時間等が含まれる。
 停止summaryは最終評価境界のEV・Exploitabilityを再利用する。評価前に停止した場合はそのprofileを一度評価する。
+部分木で反復した場合は終了時に全木を評価する。加点が残る場合は報告用のEVだけを加点なしで計算し直す。
 solve/resumeの区間終了時は、最後のcheckpointを新たに書き、`S + W + C + E + M`（第7節）がmemory上限以下ならregretを保持してcheckpointと`.sol`を並行生成する。その他は最後のcheckpoint（`final_checkpoint = true`の場合）→ regret配列とそのscale配列の解放（容量0）→ `.sol`生成の順で処理する。cancel・max_time・max_iterations・target到達の全停止理由に適用し、checkpointを省く直列経路でも解放する。反復途中のcheckpointでは解放しない。再開は保存済みcheckpointを新しいsolverへ復元する。engineの`release_regrets`後は平均戦略・評価・EV passを利用できるが、反復・current strategy・checkpoint書出し・state復元はpanicする。current strategyを提供するlive queryは解放しない。
 
 checkpointは第7節のversion 5、6または8で保存し、backend種別と配列長をmetadataへ記録する。
@@ -511,7 +512,7 @@ process領域・G/16・Xはflop・turn・riverの木で測ったRSSから較正�
 NoRiversもfull出力の保守的な見積りを使う。Mは測定から較正した見積りであり、RSSの上限保証ではない。
 
 P1のresume互換性hashは正規化configから`[run]`・`[meta]`・`solver.cfr_precision`を除いたTOMLのblake3である。
-hash計算時のprofileはv0.2.0と同じkey順に直列化する。実効configのprofile出力順が変わっても、v0.2.0のrunとcheckpointの互換性hashは変わらない。profileが無い場合のhash入力も変わらない。
+互換性hashは実効configのprofileの順序をそのまま使う。旧版のkey順で計算したhashと一致しないcheckpointは再開できない。現行configから解き直す。
 運用thread・memory・時間・checkpoint間隔と名前・説明は変えられるが、`solver.cfr_precision`以外のsolver/outputを変えるとhashは変わる。
 CFR精度はgame定義にもstate形式にも影響しないため互換性hashから除外し、keyの無い旧runは新既定f32で再開する。
 実効config全文のmanifest/solution hashとは別である。

@@ -1,5 +1,4 @@
 //! M8 CLI contract, including a real tiny P2 solve and a derived P1 solve.
-#![cfg(feature = "p2")]
 
 mod common;
 
@@ -69,7 +68,7 @@ fn saved_preflop_profile_derives_reproducible_solvable_p1_and_rejects_invalid_in
     let status: serde_json::Value =
         serde_json::from_slice(&ok(&["status", text(&run), "--format", "json"]).stdout).unwrap();
     assert_eq!(status["state"], "completed");
-    assert_eq!(status["sweeps"], last["iteration"]);
+    assert_eq!(status["progress"], last["iteration"]);
     let nondecimal = dir.path().join("nondecimal.toml");
     let nondecimal_run = dir.path().join("nondecimal-run");
     std::fs::write(&nondecimal, nondecimal_config()).unwrap();

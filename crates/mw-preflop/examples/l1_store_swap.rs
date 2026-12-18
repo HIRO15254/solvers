@@ -11,13 +11,13 @@
 //! says nothing about whether B's row fits the ranges A's Preflop strategy produces.
 use anyhow::{Context, Result, bail, ensure};
 use mw_preflop::{
-    Street,
     card_abstraction::{Ehs2Abstraction, Ehs2Params},
     trunk::{
         l0::{self, Tree},
         l1,
     },
 };
+use nlh::Street;
 use std::path::PathBuf;
 
 fn main() -> Result<()> {

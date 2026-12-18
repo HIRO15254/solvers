@@ -28,7 +28,7 @@ fn watch_git_path(name: &str) {
 
 fn main() {
     // Disable Cargo's default whole-package scan even in source archives.
-    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=../build-version.rs");
     watch_git_path("HEAD");
     if let Some(reference) = git(&["symbolic-ref", "--quiet", "HEAD"]) {
         watch_git_path(&reference);

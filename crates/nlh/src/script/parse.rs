@@ -1038,18 +1038,19 @@ fn parse_size<V: Vars>(
 
 #[cfg(test)]
 mod tests {
-    use super::super::cond::{PostflopVar, PreviousAggressor, RuleContext, TEST_DIALECT};
+    use super::super::cond::TEST_DIALECT;
+    use super::super::{RuleContext, TreeVar};
     use super::*;
     use crate::BoardFacts;
 
-    fn compile(source: &str) -> Result<Script<PostflopVar>, ScriptError> {
+    fn compile(source: &str) -> Result<Script<TreeVar>, ScriptError> {
         Script::compile(source, &BTreeMap::new(), &TEST_DIALECT)
     }
 
     fn compile_with(
         source: &str,
         overrides: &[(&str, &str)],
-    ) -> Result<Script<PostflopVar>, ScriptError> {
+    ) -> Result<Script<TreeVar>, ScriptError> {
         let overrides = overrides
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -1186,17 +1187,12 @@ mod tests {
 
     fn base_ctx() -> RuleContext {
         RuleContext {
-            aggressions: 0,
-            in_position: true,
-            spr: 5.0,
-            pot: 100.0,
-            to_call: 0.0,
-            previous_aggressor: PreviousAggressor::None,
             board: BoardFacts::new(&[
                 "2h".parse().unwrap(),
                 "7d".parse().unwrap(),
                 "Kc".parse().unwrap(),
             ]),
+            ..RuleContext::fixture()
         }
     }
 

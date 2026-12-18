@@ -4,8 +4,8 @@ interface Section {
   id: string;
   title: string;
   /** A screenshot under `public/guide/`, taken from this GUI. */
-  image: string;
-  alt: string;
+  image?: string;
+  alt?: string;
   steps: string[];
 }
 
@@ -16,16 +16,17 @@ const SECTIONS: Section[] = [
     image: "setup-table.png",
     alt: "The Setup page on the Table step, with the spot name above the table view",
     steps: [
-      "Setup builds one spot in steps: Table, Start, Range, Tree and Solver. The tabs switch steps; Next goes on in order.",
+      "Choose a product and load an example, or open a TOML file. Loading a template replaces the entire spot, so save your edits first.",
+      "Heads-up Postflop has six steps: Table, Start, Range, Tree, Profile and Solver. Preflop has four: Table, Range, Tree and Solver. Switch tabs or press Next.",
       "On the Table step, set the players, stacks, blinds, antes and the economics (cash or tournament).",
       "Table stack, blind, ante and rake-cap amounts default to BB. In those fields, enter an Nc suffix for exact chips; BB amounts are rounded to chips using the table's chip rounding setting.",
       "The name above the table names the spot, the run and the saved TOML (in the run id and file name, spaces and other symbols become _). Leave it empty to use the automatic name shown as its placeholder; it follows the spot.",
-      "The table view shows the replayed spot: the street, the pot, the effective stack and SPR, the board, and OOP / IP tags on the two players left.",
+      "Postflop shows the replayed spot, board and two players left (OOP and IP). Preflop starts with forced bets, before anyone acts. There is no board or starting line.",
     ],
   },
   {
     id: "start",
-    title: "Start: building the line",
+    title: "Start: Postflop only",
     image: "setup-start.png",
     alt: "The Start step with a player's action popover open",
     steps: [
@@ -41,8 +42,8 @@ const SECTIONS: Section[] = [
     image: "setup-range.png",
     alt: "The Range step with the OOP range on the grid",
     steps: [
-      "Once the line starts a postflop street, edit the ranges of the two players left.",
-      "Switch OOP and IP with the tabs; Swap OOP and IP exchanges the two ranges.",
+      "Postflop: edit the two players left on the starting street. Swap OOP and IP exchanges their ranges.",
+      "Preflop: select any seat on the table or in Range. An omitted range means all hands (random). Edit starting ranges, not a prescribed opening strategy.",
       "Write the range text, or paint the grid at the chosen paint weight; both edit the same range.",
     ],
   },
@@ -52,14 +53,15 @@ const SECTIONS: Section[] = [
     image: "setup-tree.png",
     alt: "The Tree step with the bet size table",
     steps: [
-      "The size table sets bet and raise sizes per street for OOP and IP. The info button explains the size notation.",
+      "Preflop uses a script for betting and continuation rules. Start from an example and check its legal sizes and all-in rules before solving.",
+      "Postflop has a size table for bets and raises per street for OOP and IP. The info button explains the size notation.",
       "The Script tab edits the tree script the table writes; a script the table cannot hold is edited there. Ctrl+Space completes keywords, variables and sizes, hovering a word explains it, and the daemon's error is marked on its line.",
       "Below the table, No donk bets and Re-raises are all-in only reshape the tree, and each script param gets a field. For an all-in at every node, start the script with add bet [a] and add raise [a].",
     ],
   },
   {
     id: "viewer",
-    title: "Tree viewer",
+    title: "Tree viewer: Postflop only",
     image: "tree-viewer.png",
     alt: "The Tree card beside the steps, listing the flop's decisions",
     steps: [
@@ -69,13 +71,32 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: "profile",
+    title: "Profile: Postflop only",
+    steps: [
+      "Leave Profile empty for an unrestricted solve. To model an opponent, select the target node and hands, then set the strategy lock, incentive or frequency target.",
+      "Freeze upstream uses an existing solution as the base for decisions leading to a lock. Choose that run again when importing a config that needs it.",
+      "Review the matched nodes in Results. Incentives can change payoffs, so a general-sum result is not an exploitability guarantee.",
+    ],
+  },
+  {
+    id: "solver",
+    title: "Solver and saved data",
+    steps: [
+      "Choose a stopping target or iteration limit, threads, and a memory limit. A small example is a useful first run.",
+      "Postflop: choose the algorithm, storage and streets to save. River decisions can be recomputed if omitted.",
+      "Preflop: choose how to account for folded cards and approximate continuation values. Enable action EV before solving if you want class and action values in Results.",
+      "Preflop is approximate. If there are two passes, the first builds an estimate for the second. Only the final pass tests the stopping target.",
+    ],
+  },
+  {
     id: "validation",
     title: "Validation",
     image: "validation.png",
     alt: "The Validation card with the tree size and the memory estimate",
     steps: [
       "Each edit is validated by the daemon. A problem is marked on its step tab and shown under the field; Fix in opens that step.",
-      "When it passes, the card shows the tree's nodes, terminals, storage and memory estimate, and any warnings.",
+      "When it passes, check warnings and the memory estimate. Postflop reports terminals and storage. Preflop reports strategy and training slots; budget separately for three-way flop solves.",
       "Save effective config downloads the config with its defaults filled in.",
     ],
   },
@@ -87,7 +108,8 @@ const SECTIONS: Section[] = [
     steps: [
       "Edit TOML writes the whole document as TOML. Each readable edit updates the steps, and step edits rewrite it. The script inside it gets the same completion and hover, and errors are marked on their line.",
       "Open TOML and Save TOML read and write the document as a file. Load template starts from a template.",
-      "Solve creates a run named after the spot and opens it on Runs.",
+      "The browser keeps the last validated draft. If an older draft cannot be read, use Reset draft or load a new example.",
+      "Solve queues the validated spot and opens it on Runs.",
     ],
   },
   {
@@ -97,23 +119,33 @@ const SECTIONS: Section[] = [
     alt: "The Runs page with a finished run selected",
     steps: [
       "Runs lists every run with its state. Select one for its progress, convergence chart and artifacts.",
-      "Cancel a running run or resume a stopped one from its detail; Results opens a finished run.",
+      "The convergence chart shows NashConv divided by two for Postflop or by the number of seats for Preflop. The unit is shown next to the metric. In Preflop, compare the final pass to the target; held and auxiliary evaluations are diagnostics.",
+      "Cancel a queued or running run, or resume a stopped run with a checkpoint. Canceling a queued resume keeps its checkpoint.",
+      "A stopped run can have a solution even if it did not finish. If no solution was saved, check the events and artifacts before attempting a resume.",
     ],
   },
   {
     id: "results",
-    title: "Results",
+    title: "Results: Preflop",
+    steps: [
+      "Select a saved run. Follow actions to walk the tree, or use Back to return to an earlier decision. Percentages on the path are weighted action frequencies.",
+      "Select a class to see its strategy. Range shows reach weight by seat, including at a terminal. If saved, EV is the acting player's value from the start of the hand, before posting blinds.",
+      "A question mark means unknown or not stored. Dimmed strategy cells marked 0% have zero reach; their saved mix can be an untrained default. Export strategy downloads the saved classes as CSV.",
+    ],
+  },
+  {
+    id: "postflop-results",
+    title: "Results: Postflop",
     image: "results.png",
     alt: "The Results page with a strategy grid",
     steps: [
-      "Results walks a finished run's tree: press an action card to go down, and pick a card at a chance node.",
+      "Press an action to go down the tree and pick a card at a chance node. Lock & re-solve creates a new run with a changed profile.",
       "The 13×13 grid shows the strategy, EV or range per hand class; the Hands tab lists the combos. Export saves the node's strategy as CSV.",
       "A run saved with Saved streets = no-rivers keeps no River strategies. Opening a River node solves that River on the spot from the stored reach, which can take a few seconds; moving within the same River then needs no wait, and picking a River card again solves it anew. The notice above the grid marks those strategies and EVs as recomputed, not the original solve's.",
     ],
   },
 ];
 
-/** The operation guide: one screenshot per part of the GUI, with what to do there. */
 export function GuidePage() {
   return (
     <>
@@ -143,7 +175,7 @@ export function GuidePage() {
                   <li key={step}>{step}</li>
                 ))}
               </ol>
-              <img className="guide-shot" src={`guide/${section.image}`} alt={section.alt} />
+              {section.image && <img className="guide-shot" src={`guide/${section.image}`} alt={section.alt} />}
             </section>
           ))}
         </div>

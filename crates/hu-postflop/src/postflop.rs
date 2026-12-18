@@ -26,13 +26,14 @@ use hu_engine::{
     CompiledGame, NodeId, PublicTree, ReachMap, SparseTransition, TempNode, TerminalEvaluator,
     TreeSpec,
 };
+use nlh::betting::{Action, minimum_full_target};
 use nlh::iso::{
     Board, DealGroup, SuitPerm, all_suit_perms, deal_groups_with, orbit_perms, permute_combo,
     stabilizer,
 };
-use nlh::script::{ActionKind, PreviousAggressor, RuleContext};
+use nlh::script::{BettingMenuState, PreviousAggressor, RuleContext};
 use nlh::{
-    ALL_CARDS, BoardFacts, Card, CardSet, Chips, NUM_COMBOS, PerPlayer, Player, Range, SizeSpec,
+    ALL_CARDS, BoardFacts, Card, CardSet, Chips, MwChips, NUM_COMBOS, PerPlayer, Player, Range,
     Street, combo_cards, combo_index, rank_of,
 };
 
@@ -107,7 +108,7 @@ pub struct PostflopConfig {
     pub streets: PerStreet<StreetTree>,
     /// Smallest legal opening bet and smallest legal raise increment — the
     /// big blind's role in a game that has no blinds. `SizeSpec::MinRaise`
-    /// and the minimum-full-raise bump (see `sizing`) are both
+    /// and the minimum-full-raise bump are both
     /// anchored on this value.
     pub min_bet: Chips,
     /// Rounding used when resolving computed bet sizes to chips.
@@ -801,8 +802,7 @@ struct LineState {
     /// Both players' equal cumulative contribution at the moment this
     /// street began. A street always starts right after a call or a
     /// check-check, both of which leave `contrib[P0] == contrib[P1]`, so one
-    /// shared value suffices for both players' street-relative wagers (see
-    /// `sizing`).
+    /// shared value suffices for both players' street-relative wagers.
     street_start: Chips,
     /// Size of the last bet/raise increment on this street, including a short
     /// all-in; `ZERO` before any bet/raise. A short all-in cannot be raised
@@ -810,7 +810,7 @@ struct LineState {
     last_full_raise: Chips,
     /// The last player to bet or raise on the previous street, or `None` if
     /// it checked through. On the starting street, seeded from
-    /// `config.preflop_aggressor`. Read by `cbet` and `donk` via `rule_context`.
+    /// `config.preflop_aggressor`. Read by `cbet` and `donk`.
     previous_aggressor: Option<Player>,
     /// The last player to bet or raise on THIS street so far; `None` until
     /// someone does. Carried forward into the next street's
@@ -847,7 +847,10 @@ impl LineState {
         let mut board = self.board;
         board.push(card);
         Self {
-            street: next_street(self.street),
+            street: self
+                .street
+                .next()
+                .expect("no chance node follows the river"),
             board_facts: BoardFacts::new(&board),
             board,
             to_act: Player::P0,
@@ -941,26 +944,6 @@ impl TreeWalker for Counting<'_> {
     }
 }
 
-/// Betting streets left to play from `street`, inclusive — what Pio's bare
-/// `e` geometric size divides the remaining stack across.
-fn streets_remaining(street: Street) -> u8 {
-    match street {
-        Street::Flop => 3,
-        Street::Turn => 2,
-        Street::River => 1,
-        Street::Preflop => unreachable!("postflop trees start no earlier than the flop"),
-    }
-}
-
-fn next_street(street: Street) -> Street {
-    match street {
-        Street::Flop => Street::Turn,
-        Street::Turn => Street::River,
-        Street::River => unreachable!("no chance node follows the river"),
-        Street::Preflop => unreachable!("postflop trees start no earlier than the flop"),
-    }
-}
-
 /// Conditional weight denominator for the deal leaving `street`: cards
 /// unseen given *both* hole pairs are already fixed (52 - board - 2 - 2),
 /// not the simpler "cards unseen given the board" (49/48) a per-card
@@ -1027,114 +1010,50 @@ fn chance_groups(board: &[Card], iso_merging: bool, sym: &[SuitPerm]) -> Vec<Dea
     }
 }
 
-/// Street-relative inputs for resolving sizes at one decision node. Targets
-/// are the actor's total contribution *this street*; `nlh::SizeContext`
-/// resolves each literal in the order fixed by `docs/nlh-input-v1.jp.md`'s
-/// `[tree]` size-literal table, and `nlh::script::apply_rules` edits the menu.
-struct Sizing {
-    context: nlh::SizeContext,
-    actor_wager: Chips,
-    bet_to_match: Chips,
-    maximum: Chips,
-}
-
-/// The sizing inputs at `state`, or `None` when the actor cannot wager
-/// beyond a call.
-fn sizing(state: &LineState, config: &PostflopConfig) -> Option<Sizing> {
+/// Project the compact HU line into the shared menu and rule inputs. No
+/// seat table, heap allocation or replay is needed. Both players have the
+/// same initial effective stack, so the actor can always cover a call.
+fn decision_inputs(state: &LineState, config: &PostflopConfig) -> (BettingMenuState, RuleContext) {
     let actor = state.to_act;
-    let opponent = actor.opponent();
-    // Street-relative wagers: `contrib` is cumulative across the whole
-    // subgame, but every size literal (and the minimum-full-raise rule) is
-    // defined in terms of this street's own wagers.
-    let actor_wager = state.contrib[actor] - state.street_start;
-    let bet_to_match = state.contrib[opponent] - state.street_start;
+    let wager = state.contrib[actor] - state.street_start;
+    let previous = state.contrib[actor.opponent()] - state.street_start;
     let maximum = config.effective_stack - state.street_start;
-    let behind = maximum - actor_wager;
-    if behind <= state.outstanding {
-        return None;
-    }
-
-    let to_call = state.outstanding.min(behind);
-    let pot_now = config.pot + state.contrib[Player::P0] + state.contrib[Player::P1];
-    let pot_after_call = pot_now + to_call;
-    let called_to = actor_wager + to_call;
-
-    // `mw_preflop::betting::BettingState::minimum_full_target`, with
-    // `min_bet` playing the big blind's role: the first bet of a street must
-    // reach `min_bet`, and every later raise must reach the previous full
-    // raise's own increment on top of the bet it faces.
-    let minimum = if state.last_full_raise > Chips::ZERO {
-        bet_to_match + state.last_full_raise
-    } else {
-        bet_to_match + config.min_bet
-    };
-
-    Some(Sizing {
-        context: nlh::SizeContext {
+    let pot = config.pot + state.contrib[Player::P0] + state.contrib[Player::P1];
+    let chips = |amount: Chips| MwChips(u64::from(amount.0));
+    let menu = BettingMenuState {
+        actor_wager: chips(wager),
+        can_raise: maximum > previous,
+        sizing: nlh::SizeContext {
             big_blind: config.scale.chips_per_bb(),
-            called_to: u64::from(called_to.0),
-            pot_after_call: u64::from(pot_after_call.0),
-            previous_bet: u64::from(bet_to_match.0),
-            minimum: u64::from(minimum.0),
-            maximum: u64::from(maximum.0),
-            effective_stack: u64::from(maximum.0),
-            streets_remaining: streets_remaining(state.street),
+            called_to: chips(previous).raw(),
+            pot_after_call: chips(pot + state.outstanding).raw(),
+            previous_bet: chips(previous).raw(),
+            minimum: minimum_full_target(
+                chips(config.min_bet),
+                chips(previous),
+                (state.last_full_raise >= config.min_bet).then_some(chips(state.last_full_raise)),
+            )
+            .raw(),
+            maximum: chips(maximum).raw(),
+            effective_stack: chips(maximum).raw(),
+            streets_remaining: state.street.streets_remaining(),
             rounding: config.chip_rounding,
         },
-        actor_wager,
-        bet_to_match,
-        maximum,
-    })
-}
-
-/// One legal action at a decision node. `Wager` carries the *additional*
-/// chips the actor puts in over their current contribution — the same
-/// quantity obtained by subtracting the actor's street wager from the target.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NodeAction {
-    Fold,
-    Check,
-    Call,
-    Wager(Chips),
-}
-
-/// The non-aggressive action(s) every node starts from before any wager is
-/// considered: `check` with no outstanding bet, `fold`+`call` facing one.
-fn base_actions(state: &LineState) -> Vec<NodeAction> {
-    if state.outstanding == Chips::ZERO {
-        vec![NodeAction::Check]
-    } else {
-        vec![NodeAction::Fold, NodeAction::Call]
-    }
-}
-
-/// This node's common postflop values, filled in from `state`/`config`.
-/// `spr` is provisional: it uses the actor's stack and is zero for a zero
-/// pot. `pot` and `to_call` are in chips. `node_actions` replaces `spr` with
-/// effective-stack SPR (infinity for a zero pot) and converts those amounts
-/// to big blinds before evaluating conditions. `in_position` and
-/// `previous_aggressor` are relative to the actor at this node.
-fn rule_context(state: &LineState, config: &PostflopConfig) -> RuleContext {
-    let actor = state.to_act;
-    let pot_now = config.pot + state.contrib[Player::P0] + state.contrib[Player::P1];
-    let behind = config.effective_stack - state.contrib[actor];
-    RuleContext {
+    };
+    let context = RuleContext {
+        player: config.streets[state.street].nlh_rules.players[actor],
+        players: 2,
+        flop_players: 2,
         aggressions: state.raises_used,
         in_position: actor == Player::P1,
-        spr: if pot_now == Chips::ZERO {
-            0.0
-        } else {
-            behind.as_f64() / pot_now.as_f64()
-        },
-        pot: pot_now.as_f64(),
-        to_call: state.outstanding.min(behind).as_f64(),
-        previous_aggressor: match state.previous_aggressor {
-            None => PreviousAggressor::None,
-            Some(p) if p == actor => PreviousAggressor::Actor,
-            Some(_) => PreviousAggressor::Opponent,
-        },
+        scale: config.scale,
+        pot: chips(pot),
+        to_call: chips(state.outstanding),
+        effective_remaining: chips(maximum - previous),
+        previous_aggressor: PreviousAggressor::relative_to(state.previous_aggressor, actor),
         board: state.board_facts,
-    }
+    };
+    (menu, context)
 }
 
 /// Whether each tree-script rule's *condition* ever evaluated true at some
@@ -1178,27 +1097,9 @@ fn rule_hits_for(config: &PostflopConfig) -> RuleHits {
 /// [`RuleHits`]) -- threaded in as an accumulator rather than returned, so
 /// this function's return type (and therefore both call sites) stays
 /// exactly as it was before the dead-rule diagnostic existed.
-fn node_actions(
-    state: &LineState,
-    config: &PostflopConfig,
-    hits: &mut RuleHits,
-) -> Vec<NodeAction> {
-    let street = &config.streets[state.street];
-    let rules = &street.nlh_rules;
-    let mut common = rule_context(state, config);
-    let remaining = (config.effective_stack - state.contrib[Player::P0])
-        .min(config.effective_stack - state.contrib[Player::P1]);
-    common.spr = if common.pot == 0.0 {
-        f64::INFINITY
-    } else {
-        remaining.as_f64() / common.pot
-    };
-    common.pot /= config.scale.chips_per_bb() as f64;
-    common.to_call /= config.scale.chips_per_bb() as f64;
-    let ctx = crate::input::NlhContext {
-        common,
-        player: &rules.players[state.to_act],
-    };
+fn node_actions(state: &LineState, config: &PostflopConfig, hits: &mut RuleHits) -> Vec<Action> {
+    let rules = &config.streets[state.street].nlh_rules;
+    let (menu, ctx) = decision_inputs(state, config);
     let matched = rules.rules.iter().enumerate().filter_map(|(index, rule)| {
         if !rule.condition.eval(&ctx) {
             return None;
@@ -1206,72 +1107,29 @@ fn node_actions(
         hits[state.street][index] = true;
         Some((rule.effect, rule.action, rule.sizes.as_slice()))
     });
-    nlh::script::apply_rules(&PostflopMenu::new(state, config), matched)
-        .expect("compiled tree rules are valid")
+    nlh::script::apply_rules(&menu, matched).expect("compiled tree rules are valid")
 }
 
-/// P1's side of the shared menu editing: `NodeAction::Wager` carries added
-/// chips, the shared code works on street targets.
-struct PostflopMenu<'a> {
-    state: &'a LineState,
-    /// `None` when the actor cannot wager beyond a call.
-    sizing: Option<Sizing>,
-}
-impl<'a> PostflopMenu<'a> {
-    fn new(state: &'a LineState, config: &PostflopConfig) -> Self {
-        Self {
-            state,
-            sizing: sizing(state, config),
-        }
+/// The builder uses chip labels; profile selectors use the table's display unit.
+fn action_label<T: std::fmt::Display>(
+    action: &Action,
+    amount: impl FnOnce(MwChips) -> T,
+) -> String {
+    match *action {
+        Action::Fold => "fold".into(),
+        Action::Check => "check".into(),
+        Action::Call { .. } => "call".into(),
+        Action::BetTo { to, .. } => format!("bet {}", amount(to)),
+        Action::RaiseTo { to, .. } => format!("raise to {}", amount(to)),
     }
 }
-impl nlh::script::Menu for PostflopMenu<'_> {
-    type Action = NodeAction;
-    fn base(&self) -> Vec<NodeAction> {
-        base_actions(self.state)
-    }
-    fn wager_kind(&self) -> ActionKind {
-        if self.state.outstanding == Chips::ZERO {
-            ActionKind::Bet
-        } else {
-            ActionKind::Raise
-        }
-    }
-    fn key(&self, action: &NodeAction) -> (ActionKind, u64) {
-        match *action {
-            NodeAction::Fold => (ActionKind::Fold, 0),
-            NodeAction::Check => (ActionKind::Check, 0),
-            NodeAction::Call => (ActionKind::Call, 0),
-            NodeAction::Wager(add) => (
-                self.wager_kind(),
-                u64::from(
-                    (self.state.contrib[self.state.to_act] - self.state.street_start + add).0,
-                ),
-            ),
-        }
-    }
-    fn wager(&self, target: u64) -> Option<NodeAction> {
-        let sizing = self.sizing.as_ref()?;
-        (target > u64::from(sizing.bet_to_match.0))
-            .then(|| NodeAction::Wager(Chips(target as u32) - sizing.actor_wager))
-    }
-    fn resolve(&self, size: SizeSpec) -> u64 {
-        self.sizing
-            .as_ref()
-            .map_or(0, |s| u64::from(s.context.resolve_u32(size)))
-    }
-    fn threshold(&self, size: SizeSpec) -> u64 {
-        self.sizing
-            .as_ref()
-            .map_or(0, |s| u64::from(s.context.threshold_u32(size)))
-    }
-    fn width(&self, size: SizeSpec) -> u64 {
-        self.sizing
-            .as_ref()
-            .map_or(0, |s| u64::from(s.context.merge_width_u32(size)))
-    }
-    fn maximum(&self) -> u64 {
-        self.sizing.as_ref().map_or(0, |s| u64::from(s.maximum.0))
+
+fn action_token(action: &Action) -> String {
+    match *action {
+        Action::Fold => "f".into(),
+        Action::Check => "x".into(),
+        Action::Call { .. } => "c".into(),
+        Action::BetTo { to, .. } | Action::RaiseTo { to, .. } => format!("r{}", to.raw()),
     }
 }
 
@@ -1283,23 +1141,12 @@ pub struct DepthLine {
 }
 
 impl DepthLine {
-    fn prepend(&mut self, action: NodeAction, state: &LineState) {
-        let token = match action {
-            NodeAction::Fold => "f".into(),
-            NodeAction::Check => "x".into(),
-            NodeAction::Call => "c".into(),
-            NodeAction::Wager(additional) => {
-                format!(
-                    "r{}",
-                    state.contrib[state.to_act] + additional - state.street_start
-                )
-            }
-        };
+    fn prepend(&mut self, action: &Action) {
         self.count += 1;
         if self.steps.len() == 8 {
             self.steps.remove(4);
         }
-        self.steps.push(token);
+        self.steps.push(action_token(action));
     }
 }
 
@@ -1329,7 +1176,7 @@ pub enum TreeBuildError {
     #[error("OOP and IP hands have no compatible combo mass at numeric precision")]
     NoCompatibleMass,
     #[error("tree compilation failed: {0}")]
-    Compile(hu_engine::ShapeError),
+    Compile(#[source] hu_engine::ShapeError),
     #[error(
         "action line {line} on {street:?} exceeds the maximum tree depth of {}",
         hu_engine::MAX_TREE_DEPTH
@@ -1355,7 +1202,7 @@ pub(crate) fn build_report_game(
     build_checked_mode(&config, pipeline, true, true)
 }
 
-/// Where one [`NodeAction`] leads from `state`. Carries the full state
+/// Where one [`Action`] leads from `state`. Carries the full state
 /// transition (`contrib`, `outstanding`, `raises_used`, `last_full_raise`,
 /// `street_aggressor`, `to_act`, `first_checked`) that used to be duplicated
 /// between `Builder::betting` and `Counting::betting`. Does NOT touch
@@ -1376,11 +1223,11 @@ enum ChildStep {
 /// `state.first_checked`: the first check on a street reopens the betting
 /// (`Betting`), while the second check (check-check) ends the street
 /// (`StreetEnd`).
-fn child_step(state: &LineState, action: NodeAction) -> ChildStep {
+fn child_step(state: &LineState, action: &Action) -> ChildStep {
     let actor = state.to_act;
-    match action {
-        NodeAction::Fold => ChildStep::Fold,
-        NodeAction::Check => {
+    match *action {
+        Action::Fold => ChildStep::Fold,
+        Action::Check => {
             if state.first_checked {
                 ChildStep::StreetEnd(state.clone())
             } else {
@@ -1391,25 +1238,20 @@ fn child_step(state: &LineState, action: NodeAction) -> ChildStep {
                 })
             }
         }
-        NodeAction::Call => {
+        Action::Call { amount, .. } => {
             let mut contrib = state.contrib;
-            contrib[actor] += state.outstanding;
+            contrib[actor] += Chips(amount.raw() as u32);
             ChildStep::StreetEnd(LineState {
                 contrib,
                 outstanding: Chips::ZERO,
                 ..state.clone()
             })
         }
-        NodeAction::Wager(additional) => {
+        Action::BetTo { to, .. } | Action::RaiseTo { to, .. } => {
             let mut contrib = state.contrib;
-            contrib[actor] += additional;
-            // This raise's increment over the bet it faces (see
-            // `sizing`'s doc comment for why `additional -
-            // state.outstanding` equals `target - bet_to_match` in
-            // street-relative terms), which becomes both the new
-            // `outstanding` owed and the street's `last_full_raise` for the
-            // next minimum-raise computation.
-            let increment = additional - state.outstanding;
+            contrib[actor] = state.street_start + Chips(to.raw() as u32);
+            // A short all-in cannot be raised again in heads-up play.
+            let increment = contrib[actor] - contrib[actor.opponent()];
             ChildStep::Betting(LineState {
                 to_act: actor.opponent(),
                 contrib,
@@ -1741,36 +1583,16 @@ impl Builder<'_> {
                 player: actor,
             });
         }
-        for action in menu {
-            // Labels and histories name the actor's street-relative target.
-            // Keep both computations lazy when node information is disabled.
-            let wager_to = |additional| state.contrib[actor] + additional - state.street_start;
-            let label = self.action_label(|| match action {
-                NodeAction::Fold => "fold".into(),
-                NodeAction::Check => "check".into(),
-                NodeAction::Call => "call".into(),
-                NodeAction::Wager(additional) => {
-                    let to = wager_to(additional);
-                    if state.outstanding == Chips::ZERO {
-                        format!("bet {to}")
-                    } else {
-                        format!("raise to {to}")
-                    }
-                }
-            });
-            let child_history = self.extend_history(history, || match action {
-                NodeAction::Fold => "f".into(),
-                NodeAction::Check => "x".into(),
-                NodeAction::Call => "c".into(),
-                NodeAction::Wager(additional) => format!("r{}", wager_to(additional)),
-            });
+        for action in &menu {
+            let label = self.action_label(|| action_label(action, MwChips::raw));
+            let child_history = self.extend_history(history, || action_token(action));
             let child = match child_step(&state, action) {
                 ChildStep::Fold => self.terminal(&state, TerminalKind::Fold { folder: actor }),
                 ChildStep::StreetEnd(next) => self.street_end(next, &child_history),
                 ChildStep::Betting(next) => self.betting(next, &child_history),
             };
             if let Some(TreeBuildError::DepthLimit { line, .. }) = &mut self.error {
-                line.prepend(action, &state);
+                line.prepend(action);
                 break;
             }
             actions.push((label, child));
@@ -2554,21 +2376,7 @@ fn selector_walk(
                     let actions = node_actions(&state, config, &mut hits);
                     let labels: Vec<String> = actions
                         .iter()
-                        .map(|action| match action {
-                            NodeAction::Fold => "fold".into(),
-                            NodeAction::Check => "check".into(),
-                            NodeAction::Call => "call".into(),
-                            NodeAction::Wager(additional) => {
-                                let to =
-                                    state.contrib[state.to_act] + *additional - state.street_start;
-                                let to = config.scale.amount_text(nlh::MwChips(to.0 as u64));
-                                if state.outstanding == Chips::ZERO {
-                                    format!("bet {to}")
-                                } else {
-                                    format!("raise to {to}")
-                                }
-                            }
-                        })
+                        .map(|action| action_label(action, |to| config.scale.amount_text(to)))
                         .collect();
                     let selected = if history {
                         labels.iter().position(|label| {
@@ -2590,7 +2398,7 @@ fn selector_walk(
                         .ok()
                     };
                     if let Some(pos) = selected {
-                        let node = match child_step(&state, actions[pos]) {
+                        let node = match child_step(&state, &actions[pos]) {
                             ChildStep::Fold => SelectorNode::Terminal,
                             ChildStep::Betting(child) => SelectorNode::Action(child),
                             ChildStep::StreetEnd(mut child) => {
@@ -2942,7 +2750,7 @@ impl Counting<'_> {
             return;
         }
         let num_actions = actions.len() as u64;
-        for action in actions {
+        for action in &actions {
             match child_step(&state, action) {
                 ChildStep::Fold => self.terminal(
                     &state,
@@ -2954,7 +2762,7 @@ impl Counting<'_> {
                 ChildStep::Betting(next) => self.betting(next),
             }
             if let Some(TreeBuildError::DepthLimit { line, .. }) = &mut self.error {
-                line.prepend(action, &state);
+                line.prepend(action);
                 break;
             }
         }

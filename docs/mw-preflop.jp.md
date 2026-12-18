@@ -71,15 +71,15 @@ cashは`Nbb`または`N%pot`、tournamentは`Nprizes`または`N%prizes`で指�
 - ICMでは、foldした席も賞金の値を持つ。その席の値の重みは、その席自身のcardと、ほかのfoldした席が持っていそうなcardを山から抜いたうえで、ほかの全席がそのterminalに至る確率として数える。賞金そのものは、残った席の結果からterminalごとに一度求める（一緒に学習する地点では、配ったboardの上での、残った2席の手の平均）。foldした席がどのcardを持っていたかで、残った席の結果は変えない。2人のPreflop showdownのboardのrankの動きは、foldした席の賞金にも同じく入る。
 - `bunching = false`では、foldした席のcardを山から抜かない。foldした席の値の重みでも、残った席どうしが同じcardを持たないという条件を入れない。
 - どちらでも、賞金単位のEV・`evaluate`・NashConvには、速度のために受け入れた近似誤差が残る。
-- 設定によって、使う表が変わる。`bunching = true`は、残った席の手が重ならない配りで作ったT3と、T2をboardのrankで分けた表を使う。設定は識別情報に入る。再開と再評価には、checkpointに保存した`bunching`の設定を使う。
+- 2席のときはsolve・resume・evaluateでT3を作成・読込みしない。`bunching = true`は、3席以上なら残った席の手が重ならない配りで作ったT3を使い、席数によらずT2をboardのrankで分けた表を使う。設定は識別情報に入る。再開と再評価には、checkpointに保存した`bunching`の設定を使う。
 
 ## 5. 資源
 
-`memory = "auto"`は物理RAMの80%を上限とする。見積りは、Preflopの木、action別の値（`output.action_ev = true`のとき）、一緒に学習するPostflopの学習state（第一passと最終passの大きい方）、showdownの表（T2・T3）と強さの表（EHS²）、workerが同時に持つ学習bufferの合計である。これが上限を超えると、solveの前にexit 75で終わる。3人の解き直しが使う分は、この見積りに入っていない。推奨設定の[研究測定](plans/p2-method-redesign.jp.md)（3人は`checkdown`）は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境や木によって変わる。これらは性能保証ではない。
+`memory = "auto"`は物理RAMの80%を上限とする。見積りは、Preflopの木、action別の値（`output.action_ev = true`のとき）、一緒に学習するPostflopの学習state（第一passと最終passの大きい方）、評価用の`eval_boards`枚のboardと評価buffer、showdownの表（2席ではT2、3席以上ではT2・T3）と強さの表（EHS²）、workerが同時に持つ学習bufferの合計である。これが上限を超えると、solveの前にexit 75で終わる。3人の解き直しが使う分は、この見積りに入っていない。推奨設定の[研究測定](plans/p2-method-redesign.jp.md)（3人は`checkdown`）は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境や木によって変わる。これらは性能保証ではない。
 
-木は、rootを含む1本の経路を最大512 nodeとする。これを超える設定は`NLH003`（key `tree`）で断る。`validate`は、`--resources`が無くてもPreflopの木を作り、actionの無い手番（空のaction menu）と深さを検査する。
+木は、rootを含む1本の経路を最大512 nodeとする。3人のFlopの木も対象である。基準値のcheckdownは、betを強制した木でも実際の合法手とは独立に求める。これを超える設定は`NLH003`（key `tree`）で断る。`validate`は、`--resources`が無くてもPreflopの木を作り、actionの無い手番（空のaction menu）と深さを検査する。
 
-中断は、各passの最初のiterationに入る前、iterationの完了時、評価の後に確認する。3人の値の表の更新中も確認する。`run.max_time`は、iterationの完了時と評価の後に、累積時間と比べる。passの最初のiterationに入る前に比べるのは、そのpassを始めるまでの累積時間で、passの最初の評価（iteration 0）にかかった時間は入らない。この評価で上限を超えても、iterationを1回行ってから止まる。`run.max_time`には学習中の評価時間を含むが、run全体をその時刻で強制終了する期限ではない。checkpointの書込み間隔はiteration境界で確認し、各passの停止時にも書く。
+中断は、各passの最初のiterationに入る前、iterationの完了時、評価の後に確認する。3人の値の表の更新中も確認する。`run.max_time`は、iterationの完了時と評価の後に、累積時間と比べる。passの最初のiterationに入る前に比べるのは、そのpassを始めるまでの累積時間で、passの最初の評価（iteration 0）にかかった時間は入らない。初回評価だけで時間を超えた場合も通常は1回進むが、3人の値の表の初回更新中に上限に達すると0 iterationのまま停止することがある。`run.max_time`には学習中の評価時間を含むが、run全体をその時刻で強制終了する期限ではない。checkpointの書込み間隔はiteration境界で確認し、各passの停止時にも書く。
 
 ## 6. checkpointと`.mwsol`
 
@@ -99,7 +99,7 @@ eventsとprogressのreaderは改行のない最後の行を読み飛ばす。eve
 
 `run.toml`と両成果物のmetadataに実効configを保存する。額のkeyとline中の額は整数chipの`Nc`、tree script本文はそのままである。`.mwsol`の木でもpot、stack、actionの額を整数chipで持ち、`bb_chips`を併記する。
 
-**`.mwckpt` v10:** Preflopの学習state（現在戦略・regret・平均の累積など）、一緒に学習するPostflop地点のregretと平均の累積、3人の値の表、埋込みconfig、passとiteration、識別情報を保存する。最終passの再構成に必要な第一passのclass profileも埋め込む。game、学習設定・手のまとめ方・stateの配置、参照table、pass、第一pass profileが一致しない場合は再開できない。保存済みiterationより低い上限も指定できない。
+**`.mwckpt` v11:** Preflopの学習state（現在戦略・regret・平均の累積など）、一緒に学習するPostflop地点のregretと平均の累積、3人の値の表、埋込みconfig、passとiteration、識別情報を保存する。最終passの再構成に必要な第一passのclass profileも埋め込む。game、学習設定・手のまとめ方・stateの配置、参照table、pass、第一pass profileが一致しない場合は再開できない。保存済みiterationより低い上限も指定できない。再開時は保存済みiterationと一致する評価だけを目標到達の判定に使う。
 
 run directoryを渡した`resume`は、そのdirectoryの`run.toml`を読む。`run.toml`で変えてよいのは、`[run]`、`[meta]`、`solver.stop.max_iterations`、`solver.stop.target`だけである。この4つは`run.toml`の内容を使う。ほかのkeyがcheckpoint内のconfigと違うときは、違うkeyを示してexit 3で断り、directoryには何も書かない。比べる前に、両方のconfigを今のbinaryで正規化する。`.mwckpt`を直接渡したとき、またはdirectoryに`run.toml`が無いときは、checkpoint内のconfigを使う。`--out`を付けたときも元のdirectoryの`run.toml`を読み、元の`progress.jsonl`を新しいdirectoryへ写す。
 
@@ -114,7 +114,7 @@ flagでは、`--threads`、`--memory`、`--max-time`（累積時間の上限）�
 
 checkpointは、一時fileに書いてから置き換える。置き換えに失敗したときは、約10秒のあいだ繰り返す。それでも、定期の保存または第一passの終わりの保存に失敗したときは、`warning: checkpoint save failed; will retry at the next interval: …`を表示して解き続ける。前のcheckpointは残り、次の間隔でもう一度保存する。最終passの終わりの保存に失敗したときは、`solution.mwsol`と`run.json`を書いたうえで、checkpointのpathを示してrunを失敗にする。
 
-**`.mwsol` v9:** 実効configと識別情報、Preflopの木、手番の席のnode・class別の平均戦略、手番の席のclass別・action別の値（`output.action_ev = true`のとき。既定）、最終評価（計算できた場合）、各境界の値の出し方を保存する。Postflopの戦略、regret、再開用stateは持たない。solveが書く解は、判断nodeごとに169 classすべての行を持つ。開始rangeにないclassと、平均の累積が0のclassの行は、学習していない一様な確率である。開始rangeにないclassの行は、到達weightが0で、action別の値を持たない。照会は、行があれば`visited`と表示するので、学習した行かどうかは、到達weightと値の有無で見分ける。形式としては行のないnode・classも許し、照会はそれを`unvisited`や`null`で表す。行がないことは、確率0や一様戦略を意味しない。照会での表し方は[第7節](#7-照会と単位)に従う。
+**`.mwsol` v10:** 実効configと識別情報、Preflopの木、手番の席のnode・class別の平均戦略、手番の席のclass別・action別の値（`output.action_ev = true`のとき。既定）、最終評価（計算できた場合）、各境界の値の出し方を保存する。Postflopの戦略、regret、再開用stateは持たない。solveが書く解は、判断nodeごとに169 classすべての行を持つ。開始rangeにないclassと、平均の累積が0のclassの行は、学習していない一様な確率である。開始rangeにないclassの行は、到達weightが0で、action別の値を持たない。照会は、行があれば`visited`と表示するので、学習した行かどうかは、到達weightと値の有無で見分ける。形式としては行のないnode・classも許し、照会はそれを`unvisited`や`null`で表す。行がないことは、確率0や一様戦略を意味しない。照会での表し方は[第7節](#7-照会と単位)に従う。
 
 action別の値（定義は[第7節](#7-照会と単位)）は、最終passの評価のたびに計算し、最後の評価の分だけを残す。保存するのは、その評価が最後のiterationのものであるときだけで、strategy blockごとにaction順のf32で持つ。`probability_encoding`には依らない。値を持つのは、全actionの値を定義できたblockだけである。最終評価がない解と、`output.action_ev = false`の解は、値を持たない。値を保存したかどうかはmetadataに記録し、`export summary`のJSONの`action_ev`で分かる。writerとreaderは、この記録と行の値の有無が食い違う解と、値があるのに最終評価がない解を拒否する。
 
@@ -122,17 +122,17 @@ action別の値（定義は[第7節](#7-照会と単位)）は、最終passの�
 
 `output.probability_encoding`は`u16`（既定）または`f32`である。`u16`は確率を正規化して65535倍し、切り捨てた残りを小数部の大きいactionから順に（同率ならaction順に）1ずつ配る。分子の合計を65535に揃える。これはsolutionの保存形式であり、学習時の精度とは別である。
 
-`.mwsol`のindexは2 GiB以下、非圧縮metadataは4 GiB以下、非圧縮strategy blockは1件16 MiB以下、metadataとstrategy blockの非圧縮合計は64 GiB以下である。両成果物は一時fileに書いてatomicに置換する。`.mwsol` readerはmetadataを保持し、strategyを最大4096件ずつpageで読める。
+`.mwsol`のindexは2 GiB以下、非圧縮metadataは4 GiB以下、非圧縮strategy blockは1件16 MiB以下、metadataとstrategy blockの非圧縮合計は64 GiB以下である。両成果物は一時fileに書いてatomicに置換する。`.mwsol` readerはmetadataを保持し、strategyを最大4096件ずつpageで読める。indexには各行にaction別の値があるかを記録する。単一nodeの照会では対象とその祖先の戦略だけを展開する。
 
 | 読込対象外の版 | 診断（exit 3） |
 |---|---|
-| `.mwsol` v2〜v8 | `.mwsol version {found} is no longer supported; re-solve from the current configuration` |
-| `.mwsol` v0・v1 | `unsupported .mwsol version {found} (expected 9..=9)` |
-| `.mwckpt` v10未満 | `checkpoint version {found} is no longer supported; re-solve from the current configuration` |
+| `.mwsol` v2〜v9 | `.mwsol version {found} is no longer supported; re-solve from the current configuration` |
+| `.mwsol` v0・v1 | `unsupported .mwsol version {found} (expected 10..=10)` |
+| `.mwckpt` v11未満 | `checkpoint version {found} is no longer supported; re-solve from the current configuration` |
 
-読み込めない版は現行configから解き直す。読める版は`.mwsol` v9と`.mwckpt` v10のみである。v10の`.mwckpt`は、`.mwsol`がv8だった版で書いたものも再開でき、再開したrunは`.mwsol` v9を書く。
+読める版は`.mwsol` v10と`.mwckpt` v11のみである。ゲームの識別情報が変わったため、旧checkpointの続きからは再開できない。現行configから解き直す。
 
-run directoryまたは`.mwckpt`を`evaluate`に渡すと、checkpointからPostflop平均と保存済みの表を復元して評価し、3人の木を解き直さない。このとき、run directoryの`solution.mwsol`は読まない。solutionが読み込めない版でも、configが現行でcheckpointがv10なら再評価できる。`.mwsol`を直接指定すると保存済みの最終評価だけを表示する。その指定で`--eval-boards`や`--seed`を使うと、run directoryまたはcheckpointを案内してエラーとなる。
+run directoryまたは`.mwckpt`を`evaluate`に渡すと、checkpointからPostflop平均と保存済みの表を復元して評価し、3人の木を解き直さない。このとき、run directoryの`solution.mwsol`は読まない。solutionが読み込めない版でも、configが現行でcheckpointがv11なら再評価できる。`--eval-boards`を上書きした場合は、変更後の枚数でメモリ上限を検査する。`.mwsol`を直接指定すると保存済みの最終評価だけを表示する。その指定で`--eval-boards`や`--seed`を使うと、run directoryまたはcheckpointを案内してエラーとなる。
 
 ## 7. 照会と単位
 
@@ -148,7 +148,7 @@ run directoryまたは`.mwckpt`を`evaluate`に渡すと、checkpointからPostf
 | `inspect --view strategy` / `range` | `strategy`は指定席（既定は手番）のclass別確率と到達weight。`range`は全席について、classの到達weight（`reach_weight`。class内の1 comboあたりの平均、0..1）と、既知の到達量の合計に占めるそのclassの割合（`normalized_weight`）。到達量は、到達weightにclassのcombo数を掛けた量である。未保存戦略は`unvisited` / `null`、到達量が不明な所と、合計が0で割合を出せない所は`null`。`strategy`のcellは、手番の席の`ev`と`action_ev`も持つ（値がなければ`null`） |
 | `inspect --view ev` / `evaluate` | 保存済みの最終評価、またはcheckpointからの再評価（第6節）。席ごとの値と逸脱利得、NashConvと補助指標をBBまたは賞金単位で報告する。再評価はrootのみである。`inspect --view ev`は、入力とnodeで返すものが変わる。run directoryのrootでは、checkpointから再評価した結果だけを返す。`.mwsol`を直接指定したrootでは、保存済みの最終評価（`stored_evaluation`）と、手番の席のnodeの値`ev`・action別の値`action_ev`の表を返す。root以外のnodeでは、どちらを指定しても表だけを返し、`stored_evaluation`のkeyは無い。`.mwsol`に最終評価がなければ、`evaluate`はエラーとなり、`inspect --view ev`のrootは`stored_evaluation`と各classの値を`null`で返す |
 | `browse` | 保存Preflopの対話閲覧。potとstackはBB、rangeは自席のactionで条件付けたclass内のcombo weightの合計。頻度は戦略と到達量が分かるclassに絞って到達量で加重する。未保存戦略は`unvisited`である。`ev`は保存済みroot評価（BBまたは賞金単位）と、手番の席のnodeの値（class別。保存されていれば）を表示する。実験用class-profile v1 JSONも読める。操作と対応する`--config`は[CLI reference](cli-reference.jp.md#solvers-browse)を参照 |
-| `compare` | 保存classの共通・片側の件数、共通戦略の確率のL1差、iteration差、両方の停止理由。JSONのkeyは`basis`、`shared_infosets`、`only_left`、`only_right`、`mean_strategy_l1`、`max_strategy_l1`、`iteration_delta`、`left_stop_status`、`right_stop_status` |
+| `compare` | 保存classの共通・片側の件数、共通戦略の確率のL1差（共通行がなければ平均・最大とも`null`）、iteration差、両方の停止理由。JSONのkeyは`basis`、`shared_infosets`、`only_left`、`only_right`、`mean_strategy_l1`、`max_strategy_l1`、`iteration_delta`、`left_stop_status`、`right_stop_status` |
 | `derive` | run directoryのsolution、Preflop line、Flop boardからP1用Inputを生成する。両席の開始combo weightに、その席がlineで取ったactionのclass別平均確率を掛ける。必要な戦略が未保存なら出力weightは0で、`null`にはしない。手順は[CLI reference](cli-reference.jp.md#solvers-derive)を参照 |
 
 `export summary`と`inspect --view summary`は`utility_unit`（`BB`または`prizes`）を持ち、exportのCSVでは最後の列である。`export range`の列は`history,seat,class,weight`である。`export strategy`と`export ev`も、手の列を`class`とする。`inspect`の戦略とrangeの表は、各cellに`class`を持つ。

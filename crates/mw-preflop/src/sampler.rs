@@ -126,11 +126,14 @@ pub struct DealSampler {
 }
 
 impl DealSampler {
-    pub fn new(ranges: Vec<Range>) -> Result<Self, SampleError> {
+    pub fn new<'a>(ranges: impl ExactSizeIterator<Item = &'a Range>) -> Result<Self, SampleError> {
         Self::with_max_attempts(ranges, DEFAULT_MAX_DEAL_ATTEMPTS)
     }
 
-    pub fn with_max_attempts(ranges: Vec<Range>, max_attempts: u32) -> Result<Self, SampleError> {
+    pub fn with_max_attempts<'a>(
+        ranges: impl ExactSizeIterator<Item = &'a Range>,
+        max_attempts: u32,
+    ) -> Result<Self, SampleError> {
         if !(2..=MAX_PLAYERS).contains(&ranges.len()) {
             return Err(SampleError::PlayerCount {
                 found: ranges.len(),
@@ -140,21 +143,19 @@ impl DealSampler {
             return Err(SampleError::ZeroAttempts);
         }
 
-        let uniform_full = ranges.iter().all(is_uniform_full_range);
+        let mut uniform_full = true;
         let mut hasher = blake3::Hasher::new();
         hasher.update(b"solvers.multiway.ranges.v1");
         hasher.update(&(ranges.len() as u64).to_le_bytes());
-        for range in &ranges {
-            for &weight in range.weights() {
-                hasher.update(&weight.to_bits().to_le_bytes());
-            }
-        }
-        let range_fingerprint = *hasher.finalize().as_bytes();
-
         let ranges = ranges
-            .iter()
             .enumerate()
-            .map(|(seat, range)| WeightedRange::new(range, seat))
+            .map(|(seat, range)| {
+                uniform_full = uniform_full && is_uniform_full_range(range);
+                for &weight in range.weights() {
+                    hasher.update(&weight.to_bits().to_le_bytes());
+                }
+                WeightedRange::new(range, seat)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let exact_feasibility_checked = should_run_exact_feasibility(&ranges);
         if exact_feasibility_checked && !has_feasible_joint_tuple(&ranges) {
@@ -163,7 +164,7 @@ impl DealSampler {
         let accepted = if uniform_full {
             DEFAULT_PILOT_SAMPLES
         } else {
-            pilot_acceptance(&ranges, range_fingerprint)
+            pilot_acceptance(&ranges, *hasher.finalize().as_bytes())
         };
         if accepted == 0 {
             return Err(SampleError::PilotAcceptanceTooLow {
@@ -412,8 +413,8 @@ mod tests {
     use super::*;
     use rand::{RngCore, SeedableRng};
     use rand_chacha::ChaCha20Rng;
-    use std::hint::black_box;
-    use std::time::Instant;
+    #[cfg(feature = "research")]
+    use std::{hint::black_box, time::Instant};
 
     fn sample_counted_legacy<R: Rng + ?Sized>(
         sampler: &DealSampler,
@@ -484,7 +485,7 @@ mod tests {
 
     #[test]
     fn uniform_nine_way_world_has_twenty_three_unique_cards() {
-        let sampler = DealSampler::new(vec![Range::full(); 9]).unwrap();
+        let sampler = DealSampler::new(std::iter::repeat_n(&Range::full(), 9)).unwrap();
         let mut rng = ChaCha20Rng::seed_from_u64(7);
         let sample = sampler.sample_counted(&mut rng).unwrap();
         assert_eq!(sample.attempts, 1);
@@ -503,8 +504,8 @@ mod tests {
 
     #[test]
     fn seeded_sampling_is_reproducible() {
-        let ranges = vec!["AA,AKs:0.25".parse().unwrap(); 3];
-        let sampler = DealSampler::new(ranges).unwrap();
+        let range = "AA,AKs:0.25".parse().unwrap();
+        let sampler = DealSampler::new(std::iter::repeat_n(&range, 3)).unwrap();
         let mut a = ChaCha20Rng::seed_from_u64(99);
         let mut b = ChaCha20Rng::seed_from_u64(99);
         for _ in 0..20 {
@@ -517,29 +518,31 @@ mod tests {
 
     #[test]
     fn optimized_deck_path_matches_legacy_seed_streams() {
-        let uniform = DealSampler::new(vec![Range::full(); 6]).unwrap();
+        let uniform = DealSampler::new(std::iter::repeat_n(&Range::full(), 6)).unwrap();
         assert_matches_legacy(&uniform, 11);
 
-        let weighted = DealSampler::new(vec![
+        let ranges = [
             "22+,A2s+,KTo+".parse().unwrap(),
             "55+,A8s+,AJo+".parse().unwrap(),
             "77+,ATs+,AQo+".parse().unwrap(),
-        ])
-        .unwrap();
+        ];
+        let weighted = DealSampler::new(ranges.iter()).unwrap();
         assert_matches_legacy(&weighted, 23);
 
         // All seats draw from the same compact range, so the legacy path
         // takes collision-rejection branches frequently before a legal
         // tuple reaches the runout shuffle.
-        let collision_heavy = DealSampler::new(vec!["TT+,AKs,AKo".parse().unwrap(); 3]).unwrap();
+        let range = "TT+,AKs,AKo".parse().unwrap();
+        let collision_heavy = DealSampler::new(std::iter::repeat_n(&range, 3)).unwrap();
         assert_matches_legacy(&collision_heavy, 37);
     }
 
+    #[cfg(feature = "research")]
     #[test]
     #[ignore = "manual release-mode sampler throughput benchmark"]
     fn sampler_throughput_benchmark() {
         const SAMPLES: u64 = 500_000;
-        let sampler = DealSampler::new(vec![Range::full(); 6]).unwrap();
+        let sampler = DealSampler::new(std::iter::repeat_n(&Range::full(), 6)).unwrap();
         let mut rng = ChaCha20Rng::seed_from_u64(91);
         let started = Instant::now();
         for _ in 0..SAMPLES {
@@ -559,7 +562,7 @@ mod tests {
         let mut only_aces = Range::default();
         only_aces.set_weight(aces, 1.0);
         assert_eq!(
-            DealSampler::with_max_attempts(vec![only_aces.clone(), only_aces], 17).unwrap_err(),
+            DealSampler::with_max_attempts(std::iter::repeat_n(&only_aces, 2), 17).unwrap_err(),
             SampleError::IncompatibleRanges
         );
     }
@@ -581,7 +584,7 @@ mod tests {
         blocker.set_weight(blocked, 1.0);
 
         assert_eq!(
-            DealSampler::new(vec![mostly_blocked, blocker]).unwrap_err(),
+            DealSampler::new([mostly_blocked, blocker].iter()).unwrap_err(),
             SampleError::PilotAcceptanceTooLow {
                 samples: DEFAULT_PILOT_SAMPLES
             }

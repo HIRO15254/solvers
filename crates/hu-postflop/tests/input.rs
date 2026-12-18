@@ -665,7 +665,9 @@ fn spec_p1_example_lowering_and_sizes() {
     assert_eq!(r.players[Player::P1].position, "BTN");
     assert_eq!(
         c.ranges[Player::P0].weights(),
-        doc.spot.ranges[r.players[Player::P0].seat].range.weights()
+        doc.spot.ranges[doc.spot.context.oop.as_ref().unwrap().seat]
+            .range
+            .weights()
     );
     // A river with the same starting pot tests resolution without a large flop allocation.
     let g = game(&config(&text(
@@ -1164,7 +1166,7 @@ fn historical_explicit_storage_normalization_and_compatibility_are_preserved() {
 }
 
 #[test]
-fn legacy_profile_order_keeps_checkpoint_identity_and_restores() {
+fn legacy_profile_order_requires_a_new_solve() {
     use hu_postflop::{checkpoint, prepare};
     let raw = format!(
         "{}\n[[profile.lock]]\nnode = ''\nstrategy = {{ check = 1.0 }}\n",
@@ -1194,8 +1196,7 @@ fn legacy_profile_order_keeps_checkpoint_identity_and_restores() {
         solver.remove("cfr_precision");
     }
     let old_hash = runfiles::config_hash(legacy_hash_document.to_string().as_bytes());
-    assert_eq!(prepare::compatibility_hash(&legacy).unwrap(), old_hash);
-    assert_eq!(
+    assert_ne!(
         prepare::compatibility_hash(&prepared.effective).unwrap(),
         old_hash
     );
@@ -1210,8 +1211,8 @@ fn legacy_profile_order_keeps_checkpoint_identity_and_restores() {
     let path = temp.path().join("checkpoint.ckpt");
     checkpoint::write_storage_with_config(&path, old_hash, 0, solver.storage(), &legacy, 0.0, 1)
         .unwrap();
-    let restored = prepare::restore(&legacy, &path).unwrap();
-    assert_eq!(restored.state.config_hash, old_hash);
+    let error = prepare::restore(&legacy, &path).err().unwrap();
+    assert!(error.to_string().contains("re-solve"), "{error}");
 }
 
 #[test]

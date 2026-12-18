@@ -3,18 +3,27 @@ use super::{
     cards::{Q, Strength},
     tree::StreetBoundary,
 };
+use crate::input::invalid;
 use crate::trunk::scratch::Reused;
 use crate::trunk::{
-    classes::{Classes, class},
+    classes::Classes,
     l0::{Model, Terminal, Tree, eval::Reach, solve::Discounts},
 };
-use anyhow::{Context, Result, ensure};
+#[cfg(any(test, feature = "research"))]
+use anyhow::Context;
+use anyhow::{Result, ensure};
 use nlh::NUM_COMBOS;
+use nlh::class_of_combo as class;
+#[cfg(any(test, feature = "research"))]
 use rayon::prelude::*;
-use std::{
-    cell::RefCell,
-    io::{BufReader, BufWriter, Read, Write},
-};
+use std::cell::RefCell;
+#[cfg(any(test, feature = "research"))]
+use std::io::{BufReader, BufWriter, Read, Write};
+
+/// The strategy layout is too large to represent or allocate.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct LayoutOverflow(pub(crate) &'static str);
 
 thread_local! {
     static SCRATCH: RefCell<Vec<Scratch>> = const { RefCell::new(Vec::new()) };
@@ -65,17 +74,33 @@ impl Layout {
         slots.iter().take(n).sum()
     }
 
+    /// Evaluation keeps each active leaf's chunk results until reduction.
+    /// Each chunk holds two halves of sigma, beta and four moments, or
+    /// folded-seat values and sums.
+    pub(crate) fn evaluation_buffer_bytes(&self, threads: usize, seats: usize, boards: u32) -> u64 {
+        let active = self.leaves().min(threads) as u64;
+        let row = size_of::<[f64; 169]>();
+        let chunk = (12 * row).max(2 * (seats * row + size_of::<FoldedSums>()));
+        active
+            .saturating_mul((boards as usize).div_ceil(CHUNK) as u64)
+            .saturating_mul(chunk as u64)
+    }
+
     /// The f64 slots of the training buffers `threads` workers hold at once
     /// with `boards` boards per leaf. A worker trains one leaf at a time: it
     /// keeps two update buffers per chunk of boards until the leaf's chunks
     /// are reduced in board order, and pools its profile rows, all sized like
     /// that leaf. The bound assumes the workers train the largest leaves.
     pub fn training_buffer_slots(&self, threads: usize, boards: usize) -> usize {
-        let buffers = 2 * boards.div_ceil(CHUNK) + LEAF_POOL;
+        let buffers = boards
+            .div_ceil(CHUNK)
+            .saturating_mul(2)
+            .saturating_add(LEAF_POOL);
         buffers.saturating_mul(self.largest_leaves(threads))
     }
 }
 
+#[cfg(any(test, feature = "research"))]
 fn leaf_layout(leaf: &LeafStrategy) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
     for offset in &leaf.offsets {
@@ -94,55 +119,44 @@ impl Strategies {
     /// no accumulators: they cannot be trained or played, `slots` counts only
     /// the kept leaves, and a saved average records them with no sums.
     pub fn new_for(tree: &Tree, source: &dyn BucketSource, keep: Option<&[usize]>) -> Self {
-        let mut nodes = 0;
+        Self::try_new_for(tree, source, keep).expect("invalid L1 strategy layout")
+    }
+
+    pub(super) fn try_new_for(
+        tree: &Tree,
+        source: &dyn BucketSource,
+        keep: Option<&[usize]>,
+    ) -> Result<Self> {
+        let mut leaves = Vec::new();
+        let layout = Self::plan(tree, source, Some(&mut leaves))?;
         let mut slots = 0;
-        let leaves = tree
-            .nodes
-            .iter()
-            .enumerate()
-            .filter_map(|(terminal, n)| {
-                let t = n.terminal.as_ref()?.joint()?;
-                let variant = source.leaf_variant(terminal);
-                let source: &dyn BucketSource = if variant > 0 {
-                    &source.variants()[variant - 1]
-                } else {
-                    source
-                };
-                let mut size = 0;
-                let offsets = t
-                    .nodes
-                    .iter()
-                    .map(|n| {
-                        let offset = size;
-                        if n.actor.is_some() {
-                            nodes += 1;
-                            size += source.count(n.street) * n.children.len();
-                        }
-                        offset
-                    })
-                    .collect();
-                if !keep.is_none_or(|k| k.contains(&terminal)) {
-                    size = 0;
-                }
+        for (leaf, size) in leaves.iter_mut().zip(layout.leaf_slots) {
+            if keep.is_none_or(|k| k.contains(&leaf.terminal)) {
                 slots += size;
-                Some(LeafStrategy {
-                    terminal,
-                    variant,
-                    offsets,
-                    regrets: vec![0.0; size],
-                    sums: vec![0.0; size],
-                })
-            })
-            .collect();
-        Self {
-            leaves,
-            nodes,
-            slots,
+                leaf.regrets.resize(size, 0.0);
+                leaf.sums.resize(size, 0.0);
+            }
         }
+        Ok(Self {
+            leaves,
+            nodes: layout.decisions,
+            slots,
+        })
     }
 
     /// The sizes of `new`'s full layout, without allocating it.
-    pub fn layout(tree: &Tree, source: &dyn BucketSource) -> Layout {
+    pub fn layout(tree: &Tree, source: &dyn BucketSource) -> Result<Layout> {
+        Self::plan(tree, source, None)
+    }
+
+    /// Preflight and allocation use the same checked offsets. No accumulators
+    /// are allocated until every leaf and the combined size have passed.
+    fn plan(
+        tree: &Tree,
+        source: &dyn BucketSource,
+        mut leaves: Option<&mut Vec<LeafStrategy>>,
+    ) -> Result<Layout> {
+        super::spec::validate_counts(source)?;
         let mut layout = Layout::default();
         for (terminal, n) in tree.nodes.iter().enumerate() {
             let Some(t) = n.terminal.as_ref().and_then(|t| t.joint()) else {
@@ -154,17 +168,53 @@ impl Strategies {
             } else {
                 source
             };
-            let mut leaf_slots = 0;
-            for n in t.nodes.iter().filter(|n| n.actor.is_some()) {
-                layout.decisions += 1;
-                leaf_slots += source.count(n.street) * n.children.len();
+            let mut offsets = Vec::with_capacity(if leaves.is_some() { t.nodes.len() } else { 0 });
+            let mut leaf_slots = 0usize;
+            for n in &t.nodes {
+                if leaves.is_some() {
+                    offsets.push(leaf_slots);
+                }
+                if n.actor.is_some() {
+                    layout.decisions += 1;
+                    let count = source.count(n.street);
+                    ensure!(
+                        count > 0,
+                        invalid(
+                            "solver.leaves",
+                            format!("invalid L1 bucket count at leaf {terminal}")
+                        )
+                    );
+                    leaf_slots = count
+                        .checked_mul(n.children.len())
+                        .and_then(|slots| leaf_slots.checked_add(slots))
+                        .ok_or(LayoutOverflow("L1 leaf layout overflow"))?;
+                }
             }
-            layout.slots += leaf_slots;
+            ensure!(
+                leaf_slots <= isize::MAX as usize / size_of::<f64>(),
+                LayoutOverflow("L1 leaf storage size overflow")
+            );
+            layout.slots = layout
+                .slots
+                .checked_add(leaf_slots)
+                .ok_or(LayoutOverflow("L1 layout overflow"))?;
             layout.leaf_slots.push(leaf_slots);
+            if let Some(leaves) = &mut leaves {
+                leaves.push(LeafStrategy {
+                    terminal,
+                    variant,
+                    offsets,
+                    regrets: Vec::new(),
+                    sums: Vec::new(),
+                });
+            }
         }
-        layout
+        Ok(layout)
     }
+}
 
+#[cfg(any(test, feature = "research"))]
+impl Strategies {
     /// Save only the average accumulators, with a checksum over the header and payload.
     pub fn write_average(&self, tree: &Tree, out: &mut impl Write) -> Result<()> {
         let mut out = BufWriter::new(out);
@@ -713,7 +763,7 @@ fn settle(
 pub(super) type StreetValues = fn(
     tree: &Subtree,
     boundary: &StreetBoundary,
-    cards: (&crate::BettingState, &[nlh::Card], &Board),
+    cards: (&nlh::betting::BettingState, &[nlh::Card], &Board),
     reach: (Option<&[f64]>, &[f64]),
     seats: [usize; 2],
     values: &mut [f64],
@@ -724,7 +774,7 @@ pub(super) type StreetValues = fn(
 pub(super) fn checkdown_boundary_values(
     tree: &Subtree,
     boundary: &StreetBoundary,
-    (_, _, board): (&crate::BettingState, &[nlh::Card], &Board),
+    (_, _, board): (&nlh::betting::BettingState, &[nlh::Card], &Board),
     (_, opponent): (Option<&[f64]>, &[f64]),
     [hero, payoff_seat]: [usize; 2],
     values: &mut [f64],
@@ -1100,7 +1150,7 @@ pub(crate) fn inputs(
 #[derive(Clone, Copy, Default)]
 pub(crate) struct FoldedSums {
     /// Per seat, its payoff times the mass of the hands.
-    pub(crate) payoffs: [f64; crate::types::MAX_SEATS],
+    pub(crate) payoffs: [f64; nlh::MAX_SEATS],
     /// The mass of the hands.
     pub(crate) mass: f64,
 }
@@ -1422,6 +1472,7 @@ pub(crate) fn folded_values(
 /// knowing the whole runout, a flop decision sees only the flop and a turn
 /// decision only the turn: the action maximises the value summed over the
 /// boards that share those cards. River decisions and terminals are per board.
+#[cfg(any(test, feature = "research"))]
 pub(crate) fn informed_best_response(
     tree: &Subtree,
     storage: &LeafStrategy,
@@ -1443,6 +1494,7 @@ pub(crate) fn informed_best_response(
     walk.value(0, &group, &reach)
 }
 
+#[cfg(any(test, feature = "research"))]
 struct Informed<'a> {
     tree: &'a Subtree,
     storage: &'a LeafStrategy,
@@ -1452,6 +1504,7 @@ struct Informed<'a> {
     local: usize,
 }
 
+#[cfg(any(test, feature = "research"))]
 impl Informed<'_> {
     /// The cards a decision at `z` sees: 3 on the flop, 4 on the turn and the
     /// whole board on the river and at terminals.

@@ -2,7 +2,7 @@
 use crate::index::GameIndex;
 use crate::input::{self, Algorithm, SolutionStreets};
 use crate::prepare::{self, Prepared, compatibility_hash, warnings};
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use hu_engine::{
     CompiledGame, DiscountSchedule, F32Storage, I16Storage, MixedStorage, ParConfig, Solver,
     Storage, TerminalEvaluator,
@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use spot::stop::{CheckEvery, StopReason};
 use std::io::Read;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
 /// Progress and durable boundaries from a P1 solve segment.
@@ -202,16 +202,24 @@ fn query_inner<S: Storage>(
     crate::prepare::check_memory_limit(p)?;
     check_fallback_memory(p, "live query")?;
     if line_requested(p) {
-        bail!("NLH003: profile: freeze_upstream.line is not supported by live queries and reports");
+        return Err(crate::profile::ProfileResolveError(
+            "freeze_upstream.line is not supported by live queries and reports".into(),
+        )
+        .into());
     }
     let iterations = iterations.unwrap_or(p.settings.solver.stop.max_iterations);
     if iterations == 0 || target_nash_conv.is_some_and(|t| !t.is_finite() || t < 0.0) {
-        bail!("NLH003: iterations must be positive and target_nash_conv finite and non-negative");
+        return Err(spot::SpotError::new(
+            spot::Code::NLH003,
+            "solver.stop",
+            "iterations must be positive and target_nash_conv finite and non-negative",
+        )
+        .into());
     }
     let (game, index, resolved, base, labels) = if report_only && p.document.spot.profile.is_none()
     {
         let built = crate::postflop::build_report_game(&p.config, p.payoff.pipeline())
-            .map_err(|e| spot::SpotError::new(spot::Code::NLH003, "tree", e.to_string()))?;
+            .map_err(prepare::tree_error)?;
         let root = built.game.tree.node(0);
         let labels = built.node_info[built.game.tree.tags[0] as usize]
             .actions
@@ -317,7 +325,7 @@ fn query_inner<S: Storage>(
     } else {
         evaluated.unwrap_or_else(|| solver.evaluate())
     };
-    let evaluation = if solver.profile().is_some() {
+    let evaluation = if solver.has_incentives() {
         (solver.true_expected_values(), expl)
     } else {
         (ev, expl)
@@ -360,7 +368,7 @@ type ProfiledWithBase = (
 
 fn build_profiled_with_base(p: &Prepared) -> Result<ProfiledWithBase> {
     let mut built = crate::try_build_postflop_game(&p.config, p.payoff.pipeline())
-        .map_err(|e| spot::SpotError::new(spot::Code::NLH003, "tree", e.to_string()))?;
+        .map_err(prepare::tree_error)?;
     let start = crate::artifact::start_street_from_board_len(p.config.board.len());
     let index = GameIndex::from_game(
         &built.game,
@@ -403,7 +411,7 @@ fn build_profiled_with_base(p: &Prepared) -> Result<ProfiledWithBase> {
                 )
                 .into());
             }
-            let base = crate::artifact::load_sol(Path::new(&freeze.solution), 0, None)?;
+            let base = crate::artifact::load_verified_base(Path::new(&freeze.solution), input)?;
             let map = crate::base_map::BaseMap::new(&base, &built.game.tree, &index, &p.config)?;
             loaded_base = Some((base, map));
         }
@@ -411,8 +419,9 @@ fn build_profiled_with_base(p: &Prepared) -> Result<ProfiledWithBase> {
             Some((base, map)) => map.strategy(base, id),
             None => Ok(None),
         };
-        let resolved = crate::profile::resolve_profile(
+        let resolved = crate::profile::resolve_indexed(
             &mut built,
+            &index,
             &p.config,
             ir,
             ir.freeze_upstream
@@ -455,7 +464,10 @@ pub fn install_profile<E: TerminalEvaluator, S: Storage>(
 ) -> Result<FrequencyController> {
     let Some(resolved) = resolved else {
         if saved.is_some_and(|v| !v.is_empty()) {
-            bail!("checkpoint has unexpected frequency state");
+            return Err(crate::checkpoint::CheckpointError::Invalid(
+                "checkpoint has unexpected frequency state",
+            )
+            .into());
         }
         return Ok(FrequencyController {
             targets: Vec::new(),
@@ -467,7 +479,10 @@ pub fn install_profile<E: TerminalEvaluator, S: Storage>(
     };
     let lambdas = saved.unwrap_or(&[]).to_vec();
     if saved.is_some() && lambdas.len() != resolved.targets.len() {
-        bail!("checkpoint frequency controller shape mismatch");
+        return Err(crate::checkpoint::CheckpointError::Invalid(
+            "checkpoint frequency controller shape mismatch",
+        )
+        .into());
     }
     let lambdas = if lambdas.is_empty() {
         vec![0.0; resolved.targets.len()]
@@ -480,9 +495,7 @@ pub fn install_profile<E: TerminalEvaluator, S: Storage>(
         .iter()
         .map(|entry| entry.as_ref().map(|e| e.bonus.clone()))
         .collect();
-    solver
-        .set_profile(resolved.engine)
-        .map_err(|e| spot::SpotError::new(spot::Code::NLH003, "profile", e.to_string()))?;
+    solver.set_profile(resolved.engine)?;
     let controller = FrequencyController {
         targets: resolved.targets,
         lambdas,
@@ -503,12 +516,12 @@ impl FrequencyController {
         self.summary.clone().map(|summary| ProfileReport {
             summary,
             frozen_nodes: self.frozen_nodes.clone(),
-            general_sum: p
-                .document
-                .spot
-                .profile
-                .as_ref()
-                .is_some_and(|ir| !ir.incentives.is_empty() || !ir.frequencies.is_empty()),
+            general_sum: !solver.game().zero_sum
+                || p.document
+                    .spot
+                    .profile
+                    .as_ref()
+                    .is_some_and(|ir| !ir.incentives.is_empty() || !ir.frequencies.is_empty()),
             frequencies: self.metrics(solver, false),
         })
     }
@@ -643,9 +656,10 @@ fn drive<S: Storage>(
     if line_requested(p) && request.state.is_some() {
         // The stop decision of a line solve is not in progress.jsonl, so a
         // resumed run could not reproduce the evaluation schedule.
-        bail!(
-            "NLH003: profile: a freeze_upstream.line run cannot be resumed; solve the line again"
-        );
+        return Err(crate::profile::ProfileResolveError(
+            "a freeze_upstream.line run cannot be resumed; solve the line again".into(),
+        )
+        .into());
     }
     diagnostics(Diagnostic::Memory(p.estimate.clone()));
     for warning in warnings(p) {
@@ -700,9 +714,9 @@ fn drive<S: Storage>(
                 node_for_ref[game.tree.storage_ref(node).index as usize] = id as u32;
             }
         }
-        let base = std::sync::Arc::new(base.expect("selected scope requires a base"));
+        let base = Arc::new(base.expect("selected scope requires a base"));
         base.0.store.pin_strategies()?;
-        let errors = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+        let errors = Arc::new(Mutex::new(None));
         let provider_base = base.clone();
         let provider_errors = errors.clone();
         let mut solver = Solver::<_, hu_engine::CompactStorage<S>>::new_subtrees(
@@ -711,20 +725,18 @@ fn drive<S: Storage>(
             Some(stop.max_iterations),
             roots,
         );
-        solver.set_external_strategy_provider(std::sync::Arc::new(move |sref, out| {
+        solver.set_external_strategy_provider(Arc::new(move |sref, out| {
             let id = node_for_ref[sref.index as usize];
-            match provider_base.1.strategy_into(&provider_base.0, id, out) {
-                Ok(true) => {}
-                Ok(false) => {
-                    *provider_errors.lock().unwrap() =
-                        Some(format!("missing base strategy for node {id}"));
-                    out.fill(0.0);
-                }
-                Err(error) => {
-                    *provider_errors.lock().unwrap() = Some(error.to_string());
-                    out.fill(0.0);
-                }
-            }
+            let error = match provider_base.1.strategy_into(&provider_base.0, id, out) {
+                Ok(true) => return,
+                Ok(false) => anyhow::Error::new(crate::sol::SolError::Malformed(
+                    "missing frozen base strategy",
+                ))
+                .context(format!("missing base strategy for node {id}")),
+                Err(error) => error,
+            };
+            provider_errors.lock().unwrap().get_or_insert(error);
+            out.fill(0.0);
         }));
         solver.set_cfr_precision(p.settings.solver.cfr_precision);
         solver.set_par(ParConfig {
@@ -838,11 +850,11 @@ fn check_fallback_memory(p: &Prepared, reason: &str) -> Result<()> {
     Ok(())
 }
 
-fn check_base_error(errors: &std::sync::Mutex<Option<String>>) -> Result<()> {
-    if let Some(error) = errors.lock().unwrap().take() {
-        bail!("reading frozen base strategy: {error}");
+fn check_base_error(errors: &Mutex<Option<anyhow::Error>>) -> Result<()> {
+    match errors.lock().unwrap().take() {
+        Some(error) => Err(error.context("reading frozen base strategy")),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -855,8 +867,8 @@ fn drive_ready<S: Storage>(
     mut controller: FrequencyController,
     subtree: Option<crate::subtree::SubtreeSolve>,
     solve_scope: Option<crate::subtree::SolveScope>,
-    base_errors: Option<std::sync::Arc<std::sync::Mutex<Option<String>>>>,
-    base_cache: Option<std::sync::Arc<(crate::artifact::LoadedSol, crate::base_map::BaseMap)>>,
+    base_errors: Option<Arc<Mutex<Option<anyhow::Error>>>>,
+    base_cache: Option<Arc<(crate::artifact::LoadedSol, crate::base_map::BaseMap)>>,
 ) -> Result<RunSummary> {
     let RunRequest {
         prepared: p,
@@ -908,9 +920,9 @@ fn drive_ready<S: Storage>(
     let mut new_target = None;
     if let Some(state) = state {
         if state.mode != mode {
-            bail!(
+            return Err(crate::checkpoint::CheckpointError::Invalid(
                 "checkpoint solve mode differs from this run; restart the solve rather than resuming an old whole-tree freeze checkpoint"
-            );
+            ).into());
         }
         if let Some(target) = p.target
             && let Some(raw) = &state.config_toml
@@ -935,6 +947,7 @@ fn drive_ready<S: Storage>(
     let mut last_checkpoint = Instant::now();
     let mut saved_iteration = None;
     let mut evaluated = None;
+    let mut evaluated_lines = None;
     let interval = Duration::try_from_secs_f64(p.document.spot.run.checkpoint_interval_seconds)?;
     let max_time = p.document.spot.run.max_time_seconds;
     let mut reason = StopReason::MaxIterations;
@@ -987,6 +1000,7 @@ fn drive_ready<S: Storage>(
         }
         // A stop between evaluations must summarize the actual checkpoint state.
         evaluated = None;
+        evaluated_lines = None;
         let mut target_reached = false;
         if solver.iteration() == next_check {
             controller.update(&mut solver)?;
@@ -1030,6 +1044,7 @@ fn drive_ready<S: Storage>(
                     && lines
                         .iter()
                         .all(|line| line.target.is_some_and(|t| line.exploitability <= t));
+                evaluated_lines = Some(lines.clone());
                 observer(Observation::LineProgress {
                     iteration: solver.iteration(),
                     lines,
@@ -1102,7 +1117,7 @@ fn drive_ready<S: Storage>(
     } else {
         evaluated.unwrap_or_else(|| solver.evaluate())
     };
-    let ev = if solver.profile().is_some() {
+    let ev = if solver.has_incentives() {
         solver.true_expected_values()
     } else {
         ev
@@ -1114,7 +1129,8 @@ fn drive_ready<S: Storage>(
     }
     summary.solve_scope = solve_scope;
     if let Some(subtree) = subtree.as_ref().filter(|s| s.has_lines()) {
-        summary.lines = subtree.evaluate_lines(&solver, line_target).2;
+        summary.lines =
+            evaluated_lines.unwrap_or_else(|| subtree.evaluate_lines(&solver, line_target).2);
     }
     if let Some(profile) = &summary.profile {
         summary.frequencies.clone_from(&profile.frequencies);
@@ -1831,6 +1847,42 @@ target = 0.5
             (summary.ev[Player::P0] - subgame_ev(true_ev, p.payoff.ev_offset())[Player::P0]).abs()
                 < 1e-6
         );
+    }
+
+    #[test]
+    fn lock_only_profile_reports_raked_general_sum_in_run_and_solution() {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = RIVER_PROFILE
+            .split("[[profile.frequency]]")
+            .next()
+            .unwrap()
+            .replace("max_iterations = 4000", "max_iterations = 2");
+        let input = format!(
+            "{raw}\n[economics.rake]\nrate = 0.05\n[[profile.lock]]\nnode = 'root'\nstrategy = {{ check = 0.5 }}\n"
+        );
+        let p = crate::prepare::prepare(&input, &dir.path().join("spot.toml")).unwrap();
+        let path = dir.path().join("lock.sol");
+        let summary = run(
+            RunRequest {
+                prepared: &p,
+                checkpoint: &dir.path().join("lock.ckpt"),
+                solution: &path,
+                state: None,
+                evaluation_history: Vec::new(),
+                elapsed_before: Duration::ZERO,
+                cancel: &AtomicBool::new(false),
+            },
+            &mut |_| Ok(()),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert!(summary.profile.unwrap().general_sum);
+        let mut verified = std::fs::File::open(&path).unwrap();
+        std::io::copy(&mut verified, &mut std::io::sink()).unwrap();
+        std::fs::rename(&path, dir.path().join("original.sol")).unwrap();
+        std::fs::write(&path, b"replacement").unwrap();
+        let loaded = crate::artifact::load_verified_base(&path, verified).unwrap();
+        assert!(loaded.profile.unwrap().general_sum);
     }
 
     #[test]

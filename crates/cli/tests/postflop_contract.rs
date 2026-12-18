@@ -242,6 +242,35 @@ fn relock_line_stops_on_the_line_and_labels_the_result_as_conditional() {
     assert_eq!(summary["conditional_lines"][0]["action"], "check");
     assert_eq!(summary["profile_config"]["freeze_upstream"]["line"], true);
 
+    let read_files = |dir: &std::path::Path| {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| {
+                let entry = entry.unwrap();
+                (entry.file_name(), std::fs::read(entry.path()).unwrap())
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let before = read_files(&out);
+    assert!(out.join(runfiles::RUN_HU_CHECKPOINT_FILE).is_file());
+    let fork = directory.path().join("line-fork");
+    for args in [
+        vec!["resume", out.to_str().unwrap()],
+        vec![
+            "resume",
+            out.to_str().unwrap(),
+            "--out",
+            fork.to_str().unwrap(),
+        ],
+    ] {
+        let rejected = invoke(&args);
+        let reason = String::from_utf8_lossy(&rejected.stderr);
+        assert_eq!(rejected.status.code(), Some(2), "{reason}");
+        assert!(reason.contains("freeze_upstream.line"), "{reason}");
+        assert_eq!(read_files(&out), before);
+        assert!(!fork.exists());
+    }
+
     // Without `--line` nothing of this appears.
     let plain = directory.path().join("plain");
     let mut args = vec![

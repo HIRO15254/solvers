@@ -409,7 +409,7 @@ impl<'a> Plan<'a> {
             };
             active[z] = t.active.iter().fold(0, |mask, &s| mask | 1 << s);
             let payoffs: Vec<&Vec<f64>> = match t.joint() {
-                Some(subtree) if !subtree.plays_street(crate::Street::River) => {
+                Some(subtree) if !subtree.plays_street(nlh::Street::River) => {
                     let mut payoffs = Vec::new();
                     let mut pending = vec![0];
                     while let Some(z) = pending.pop() {
@@ -947,10 +947,7 @@ pub fn evaluate_real(
         seats: (0..seats)
             .map(|i| RealSeat {
                 seat: i,
-                name: model.game().config().seats[crate::SeatId(i as u8)]
-                    .name
-                    .clone()
-                    .unwrap_or_else(|| format!("seat {i}")),
+                name: format!("seat {i}"),
                 value: values[i].value(n),
                 kinds: kinds[i].iter().map(|k| k.value(n)).collect(),
                 responses: gains.iter().map(|g| g[i].response(boards.len())).collect(),
@@ -1021,7 +1018,6 @@ pub fn fit_real_responses(
     Ok(fitted(
         tree,
         profile,
-        model.game(),
         &lanes,
         (&terminal_indices, terminals),
         crate::trunk::l0::RealOptions {

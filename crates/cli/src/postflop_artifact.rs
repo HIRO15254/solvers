@@ -15,12 +15,22 @@ pub fn export(
 ) -> Result<()> {
     if matches!(view, ExportView::Lock) {
         if nodes.len() != 1 || nodes[0] == "all" || rest_of_street {
-            anyhow::bail!("export lock node must be exactly one action node");
+            return Err(spot::SpotError::new(
+                spot::Code::NLH003,
+                "export",
+                "export lock node must be exactly one action node",
+            )
+            .into());
         }
         if matches!(format, ExportFormat::Csv) {
-            anyhow::bail!("export lock format must be TOML (omit --format csv)");
+            return Err(spot::SpotError::new(
+                spot::Code::NLH003,
+                "export",
+                "export lock format must be TOML (omit --format csv)",
+            )
+            .into());
         }
-        let rendered = lock_toml(path, nodes, rivers)?;
+        let rendered = lock_toml(path, &nodes[0], rivers)?;
         match output {
             Some(path) => {
                 std::fs::write(path, rendered)
@@ -42,7 +52,12 @@ pub fn export(
         ExportView::Decision => {
             // Refused before loading: a river re-solve would be wasted.
             if let ExportFormat::Csv = format {
-                anyhow::bail!("export decision has no CSV form: --format must be json");
+                return Err(spot::SpotError::new(
+                    spot::Code::NLH003,
+                    "export",
+                    "export decision has no CSV form: --format must be json",
+                )
+                .into());
             }
             views::ExportView::Decision
         }
@@ -74,19 +89,15 @@ pub fn compare(left: &Path, right: &Path, cross_game: bool) -> Result<()> {
     print!("{}", to_json(&views::compare(left, right, cross_game)?)?);
     Ok(())
 }
-fn lock_toml(path: &Path, nodes: &[String], rivers: Option<RiverResolve>) -> Result<String> {
-    let ExportData::Actions(actions) =
-        views::export(path, views::ExportView::Actions, nodes, false, rivers)?
-    else {
-        unreachable!()
-    };
-    let ExportData::Strategy(rows) =
-        views::export(path, views::ExportView::Strategy, nodes, false, rivers)?
-    else {
-        unreachable!()
-    };
+fn lock_toml(path: &Path, node: &str, rivers: Option<RiverResolve>) -> Result<String> {
+    let (actions, rows) = views::export_lock(path, node, rivers)?;
     if actions.is_empty() || rows.is_empty() {
-        anyhow::bail!("export lock node must be an action node with reachable combos");
+        return Err(spot::SpotError::new(
+            spot::Code::NLH003,
+            "export",
+            "export lock node must be an action node with reachable combos",
+        )
+        .into());
     }
     let mut combos = toml::map::Map::new();
     for row in rows {
@@ -100,14 +111,14 @@ fn lock_toml(path: &Path, nodes: &[String], rivers: Option<RiverResolve>) -> Res
         let mut strategy = toml::map::Map::new();
         for (action, probability) in actions.iter().zip(row.probabilities) {
             strategy.insert(
-                action.action.clone(),
+                action.clone(),
                 toml::Value::Float(f64::from(probability) / total),
             );
         }
         combos.insert(row.combo, toml::Value::Table(strategy));
     }
     let mut lock = toml::map::Map::new();
-    lock.insert("node".into(), toml::Value::String(nodes[0].clone()));
+    lock.insert("node".into(), toml::Value::String(node.to_owned()));
     lock.insert("combos".into(), toml::Value::Table(combos));
     let mut profile = toml::map::Map::new();
     profile.insert(

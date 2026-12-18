@@ -1,8 +1,8 @@
-use mw_preflop::betting::{BettingMenu, HandPhase};
+use mw_preflop::betting::BettingMenu;
 use mw_preflop::input::{self, P2Sections, Settings};
-use mw_preflop::tree_rules::NlhContext;
-use mw_preflop::{Action, BettingState, MwChips, SeatId, Street};
-use nlh::script::{Value, VarSource};
+use nlh::betting::{Action, BettingState, HandPhase};
+use nlh::script::{RuleContext, Value, VarSource};
+use nlh::{MwChips, SeatId, Street};
 use spot::{Document, TreeVar};
 use std::path::Path;
 
@@ -13,6 +13,9 @@ fn lower(text: &str) -> input::Lowered {
     let doc = document(text);
     let settings = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap();
     input::lower(&doc.spot, &settings).unwrap()
+}
+fn root(lowered: &input::Lowered) -> BettingState {
+    BettingState::new(&lowered.game.setup, &lowered.game.betting).unwrap()
 }
 fn config(players: usize, straddles: &str, script: &str) -> String {
     format!(
@@ -146,17 +149,16 @@ fn default_rake_unit_preserves_game_fingerprint() {
 #[test]
 fn p2_rake_cap_preserves_exact_chip_amount() {
     let raw = config(3, "[]", "") + "[economics.rake]\nrate = 0.05\ncap = '9007199254740993c'\n";
-    let lowered = lower(&raw);
     assert!(matches!(
-        lowered.rake,
+        document(&raw).spot.economics.rake,
         economics::RakeConfig::Generic {
             cap_chips: Some(9_007_199_254_740_993),
             ..
         }
     ));
-    let compiled = lowered.rake.compile(nlh::ChipScale::DEFAULT).unwrap();
+    let lowered = lower(&raw);
     assert!(matches!(
-        compiled,
+        lowered.rake,
         economics::CompiledRake::Generic {
             cap: Some(MwChips(9_007_199_254_740_993)),
             ..
@@ -190,15 +192,11 @@ fn odd_chip_denomination_reports_tree_pot_in_bb() {
     let raw = config(3, "[]", "flop, turn, river { checkdown }")
         .replace("stack = 100\n", "stack = 100\nbb_chips = 3\nsb = \"1c\"\n");
     let lowered = lower(&raw);
-    let state = BettingState::from_config(&lowered.game.validated().unwrap()).unwrap();
+    let state = root(&lowered);
     let actor = state.to_act.unwrap();
     assert_eq!(state.pot_size(), MwChips(4));
     assert_eq!(
-        NlhContext {
-            state: &state,
-            actor
-        }
-        .value(TreeVar::Pot),
+        RuleContext::from_state(&state, actor).value(TreeVar::Pot),
         Value::Number(4.0 / 3.0)
     );
 }
@@ -223,13 +221,13 @@ fn spec_p2_example_defaults_normalize_idempotently_and_lower() {
     assert_eq!(lowered.run.memory_bytes, 6 * 1024 * 1024 * 1024);
     assert_eq!(lowered.run.max_time_seconds, Some(43_200.0));
     assert_eq!(lowered.run.checkpoint_interval_seconds, 900.0);
-    let validated = lowered.game.validated().unwrap();
-    let state = BettingState::from_config(&validated).unwrap();
+    let betting = &lowered.game.betting;
+    let state = root(&lowered);
     assert_eq!(state.to_act, Some(SeatId::new_unchecked(3)));
     assert_eq!(state.pot_size(), MwChips(1500));
     assert!(
         state
-            .legal_actions(&validated.betting)
+            .legal_actions(betting)
             .unwrap()
             .iter()
             .any(|a| matches!(
@@ -242,7 +240,7 @@ fn spec_p2_example_defaults_normalize_idempotently_and_lower() {
     );
     assert!(
         !state
-            .legal_actions(&validated.betting)
+            .legal_actions(betting)
             .unwrap()
             .iter()
             .any(|a| matches!(a, Action::Call { .. }))
@@ -254,7 +252,7 @@ fn scriptless_tree_has_only_passive_actions_and_sb_one_is_supported() {
     for players in 2..=9 {
         let raw = config(players, "[]", "").replace("stack = 100", "stack = 100\nsb = 1");
         let lowered = lower(&raw);
-        let state = BettingState::from_config(&lowered.game.validated().unwrap()).unwrap();
+        let state = root(&lowered);
         let actions = state.legal_actions(&lowered.game.betting).unwrap();
         assert!(
             actions
@@ -347,14 +345,13 @@ probability_encoding = "f32"
     assert_eq!(lowered.run.max_time_seconds, Some(120.0));
     assert_eq!(lowered.run.checkpoint_interval_seconds, 300.0);
     let antes = lower(&config(3, "[]", "").replace("stack = 100", "stack = 100\nante = 0.125"));
-    assert_eq!(
-        antes.game.forced_bets.unwrap().antes_chips,
-        vec![MwChips(125); 3]
-    );
+    assert_eq!(antes.game.setup.forced_antes.as_slice(), [MwChips(125); 3]);
+    assert_eq!(antes.game.setup.common_ante, MwChips::ZERO);
     let bb_ante = lower(&config(3, "[]", "").replace("stack = 100", "stack = 100\nbb_ante = 0.5"));
+    assert_eq!(bb_ante.game.setup.common_ante, MwChips(500));
     assert_eq!(
-        bb_ante.game.forced_bets.unwrap().common_ante_chips,
-        MwChips(500)
+        bb_ante.game.setup.forced_antes.as_slice(),
+        [MwChips::ZERO; 3]
     );
 }
 
@@ -371,9 +368,10 @@ fn assert_straddles(
         posts,
         "preflop { replace raise [min, 3x] }",
     ));
-    let validated = lowered.game.validated().unwrap();
-    let mut state = BettingState::from_config(&validated).unwrap();
-    let actions = state.legal_actions(&validated.betting).unwrap();
+    let betting = &lowered.game.betting;
+    let initial = root(&lowered);
+    let mut state = initial.clone();
+    let actions = state.legal_actions(betting).unwrap();
     for amount in [minimum, three_x] {
         assert!(
             actions
@@ -386,7 +384,7 @@ fn assert_straddles(
         let actor = state.to_act.unwrap();
         assert_eq!(nlh::position_name(actor, state.button, players), *position);
         assert_eq!(state.aggressive_actions, 0);
-        let actions = state.legal_actions(&validated.betting).unwrap();
+        let actions = state.legal_actions(betting).unwrap();
         let action = actions
             .iter()
             .find(|a| matches!(a, Action::Call { .. } | Action::Check))
@@ -398,16 +396,19 @@ fn assert_straddles(
         if *position == *order.last().unwrap() {
             assert_eq!(action, Action::Check);
         }
-        state.apply(action, &validated.betting).unwrap();
+        state.apply(action, betting).unwrap();
     }
     assert_eq!(state.street, Street::Flop);
     assert_eq!(state.big_blind.raw(), 1000);
     assert_eq!(state.minimum_full_target().raw(), 1000);
-    let roundtrip: mw_preflop::MultiwayConfig =
-        serde_json::from_str(&serde_json::to_string(&lowered.game).unwrap()).unwrap();
+    // The normalized v1 document carries the same live posts and menu.
+    let raw = config(players, posts, "preflop { replace raise [min, 3x] }");
+    let normalized = document(&raw).normalize(&P2Sections).unwrap();
+    let again = lower(&normalized);
+    assert_eq!(root(&again), initial);
     assert_eq!(
-        BettingState::from_config(&roundtrip.validated().unwrap()).unwrap(),
-        BettingState::from_config(&validated).unwrap()
+        initial.legal_actions(&again.game.betting).unwrap(),
+        initial.legal_actions(betting).unwrap()
     );
 }
 
@@ -436,13 +437,13 @@ fn live_straddles_preserve_order_raise_limp_and_postflop_bb() {
 fn common_cbet_and_donk_follow_the_preceding_street() {
     use nlh::betting::Move;
     let lowered = lower(&config(3, "[]", ""));
-    let mut state = BettingState::from_config(&lowered.game.validated().unwrap()).unwrap();
+    let mut state = root(&lowered);
     for action in [Move::RaiseTo(MwChips(3000)), Move::Fold, Move::Call] {
         state
             .apply_action(state.resolve_move(action).unwrap(), &nlh::NoStreetPolicy)
             .unwrap();
     }
-    let value = |state: &BettingState, actor, var| NlhContext { state, actor }.value(var);
+    let value = |state: &BettingState, actor, var| RuleContext::from_state(state, actor).value(var);
     assert_eq!(
         value(&state, SeatId::new_unchecked(0), TreeVar::Cbet),
         Value::Bool(true)
@@ -492,9 +493,10 @@ fn common_cbet_and_donk_follow_the_preceding_street() {
     // A river cbet rule is unused after a checked turn: preceding-street
     // aggression, rather than the original preflop raiser, controls cbet.
     let raw = config(3, "[]", "river when cbet { remove check }");
-    let betting = lower(&raw).game.betting;
-    state.apply(Action::Check, &betting).unwrap();
-    assert_eq!(state.legal_actions(&betting).unwrap(), vec![Action::Check]);
+    let lowered = lower(&raw);
+    let betting = &lowered.game.betting;
+    state.apply(Action::Check, betting).unwrap();
+    assert_eq!(state.legal_actions(betting).unwrap(), vec![Action::Check]);
 }
 
 #[test]
@@ -505,14 +507,11 @@ fn random_preflop_lines_agree_with_spot_facts_and_replay() {
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(61);
     let mut compared = 0;
     for _ in 0..2000 {
-        let mut state = BettingState::from_config(&lowered.game.validated().unwrap()).unwrap();
+        let mut state = root(&lowered);
         let mut tokens = Vec::new();
         while state.street == Street::Preflop && state.phase == HandPhase::Betting {
             let actor = state.to_act.unwrap();
-            let ctx = NlhContext {
-                state: &state,
-                actor,
-            };
+            let ctx = RuleContext::from_state(&state, actor);
             assert_eq!(ctx.value(TreeVar::Aggressions), ctx.value(TreeVar::Raises));
             assert_eq!(ctx.value(TreeVar::Cbet), Value::Bool(false));
             assert_eq!(ctx.value(TreeVar::Donk), Value::Bool(false));
@@ -564,10 +563,7 @@ fn random_preflop_lines_agree_with_spot_facts_and_replay() {
             parsed.spot.context.oop.as_ref().unwrap(),
             parsed.spot.context.ip.as_ref().unwrap(),
         ] {
-            let ctx = NlhContext {
-                state: &state,
-                actor: player.seat,
-            };
+            let ctx = RuleContext::from_state(&state, player.seat);
             let facts = &player.preflop;
             for (var, expected) in [
                 (TreeVar::FlopPlayers, Value::Number(2.0)),
@@ -615,7 +611,7 @@ fn random_preflop_lines_agree_with_spot_facts_and_replay() {
 fn tree_controls_source_order_and_integer_boundaries_are_explicit() {
     let raw = config(3, "[]", "preflop { force raise [3bb] force raise [4bb] }");
     let lowered = lower(&raw);
-    let state = BettingState::from_config(&lowered.game.validated().unwrap()).unwrap();
+    let state = root(&lowered);
     let actions = state.legal_actions(&lowered.game.betting).unwrap();
     assert_eq!(actions.len(), 1);
     assert!(matches!(
@@ -628,7 +624,7 @@ fn tree_controls_source_order_and_integer_boundaries_are_explicit() {
 
     let raw = config(3, "[]", "preflop { replace raise [a] }").replace("stack = 100", "stack = 10");
     let lowered = lower(&raw);
-    let state = BettingState::from_config(&lowered.game.validated().unwrap()).unwrap();
+    let state = root(&lowered);
     assert!(
         state
             .legal_actions(&lowered.game.betting)
@@ -647,7 +643,7 @@ fn tree_controls_source_order_and_integer_boundaries_are_explicit() {
     let raw = config(3, "[]", "preflop { when unopened { replace raise [2.5bb] } when !unopened { replace raise [10bb] } } preflop when aggressions >= 1 { jam raise > 33.333%stack }")
         .replace("stack = 100", "stack = 20");
     let lowered = lower(&raw);
-    let mut state = BettingState::from_config(&lowered.game.validated().unwrap()).unwrap();
+    let mut state = root(&lowered);
     let open = state
         .legal_actions(&lowered.game.betting)
         .unwrap()
@@ -678,12 +674,25 @@ fn tree_controls_source_order_and_integer_boundaries_are_explicit() {
             ))
     );
 
-    let roundtrip: mw_preflop::MultiwayConfig =
-        serde_json::from_str(&serde_json::to_string(&lowered.game).unwrap()).unwrap();
-    assert!(roundtrip.validated().is_ok());
-    let mut invalid = roundtrip;
-    invalid.betting.nlh_rules[0].condition = "board_cards == 3".into();
-    assert!(invalid.validated().is_err());
+    // The normalized v1 document lowers to the same root and menu.
+    let normalized = document(&raw).normalize(&P2Sections).unwrap();
+    let again = lower(&normalized);
+    assert_eq!(root(&again), root(&lowered));
+    assert_eq!(
+        root(&again).legal_actions(&again.game.betting).unwrap(),
+        root(&lowered).legal_actions(&lowered.game.betting).unwrap()
+    );
+
+    // P2 trees cannot read board variables; Spot validation rejects them.
+    let invalid = config(3, "[]", "preflop when board_cards == 3 { remove call }");
+    let Err(error) = Document::parse(&invalid, Path::new("input.toml")) else {
+        panic!("board variable accepted in a P2 tree");
+    };
+    assert_eq!(error.key.as_deref(), Some("tree.script"));
+    assert!(
+        error.message.contains("P2") && error.message.contains("board_cards"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -701,11 +710,10 @@ fn p2_chip_and_rounded_bb_tree_sizes_reach_the_action_menu() {
             &format!("stack = 100\nbb_chips = 3\nsb = '1c'\nchip_rounding = '{mode}'\n"),
         );
         let lowered = lower(&raw);
-        let validated = lowered.game.validated().unwrap();
-        let state = BettingState::from_config(&validated).unwrap();
+        let state = root(&lowered);
         assert!(
             state
-                .legal_actions(&validated.betting)
+                .legal_actions(&lowered.game.betting)
                 .unwrap()
                 .iter()
                 .any(|action| {
@@ -718,22 +726,33 @@ fn p2_chip_and_rounded_bb_tree_sizes_reach_the_action_menu() {
 
 #[test]
 fn straddle_configuration_rejects_invalid_posts_without_panicking() {
-    let game = lower(&config(6, "[2, 4]", "")).game;
-    for posts in [
-        vec![(3, 1500)],
-        vec![(4, 2000)],
-        vec![(3, 2000), (3, 4000)],
-        vec![(3, 100_000)],
+    // Valid posts name consecutive seats after the blinds; Spot owns that order.
+    let valid = lower(&config(6, "[2, 4]", ""));
+    assert_eq!(
+        valid.game.setup.straddles,
+        [
+            (SeatId::new_unchecked(3), MwChips(2000)),
+            (SeatId::new_unchecked(4), MwChips(4000)),
+        ]
+    );
+    assert_eq!(
+        valid.game.setup.preflop_first_to_act,
+        SeatId::new_unchecked(5)
+    );
+    for (players, posts, key) in [
+        (6, "[1.5]", "table.straddles.0"),
+        (6, "[2, 3.5]", "table.straddles.1"),
+        (6, "[2, 4, 8, 16, 32]", "table.straddles"),
+        (6, "[100]", "table.straddles.0"),
+        (3, "[2, 4]", "table.straddles"),
+        (2, "[2]", "table.straddles"),
     ] {
-        let mut invalid = game.clone();
-        invalid.forced_bets.as_mut().unwrap().straddles = posts
-            .into_iter()
-            .map(|(seat, amount)| (SeatId::new_unchecked(seat), MwChips(amount)))
-            .collect();
-        // Make first actor valid independently of the chain length.
-        let forced = invalid.forced_bets.as_mut().unwrap();
-        forced.first_to_act = forced.straddles.last().unwrap().0.next(6);
-        assert!(invalid.validated().is_err());
+        let Err(error) = Document::parse(&config(players, posts, ""), Path::new("input.toml"))
+        else {
+            panic!("{players} players accepted straddles {posts}");
+        };
+        assert_eq!(error.code, spot::Code::NLH003, "{posts}: {error}");
+        assert_eq!(error.key.as_deref(), Some(key), "{posts}: {error}");
     }
 }
 

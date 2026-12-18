@@ -3,10 +3,8 @@
 //!
 //! The frontend handles tokenizing, substitution, the condition
 //! and block grammar, type-checking, and lowering to rules. Menu editing via
-//! [`apply_rules`] is shared by both products. Condition evaluation has no
-//! knowledge of a betting tree; `crates/hu-postflop`'s tree builder is the
-//! consumer that walks decision nodes and replays [`Rule::condition`]
-//! against a [`RuleContext`] it fills in per node.
+//! [`apply_rules`] and evaluation against a chip-based [`RuleContext`]
+//! are shared by both products.
 //!
 //! ```text
 //! .tree source ──tokenize──► tokens ──substitute──► tokens ──parse──► AST ──lower──► Vec<Rule>
@@ -21,17 +19,16 @@
 
 mod ast;
 mod cond;
+mod context;
 mod lower;
 mod menu;
-pub use menu::{BettingMenuState, Menu, apply_rules};
 mod parse;
 mod token;
 
 pub use ast::{ActionKind, Effect, JamBound, ParamKind, ParamSchema, Rule, Script};
-pub use cond::{
-    CmpOp, Condition, Dialect, Literal, PostflopVar, PreviousAggressor, RuleContext, SizeParser,
-    Value, VarKind, VarSource, Vars,
-};
+pub use cond::{CmpOp, Condition, Dialect, Literal, SizeParser, Value, VarKind, VarSource, Vars};
+pub use context::{PreviousAggressor, RuleContext, RulePlayer, TreeVar};
+pub use menu::{BettingMenuState, apply_rules};
 
 /// An error compiling a tree script. The line is 1-based when associated
 /// with script source, or 0 for an override with no declaration.

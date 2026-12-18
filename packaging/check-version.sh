@@ -1,8 +1,9 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 1 ]; then
-    printf 'Usage: %s <tag>\n' "$0" >&2
+# Print the workspace version; when given a tag, require it to match.
+if [ "$#" -gt 1 ]; then
+    printf 'Usage: %s [<tag>]\n' "$0" >&2
     exit 1
 fi
 
@@ -11,9 +12,8 @@ version=$(awk '
     /^\[workspace\.package\]$/ { workspace_package = 1; next }
     /^\[/ { workspace_package = 0 }
     workspace_package && /^[[:space:]]*version[[:space:]]*=/ {
-        value = $3
-        gsub(/"/, "", value)
-        print value
+        if (match($0, /"[^"]+"/))
+            print substr($0, RSTART + 1, RLENGTH - 2)
         exit
     }
 ' "$root/Cargo.toml")
@@ -22,8 +22,8 @@ if [ -z "$version" ]; then
     printf 'Cannot read workspace version from %s/Cargo.toml\n' "$root" >&2
     exit 1
 fi
-if [ "$1" != "v$version" ]; then
+if [ "$#" -eq 1 ] && [ "$1" != "v$version" ]; then
     printf 'Release tag %s does not match workspace version v%s\n' "$1" "$version" >&2
     exit 1
 fi
-printf 'Release tag %s matches workspace version %s\n' "$1" "$version"
+printf '%s\n' "$version"

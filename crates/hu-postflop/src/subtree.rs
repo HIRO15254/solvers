@@ -209,12 +209,8 @@ fn lines_for<S: Storage>(
         .map(|(root, line)| {
             assert_eq!(root.node, line.node, "lines are ordered by node");
             let mut mass = vec![0.0f32; root.reach[Player::P0].len()];
-            game.evaluator.compat_mass(
-                line.space,
-                Player::P0,
-                &root.reach[Player::P1],
-                &mut mass,
-            );
+            game.evaluator
+                .compat_mass(line.space, Player::P0, &root.reach[Player::P1], &mut mass);
             let joint: f64 = root.reach[Player::P0]
                 .iter()
                 .zip(&mass)
@@ -222,10 +218,11 @@ fn lines_for<S: Storage>(
                 .sum();
             let weight = root.chance_weight * joint / game.normalizer;
             if !(weight.is_finite() && weight > 0.0) {
-                anyhow::bail!(
-                    "NLH003: profile: freeze_upstream.line: no hand reaches {:?} under the base solution",
+                return Err(crate::profile::ProfileResolveError(format!(
+                    "freeze_upstream.line: no hand reaches {:?} under the base solution",
                     line.parent_history
-                );
+                ))
+                .into());
             }
             Ok(Line {
                 target: line.clone(),

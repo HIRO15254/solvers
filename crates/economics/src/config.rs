@@ -56,7 +56,7 @@ pub enum RakeConfig {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub enum CompiledRake {
     None,
     Generic {

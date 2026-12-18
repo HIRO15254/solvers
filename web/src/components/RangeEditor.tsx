@@ -16,18 +16,20 @@ const PAINT_WEIGHTS = [1, 0.75, 0.5, 0.25];
 export function RangeEditor({
   text,
   board,
+  randomDefault = false,
   toolbar,
   issue,
   onChange,
 }: {
   text: string;
   board: string[];
+  randomDefault?: boolean;
   toolbar?: ReactNode;
   issue?: string;
   onChange: (text: string) => void;
 }) {
   const id = useId();
-  const parsed = useMemo(() => parseRange(text), [text]);
+  const parsed = useMemo(() => parseRange(text || (randomDefault ? "random" : "")), [text, randomDefault]);
   const cells = useMemo(() => classCells(parsed.weights, board), [parsed, board]);
   const counts = useMemo(() => rangeCounts(parsed.weights, board), [parsed, board]);
   const [paint, setPaint] = useState(1);
@@ -35,7 +37,7 @@ export function RangeEditor({
   const stroke = useRef<number | null>(null);
 
   const apply = (name: string, weight: number) => {
-    const weights = new Map(parseRange(text).weights);
+    const weights = new Map(parsed.weights);
     for (const combo of classCombos(name)) weights.set(combo, weight);
     onChange(formatRange(weights));
   };
@@ -66,6 +68,7 @@ export function RangeEditor({
               spellCheck={false}
               aria-invalid={issue ? true : undefined}
               value={text}
+              placeholder={randomDefault ? "random" : undefined}
               onChange={(event) => onChange(event.target.value)}
             />
             {issue && (

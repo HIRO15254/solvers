@@ -2,8 +2,7 @@
 //! immediately so a killed run's file is always valid up to its last
 //! completed row.
 
-use std::fs::File;
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -21,25 +20,18 @@ pub struct MetricsRow {
 
 /// Appends one JSON object per line to a metrics file, flushing after
 /// every row.
-pub struct MetricsWriter {
-    file: File,
-}
+pub struct MetricsWriter(crate::JsonlWriter);
 
 impl MetricsWriter {
     /// Opens `path` for appending, creating it if it doesn't exist.
     /// Reused across `solve`/`resume`/`bench` runs against the same path:
     /// rows from an earlier (possibly killed) run stay in the file.
     pub fn create_or_append(path: &Path) -> io::Result<Self> {
-        let file = crate::open_jsonl_append(path)?;
-        Ok(MetricsWriter { file })
+        crate::JsonlWriter::create_or_append(path).map(Self)
     }
 
     pub fn append(&mut self, row: &MetricsRow) -> io::Result<()> {
-        let mut line = serde_json::to_string(row).map_err(io::Error::other)?;
-        line.push('\n');
-        self.file.write_all(line.as_bytes())?;
-        self.file.flush()?;
-        Ok(())
+        self.0.append(row)
     }
 }
 
@@ -47,6 +39,7 @@ impl MetricsWriter {
 mod tests {
     use super::*;
     use std::fs::OpenOptions;
+    use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);

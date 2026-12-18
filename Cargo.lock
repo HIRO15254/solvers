@@ -750,7 +750,6 @@ dependencies = [
  "anyhow",
  "blake3",
  "economics",
- "libc",
  "nlh",
  "postcard",
  "rand",

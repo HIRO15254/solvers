@@ -1,5 +1,5 @@
 //! Board-list parsing and CSV rendering for P1 reports.
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use std::path::Path;
 pub fn run(
     config_path: &Path,
@@ -9,9 +9,6 @@ pub fn run(
 ) -> Result<()> {
     let raw = std::fs::read_to_string(config_path)
         .with_context(|| format!("reading {}", config_path.display()))?;
-    #[cfg(not(feature = "p2"))]
-    crate::product_support::require_input(&raw, config_path)?;
-    hu_postflop::prepare::prepare(&raw, config_path)?;
     let boards: Vec<_> = collect_board_tokens(boards_arg, boards_file)?
         .iter()
         .map(|t| normalize_board_token(t))
@@ -80,9 +77,12 @@ fn collect_board_tokens(
     boards_file: Option<&Path>,
 ) -> Result<Vec<String>> {
     match (boards_arg, boards_file) {
-        (Some(_), Some(_)) | (None, None) => Err(anyhow!(
-            "exactly one of --boards or --boards-file must be specified"
-        )),
+        (Some(_), Some(_)) | (None, None) => Err(spot::SpotError::new(
+            spot::Code::NLH003,
+            "report",
+            "exactly one of --boards or --boards-file must be specified",
+        )
+        .into()),
         (Some(s), None) => Ok(s
             .split(',')
             .map(|t| t.trim().to_string())

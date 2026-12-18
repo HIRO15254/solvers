@@ -113,37 +113,38 @@ impl JobRunner {
         Ok(state.running.iter().any(|running| running.run_id == run_id))
     }
 
-    pub fn restore(&self, run_id: &str, directory: &Path, manifest: &runfiles::RunManifest) {
+    /// Restore a manifest already observed as running or queued. The marker
+    /// covers the gap before a queued child has published its own manifest.
+    pub fn restore(&self, directory: &Path, manifest: &runfiles::RunManifest) {
         let mut state = self.state.lock().expect("job state");
         state.next_sequence = state
             .next_sequence
             .max(manifest.queue_sequence.unwrap_or(0));
-        let recorded = std::fs::read_to_string(running_marker(directory))
-            .ok()
-            .and_then(|text| {
-                let (pid, started) = text.split_once(' ')?;
-                Some((pid.parse::<u32>().ok()?, started.parse::<u64>().ok()?))
-            });
-        let mut probe = manifest.clone();
-        probe.state = runfiles::RunState::Running;
-        if let Some((pid, started)) = recorded {
-            probe.pid = pid;
-            probe.started_unix_ms = Some(started);
-        }
-        if (manifest.state == runfiles::RunState::Running && !manifest.is_stale())
-            || (manifest.state == runfiles::RunState::Queued && recorded.is_some())
-        {
+        let owner = if manifest.state == runfiles::RunState::Running {
+            Some((
+                manifest.pid,
+                manifest.started_unix_ms.unwrap_or(manifest.created_unix_ms),
+            ))
+        } else {
+            std::fs::read_to_string(running_marker(directory))
+                .ok()
+                .and_then(|text| {
+                    let (pid, started) = text.split_once(' ')?;
+                    Some((pid.parse::<u32>().ok()?, started.parse::<u64>().ok()?))
+                })
+        };
+        if let Some((pid, started)) = owner {
             state.running.push(Running {
-                run_id: run_id.to_string(),
+                run_id: manifest.run_id.clone(),
                 directory: directory.to_path_buf(),
                 child: None,
-                pid: probe.pid,
-                started: probe.started_unix_ms.unwrap_or(probe.created_unix_ms),
+                pid,
+                started,
                 signalled: false,
             });
-        } else if manifest.state == runfiles::RunState::Queued {
+        } else {
             state.queue.push_back(Queued {
-                run_id: run_id.to_string(),
+                run_id: manifest.run_id.clone(),
                 directory: directory.to_path_buf(),
                 command: if manifest.queued_command.as_deref() == Some("resume") {
                     JobCommand::Resume
@@ -232,8 +233,8 @@ impl JobRunner {
     }
 
     /// Whether this daemon is running or holding that job.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn is_active(&self, run_id: &str) -> bool {
+    #[cfg(test)]
+    fn is_active(&self, run_id: &str) -> bool {
         let mut state = self.state.lock().expect("job state");
         self.reap(&mut state);
         state.running.iter().any(|running| running.run_id == run_id)
@@ -316,16 +317,11 @@ impl JobRunner {
                 let status = if let Some(child) = &mut running.child {
                     child.try_wait()?.map(|status| status.to_string())
                 } else {
-                    let manifest = runfiles::RunManifest::read(&running.directory)?;
-                    let mut probe = manifest.clone();
-                    probe.state = runfiles::RunState::Running;
-                    probe.pid = running.pid;
-                    probe.started_unix_ms = Some(running.started);
-                    if probe.is_stale() {
-                        Some("unknown status".to_string())
-                    } else {
-                        None
+                    if !running.directory.try_exists()? {
+                        return Ok(true);
                     }
+                    (!runfiles::process_is_alive(running.pid, running.started))
+                        .then(|| "unknown status".to_string())
                 };
                 let Some(status) = status else {
                     return Ok(false);
@@ -378,14 +374,9 @@ fn record_failure_if_unowned(directory: &Path, message: &str) -> Result<bool> {
         if let Ok(marker) = std::fs::read_to_string(running_marker(directory))
             && let Some((pid, started)) = marker.split_once(' ')
             && let (Ok(pid), Ok(started)) = (pid.parse::<u32>(), started.parse::<u64>())
+            && runfiles::process_is_alive(pid, started)
         {
-            let mut probe = manifest.clone();
-            probe.state = runfiles::RunState::Running;
-            probe.pid = pid;
-            probe.started_unix_ms = Some(started);
-            if !probe.is_stale() {
-                return Ok(false);
-            }
+            return Ok(false);
         }
         manifest.fail(message);
         manifest.queue_sequence = None;

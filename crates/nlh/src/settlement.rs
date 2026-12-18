@@ -162,6 +162,16 @@ pub fn build_rated_pots<R: PotRake>(
     Ok(construction)
 }
 
+/// Folded contributions can split one contested pot into several accounting
+/// layers. Rake is allocated per layer, but odd chips only once per pot.
+pub fn award_pots(pots: &[PotLayer]) -> impl Iterator<Item = (SeatMask, MwChips)> {
+    pots.chunk_by(|a, b| a.eligible == b.eligible)
+        .map(|layers| {
+            let net = layers.iter().fold(MwChips::ZERO, |sum, pot| sum + pot.net);
+            (layers[0].eligible, net)
+        })
+}
+
 pub fn settle_uncontested<R: PotRake>(
     state: &BettingState,
     rake: R,
@@ -170,8 +180,8 @@ pub fn settle_uncontested<R: PotRake>(
         return Err(SettlementError::WrongPhase);
     };
     let ranks = SeatVec::new_unchecked(vec![None; state.num_seats()]);
-    settle_with_winners(state, rake, ranks, |pot, _| {
-        if !pot.eligible.contains(winner) {
+    settle_with_winners(state, rake, ranks, |eligible, _| {
+        if !eligible.contains(winner) {
             return Err(SettlementError::WinnerIneligible(winner));
         }
         Ok(SeatMask::from_seat(winner))
@@ -230,16 +240,14 @@ pub fn settle_ranked<R: PotRake>(
             return Err(SettlementError::MissingRank(seat));
         }
     }
-    let winner_ranks = ranks.clone();
-    settle_with_winners(state, rake, ranks, move |pot, _| {
-        let best = pot
-            .eligible
+    settle_with_winners(state, rake, ranks, |eligible, winner_ranks| {
+        let best = eligible
             .iter()
             .filter_map(|seat| winner_ranks[seat])
             .max()
             .ok_or(SettlementError::NoEligiblePlayer)?;
         let mut winners = SeatMask::EMPTY;
-        for seat in pot.eligible {
+        for seat in eligible {
             if winner_ranks[seat] == Some(best) {
                 winners.insert(seat);
             }
@@ -252,17 +260,14 @@ fn settle_with_winners<R: PotRake>(
     state: &BettingState,
     rake: R,
     ranks: SeatVec<Option<u16>>,
-    mut winners_for: impl FnMut(&PotLayer, usize) -> Result<SeatMask, SettlementError>,
+    winners_for: impl Fn(SeatMask, &SeatVec<Option<u16>>) -> Result<SeatMask, SettlementError>,
 ) -> Result<Settlement, SettlementError> {
     let PotConstruction { mut pots, refunds } = build_pots(state)?;
     let total_rake = rake.apply(&mut pots, RakeConditionContext::from_state(state))?;
     let mut awards = SeatVec::new_unchecked(vec![MwChips::ZERO; state.num_seats()]);
-    for (index, pot) in pots.iter().enumerate() {
-        let winners = winners_for(pot, index)?;
-        if winners.is_empty() || !winners.difference(pot.eligible).is_empty() {
-            return Err(SettlementError::NoEligiblePlayer);
-        }
-        award_split(&mut awards, pot.net, winners, state.button)?;
+    for (eligible, net) in award_pots(&pots) {
+        let winners = winners_for(eligible, &ranks)?;
+        award_split(&mut awards, net, winners, state.button)?;
     }
     let final_stacks = SeatVec::new_unchecked(
         state
@@ -310,7 +315,7 @@ impl RakeConditionContext {
             flop_dealt: state.flop_dealt,
             showdown: !matches!(state.phase, HandPhase::Uncontested { .. }),
             players_dealt: state.num_seats() as u8,
-            players_saw_flop: state.street_active_players[crate::Street::Flop.index()],
+            players_saw_flop: state.flop_players,
         }
     }
 }
@@ -449,7 +454,6 @@ mod tests {
             aggressive_actions: 0,
             flop_dealt: true,
             phase: HandPhase::Showdown,
-            preflop_voluntary_call_seen: false,
             preflop_limpers: 0,
             preflop_flats: 0,
             last_preflop_aggressor: None,
@@ -501,6 +505,33 @@ mod tests {
         assert_eq!(settled.awards[SeatId(0)], MwChips(111));
         assert_eq!(settled.awards[SeatId(1)], MwChips(112));
         assert_eq!(settled.awards[SeatId(2)], MwChips::ZERO);
+    }
+
+    #[test]
+    fn folded_contribution_boundaries_do_not_create_extra_odd_chips() {
+        use SeatStatus::{AllIn, Folded};
+        let state = manual(
+            &[8, 1, 2, 5, 8],
+            &[0; 5],
+            &[AllIn, Folded, Folded, Folded, AllIn],
+        );
+        let ranks = SeatVec::try_new(vec![Some(10), None, None, None, Some(10)]).unwrap();
+        let paid = settle_ranked(&state, ranks, NoRake).unwrap();
+        assert_eq!(paid.awards[SeatId(0)], MwChips(12));
+        assert_eq!(paid.awards[SeatId(4)], MwChips(12));
+    }
+
+    #[test]
+    fn rake_counts_flop_entrants_even_after_a_flop_fold() {
+        let mut state = manual(
+            &[10, 10],
+            &[0; 2],
+            &[SeatStatus::Folded, SeatStatus::Active],
+        );
+        state.street = Street::Flop;
+        state.flop_players = 2;
+        state.phase = HandPhase::Uncontested { winner: SeatId(1) };
+        assert_eq!(RakeConditionContext::from_state(&state).players_saw_flop, 2);
     }
 
     #[test]

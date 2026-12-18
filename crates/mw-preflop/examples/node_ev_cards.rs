@@ -27,7 +27,6 @@
 //! each action by its own terminals' masses and has no such factor.
 use anyhow::{Context, Result, bail, ensure};
 use mw_preflop::{
-    Street,
     card_abstraction::{Ehs2Abstraction, Ehs2Params},
     trunk::{
         classes::Classes,
@@ -36,6 +35,7 @@ use mw_preflop::{
         tables::{BoardRankTable, HuShowdownTable, OpponentDeal, ThreeWayTable},
     },
 };
+use nlh::Street;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -219,7 +219,7 @@ fn main() -> Result<()> {
     // Load the base EHS2 table just as trunk_solve does, even though the recommended
     // relative source uses the separate 128-bucket strength table on every street.
     drop(abstraction);
-    let layout = l1::Strategies::layout(&tree, buckets);
+    let layout = l1::Strategies::layout(&tree, buckets)?;
     println!(
         "L1: {} leaves; {} postflop decisions; {} slots; {} storage bytes; largest leaf {} slots",
         layout.leaves(),

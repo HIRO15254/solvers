@@ -4,6 +4,7 @@
 // `solvers validate` through the daemon (docs/app-architecture.md R4).
 
 import { parse, stringify, type TomlPrimitive, type TomlTable } from "smol-toml";
+import type { GameKind } from "../api/types";
 
 export type Doc = TomlTable;
 export type Path = readonly string[];
@@ -98,8 +99,33 @@ export function fieldText(value: unknown): string {
   return String(value);
 }
 
-/** Example P1 configs shipped with the repository, offered as templates. */
-const EXAMPLES = import.meta.glob("../../../examples/hu-postflop/*.toml", {
+/** A line without a board is an unfinished Postflop spot, not a Preflop root. */
+export function setupKind(doc: Doc): GameKind {
+  return getAt(doc, ["spot", "board"]) !== undefined || fieldText(getAt(doc, ["spot", "line"])).trim()
+    ? "hu-postflop" : "mw-preflop";
+}
+
+export const DRAFT_KEY = "solvers.setup.draft";
+
+/** Protect the editor's typed controls. Domain and resource checks stay in the daemon. */
+export function readSetupDoc(text: string): Doc {
+  const doc = readDoc(text);
+  if (doc.schema !== SCHEMA) throw new Error(`Expected schema = "${SCHEMA}".`);
+  const payouts = getAt(doc, ["economics", "payouts"]);
+  if (payouts !== undefined && (!Array.isArray(payouts) || !payouts.every(Number.isFinite))) {
+    throw new Error("economics.payouts must be an array of numbers.");
+  }
+  for (const key of ["table", "spot", "ranges", "profile", "economics", "solver", "output", "run", "meta", "tree"]) {
+    const part = doc[key];
+    if (part !== undefined && (typeof part !== "object" || Array.isArray(part) || part instanceof Date)) {
+      throw new Error(`Expected [${key}] to be a table.`);
+    }
+  }
+  return doc;
+}
+
+/** Both products' self-contained examples, bundled at build time. */
+const EXAMPLES = import.meta.glob("../../../examples/{hu-postflop,mw-preflop}/*.toml", {
   query: "?raw",
   import: "default",
   eager: true,
@@ -107,12 +133,29 @@ const EXAMPLES = import.meta.glob("../../../examples/hu-postflop/*.toml", {
 
 export interface Template {
   name: string;
+  gameKind: GameKind;
   text: string;
 }
 
-// `river_script` loads an external tree file, which a self-contained daemon
-// config cannot carry (R10), so it is not offered.
+/** A corrupt legacy draft must not prevent Setup or the recovery controls from mounting. */
+export function restoreSetupDraft(): { doc: Doc; error?: string } {
+  let error: string | undefined;
+  try {
+    const saved = localStorage.getItem(DRAFT_KEY);
+    if (saved) return { doc: readSetupDoc(saved) };
+  } catch (e) {
+    error = (e as Error).message;
+  }
+  const template = TEMPLATES.find((entry) => entry.gameKind === "hu-postflop" && entry.name === "flop_srp")!;
+  return { doc: setAt(readSetupDoc(template.text), ["meta", "name"], undefined), error };
+}
+
+// External tree files cannot be carried in a self-contained daemon config.
 export const TEMPLATES: Template[] = Object.entries(EXAMPLES)
-  .map(([path, text]) => ({ name: path.replace(/^.*\/(.*)\.toml$/, "$1"), text }))
+  .map(([path, text]): Template => ({
+    name: path.replace(/^.*\/(.*)\.toml$/, "$1"),
+    gameKind: path.includes("/mw-preflop/") ? "mw-preflop" : "hu-postflop",
+    text,
+  }))
   .filter((template) => !/^\s*source\s*=/m.test(template.text))
   .sort((a, b) => a.name.localeCompare(b.name));

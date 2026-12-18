@@ -1,8 +1,9 @@
-# solvers — NLH HU Postflop Solver
+# solvers — No-Limit Hold'em solvers
 
 English | [日本語](README.jp.md)
 
-A No-Limit Hold'em solver for heads-up postflop spots (flop, turn, river).
+This archive includes the heads-up postflop solver (flop, turn, river) and the
+Preflop solver for 2–9 players (cash and tournament ICM).
 
 ## Start
 
@@ -33,7 +34,7 @@ The first line lifts macOS Gatekeeper's block on unsigned apps for this folder o
 Run `sh start-gui.sh` in this folder. If it doesn't start, use the `-compat`
 build. It is for older CPUs without AVX2.
 
-## Solve in the GUI
+## Solve heads-up postflop in the GUI
 
 1. In **Setup**, describe the spot. For a first try, you can keep the example
    that is already filled in. **Validation** on the right shows how much memory
@@ -47,6 +48,28 @@ offers **Lock & re-solve**; Setup can freeze upstream to a saved run.
 
 Keep the terminal window that opened at startup open while you use the GUI;
 closing it stops the solver. Your results stay in `runs/` inside this folder.
+
+## Solve preflop from the command line
+
+From the extracted folder, use the included short-stack, three-player example.
+On Windows, replace `./solvers` with `.\solvers.exe` in PowerShell.
+
+```sh
+./solvers validate examples/mw-preflop/3max_smoke.toml --resources
+./solvers solve examples/mw-preflop/3max_smoke.toml --out runs/preflop
+./solvers browse runs/preflop/solution.mwsol
+```
+
+Use a new output directory if `runs/preflop` already exists. The first solve
+can take time to build local showdown tables. Trees with postflop decisions
+also need strength tables (EHS²). Subsequent solves reuse the tables from your
+user cache; reserve disk space there or set `SOLVERS_CACHE_DIR` to a writable
+directory with space. The tables are generated locally, not shipped in this
+archive. This example checks that the solver runs; it does not certify
+strategy quality.
+
+Use `solvers derive --help` to see how to create a heads-up postflop input from
+a saved preflop run and a selected line and flop.
 
 ## More
 

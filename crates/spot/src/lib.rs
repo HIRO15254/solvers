@@ -22,6 +22,32 @@ pub use nlh::ChipScale;
 pub use relock::{RelockEdits, relock_config};
 use std::path::Path;
 
+/// Schema failures in a saved artifact are not user input errors.
+#[derive(Debug, thiserror::Error)]
+pub enum ArtifactConfigError {
+    #[error("invalid artifact configuration TOML: {0}")]
+    Invalid(#[from] toml::de::Error),
+    #[error(
+        "removed config family {0}: re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"
+    )]
+    Removed(String),
+}
+
+/// Check the embedded family before attempting product-specific deserialization.
+pub fn require_artifact_config(raw: &str) -> Result<(), ArtifactConfigError> {
+    #[derive(serde::Deserialize)]
+    struct Header {
+        schema: Option<String>,
+    }
+    let header: Header = toml::from_str(raw)?;
+    match header.schema {
+        Some(schema) if schema == "solvers.nlh/v1" => Ok(()),
+        other => Err(ArtifactConfigError::Removed(
+            other.unwrap_or_else(|| "missing schema".into()),
+        )),
+    }
+}
+
 /// Parsed common IR plus uninterpreted product-owned tables.
 pub struct Document {
     pub spot: Spot,

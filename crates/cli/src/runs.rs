@@ -2,8 +2,8 @@
 //!
 //! Nothing here talks to the solver. A run directory is the whole interface,
 //! which is what lets these commands report on a run this process did not
-//! start -- including one that is still going. The future job daemon serves
-//! the same three views over HTTP by reading the same files.
+//! start -- including one that is still going. The daemon uses the same
+//! runfiles readers for these views over HTTP.
 
 use std::io::Write;
 use std::path::Path;
@@ -11,9 +11,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::ValueEnum;
-use runfiles::{
-    RunEvent, RunEventLog, RunManifest, RunState, is_run_directory, last_progress_row, read_events,
-};
+use runfiles::{RunEvent, RunEventLog, RunManifest, RunSummary, is_run_directory, read_events};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Default, ValueEnum)]
@@ -23,77 +21,9 @@ pub enum ReportFormat {
     Json,
 }
 
-/// What a run directory currently says about itself.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RunStatus {
-    run_id: String,
-    /// The manifest's state resolved against the owning process: a manifest
-    /// still claiming `running` with a dead pid reports `interrupted`.
-    state: String,
-    /// The state as literally recorded, when it differs from `state`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    recorded_state: Option<String>,
-    game_kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    config_schema: Option<String>,
-    config_hash: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    completion: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    failure: Option<String>,
-    // Keep the status/listing field name for current P1 and P2 consumers.
-    // Both products write the count as `iteration` in progress.jsonl.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    sweeps: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    elapsed_secs: Option<f64>,
-    /// Byte offset a watcher should resume the event log from.
-    events_offset: u64,
-    resumable: bool,
-}
-
-fn read_status(directory: &Path) -> Result<RunStatus> {
-    let manifest = RunManifest::read(directory)
-        .with_context(|| format!("reading the run manifest in {}", directory.display()))?;
-    let observed = manifest.observed_state();
-    let progress = last_progress_row(directory)
-        .with_context(|| format!("reading progress in {}", directory.display()))?;
-    let events_offset = match runfiles::complete_record_boundary(&RunEventLog::path_in(directory)) {
-        Ok(boundary) => boundary,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-        Err(error) => return Err(error).context("reading the event record boundary"),
-    };
-    // Either engine's checkpoint makes a stopped run resumable; which one
-    // is present also says which engine produced the run.
-    let checkpoint = directory.join(runfiles::RUN_CHECKPOINT_FILE).is_file()
-        || directory.join(runfiles::RUN_HU_CHECKPOINT_FILE).is_file();
-
-    Ok(RunStatus {
-        run_id: manifest.run_id.clone(),
-        state: observed.as_str().to_string(),
-        recorded_state: (observed != manifest.state).then(|| manifest.state.as_str().to_string()),
-        game_kind: manifest.game_kind.clone(),
-        config_schema: manifest.config_schema.clone(),
-        config_hash: manifest.config_hash.clone(),
-        completion: manifest.completion.clone(),
-        failure: manifest.failure.clone(),
-        sweeps: progress
-            .as_ref()
-            .and_then(|row| row.get("iteration")?.as_u64()),
-        elapsed_secs: progress
-            .as_ref()
-            .and_then(|row| row.get("elapsed_secs")?.as_f64()),
-        events_offset,
-        // Only a stopped run is worth resuming, and only if it left a
-        // checkpoint behind. A completed run is not: it already reached its
-        // target.
-        resumable: checkpoint
-            && matches!(
-                observed,
-                RunState::Canceled | RunState::Interrupted | RunState::Failed
-            ),
-    })
+fn read_status(directory: &Path) -> Result<RunSummary> {
+    RunSummary::read(directory)
+        .with_context(|| format!("reading run status in {}", directory.display()))
 }
 
 pub fn status(directory: &Path, format: ReportFormat) -> Result<()> {
@@ -101,12 +31,15 @@ pub fn status(directory: &Path, format: ReportFormat) -> Result<()> {
     match format {
         ReportFormat::Json => println!("{}", serde_json::to_string_pretty(&status)?),
         ReportFormat::Human => {
-            print!("{} {}", status.run_id, status.state);
-            if let Some(recorded) = &status.recorded_state {
-                print!(" (manifest says {recorded}; its process is gone)");
+            print!("{} {}", status.run_id, status.state.as_str());
+            if let Some(recorded) = status.recorded_state {
+                print!(
+                    " (manifest says {}; its process is gone)",
+                    recorded.as_str()
+                );
             }
-            if let Some(sweeps) = status.sweeps {
-                print!(" sweeps={sweeps}");
+            if let Some(progress) = status.progress {
+                print!(" progress={progress}");
             }
             if let Some(elapsed) = status.elapsed_secs {
                 print!(" elapsed={elapsed:.1}s");
@@ -150,7 +83,7 @@ pub fn watch(
     loop {
         let (events, next) = match read_events(&events_path, offset) {
             Ok(read) => read,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Vec::new(), offset),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Vec::new(), 0),
             Err(error) => {
                 return Err(error).with_context(|| format!("reading {}", events_path.display()));
             }
@@ -167,7 +100,7 @@ pub fn watch(
             // between the read above and the manifest rewrite.
             let (tail, next) = match read_events(&events_path, offset) {
                 Ok(read) => read,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Vec::new(), offset),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Vec::new(), 0),
                 Err(error) => return Err(error.into()),
             };
             offset = next;
@@ -209,7 +142,7 @@ fn print_event(event: &RunEvent, format: ReportFormat) -> Result<()> {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RunListing {
-    runs: Vec<RunStatus>,
+    runs: Vec<RunSummary>,
 }
 
 /// Lists the run directories directly under `root`.
@@ -227,7 +160,10 @@ pub fn list(root: &Path, format: ReportFormat) -> Result<()> {
 
     let mut runs = Vec::new();
     for directory in &directories {
-        runs.push(read_status(directory)?);
+        match read_status(directory) {
+            Ok(run) => runs.push(run),
+            Err(error) => eprintln!("warning: skipping run: {error:#}"),
+        }
     }
     match format {
         ReportFormat::Json => println!("{}", serde_json::to_string_pretty(&RunListing { runs })?),
@@ -237,11 +173,11 @@ pub fn list(root: &Path, format: ReportFormat) -> Result<()> {
             }
             for run in &runs {
                 println!(
-                    "{:<28} {:<12} sweeps={:<10} {}",
+                    "{:<28} {:<12} progress={:<10} {}",
                     run.run_id,
-                    run.state,
-                    run.sweeps
-                        .map_or_else(|| "-".to_string(), |sweeps| sweeps.to_string()),
+                    run.state.as_str(),
+                    run.progress
+                        .map_or_else(|| "-".to_string(), |progress| progress.to_string()),
                     run.completion.as_deref().unwrap_or("")
                 );
             }
@@ -286,8 +222,8 @@ mod tests {
         finished_run(&run, RunState::Completed, false);
 
         let status = read_status(&run).unwrap();
-        assert_eq!(status.state, "completed");
-        assert_eq!(status.sweeps, Some(42));
+        assert_eq!(status.state, RunState::Completed);
+        assert_eq!(status.progress, Some(42));
         assert_eq!(status.elapsed_secs, Some(1.5));
         assert!(status.events_offset > 0);
         assert!(!status.resumable);
@@ -311,7 +247,7 @@ mod tests {
         }
         let status = read_status(&run).unwrap();
         assert_eq!(status.events_offset, boundary);
-        assert_eq!(status.sweeps, Some(42));
+        assert_eq!(status.progress, Some(42));
         assert_eq!(status.elapsed_secs, Some(1.5));
     }
 
@@ -326,7 +262,7 @@ mod tests {
         )
         .unwrap();
         let status = read_status(&run).unwrap();
-        assert_eq!(status.sweeps, Some(12));
+        assert_eq!(status.progress, Some(12));
         assert_eq!(status.elapsed_secs, Some(2.5));
     }
 
@@ -354,8 +290,8 @@ mod tests {
         std::fs::write(run.join(runfiles::RUN_CHECKPOINT_FILE), b"x").unwrap();
 
         let status = read_status(&run).unwrap();
-        assert_eq!(status.state, "interrupted");
-        assert_eq!(status.recorded_state.as_deref(), Some("running"));
+        assert_eq!(status.state, RunState::Interrupted);
+        assert_eq!(status.recorded_state, Some(RunState::Running));
         assert!(status.resumable);
     }
 
@@ -374,6 +310,9 @@ mod tests {
             .filter(|path| is_run_directory(path))
             .collect();
         assert_eq!(found.len(), 2);
+        let corrupt = root.path().join("run-corrupt");
+        std::fs::create_dir(&corrupt).unwrap();
+        std::fs::write(corrupt.join(runfiles::RUN_MANIFEST_FILE), "malformed").unwrap();
         list(root.path(), ReportFormat::Json).unwrap();
     }
 

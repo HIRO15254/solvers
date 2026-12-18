@@ -4,7 +4,6 @@
 //! then scaled by exact trunk opponent mass, matching l1_leaf_diag.
 use anyhow::{Context, Result, bail, ensure};
 use mw_preflop::{
-    Street,
     card_abstraction::{Ehs2Abstraction, Ehs2Params},
     trunk::{
         classes::Classes,
@@ -13,6 +12,7 @@ use mw_preflop::{
         tables::{HuShowdownTable, ThreeWayTable},
     },
 };
+use nlh::Street;
 use std::path::PathBuf;
 
 const USAGE: &str = "node_ev --config TOML --ehs2-cache PATH --profile JSON --postflop BIN \

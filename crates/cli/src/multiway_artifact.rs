@@ -1,6 +1,7 @@
 //! CLI arguments and byte-stable rendering of product-owned artifact views.
-use crate::artifact_args::{ExportFormat, ExportView, InspectView};
+use crate::artifact_args::{ExportFormat, ExportView};
 use anyhow::{Context, Result};
+use mw_preflop::views::InspectView;
 use mw_preflop::views::{self, InputError};
 use std::path::Path;
 
@@ -16,24 +17,14 @@ pub fn inspect(
         ("--eval-boards", eval_boards.is_some()),
         ("--seed", seed.is_some()),
     ];
-    let view = match view {
-        InspectView::Node => views::InspectView::Node,
-        InspectView::Summary => {
-            crate::reject_flags(
-                &[("--node", requested_history.is_some())],
-                "a node-specific view",
-                "summary",
-            )?;
-            views::InspectView::Summary
-        }
-        InspectView::Strategy => views::InspectView::Strategy,
-        InspectView::Range => views::InspectView::Range,
-        InspectView::Ev => views::InspectView::Ev,
-    };
-    if !matches!(
-        view,
-        views::InspectView::Node | views::InspectView::Strategy
-    ) {
+    if view == InspectView::Summary {
+        crate::reject_flags(
+            &[("--node", requested_history.is_some())],
+            "a node-specific view",
+            "summary",
+        )?;
+    }
+    if !matches!(view, InspectView::Node | InspectView::Strategy) {
         crate::reject_flags(
             &[("--actor", actor_override.is_some())],
             "the preflop node or strategy view",
@@ -42,37 +33,37 @@ pub fn inspect(
     }
     let run = path.is_dir();
     let evaluation_input = "--view ev at the root of a preflop run directory";
-    if view != views::InspectView::Ev {
+    if view != InspectView::Ev {
         crate::reject_flags(&evaluation_flags, evaluation_input, "this view")?;
     } else if !run {
         crate::reject_flags(&evaluation_flags, evaluation_input, "a standalone .mwsol")?;
     }
-    crate::nlh_v1::require_current_artifact(path)?;
     let requested_history = requested_history.unwrap_or("root");
     let solution = if run {
         path.join(runfiles::RUN_SOLUTION_FILE)
     } else {
         path.to_owned()
     };
-    if view == views::InspectView::Ev && run {
-        let reader = mw_preflop::mwsol::MwSolReader::open(&solution)?;
+    let reader = mw_preflop::mwsol::MwSolReader::open(&solution)?;
+    if run {
+        crate::nlh_v1::read_artifact_run_config(path)?;
+    }
+    if view == InspectView::Ev && run {
+        spot::require_artifact_config(&reader.metadata().config_toml)?;
         if views::parse_history(reader.metadata(), requested_history)? == [0; 16] {
             return evaluate_checkpoint(path, eval_boards, seed);
         }
         crate::reject_flags(&evaluation_flags, evaluation_input, "a non-root node")?;
     }
-    let data = views::inspect(
-        &solution,
+    let data = views::inspect_reader(
+        reader,
         views::InspectRequest {
             history: requested_history,
             view,
             actor: actor_override,
         },
     )?;
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&serde_json::to_value(data)?)?
-    );
+    println!("{}", serde_json::to_string_pretty(&data)?);
     Ok(())
 }
 
@@ -83,10 +74,9 @@ pub fn compare(left: &Path, right: &Path, cross_game: bool) -> Result<()> {
 }
 
 pub fn evaluate(path: &Path, seed: Option<u64>, eval_boards: Option<usize>) -> Result<()> {
-    let checkpoint = path.is_dir()
-        || path
-            .extension()
-            .is_some_and(|extension| extension == "mwckpt");
+    use crate::nlh_v1::ArtifactKind;
+    let kind = ArtifactKind::of(path);
+    let checkpoint = path.is_dir() || kind == Some(ArtifactKind::PreflopCheckpoint);
     if !checkpoint {
         crate::reject_flags(
             &[
@@ -97,9 +87,18 @@ pub fn evaluate(path: &Path, seed: Option<u64>, eval_boards: Option<usize>) -> R
             "a solution artifact",
         )?;
     }
-    crate::nlh_v1::require_current_artifact(path)?;
     if checkpoint {
+        if path.is_dir() {
+            crate::nlh_v1::read_artifact_run_config(path)?;
+        }
         return evaluate_checkpoint(path, eval_boards, seed);
+    }
+    if matches!(
+        kind,
+        Some(ArtifactKind::PostflopSolution | ArtifactKind::PostflopCheckpoint)
+    ) {
+        crate::nlh_v1::require_current_artifact(path)?;
+        return Err(InputError(anyhow::anyhow!("evaluate requires a preflop artifact")).into());
     }
     let reader = mw_preflop::mwsol::MwSolReader::open(path)?;
     let metadata = reader.metadata();
@@ -130,25 +129,8 @@ fn evaluate_checkpoint(path: &Path, eval_boards: Option<usize>, seed: Option<u64
         eval_boards,
         seed,
     )?;
-    let checkpoint = if path.is_dir() {
-        path.join("checkpoint.mwckpt")
-    } else {
-        path.to_owned()
-    };
-    let (metadata, _) = mw_preflop::checkpoint::TrunkCheckpoint::open(&checkpoint)?;
-    let prepared = mw_preflop::prepare::prepare(&metadata.config_toml, &checkpoint)?;
-    let mut rendered = views::evaluation_json(
-        &evaluation,
-        &prepared
-            .document
-            .spot
-            .table
-            .positions
-            .iter()
-            .cloned()
-            .collect::<Vec<_>>(),
-    )?;
-    rendered["unit"] = serde_json::json!(mw_preflop::prepare::utility_unit(&prepared));
+    let mut rendered = views::evaluation_json(&evaluation.evaluation, &evaluation.positions)?;
+    rendered["unit"] = serde_json::json!(evaluation.unit);
     println!("{}", serde_json::to_string_pretty(&rendered)?);
     Ok(())
 }
@@ -161,74 +143,31 @@ pub fn export(
     nodes: &[String],
     output: Option<&Path>,
 ) -> Result<()> {
-    let data = views::export(path)?;
-    let metadata = &data.metadata;
-    let positions = views::seat_positions(metadata)?;
-    let stored_histories: std::collections::BTreeSet<_> = data
-        .strategies
-        .iter()
-        .map(|block| block.key.history)
-        .collect();
-    // Action nodes in tree order (parent first, children by action index), as in the postflop views.
-    let action_nodes = || {
-        let states: std::collections::HashMap<_, _> = metadata
-            .public_states
-            .iter()
-            .map(|state| (state.history, state))
-            .collect();
-        let mut children: std::collections::HashMap<_, Vec<_>> = std::collections::HashMap::new();
-        for edge in &metadata.histories {
-            children.entry(edge.parent).or_default().push(edge);
-        }
-        let mut ordered = Vec::new();
-        let mut pending = vec![[0; 16]];
-        while let Some(key) = pending.pop() {
-            if let Some(state) = states.get(&key).filter(|state| state.actor.is_some()) {
-                ordered.push(*state);
-            }
-            if let Some(edges) = children.get_mut(&key) {
-                edges.sort_by_key(|edge| std::cmp::Reverse(edge.action_index));
-                pending.extend(edges.iter().map(|edge| edge.key));
-            }
-        }
-        ordered
+    let with_strategy = !matches!(view, ExportView::Tree | ExportView::Summary);
+    let selectors = if matches!(view, ExportView::Summary) {
+        &[][..]
+    } else {
+        nodes
     };
-    let mut selected = Vec::new();
-    if !matches!(view, ExportView::Summary) {
-        for node in nodes {
-            if node == "all" {
-                selected.extend(action_nodes());
-                continue;
-            }
-            let key = views::parse_history(metadata, node)?;
-            let state = metadata
-                .public_states
-                .iter()
-                .find(|state| state.history == key)
-                .ok_or_else(|| {
-                    InputError(anyhow::anyhow!(
-                        "node {node:?} is absent from the public tree"
-                    ))
-                })?;
-            if matches!(view, ExportView::Actions | ExportView::Strategy) && state.actor.is_none() {
-                return Err(
-                    InputError(anyhow::anyhow!("node {node:?} is not an action node")).into(),
-                );
-            }
-            selected.push(state);
-        }
-    }
+    let data = views::export(path, selectors, with_strategy)?;
+    let metadata = data.reader.metadata();
+    let positions = data.prepared.document.spot.table.positions.as_slice();
+    let selected = data
+        .selected
+        .iter()
+        .map(|key| {
+            metadata
+                .state(*key)
+                .ok_or_else(|| InputError(anyhow::anyhow!("node is absent from the public tree")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let mut rows = Vec::new();
     let columns: &[&str] = match view {
         ExportView::Tree => {
             for state in selected {
-                let mut children: Vec<_> = metadata
-                    .histories
-                    .iter()
-                    .filter(|edge| edge.parent == state.history)
+                let children: Vec<_> = (0..state.legal_actions.len())
+                    .filter_map(|i| metadata.child(state.history, state.actor?, i as u32))
                     .collect();
-                // `actions`, `children` and `child_kinds` are parallel lists, as in the postflop tree view.
-                children.sort_by_key(|edge| edge.action_index);
                 let kind = if state.actor.is_some() {
                     "action"
                 } else {
@@ -239,10 +178,10 @@ pub fn export(
                     "kind": kind, "street": views::street_name(state.street),
                     "actor": state.actor.map(|actor| &positions[actor as usize]),
                     "pot": state.pot_chips as f64 / metadata.bb_chips as f64,
-                    "stored": stored_histories.contains(&state.history),
+                    "stored": data.reader.is_stored(state.history),
                     "actions": state.legal_actions.iter().map(|action| views::display_action(action, metadata.bb_chips)).collect::<Vec<_>>(),
                     "children": children.iter().map(|edge| views::display_history(metadata, edge.key)).collect::<Vec<_>>(),
-                    "child_kinds": children.iter().map(|edge| if metadata.public_states.iter().find(|child| child.history == edge.key).is_some_and(|child| child.actor.is_some()) { "action" } else { "terminal" }).collect::<Vec<_>>(),
+                    "child_kinds": children.iter().map(|edge| if metadata.state(edge.key).is_some_and(|child| child.actor.is_some()) { "action" } else { "terminal" }).collect::<Vec<_>>(),
                 }));
             }
             &[
@@ -258,58 +197,50 @@ pub fn export(
             ]
         }
         ExportView::Actions | ExportView::Strategy => {
+            let mut reach = views::ReachCursor::new(&data.prepared);
             for state in selected {
-                let actor = state.actor.expect("selected action node");
-                let ranges = views::range_matrix(metadata, &data.strategies, state.history)?;
-                let cells = ranges[actor as usize]["grid"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|row| row.as_array().into_iter().flatten());
+                let history = views::display_history(metadata, state.history);
+                let actor = state.actor.ok_or_else(|| {
+                    InputError(anyhow::anyhow!("node {history:?} is not an action node"))
+                })?;
+                let ranges = reach.at(metadata, &data.strategies, state.history)?;
+                let blocks = views::class_rows(&data.strategies, state.history, actor);
+                let weights = &ranges[actor as usize];
+                if matches!(view, ExportView::Strategy) {
+                    for (bucket, block) in blocks.iter().enumerate() {
+                        if let Some(block) = block {
+                            rows.push(serde_json::json!({
+                                "history": history, "actor": positions[actor as usize],
+                                "class": mw_preflop::browse::class_label(bucket),
+                                "weight": views::combo_weight(bucket, weights[bucket]),
+                                "probabilities": block.probabilities,
+                            }));
+                        }
+                    }
+                    continue;
+                }
                 let mut mass = 0.0;
                 let mut complete = true;
                 let mut totals = vec![0.0; state.legal_actions.len()];
-                for cell in cells {
-                    let Some(weight) = cell["reach_weight"].as_f64() else {
+                for (&weight, block) in weights.iter().zip(blocks) {
+                    if weight == Some(0.0) {
+                        continue;
+                    }
+                    let (Some(weight), Some(block)) = (weight, block) else {
                         complete = false;
-                        continue;
-                    };
-                    let Some(bucket) = cell["bucket"].as_u64() else {
-                        complete = false;
-                        continue;
-                    };
-                    let Some(block) = data.strategies.iter().find(|block| {
-                        block.key.history == state.history
-                            && block.key.actor == actor
-                            && block.key.street == 0
-                            && block.key.bucket_path[0] == bucket as u32
-                    }) else {
-                        if weight > 0.0 {
-                            complete = false;
-                        }
-                        continue;
+                        break;
                     };
                     mass += weight;
                     for (total, probability) in totals.iter_mut().zip(&block.probabilities) {
                         *total += weight * f64::from(*probability);
                     }
-                    if matches!(view, ExportView::Strategy) {
-                        rows.push(serde_json::json!({
-                            "history": views::display_history(metadata, state.history),
-                            "actor": positions[actor as usize], "class": cell["class"],
-                            "weight": class_weight(cell), "probabilities": block.probabilities,
-                        }));
-                    }
                 }
-                if matches!(view, ExportView::Actions) {
-                    for (action, total) in state.legal_actions.iter().zip(totals) {
-                        rows.push(serde_json::json!({
-                            "history": views::display_history(metadata, state.history),
-                            "street": views::street_name(state.street), "actor": positions[actor as usize],
-                            "action": views::display_action(action, metadata.bb_chips),
-                            "frequency": if complete && mass > 0.0 { Some(total / mass) } else { None },
-                        }));
-                    }
+                for (action, total) in state.legal_actions.iter().zip(totals) {
+                    rows.push(serde_json::json!({
+                        "history": history, "street": views::street_name(state.street),
+                        "actor": positions[actor as usize], "action": views::display_action(action, metadata.bb_chips),
+                        "frequency": (complete && mass > 0.0).then(|| total / mass),
+                    }));
                 }
             }
             if matches!(view, ExportView::Actions) {
@@ -318,55 +249,36 @@ pub fn export(
                 &["history", "actor", "class", "weight", "probabilities"]
             }
         }
-        ExportView::Range => {
+        ExportView::Range | ExportView::Ev => {
+            let mut reach = views::ReachCursor::new(&data.prepared);
+            let ev = matches!(view, ExportView::Ev);
             for state in selected {
-                for seat in views::range_matrix(metadata, &data.strategies, state.history)? {
-                    for row in seat["grid"].as_array().into_iter().flatten() {
-                        for cell in row.as_array().into_iter().flatten() {
-                            let seat_index = seat["seat"].as_u64().expect("range seat") as usize;
-                            rows.push(serde_json::json!({ "history": views::display_history(metadata, state.history), "seat": positions[seat_index], "class": cell["class"], "weight": class_weight(cell) }));
-                        }
-                    }
-                }
-            }
-            &["history", "seat", "class", "weight"]
-        }
-        ExportView::Ev => {
-            for state in selected {
-                let mut values = [None; 169];
-                for block in data.strategies.iter().filter(|block| {
-                    block.key.history == state.history
-                        && Some(block.key.actor) == state.actor
-                        && block.key.street == 0
-                        && !block.action_ev.is_empty()
-                }) {
-                    values[block.key.bucket_path[0] as usize] = Some(block);
-                }
                 let history = views::display_history(metadata, state.history);
-                for (seat, range) in views::range_matrix(metadata, &data.strategies, state.history)?
-                    .into_iter()
-                    .enumerate()
-                {
-                    for row in range["grid"].as_array().into_iter().flatten() {
-                        for cell in row.as_array().into_iter().flatten() {
-                            let block = if state.actor.map(usize::from) == Some(seat) {
-                                values[cell["bucket"].as_u64().expect("range bucket") as usize]
-                            } else {
-                                None
-                            };
-                            rows.push(serde_json::json!({
-                                "history": history,
-                                "seat": positions[seat],
-                                "class": cell["class"],
-                                "weight": class_weight(cell),
-                                "ev": block.and_then(|block| block.ev()),
-                                "action_ev": block.map_or(&[][..], |block| block.action_ev.as_slice()),
-                            }));
+                let ranges = reach.at(metadata, &data.strategies, state.history)?;
+                for (seat, range) in ranges.iter().enumerate() {
+                    let values = (ev && state.actor.map(usize::from) == Some(seat))
+                        .then(|| views::class_rows(&data.strategies, state.history, seat as u8));
+                    for (bucket, &weight) in range.iter().enumerate() {
+                        let mut row = serde_json::json!({
+                            "history": history, "seat": positions[seat], "class": mw_preflop::browse::class_label(bucket),
+                            "weight": views::combo_weight(bucket, weight),
+                        });
+                        if ev {
+                            let block = values.as_ref().and_then(|rows| rows[bucket]);
+                            row["ev"] = serde_json::json!(block.and_then(|b| b.ev()));
+                            row["action_ev"] = serde_json::json!(
+                                block.map_or(&[][..], |b| b.action_ev.as_slice())
+                            );
                         }
+                        rows.push(row);
                     }
                 }
             }
-            &["history", "seat", "class", "weight", "ev", "action_ev"]
+            if ev {
+                &["history", "seat", "class", "weight", "ev", "action_ev"]
+            } else {
+                &["history", "seat", "class", "weight"]
+            }
         }
         ExportView::Summary => {
             let trunk = &metadata.trunk;
@@ -382,22 +294,15 @@ pub fn export(
                     })
                 })
                 .collect();
-            let root = metadata
-                .public_states
-                .iter()
-                .find(|state| state.history == [0; 16]);
-            let stored_nodes = metadata
-                .public_states
-                .iter()
-                .filter(|state| state.actor.is_some() && stored_histories.contains(&state.history))
-                .count();
+            let root = metadata.state([0; 16]);
+            let stored_nodes = data.reader.stored_nodes();
             let evaluation = trunk
                 .evaluation
                 .as_ref()
-                .map(|evaluation| views::trunk_evaluation_json(evaluation, &positions))
+                .map(|evaluation| views::trunk_evaluation_json(evaluation, positions))
                 .transpose()?;
             rows.push(serde_json::json!({
-                "utility_unit": mw_preflop::prepare::utility_unit(&mw_preflop::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?),
+                "utility_unit": mw_preflop::prepare::utility_unit(&data.prepared),
                 "schema_version": metadata.schema_version,
                 "iterations": trunk.iterations,
                 "wall_secs": trunk.wall_secs,
@@ -407,7 +312,7 @@ pub fn export(
                 "stored_nodes": stored_nodes,
                 "approximate_profile": true,
                 "action_ev": trunk.action_ev,
-                "visited_infosets": data.strategies.len(), "seats": seats,
+                "visited_infosets": data.reader.strategy_count(), "seats": seats,
                 "trunk": {
                     "pass1_iterations": trunk.pass1_iterations,
                     "evaluation": evaluation,
@@ -459,18 +364,6 @@ pub fn export(
         print!("{rendered}");
     }
     Ok(())
-}
-
-fn class_weight(cell: &serde_json::Value) -> Option<f64> {
-    let hand = cell["class"].as_str()?;
-    let combos = if hand.ends_with('s') {
-        4.0
-    } else if hand.ends_with('o') {
-        12.0
-    } else {
-        6.0
-    };
-    cell["reach_weight"].as_f64().map(|weight| weight / combos)
 }
 
 fn csv_column(value: &serde_json::Value, column: &str) -> String {
@@ -527,8 +420,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(path.join(runfiles::RUN_SOLUTION_FILE), b"SLVRMWSL\x05\x00").unwrap();
-        // `evaluate` reads only the checkpoint of a run directory; the artifact check
-        // that runs before it reports the retired solution.
+        // The solution version must be reported before the run config error.
         for result in [
             crate::nlh_v1::require_current_artifact(path),
             inspect(path, None, InspectView::Summary, None, None, None),

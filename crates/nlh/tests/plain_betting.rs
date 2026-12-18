@@ -45,7 +45,6 @@ fn assert_no_voluntary_history(state: &BettingState) {
     assert_eq!(state.last_street_aggressor, None);
     assert_eq!(state.previous_street_aggressor, None);
     assert!(state.preflop_participants.is_empty());
-    assert!(!state.preflop_voluntary_call_seen);
     assert_eq!(state.preflop_limpers, 0);
     assert_eq!(state.preflop_flats, 0);
     assert_eq!(state.preflop_open_cold_calls, 0);

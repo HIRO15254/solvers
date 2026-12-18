@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TomlError } from "smol-toml";
 import { api, saveBlob } from "../api/client";
-import type { LineCursor, TreeParam } from "../api/types";
+import { PRODUCTS, type GameKind, type LineCursor, type TreeParam } from "../api/types";
 import { BoardDialog } from "../components/BoardDialog";
 import { CodeEditor } from "../components/CodeEditor";
 import { Notice } from "../components/common";
@@ -16,6 +16,7 @@ import {
   type Issue,
 } from "../components/DocFields";
 import { RangeEditor } from "../components/RangeEditor";
+import { PREFLOP_KEYS, PreflopSolver } from "../components/PreflopSolver";
 import { SetupProfile } from "../components/SetupProfile";
 import { SetupStart } from "../components/SetupStart";
 import { SpotCard, ValidationCard, type Validation } from "../components/SetupSummary";
@@ -24,7 +25,6 @@ import { SetupTree } from "../components/SetupTree";
 import { TreeCard } from "../components/TreePreview";
 import { TemplateDialog } from "../components/TemplateDialog";
 import {
-  Badge,
   Button,
   Card,
   CardAction,
@@ -34,20 +34,18 @@ import {
   Checkbox,
   EmptyState,
   Icon,
+  SegmentedControl,
   Tabs,
   TabsList,
   TabsTrigger,
 } from "../cryst";
 import { parseBoard } from "../lib/cards";
-import { TEMPLATES, fieldText, getAt, readDoc, setAt, writeDoc, type Doc } from "../lib/config";
+import { DRAFT_KEY, fieldText, getAt, readDoc, readSetupDoc, restoreSetupDraft, setAt, setupKind, writeDoc, type Doc } from "../lib/config";
 import { type LineDiagnostic, tomlIssueLine } from "../lib/editor/diagnostics";
 import { replayedLine } from "../lib/format";
 import { freezeRequestDoc, loadFreezeBases } from "../lib/setupFreeze";
 import type { SizeRole } from "../lib/sizes";
 import { navigate } from "../route";
-
-const DRAFT_KEY = "solvers.setup.draft";
-const DEFAULT_TEMPLATE = "flop_srp";
 
 type Step = "table" | "start" | "range" | "tree" | "profile" | "solver" | "toml";
 
@@ -65,6 +63,8 @@ const STEPS: { id: Step; label: string; icon: string }[] = [
   { id: "profile", label: "Profile", icon: "lock" },
   { id: "solver", label: "Solver", icon: "cpu" },
 ];
+
+const PREFLOP_STEPS = STEPS.filter((step) => step.id !== "start" && step.id !== "profile");
 
 /** Not a step: the whole document as text, set apart at the right of the steps. */
 const TOML_STEP = { id: "toml", label: "TOML", icon: "code" } as const;
@@ -85,7 +85,7 @@ const KEY_STEP: Record<string, Step> = {
 };
 
 /** Every key path the steps have a field for; the rest of a document is kept untouched. */
-const FORM_KEYS = new Set([
+const COMMON_KEYS = [
   "schema",
   "meta.name",
   "table.players",
@@ -103,13 +103,8 @@ const FORM_KEYS = new Set([
   "economics.rake.when",
   "economics.payouts",
   "economics.outside_field",
-  "spot.line",
-  "spot.board",
   "tree.script",
   "tree.params",
-  "solver.storage",
-  "solver.cfr_precision",
-  "solver.algorithm.schedule",
   "solver.stop.target",
   "solver.stop.max_iterations",
   "solver.stop.check_every",
@@ -117,9 +112,12 @@ const FORM_KEYS = new Set([
   "run.memory",
   "run.max_time",
   "run.checkpoint_interval",
-  "run.final_checkpoint",
-  "output.solution_streets",
-]);
+];
+const FORM_KEYS = {
+  "hu-postflop": [...COMMON_KEYS, "spot.line", "spot.board", "solver.storage", "solver.cfr_precision",
+    "solver.algorithm.schedule", "run.final_checkpoint", "output.solution_streets"],
+  "mw-preflop": [...COMMON_KEYS, ...PREFLOP_KEYS],
+};
 
 function leafPaths(table: Doc, prefix = ""): string[] {
   return Object.entries(table).flatMap(([key, value]) => {
@@ -137,7 +135,7 @@ function leafPaths(table: Doc, prefix = ""): string[] {
  * names, else TOML. `onField` when that field shows the reason under itself.
  * The name sits over the table on every step, so it leads nowhere.
  */
-function issueStep(issue: Issue): { step: Step; onField: boolean } | undefined {
+function issueStep(issue: Issue, kind: GameKind): { step: Step; onField: boolean } | undefined {
   if (issue.path === "profile" || issue.path.startsWith("profile.") || issue.path.startsWith("profile[")) {
     return { step: "profile", onField: false };
   }
@@ -148,25 +146,13 @@ function issueStep(issue: Issue): { step: Step; onField: boolean } | undefined {
     step !== "toml" &&
     (issue.path === "ranges" || issue.path.startsWith("ranges.") ||
       issue.path === "table.stacks" || issue.path.startsWith("table.stacks.") ||
-      [...FORM_KEYS].some((key) => issue.path === key || issue.path.startsWith(`${key}.`)));
-  const below = [...FORM_KEYS].some((key) => key.startsWith(`${issue.path}.`));
+      FORM_KEYS[kind].some((key) => issue.path === key || issue.path.startsWith(`${key}.`)));
+  const below = FORM_KEYS[kind].some((key) => key.startsWith(`${issue.path}.`));
   return { step: onField || below ? step : "toml", onField };
 }
 
 /** A document with no name, so the name follows the spot (the placeholder). */
 const unnamed = (doc: Doc): Doc => setAt(doc, ["meta", "name"], undefined);
-
-function initialDoc(): Doc {
-  const saved = localStorage.getItem(DRAFT_KEY);
-  if (saved) {
-    try {
-      return readDoc(saved);
-    } catch {
-      // A draft from an older GUI that no longer parses: start from the template.
-    }
-  }
-  return unnamed(readDoc(TEMPLATES.find((t) => t.name === DEFAULT_TEMPLATE)?.text ?? TEMPLATES[0]!.text));
-}
 
 /**
  * The spot's name as a run id and file name: letters, digits, `.`, `_` and
@@ -200,26 +186,28 @@ function spotName(cursor: LineCursor | null, roles: Record<SizeRole, string> | n
  * shows why (validation names `spot.line`).
  */
 function useLineCursor(toml: string, replayKey: string, line: string, draft: string[] | null) {
-  const [cursor, setCursor] = useState<LineCursor | null>(null);
+  const key = JSON.stringify([replayKey, line, draft]);
+  const [result, setResult] = useState<{ key: string; cursor: LineCursor } | null>(null);
   const sequence = useRef(0);
   useEffect(() => {
     const timer = setTimeout(async () => {
       const id = ++sequence.current;
-      for (const moves of draft ? [draft, undefined, []] : [undefined, []]) {
+      for (const moves of draft?.length === 0 ? [draft] : draft ? [draft, undefined, []] : [undefined, []]) {
         try {
           const next = await api.line(toml, moves);
-          if (id === sequence.current) setCursor({ ...next, line: replayedLine(next.line, line, moves === undefined || moves === draft) });
+          if (id === sequence.current) setResult({ key, cursor: { ...next, line: replayedLine(next.line, line, moves === undefined || moves === draft) } });
           return;
         } catch {
+          if (id !== sequence.current) return;
           // Try the next replay; with none left the table is not drawn.
         }
       }
-      if (id === sequence.current) setCursor(null);
+      if (id === sequence.current) setResult(null);
     }, 250);
     return () => { clearTimeout(timer); sequence.current++; };
     // The replay depends on the table, line and request's upstream freeze.
-  }, [replayKey, line, draft?.join(",")]);
-  return cursor;
+  }, [key]);
+  return result?.key === key ? result.cursor : null;
 }
 
 /** OOP and IP once the line starts a postflop street with two players left: OOP acts first. */
@@ -280,7 +268,12 @@ function followRanges(
 }
 
 export function SetupPage() {
-  const [doc, setDoc] = useState<Doc>(initialDoc);
+  const [initial] = useState(restoreSetupDraft);
+  const [doc, setDoc] = useState<Doc>(initial.doc);
+  const [draftError, setDraftError] = useState(initial.error);
+  const [gameKind, setGameKind] = useState(() => setupKind(initial.doc));
+  const preflop = gameKind === "mw-preflop";
+  const steps = preflop ? PREFLOP_STEPS : STEPS;
   const [step, setStep] = useState<Step>("table");
   const [freezeBaseRunId, setFreezeBaseRunId] = useState("");
   const [freezeBases, setFreezeBases] = useState<string[]>([]);
@@ -291,7 +284,9 @@ export function SetupPage() {
       .then((runs) => setFreezeBases(runs.map((run) => run.runId)))
       .catch((error) => setFreezeBaseError((error as Error).message));
   };
-  useEffect(refreshFreezeBases, []);
+  useEffect(() => {
+    if (step === "profile" && !preflop) refreshFreezeBases();
+  }, [step, preflop]);
   const [profilePrefill, setProfilePrefill] = useState<{ node: string; combos?: Record<string, Record<string, number>> } | null>(null);
   useEffect(() => {
     const text = sessionStorage.getItem("solvers.setup.profilePrefill");
@@ -300,7 +295,9 @@ export function SetupPage() {
     try {
       const prefill = JSON.parse(text) as { toml: string; node: string; combos?: Record<string, Record<string, number>> };
       if (typeof prefill.toml !== "string" || typeof prefill.node !== "string") return;
-      const loaded = readDoc(prefill.toml);
+      const loaded = readSetupDoc(prefill.toml);
+      if (setupKind(loaded) !== "hu-postflop") return;
+      setGameKind("hu-postflop");
       setDoc(loaded);
       setProfilePrefill({ node: prefill.node, combos: prefill.combos });
       setStep("profile");
@@ -308,7 +305,9 @@ export function SetupPage() {
       // Keep the existing draft if the transferred config cannot be read.
     }
   }, []);
-  const [templateDialog, setTemplateDialog] = useState(false);
+  const [templateDialog, setTemplateDialog] = useState<GameKind | null>(null);
+  const [rangeSeat, setRangeSeat] = useState<string | null>(null);
+  const [documentId, setDocumentId] = useState(0);
   const [boardDialog, setBoardDialog] = useState(false);
   const [validation, setValidation] = useState<Validation>({
     state: "pending",
@@ -341,6 +340,9 @@ export function SetupPage() {
     try {
       const response = await api.validate(text, true, freezeBaseRunId || undefined);
       if (id !== sequence.current) return;
+      if (response.summary.gameKind !== gameKind) {
+        throw new Error("This input describes another product. Set the Postflop line and board or load a Preflop template.");
+      }
       setValidatedKey(JSON.stringify([text, freezeBaseRunId]));
       setValidation({ state: "ok", response });
       setTreeParams({
@@ -356,10 +358,6 @@ export function SetupPage() {
       setIssue(parseIssue(message));
     }
   };
-
-  useEffect(() => {
-    localStorage.setItem(DRAFT_KEY, toml);
-  }, [toml]);
 
   // The TOML step keeps the user's own text (comments, order) while it still
   // reads as the document; any other change of the document rewrites it.
@@ -385,7 +383,7 @@ export function SetupPage() {
   const draftMoves = draft && draft.line === line && draft.table === tableKey ? draft.moves : null;
   const cursorToml = useMemo(() => freezeBaseRunId ? writeDoc(freezeRequestDoc(doc, freezeBaseRunId)) : toml, [doc, toml, freezeBaseRunId]);
   const replayKey = JSON.stringify([tableKey, getAt(readDoc(cursorToml), ["profile", "freeze_upstream"]) ?? null]);
-  const cursor = useLineCursor(cursorToml, replayKey, line, draftMoves);
+  const cursor = useLineCursor(cursorToml, replayKey, line, preflop ? [] : draftMoves);
   useEffect(() => {
     setDraft((current) => current && (current.line !== line || current.table !== tableKey) ? null : current);
   }, [line, tableKey]);
@@ -413,7 +411,7 @@ export function SetupPage() {
 
   // Ranges follow the two players the line leaves in, except while the TOML
   // step edits the document as written.
-  const lineRoles = cursorRoles(cursor);
+  const lineRoles = preflop ? null : cursorRoles(cursor);
   const rolesKey = lineRoles ? `${lineRoles.oop},${lineRoles.ip}` : "";
   const editingToml = step === "toml";
   useEffect(() => {
@@ -429,33 +427,40 @@ export function SetupPage() {
   // One name for the spot, its run directory and the saved TOML. Empty
   // follows the spot (the placeholder) and is written into what is sent.
   const writtenName = fieldText(getAt(doc, ["meta", "name"]));
-  const autoName = spotName(cursor, lineRoles, board);
+  const autoName = preflop ? `${fieldText(getAt(doc, ["table", "players"]))}max Preflop` : spotName(cursor, lineRoles, board);
   const name = writtenName.trim() || autoName;
-  const spotToml = useMemo(() => {
-    let sent = ignored.length > 0 ? setAt(doc, ["spot", "board"], board.join(" ")) : doc;
-    if (!writtenName.trim()) sent = setAt(sent, ["meta", "name"], autoName);
-    return sent === doc ? toml : writeDoc(sent);
-  }, [toml, board, ignored.length, writtenName, autoName]);
-  const requestToml = useMemo(() => {
-    if (!freezeBaseRunId) return spotToml;
-    return writeDoc(freezeRequestDoc(readDoc(spotToml), freezeBaseRunId));
-  }, [spotToml, freezeBaseRunId]);
+  const draftDoc = useMemo(() => ignored.length > 0
+    ? setAt(doc, ["spot", "board"], board.join(" ")) : doc, [doc, board, ignored.length]);
+  const spotDoc = useMemo(() => writtenName.trim()
+    ? draftDoc : setAt(draftDoc, ["meta", "name"], autoName), [draftDoc, writtenName, autoName]);
+  const spotToml = useMemo(() => spotDoc === doc ? toml : writeDoc(spotDoc), [spotDoc, doc, toml]);
+  const requestToml = useMemo(() => freezeBaseRunId
+    ? writeDoc(freezeRequestDoc(spotDoc, freezeBaseRunId)) : spotToml, [spotDoc, spotToml, freezeBaseRunId]);
 
 
   // Validate shortly after the last edit; the daemon answers from the CLI.
   useEffect(() => {
     const timer = setTimeout(() => void validate(requestToml), 700);
     return () => { clearTimeout(timer); sequence.current++; };
-  }, [requestToml, freezeBaseRunId]);
+  }, [requestToml, freezeBaseRunId, gameKind, documentId]);
 
   const currentValidation = validatedKey === JSON.stringify([requestToml, freezeBaseRunId]) ? validation : { state: "pending" as const };
   const summary = currentValidation.state === "ok" ? currentValidation.response.summary : null;
-  const start = summary?.start;
-  const roles = lineRoles ?? (start ? { oop: start.oop.position, ip: start.ip.position } : null);
-  const routed = issue ? issueStep(issue) : undefined;
-  const errorStep = routed && [...STEPS, TOML_STEP].find((s) => s.id === routed.step);
-  const index = STEPS.findIndex((s) => s.id === step);
-  const nextStep = STEPS[index + 1];
+  // The last accepted draft survives an invalid edit or an interrupted validation.
+  useEffect(() => {
+    if (!summary || tomlError || draftError || freezeBaseRunId) return;
+    try {
+      localStorage.setItem(DRAFT_KEY, draftDoc === doc ? toml : writeDoc(draftDoc));
+    } catch (error) {
+      setDraftError((error as Error).message);
+    }
+  }, [summary, draftDoc, doc, toml, tomlError, draftError, freezeBaseRunId]);
+  const start = summary?.gameKind === "hu-postflop" ? summary.start : undefined;
+  const roles = lineRoles ?? (start?.oop && start.ip ? { oop: start.oop.position, ip: start.ip.position } : null);
+  const routed = issue ? issueStep(issue, gameKind) : undefined;
+  const errorStep = routed && (steps.find((s) => s.id === routed.step) ?? TOML_STEP);
+  const index = steps.findIndex((s) => s.id === step);
+  const nextStep = steps[index + 1];
   // A reason no field shows goes to the top of its step.
   const stepIssue = routed && !routed.onField && routed.step === step ? issue : null;
 
@@ -468,6 +473,21 @@ export function SetupPage() {
 
   // A new document starts its range history afresh.
   const replace = (next: Doc) => {
+    ++sequence.current;
+    setDocumentId((id) => id + 1);
+    setGameKind(setupKind(next));
+    setDraftError(undefined);
+    setStep("table");
+    setBoardDialog(false);
+    setProfilePrefill(null);
+    setPicked(null);
+    setRangeSeat(null);
+    setTomlText(null);
+    setTomlError(null);
+    setIssue(null);
+    setSubmitError(null);
+    setOpenError(null);
+    followed.current = null;
     setTreeParams(null);
     setDraft(null);
     setFreezeBaseRunId("");
@@ -497,8 +517,7 @@ export function SetupPage() {
 
   const openFile = async (file: File) => {
     try {
-      replace(readDoc(await file.text()));
-      setOpenError(null);
+      replace(readSetupDoc(await file.text()));
     } catch (error) {
       setOpenError(`${file.name}: ${(error as Error).message}`);
     }
@@ -509,7 +528,20 @@ export function SetupPage() {
   const editToml = (value: string) => {
     setTomlText(value);
     try {
-      setDoc(readDoc(value));
+      const next = readSetupDoc(value);
+      const kind = setupKind(next);
+      if (kind !== gameKind) {
+        setGameKind(kind);
+        setFreezeBaseRunId("");
+        setProfilePrefill(null);
+        setRangeNote(null);
+        setDraft(null);
+        setRangeSeat(null);
+        followed.current = null;
+        rangeMemory.current.clear();
+        stepBeforeToml.current = "table";
+      }
+      setDoc(next);
       setTomlError(null);
     } catch (error) {
       setTomlError(error as Error);
@@ -520,9 +552,10 @@ export function SetupPage() {
     <DocContext.Provider value={{ doc, setDoc, issue }}>
       <header className="page-header">
         <h1>Setup</h1>
-        <Badge variant="primary" icon="cards">
-          HU Postflop
-        </Badge>
+        <SegmentedControl label="Product" size="sm" value={gameKind}
+          options={Object.entries(PRODUCTS).map(([value, { label }]) => ({ value, label }))}
+          onValueChange={(kind) => setTemplateDialog(kind === "mw-preflop" ? kind : "hu-postflop")}
+        />
         <span className="grow" />
         <input
           ref={fileInput}
@@ -541,6 +574,7 @@ export function SetupPage() {
         <Button
           variant="outline"
           icon="device-floppy"
+          disabled={tomlError !== null}
           onClick={() => saveBlob(new Blob([spotToml], { type: "text/plain" }), `${fileName(name) || "spot"}.toml`)}
         >
           Save TOML
@@ -550,11 +584,11 @@ export function SetupPage() {
         </Button>
       </header>
       <main ref={body} className="page-body setup-body">
-        <div className="setup-form">
+        <div className="setup-form" key={documentId}>
           <div className="setup-steps">
-            <Tabs value={step} onValueChange={(id) => setStep(STEPS.find((s) => s.id === id)?.id ?? "table")}>
+            <Tabs value={step} onValueChange={(id) => setStep(steps.find((s) => s.id === id)?.id ?? "table")}>
               <TabsList>
-                {STEPS.map((s) => (
+                {steps.map((s) => (
                   <TabsTrigger
                     key={s.id}
                     value={s.id}
@@ -573,7 +607,7 @@ export function SetupPage() {
               size="sm"
               icon="template"
               aria-haspopup="dialog"
-              onClick={() => setTemplateDialog(true)}
+              onClick={() => setTemplateDialog(gameKind)}
             >
               Load template
             </Button>
@@ -590,6 +624,18 @@ export function SetupPage() {
               {(errorStep?.id === "toml" || tomlError) && <Icon name="alert-circle" size={14} className="step-alert" />}
             </Button>
           </div>
+          {draftError && (
+            <Notice variant="warning" title="Draft storage paused" description={draftError}
+              actions={<Button variant="outline" size="sm" onClick={() => {
+                try {
+                  localStorage.removeItem(DRAFT_KEY);
+                  setDraftError(undefined);
+                } catch (error) {
+                  setDraftError((error as Error).message);
+                }
+              }}>Reset draft</Button>}
+            />
+          )}
           {submitError && <Notice variant="destructive" title="Cannot create the run" description={submitError} />}
           {openError && <Notice variant="destructive" title="Cannot open TOML" description={openError} />}
           {stepIssue && (
@@ -603,7 +649,7 @@ export function SetupPage() {
           <section className="setup-step" hidden={step !== "table"}>
             <SetupTable />
           </section>
-          <section className="setup-step" hidden={step !== "start"}>
+          {!preflop && <section className="setup-step" hidden={step !== "start"}>
             <SetupStart
               toml={cursorToml}
               cursor={cursor}
@@ -617,33 +663,37 @@ export function SetupPage() {
                 setDoc((d) => setAt(d, ["spot", "line"], built.line || undefined));
               }}
             />
-          </section>
+          </section>}
           <section className="setup-step" hidden={step !== "range"}>
-            <RangeStep roles={roles} board={board} note={rangeNote} />
+            <RangeStep roles={roles} board={board} note={rangeNote} chosen={rangeSeat} setChosen={setRangeSeat}
+              positions={preflop ? cursor?.seats.map((seat) => seat.position) ??
+                (summary?.gameKind === "mw-preflop" ? summary.ranges.map((seat) => seat.position) : []) : null} />
           </section>
           <section className="setup-step" hidden={step !== "tree"}>
             <SetupTree
+              preflop={preflop}
               startStreet={start?.street ?? (lineRoles ? (cursor?.street ?? null) : null)}
               roles={roles}
               params={treeParams?.script === fieldText(getAt(doc, ["tree", "script"])) ? treeParams.params : []}
             />
           </section>
-          <section className="setup-step" hidden={step !== "profile"}>
+          {!preflop && <section className="setup-step" hidden={step !== "profile"}>
             <SetupProfile prefill={profilePrefill} freezeBases={freezeBases} freezeBaseRunId={freezeBaseRunId} freezeBaseError={freezeBaseError} onRefreshFreezeBases={refreshFreezeBases} onFreezeBaseChange={(id) => {
               ++sequence.current;
               setValidation({ state: "pending" });
               setFreezeBaseRunId(id);
             }} />
-          </section>
+          </section>}
           <section className="setup-step" hidden={step !== "solver"}>
-            <SolverStep />
+            <SolverStep preflop={preflop} />
           </section>
           {step === "toml" && (
             <TomlStep
+              preflop={preflop}
               text={tomlText ?? toml}
               error={tomlError}
               unmodeled={leafPaths(doc).filter(
-                (path) => !FORM_KEYS.has(path) && !path.startsWith("table.stacks.") && !path.startsWith("tree.params."),
+                  (path) => !FORM_KEYS[gameKind].includes(path) && !path.startsWith("table.stacks.") && !path.startsWith("tree.params."),
               )}
               onChange={editToml}
             />
@@ -676,9 +726,10 @@ export function SetupPage() {
             name={writtenName}
             autoName={autoName}
             nameError={issue?.path === "meta.name" ? issue.message : undefined}
-            selected={selected}
+            selected={preflop ? (rangeSeat ? [rangeSeat] : []) : selected}
             onName={(value) => setDoc((d) => setAt(d, ["meta", "name"], value || undefined))}
-            onToggle={toggle}
+            onToggle={preflop ? (seat) => { setRangeSeat(seat); setStep("range"); } : toggle}
+            preflop={preflop}
             onBoardDialog={() => setBoardDialog(true)}
           />
           <ValidationCard
@@ -689,20 +740,21 @@ export function SetupPage() {
             }
             onRevalidate={() => void validate(requestToml)}
           />
-          <TreeCard toml={requestToml} ready={currentValidation.state === "ok"} roles={lineRoles} start={start ?? null} bbChips={cursor?.bbChips || 1000} />
+          {!preflop && <TreeCard toml={requestToml} ready={currentValidation.state === "ok"} roles={lineRoles} start={start ?? null} bbChips={cursor?.bbChips || 1000} />}
         </aside>
       </main>
 
       {templateDialog && (
         <TemplateDialog
-          onClose={() => setTemplateDialog(false)}
+          gameKind={templateDialog}
+          onClose={() => setTemplateDialog(null)}
           onPick={(next) => {
             replace(unnamed(next));
-            setTemplateDialog(false);
+            setTemplateDialog(null);
           }}
         />
       )}
-      {boardDialog && (
+      {!preflop && boardDialog && (
         <BoardDialog
           initial={fullBoard}
           onClose={() => setBoardDialog(false)}
@@ -716,12 +768,18 @@ export function SetupPage() {
   );
 }
 
-/** The Range step: one range per remaining player, with OOP and IP swappable (GTO Wizard's ⇄). */
+/** Preflop starts with every table seat; Postflop uses only the line's two survivors. */
 function RangeStep({
   roles,
   board,
   note,
+  positions,
+  chosen,
+  setChosen,
 }: {
+  positions: string[] | null;
+  chosen: string | null;
+  setChosen: (seat: string) => void;
   roles: Record<SizeRole, string> | null;
   board: string[];
   /** What the last change of players did to the ranges, to say so. */
@@ -730,10 +788,9 @@ function RangeStep({
   const { doc, setDoc, update } = useDoc();
   const issue = useIssue("ranges");
   const issueSeat = issue?.path.slice("ranges.".length);
-  const [chosen, setChosen] = useState<string | null>(null);
   const ranges = (getAt(doc, ["ranges"]) as Doc | undefined) ?? {};
   const keys = Object.keys(ranges);
-  const seats = roles ? [roles.oop, roles.ip] : keys;
+  const seats = positions ?? (roles ? [roles.oop, roles.ip] : keys);
   const extra = keys.filter((key) => !seats.includes(key));
   const active = chosen && [...seats, ...extra].includes(chosen) ? chosen : (seats[0] ?? null);
   const label = (position: string) =>
@@ -760,9 +817,11 @@ function RangeStep({
       <CardContent>
         <div className="stack" style={{ gap: 16 }}>
           {note && <Notice variant="info" title="Ranges moved to the two players left" description={note} />}
+          {positions && <p className="muted">Every omitted seat starts with a random range. Clear a field to restore that default.</p>}
           {active ? (
             <RangeEditor
               text={fieldText(ranges[active])}
+              randomDefault={positions !== null && ranges[active] === undefined}
               board={board}
               toolbar={
                 <Tabs
@@ -785,7 +844,7 @@ function RangeStep({
             <EmptyState
               size="sm"
               icon="cards"
-              title="Once the line starts a postflop street, edit the ranges of the two players left"
+              title={positions ? "Set a valid table to edit seat ranges" : "Once the line starts a postflop street, edit the ranges of the two players left"}
             />
           )}
         </div>
@@ -794,7 +853,7 @@ function RangeStep({
   );
 }
 
-function SolverStep() {
+function SolverStep({ preflop }: { preflop: boolean }) {
   const { doc, update } = useDoc();
   return (
     <>
@@ -804,14 +863,14 @@ function SolverStep() {
             label="Target"
             path={["solver", "stop", "target"]}
             placeholder="none"
-            hint="Target for NashConv / 2. Cash: 0.1%pot / 0.05bb; ICM: 0.01%prizes / 1prizes"
+            hint={`Target for NashConv / ${preflop ? "seats (final pass)" : "2"}. Cash: 0.1%pot / 0.05bb; ICM: 0.01%prizes / 1prizes`}
           />
-          <DocText label="Max iterations" path={["solver", "stop", "max_iterations"]} placeholder="1000000" />
+          <DocText label={preflop ? "Max iterations (final pass)" : "Max iterations"} path={["solver", "stop", "max_iterations"]} placeholder={preflop ? "6000" : "1000000"} />
           <DocText
             label="Check every"
             path={["solver", "stop", "check_every"]}
             placeholder="auto"
-            hint="auto checks every 3–50 iterations (adaptive) with a target, every 25 without. An integer fixes the interval"
+            hint={preflop ? "auto checks every 100 iterations. An integer fixes the interval." : "auto checks every 3–50 iterations (adaptive) with a target, every 25 without. An integer fixes the interval"}
           />
           <DocText label="Max time" path={["run", "max_time"]} placeholder="none" hint="Total solve time. s / m / h" />
         </div>
@@ -826,23 +885,31 @@ function SolverStep() {
               placeholder="auto"
               hint="Bytes as an integer, or an integer with KiB/MiB/GiB. auto is 80% of physical RAM"
             />
-            <DocSelect
-              label="Saved streets"
-              path={["output", "solution_streets"]}
-              options={["full", "no-rivers"]}
-              defaultLabel="Default (full)"
-            />
+            {preflop ? (
+              <DocSelect label="Probability encoding" path={["output", "probability_encoding"]}
+                options={["u16", "f32"]} defaultLabel="Default (u16)" />
+            ) : (
+              <DocSelect label="Saved streets" path={["output", "solution_streets"]}
+                options={["full", "no-rivers"]} defaultLabel="Default (full)" />
+            )}
             <DocText label="Checkpoint interval" path={["run", "checkpoint_interval"]} placeholder="15m" />
           </div>
-          <Checkbox
-            label="Checkpoint at the end"
-            checked={getAt(doc, ["run", "final_checkpoint"]) !== false}
-            onCheckedChange={(checked) => update(["run", "final_checkpoint"], checked === true ? undefined : false)}
-          />
-          <FieldIssue keys={["run.final_checkpoint"]} />
+          {preflop ? (
+            <>
+              <Checkbox label="Save class and action EVs" checked={getAt(doc, ["output", "action_ev"]) !== false}
+                onCheckedChange={(checked) => update(["output", "action_ev"], checked ? undefined : false)} />
+              <FieldIssue keys={["output.action_ev"]} />
+            </>
+          ) : (
+            <>
+              <Checkbox label="Checkpoint at the end" checked={getAt(doc, ["run", "final_checkpoint"]) !== false}
+                onCheckedChange={(checked) => update(["run", "final_checkpoint"], checked ? undefined : false)} />
+              <FieldIssue keys={["run.final_checkpoint"]} />
+            </>
+          )}
         </div>
       </Card>
-      <Card title="Algorithm">
+      {preflop ? <PreflopSolver /> : <Card title="Algorithm">
         <div className="form-grid">
           <DocSelect
             label="Schedule"
@@ -864,7 +931,7 @@ function SolverStep() {
             hint="auto picks f32 if it fits the memory limit, else i16-f32avg"
           />
         </div>
-      </Card>
+      </Card>}
     </>
   );
 }
@@ -875,7 +942,9 @@ function TomlStep({
   error,
   unmodeled,
   onChange,
+  preflop,
 }: {
+  preflop: boolean;
   text: string;
   error: Error | null;
   /** Keys no step has a field for; they are kept as written. */
@@ -905,7 +974,7 @@ function TomlStep({
             description={`The steps and validation keep the last readable document. ${error.message}`}
           />
         )}
-        <CodeEditor className="toml-editor" label="TOML" language="toml" value={text} diagnostics={diagnostics} onChange={onChange} />
+        <CodeEditor className="toml-editor" label="TOML" language="toml" preflop={preflop} value={text} diagnostics={diagnostics} onChange={onChange} />
         {unmodeled.length > 0 && (
           <p className="muted meta" style={{ margin: 0 }}>
             Keys no step has a field for (kept as written): <span className="mono">{unmodeled.join(", ")}</span>

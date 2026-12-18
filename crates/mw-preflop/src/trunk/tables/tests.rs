@@ -154,6 +154,138 @@ fn brute_board(c: usize, d: usize, board: [Card; 5]) -> [u64; 3] {
 }
 
 #[test]
+fn heads_up_product_solve_resume_and_eval_skip_t3_but_verify_used_tables() {
+    use crate::checkpoint::TrunkCheckpoint;
+    use crate::mwsol::MwSolReader;
+    use crate::trunk_run::{
+        ProductRunRequest, TrunkRunObservation, evaluate_artifact, plan_run, product_run,
+    };
+
+    // A symmetric all-tie game satisfies the full T2 mass invariants. Exercise
+    // the real cache readers, including board-rank validation, in a fresh dir.
+    let cache = tempfile::tempdir().unwrap();
+    let tables = cache.path().join("p2-trunk");
+    std::fs::create_dir(&tables).unwrap();
+    let t2_path = tables.join("t2-v1.bin");
+    let ranks_path = tables.join(BoardRankTable::FILE_NAME);
+    let mut t2 = HuShowdownTable {
+        selection: Selection::new(&(0..NUM_CLASSES).collect::<Vec<_>>()).unwrap(),
+        w: (0..NUM_CLASSES)
+            .flat_map(|c| {
+                (0..NUM_CLASSES).map(move |d| {
+                    let hands = Classes::get().n(c) as u64 * u64::from(Classes::get().k(c, d));
+                    [0, hands * BOARDS_48, 0]
+                })
+            })
+            .collect(),
+        complete_boards: true,
+    };
+    t2.save(&t2_path).unwrap();
+    let mut ranks = BoardRankTable {
+        selection: t2.selection.clone(),
+        w: t2
+            .w
+            .iter()
+            .map(|&counts| std::array::from_fn(|r| if r < 5 { counts } else { [0; 3] }))
+            .collect(),
+        complete_boards: true,
+    };
+    ranks.save(&ranks_path).unwrap();
+    let t3_path = tables.join(ThreeWayTable::file_name(
+        DEFAULT_T3_SAMPLES,
+        0,
+        OpponentDeal::Disjoint,
+    ));
+    std::fs::write(&t3_path, b"unusable T3").unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let checkpoint = run.path().join(runfiles::RUN_CHECKPOINT_FILE);
+    let solve = |limit, resume| {
+        let raw = format!(
+            r#"schema = 'solvers.nlh/v1'
+[table]
+players = 2
+stack = 3
+[tree]
+script = 'preflop {{ when unopened {{ replace raise [a] remove call }} }} flop, turn, river {{ checkdown }}'
+[solver.stop]
+max_iterations = {limit}
+check_every = 1
+[solver.leaves]
+leaf_groups = 'none'
+boards = 2
+eval_boards = 2
+[run]
+threads = 1
+"#
+        );
+        let p = crate::prepare::prepare(&raw, Path::new("input.toml")).unwrap();
+        let plan = plan_run(&p.lowered).unwrap();
+        assert_eq!(plan.resources().slots, 0);
+        assert!(plan.resources().table_bytes < 100_000_000);
+        let mut loaded = Vec::new();
+        let result = product_run(
+            ProductRunRequest {
+                raw_config: &p.effective,
+                plan,
+                directory: run.path(),
+                config_hash: *blake3::hash(p.effective.as_bytes()).as_bytes(),
+                cancel: None,
+                cache_root: Some(cache.path()),
+            },
+            resume,
+            &mut |e| {
+                if let TrunkRunObservation::Tables { table, .. } = e {
+                    loaded.push(table);
+                }
+                Ok(())
+            },
+        )?;
+        assert_eq!(loaded, ["T2", "T2 board ranks"]);
+        Ok::<_, anyhow::Error>(result)
+    };
+    let fresh = solve(1, None).unwrap();
+    assert_eq!(fresh.iterations, 1);
+    let (metadata, _) = TrunkCheckpoint::open(&checkpoint).unwrap();
+    assert_eq!(metadata.t2_hash, *t2.payload_hash().as_bytes());
+    assert_eq!(metadata.t3_hash, [0; 32]);
+    let resumed = solve(2, Some(&checkpoint)).unwrap();
+    assert_eq!(resumed.iterations, 2);
+    let reader = MwSolReader::open(&run.path().join(runfiles::RUN_SOLUTION_FILE)).unwrap();
+    assert_eq!(reader.metadata().trunk.t3_hash, [0; 32]);
+    assert_eq!(reader.metadata().trunk.t3_samples, 0);
+    let evaluate = || evaluate_artifact(run.path(), Some(cache.path()), None, None);
+    let too_many = evaluate_artifact(
+        run.path(),
+        Some(cache.path()),
+        Some((u32::MAX - 1) as usize),
+        None,
+    )
+    .unwrap_err();
+    assert!(too_many.to_string().contains("memory limit"), "{too_many}");
+    assert_eq!(
+        evaluate().unwrap().evaluation.seats,
+        resumed.evaluation.unwrap().seats
+    );
+    // Same T2 totals, different rank payload: the inner state binds this table too.
+    ranks.w[0].swap(0, 6);
+    ranks.save(&ranks_path).unwrap();
+    assert!(format!("{:#}", evaluate().unwrap_err()).contains("identity mismatch"));
+    // A valid, different T2 must fail on its own identity, before rank loading.
+    let mass = t2.w[0][1];
+    t2.w[0] = [mass / 2, 0, mass / 2];
+    t2.save(&t2_path).unwrap();
+    for err in [
+        evaluate().unwrap_err(),
+        solve(3, Some(&checkpoint)).err().unwrap(),
+    ] {
+        assert!(
+            format!("{err:#}").contains("table identity mismatch"),
+            "{err:#}"
+        );
+    }
+}
+
+#[test]
 fn trunk_t2_subset_and_brute_boards() {
     let classes = ["AA", "KK", "AKs", "72o", "T9s"].map(named);
     let boards = sampled_canonical_boards();

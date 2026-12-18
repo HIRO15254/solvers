@@ -61,10 +61,8 @@ jobs:
         run: cargo build -p cli
       - name: Test (debug)
         run: cargo test --workspace
-      - name: Clippy (P1-only distribution)
-        run: cargo clippy -p cli -p daemon --no-default-features --all-targets -- -D warnings
-      - name: Test (P1-only distribution)
-        run: cargo test -p cli --no-default-features
+      - name: Clippy (research tools)
+        run: cargo clippy -p mw-preflop -p hu-postflop --features mw-preflop/research,hu-postflop/research --all-targets -- -D warnings
 
   windows-smoke:
     runs-on: windows-latest
@@ -89,8 +87,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: NLH v1 CLI checkpoint and metrics
         run: cargo test -p cli --test cli_integration solve_checkpoint_and_metrics_smoke -- --exact
-      - name: P1-only distribution
-        run: cargo test -p cli --no-default-features --test p1_only_build
       - name: Build the CLI the daemon spawns
         run: cargo build -p cli
       - name: Daemon HTTP and child-process smoke

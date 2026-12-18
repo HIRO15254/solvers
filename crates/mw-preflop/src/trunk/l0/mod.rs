@@ -9,6 +9,7 @@ pub(crate) mod fold_cards;
 pub(crate) mod joint;
 pub(crate) mod leaves;
 mod profile;
+#[cfg(any(test, feature = "research"))]
 pub(crate) mod real;
 pub(crate) mod solve;
 pub mod three;
@@ -20,6 +21,7 @@ pub use eval::{
     best_response_values, evaluate, profile_values, reaches,
 };
 pub use profile::{ClassProfileDocument, Profile, ProfileNode};
+#[cfg(any(test, feature = "research"))]
 pub use real::{
     Estimate, FOLLOW, FittedResponses, FittedSeat, GatedResponse, GatedSeat, RealEvaluation,
     RealOptions, RealSeat, ResponseEstimate, evaluate_real, fit_real_responses,

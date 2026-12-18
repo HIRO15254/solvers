@@ -44,12 +44,12 @@ pub(crate) fn build_stack<T: Send>(
 
 pub(crate) fn empty_menu(
     game: &crate::HoldemGame,
-    state: &crate::BettingState,
+    state: &nlh::betting::BettingState,
     actor: usize,
 ) -> spot::SpotError {
     let position = nlh::position_name(
-        crate::SeatId(actor as u8),
-        game.config().button,
+        nlh::SeatId(actor as u8),
+        game.config().setup.button,
         game.num_players(),
     );
     spot::SpotError::new(
@@ -66,7 +66,7 @@ pub(crate) fn empty_menu(
 /// `ancestors` yields the action labels from the node up to the root.
 pub(crate) fn check_depth<'a>(
     ancestors: impl Iterator<Item = &'a str> + Clone,
-    street: crate::Street,
+    street: nlh::Street,
 ) -> anyhow::Result<()> {
     let steps = ancestors.clone().count();
     if steps < MAX_TREE_DEPTH {

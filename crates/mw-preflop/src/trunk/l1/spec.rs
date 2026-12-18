@@ -4,7 +4,10 @@
 use super::BucketSource;
 use super::cards::HandFeatures;
 use super::own::{FlopFeatures, OWN_FLOP_GROUPS, own_flop_groups};
-use super::refine::{FlopClusters, HandSplit, Relative, RelativeReach, Runout};
+#[cfg(any(test, feature = "research"))]
+use super::refine::Runout;
+use super::refine::{FlopClusters, HandSplit, Relative, RelativeReach, bucket_product};
+use crate::input::invalid;
 use crate::trunk::l0::{ClassProfileDocument, Model, Profile, Tree};
 use anyhow::{Context, Result, ensure};
 use nlh::{Card, NUM_COMBOS, Street};
@@ -36,8 +39,8 @@ impl FlopClusters {
             Self::recommended()
         } else {
             let text = std::fs::read_to_string(name)
-                .map_err(|e| anyhow::anyhow!("reading flop groups {name}: {e}"))?;
-            Self::parse(&text)?
+                .with_context(|| format!("reading flop groups {name}"))?;
+            Self::parse(&text).map_err(|e| invalid("solver.leaves.flop_groups", e.to_string()))?
         };
         groups.flop_only = flop_only;
         Ok(Some(groups))
@@ -61,6 +64,7 @@ pub struct CardSpec {
     /// `flops` alone; leaves no seat reaches keep `flops`.
     pub leaf_flops: Option<usize>,
     pub hand: HandSplit,
+    #[cfg(any(test, feature = "research"))]
     pub runout: Runout,
     /// Streets (flop, turn, river) whose strength levels are equal ranges of
     /// the showdown equity against the opponent's reach at the node.
@@ -86,11 +90,8 @@ impl CardSpec {
             reach: RelativeReach::Current,
             flops: Some(FlopClusters::recommended()),
             leaf_flops: Some(OWN_FLOP_GROUPS),
-            hand: HandSplit {
-                draws: true,
-                pairs: true,
-                ..HandSplit::default()
-            },
+            hand: HandSplit::new(true, true),
+            #[cfg(any(test, feature = "research"))]
             runout: Runout::default(),
             opponent_levels: [true; 3],
             low_spr_levels: Some(LowSprLevels {
@@ -111,6 +112,7 @@ impl CardSpec {
             reach: self.reach,
             flops: self.flops.as_ref(),
             hand: self.hand,
+            #[cfg(any(test, feature = "research"))]
             runout: self.runout,
             opponent_levels: self.opponent_levels,
         }
@@ -119,6 +121,7 @@ impl CardSpec {
 
 /// The tree node of the L1 leaf at the end of `line`, `/`-separated action
 /// labels from the root.
+#[cfg(any(test, feature = "research"))]
 pub fn leaf_of_line(tree: &Tree, line: &str) -> Result<usize> {
     let mut z = 0;
     for label in line.split('/').filter(|l| !l.is_empty()) {
@@ -156,6 +159,7 @@ pub enum LeafFlopGroups {
 }
 
 impl LeafFlopGroups {
+    #[cfg(any(test, feature = "research"))]
     pub fn parse(value: &str) -> Result<Self> {
         if value == "none" {
             return Ok(Self::None);
@@ -191,21 +195,29 @@ impl LeafFlopGroups {
         match self {
             Self::None => Ok(None),
             Self::Own { groups, profile } => {
-                let document: ClassProfileDocument = serde_json::from_slice(
-                    &std::fs::read(profile)
-                        .with_context(|| format!("reading {}", profile.display()))?,
-                )?;
-                let profile = Profile::from_json(tree, &document)?;
-                drop(document);
-                let features = FlopFeatures::new(strength);
-                Ok(Some(
-                    own_flop_groups(tree, model, &profile, &features, *groups)?
-                        .into_iter()
-                        .map(|(z, g)| (z, Some(g)))
-                        .collect(),
-                ))
+                let bytes = std::fs::read(profile)
+                    .with_context(|| format!("reading {}", profile.display()))?;
+                Self::own_from_profile(tree, model, strength, *groups, &bytes).map(Some)
             }
         }
+    }
+
+    pub(crate) fn own_from_profile(
+        tree: &Tree,
+        model: &Model<'_>,
+        strength: &dyn BucketSource,
+        groups: usize,
+        bytes: &[u8],
+    ) -> Result<LeafGroups> {
+        let profile = {
+            let document: ClassProfileDocument = serde_json::from_slice(bytes)?;
+            Profile::from_json(tree, &document)?
+        };
+        let features = FlopFeatures::new(strength);
+        Ok(own_flop_groups(tree, model, &profile, &features, groups)?
+            .into_iter()
+            .map(|(z, g)| (z, Some(g)))
+            .collect())
     }
 }
 
@@ -251,11 +263,65 @@ pub fn parse_low_spr_levels(value: &str) -> Result<Option<LowSprLevels>> {
         levels > 0 && buckets != Some(0),
         "BUCKETS and LEVELS must be positive"
     );
+    ensure!(
+        bucket_product(&[buckets.unwrap_or(1), levels]).is_some(),
+        "BUCKETS times LEVELS must fit in u32"
+    );
     Ok(Some(LowSprLevels {
         max_spr,
         buckets,
         levels,
     }))
+}
+
+/// Product splits are largest on the flop. Include the second pass even
+/// when the base mapping has no flop groups. No tree or table is needed.
+pub(crate) fn validate_product_dimensions(
+    leaves: &crate::input::Leaves,
+    low: Option<LowSprLevels>,
+) -> Result<(), spot::SpotError> {
+    let groups = if leaves.flop_groups == "none" && leaves.leaf_groups == "none" {
+        1
+    } else {
+        OWN_FLOP_GROUPS
+    };
+    let hand = HandSplit::parse(&leaves.hand).map_err(|e| {
+        spot::SpotError::new(spot::Code::NLH003, "solver.leaves.hand", e.to_string())
+    })?;
+    let check = |buckets, levels, key| {
+        bucket_product(&[buckets, levels, groups, hand.classes(Street::Flop)])
+            .map(|_| ())
+            .ok_or_else(|| {
+                spot::SpotError::new(
+                    spot::Code::NLH003,
+                    key,
+                    "bucket count including levels, flop groups and hand splits must fit in u32",
+                )
+            })
+    };
+    let buckets = usize::from(leaves.buckets);
+    check(buckets, usize::from(leaves.levels), "solver.leaves.buckets")?;
+    if let Some(low) = low {
+        check(
+            low.buckets.unwrap_or(buckets),
+            low.levels,
+            "solver.leaves.low_spr_levels",
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn validate_counts(source: &dyn BucketSource) -> Result<()> {
+    for street in [Street::Flop, Street::Turn, Street::River] {
+        ensure!(
+            (1..=u32::MAX as usize).contains(&source.count(street)),
+            invalid(
+                "solver.leaves.buckets",
+                format!("{street:?} bucket count must be positive and fit in u32")
+            )
+        );
+    }
+    Ok(())
 }
 
 /// Per-leaf card mapping with different flop groups, percentile buckets or
@@ -280,15 +346,24 @@ fn same(a: &Relative<'_>, b: &Relative<'_>) -> bool {
 
 impl<'a> LeafCards<'a> {
     pub fn new(tree: &Tree, base: Relative<'a>, spec: &LeafCardSpec<'a>) -> Result<Self> {
+        validate_counts(&base)?;
         if let Some(rule) = spec.low_spr_levels {
             ensure!(
                 rule.levels > 0 && base.levels.is_multiple_of(rule.levels),
-                "the low-SPR levels must divide the base mapping's {} levels",
-                base.levels
+                invalid(
+                    "solver.leaves.low_spr_levels",
+                    format!(
+                        "the low-SPR levels must divide the base mapping's {} levels",
+                        base.levels
+                    )
+                )
             );
             ensure!(
                 base.opponent_levels == [true; 3],
-                "per-leaf levels need opponent levels on the flop, turn and river"
+                invalid(
+                    "solver.leaves.opponent_levels",
+                    "per-leaf levels need opponent levels on the flop, turn and river"
+                )
             );
         }
         let mut flops = std::collections::HashMap::new();
@@ -332,12 +407,7 @@ impl<'a> LeafCards<'a> {
             let v = match variants.iter().position(|m| same(m, &mapping)) {
                 Some(i) => i + 1,
                 None => {
-                    for street in [Street::Flop, Street::Turn, Street::River] {
-                        ensure!(
-                            mapping.count(street) <= u32::MAX as usize,
-                            "leaf {z} {street:?} bucket count exceeds u32"
-                        );
-                    }
+                    validate_counts(&mapping).with_context(|| format!("leaf {z}"))?;
                     hash.update(&mapping.state_identity());
                     variants.push(mapping);
                     variants.len()
@@ -415,15 +485,19 @@ impl BucketSource for LeafCards<'_> {
     fn hand_class(&self, street: Street, features: &HandFeatures) -> u32 {
         self.base.hand_class(street, features)
     }
+    #[cfg(any(test, feature = "research"))]
     fn hand_potential(&self, street: Street) -> bool {
         self.base.hand_potential(street)
     }
+    #[cfg(any(test, feature = "research"))]
     fn hand_category(&self) -> bool {
         self.base.hand_category()
     }
+    #[cfg(any(test, feature = "research"))]
     fn flop_draw_classes(&self, street: Street) -> usize {
         self.base.flop_draw_classes(street)
     }
+    #[cfg(any(test, feature = "research"))]
     fn flop_draw_class(&self, flop: &[Card], hole: [Card; 2]) -> u32 {
         self.base.flop_draw_class(flop, hole)
     }

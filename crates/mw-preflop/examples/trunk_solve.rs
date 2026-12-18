@@ -864,10 +864,8 @@ fn run_l1(
     model_seconds: f64,
     total: Instant,
 ) -> Result<()> {
-    use mw_preflop::{
-        Street,
-        card_abstraction::{Ehs2Abstraction, Ehs2Params},
-    };
+    use mw_preflop::card_abstraction::{Ehs2Abstraction, Ehs2Params};
+    use nlh::Street;
 
     let abstraction = Ehs2Abstraction::load_or_build(
         Ehs2Params::STANDARD,
@@ -961,7 +959,7 @@ fn run_l1(
         (_, Some(r)) => r,
         _ => &abstraction,
     };
-    let layout = l1::Strategies::layout(tree, buckets);
+    let layout = l1::Strategies::layout(tree, buckets)?;
     println!(
         "L1: {} leaves; {} postflop decisions; {} slots; {} storage bytes; largest leaf {} slots",
         layout.leaves(),

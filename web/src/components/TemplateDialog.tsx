@@ -1,4 +1,6 @@
-import { Button, Dialog } from "../cryst";
+import { useState } from "react";
+import { PRODUCTS, type GameKind } from "../api/types";
+import { Button, Dialog, Tabs } from "../cryst";
 import { fieldText, getAt, readDoc, TEMPLATES, type Doc } from "../lib/config";
 import { parseBoard } from "../lib/cards";
 import { amountDisplay } from "../lib/format";
@@ -11,21 +13,23 @@ const ENTRIES = TEMPLATES.map((template) => {
   return {
     ...template,
     doc,
-    title: text(["meta", "name"]) || template.name,
+    title: text(["meta", "name"]) || template.text.match(/^# (.+)/)?.[1] || template.name,
     table: `${text(["table", "players"])} players · ${amountDisplay(getAt(doc, ["table", "stack"]), Number(getAt(doc, ["table", "bb_chips"]) ?? 1000), text(["table", "chip_rounding"]) || "nearest") || "?"} · ${text(["economics", "kind"]) || "cash"}`,
     line: text(["spot", "line"]) || "Preflop root",
     board: parseBoard(text(["spot", "board"])) ?? [],
   };
 });
 
-/** Replaces the document with one of `examples/hu-postflop/`. */
-export function TemplateDialog({ onClose, onPick }: { onClose: () => void; onPick: (doc: Doc) => void }) {
+export function TemplateDialog({ gameKind, onClose, onPick }: {
+  gameKind: GameKind; onClose: () => void; onPick: (doc: Doc) => void;
+}) {
+  const [kind, setKind] = useState<string>(gameKind);
   return (
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
       title="Load template"
-      description="Replace all current input with an example from examples/hu-postflop."
+      description="Choose an example to replace the entire current input. Cancel keeps your edits."
       icon="template"
       closeLabel="Close"
       className="template-dialog"
@@ -35,8 +39,10 @@ export function TemplateDialog({ onClose, onPick }: { onClose: () => void; onPic
         </Button>
       }
     >
+      <Tabs variant="pill" items={Object.entries(PRODUCTS).map(([id, { label }]) => ({ id, label }))}
+        value={kind} onValueChange={setKind} />
       <div className="template-list">
-        {ENTRIES.map((entry) => (
+        {ENTRIES.filter((entry) => entry.gameKind === kind).map((entry) => (
           <button key={entry.name} type="button" className="template-row" onClick={() => onPick(entry.doc)}>
             <span className="template-title">{entry.title}</span>
             <span className="muted mono meta">

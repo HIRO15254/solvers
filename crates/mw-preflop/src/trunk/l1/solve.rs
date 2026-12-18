@@ -1,13 +1,18 @@
 use super::{
-    ActionValues, Board, BucketSource, Evaluation, FixedFlops, LeafStrategy, Sampling, Strategies,
-    cards::{boards, boards_into, runouts_into, weighted_runouts_into},
+    ActionValues, Board, BucketSource, Evaluation, LeafStrategy, Sampling, Strategies,
+    cards::{boards, boards_into},
     eval::evaluate_with_action_values,
     pass::{
         CHUNK, FoldedSums, Mapping, Pass, class_values, discount, folded_expectations,
         folded_seat_values, inputs, scratch,
     },
 };
-use crate::Street;
+#[cfg(any(test, feature = "research"))]
+use super::{
+    FixedFlops,
+    cards::{runouts_into, weighted_runouts_into},
+};
+use crate::input::invalid;
 use crate::trunk::l0::{
     Model, Profile, SolveOptions, SolveTimings, Tree,
     eval::{Reach, solver_reaches, update_reach},
@@ -103,22 +108,19 @@ pub(super) struct Moments {
     pub(super) sums: [[f64; 169]; 4],
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug)]
 pub struct Options<'a> {
     /// Total solve wall time, including saved elapsed time; checked after each iteration.
     pub max_seconds: Option<f64>,
     /// Stop after a finished iteration when this file exists.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg(any(test, feature = "research"))]
     pub stop_file: Option<&'a Path>,
     /// Cooperative cancellation, checked at finished iteration boundaries.
-    #[serde(skip)]
     pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
     /// Collect Preflop per-class action values from the final checkpoint.
-    #[serde(skip)]
     pub action_values: bool,
     /// Product phase is part of the resume identity.
     pub state_phase: u8,
-    #[serde(flatten)]
     pub trunk: SolveOptions,
     pub l1_boards: u32,
     pub l1_seed: u64,
@@ -126,21 +128,122 @@ pub struct Options<'a> {
     pub l1_eval_seed: u64,
     /// Train on the exact L0 checkdown value plus the sampled boards' mean
     /// L1-minus-checkdown difference (an unbiased control variate).
+    #[cfg(any(test, feature = "research"))]
     pub l1_train_control: bool,
     /// Scale the training control variate by a regression coefficient per
     /// leaf, seat and class fitted on earlier iterations (requires
     /// `l1_train_control`).
+    #[cfg(any(test, feature = "research"))]
     pub l1_train_regression: bool,
     /// The same control variate for the evaluator's leaf estimates.
+    #[cfg(any(test, feature = "research"))]
     pub l1_eval_control: bool,
     /// Scale the evaluator's control variate by each half's fitted regression
     /// coefficient per leaf and class (requires `l1_eval_control`).
+    #[cfg(any(test, feature = "research"))]
     pub l1_eval_regression: bool,
     pub l1_sampling: Sampling,
     pub l1_eval_sampling: Sampling,
     /// DCFR's nonpositive-regret exponent for the postflop strategies; the
     /// trunk's `alpha` and `gamma` apply to both.
     pub l1_postflop_beta: f64,
+}
+
+impl<'a> Options<'a> {
+    /// Effective (checkdown control variate, regression) switches for training.
+    pub const fn training_variates(&self) -> (bool, bool) {
+        #[cfg(any(test, feature = "research"))]
+        {
+            (self.l1_train_control, self.l1_train_regression)
+        }
+        #[cfg(not(any(test, feature = "research")))]
+        {
+            (true, true)
+        }
+    }
+
+    /// Effective (checkdown control variate, regression) switches for evaluation.
+    pub const fn evaluation_variates(&self) -> (bool, bool) {
+        #[cfg(any(test, feature = "research"))]
+        {
+            (self.l1_eval_control, self.l1_eval_regression)
+        }
+        #[cfg(not(any(test, feature = "research")))]
+        {
+            (true, true)
+        }
+    }
+
+    fn stop_file(&self) -> Option<&'a Path> {
+        #[cfg(any(test, feature = "research"))]
+        {
+            self.stop_file
+        }
+        #[cfg(not(any(test, feature = "research")))]
+        {
+            None
+        }
+    }
+
+    fn stop_file_requested(&self) -> bool {
+        #[cfg(any(test, feature = "research"))]
+        {
+            self.stop_file.is_some_and(Path::exists)
+        }
+        #[cfg(not(any(test, feature = "research")))]
+        {
+            false
+        }
+    }
+}
+
+impl Serialize for Options<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        // State identity hashes these JSON bytes. Keep the original keys and
+        // order, including the effective switches in every build.
+        #[derive(Serialize)]
+        #[serde(rename = "Options")]
+        struct Effective<'a> {
+            max_seconds: Option<f64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            stop_file: Option<&'a Path>,
+            state_phase: u8,
+            #[serde(flatten)]
+            trunk: &'a SolveOptions,
+            l1_boards: u32,
+            l1_seed: u64,
+            l1_eval_boards: u32,
+            l1_eval_seed: u64,
+            l1_train_control: bool,
+            l1_train_regression: bool,
+            l1_eval_control: bool,
+            l1_eval_regression: bool,
+            l1_sampling: Sampling,
+            l1_eval_sampling: Sampling,
+            l1_postflop_beta: f64,
+        }
+
+        let (l1_train_control, l1_train_regression) = self.training_variates();
+        let (l1_eval_control, l1_eval_regression) = self.evaluation_variates();
+        Effective {
+            max_seconds: self.max_seconds,
+            stop_file: self.stop_file(),
+            state_phase: self.state_phase,
+            trunk: &self.trunk,
+            l1_boards: self.l1_boards,
+            l1_seed: self.l1_seed,
+            l1_eval_boards: self.l1_eval_boards,
+            l1_eval_seed: self.l1_eval_seed,
+            l1_train_control,
+            l1_train_regression,
+            l1_eval_control,
+            l1_eval_regression,
+            l1_sampling: self.l1_sampling,
+            l1_eval_sampling: self.l1_eval_sampling,
+            l1_postflop_beta: self.l1_postflop_beta,
+        }
+        .serialize(serializer)
+    }
 }
 
 /// The settings S4-2a measured on B6: 32 stratified boards per iteration, both
@@ -153,6 +256,7 @@ impl Default for Options<'_> {
     fn default() -> Self {
         Self {
             max_seconds: None,
+            #[cfg(any(test, feature = "research"))]
             stop_file: None,
             cancel: None,
             action_values: false,
@@ -165,9 +269,13 @@ impl Default for Options<'_> {
             l1_seed: 0,
             l1_eval_boards: 1024,
             l1_eval_seed: 0,
+            #[cfg(any(test, feature = "research"))]
             l1_train_control: true,
+            #[cfg(any(test, feature = "research"))]
             l1_train_regression: true,
+            #[cfg(any(test, feature = "research"))]
             l1_eval_control: true,
+            #[cfg(any(test, feature = "research"))]
             l1_eval_regression: true,
             l1_sampling: Sampling::Stratified,
             l1_eval_sampling: Sampling::Random,
@@ -217,6 +325,7 @@ pub struct Solution {
     pub seconds: f64,
     pub iterations: u64,
     pub reached_target: bool,
+    #[cfg(any(test, feature = "research"))]
     pub stopped_by_stop_file: bool,
     pub stopped_by_cancel: bool,
     pub average: Profile,
@@ -312,58 +421,73 @@ pub(crate) fn solve_observed(
         options
             .max_seconds
             .is_none_or(|x| x.is_finite() && x >= 0.0),
-        "max_seconds must be finite and non-negative"
+        invalid(
+            "run.max_time",
+            "max_seconds must be finite and non-negative"
+        )
     );
-    ensure!(o.iterations >= 1, "iterations must be positive");
+    ensure!(
+        o.iterations >= 1,
+        invalid("solver.stop.max_iterations", "iterations must be positive")
+    );
     ensure!(
         o.alpha.is_finite() && o.beta.is_finite() && o.gamma.is_finite() && o.gamma >= 0.0,
-        "invalid DCFR exponents"
+        invalid("solver", "invalid DCFR exponents")
     );
     ensure!(
         o.target_nash_conv.is_none_or(|x| x.is_finite() && x >= 0.0),
-        "invalid target NashConv"
+        invalid("solver.stop.target", "invalid target NashConv")
     );
     ensure!(
         o.k4_samples != Some(0)
             && o.k4_min_samples
                 .is_none_or(|min| min >= 1 && o.k4_samples.is_some_and(|n| min <= n)),
-        "invalid solver K4 budget"
+        invalid("solver", "invalid solver K4 budget")
     );
     ensure!(
         tree.game_fingerprint == model.game().game_fingerprint(),
-        "model/tree mismatch"
+        invalid("solver", "model/tree mismatch")
     );
     ensure!(
         tree.nodes.iter().all(|n| n.children.len() <= 254),
-        "preflop nodes may have at most 254 actions"
+        invalid("tree.script", "preflop nodes may have at most 254 actions")
     );
     ensure!(
         options.l1_postflop_beta.is_finite(),
-        "invalid postflop DCFR beta"
+        invalid("solver", "invalid postflop DCFR beta")
     );
-    ensure!(options.l1_boards > 0, "l1_boards must be positive");
+    ensure!(
+        options.l1_boards > 0,
+        invalid("solver.leaves.boards", "l1_boards must be positive")
+    );
     ensure!(
         source.relative_prior().is_finite() && source.relative_prior() >= 0.0,
-        "relative prior must be finite and nonnegative"
+        invalid(
+            "solver.leaves.prior",
+            "relative prior must be finite and nonnegative"
+        )
     );
-    ensure!(
-        !options.l1_train_regression || options.l1_train_control,
-        "l1_train_regression needs l1_train_control"
-    );
-    ensure!(
-        !options.l1_eval_regression || options.l1_eval_control,
-        "l1_eval_regression needs l1_eval_control"
-    );
+    let (train_control, train_regression) = options.training_variates();
+    let (eval_control, eval_regression) = options.evaluation_variates();
+    #[cfg(any(test, feature = "research"))]
+    {
+        ensure!(
+            !train_regression || train_control,
+            "l1_train_regression needs l1_train_control"
+        );
+        ensure!(
+            !eval_regression || eval_control,
+            "l1_eval_regression needs l1_eval_control"
+        );
+    }
     ensure!(
         options.l1_eval_boards >= 2 && options.l1_eval_boards.is_multiple_of(2),
-        "l1_eval_boards must be even and >= 2"
+        invalid(
+            "solver.leaves.eval_boards",
+            "l1_eval_boards must be even and >= 2"
+        )
     );
-    ensure!(
-        [Street::Flop, Street::Turn, Street::River]
-            .iter()
-            .all(|&s| (1..=u32::MAX as usize).contains(&source.count(s))),
-        "invalid bucket counts"
-    );
+    super::spec::validate_counts(source)?;
     let start = Instant::now();
     let mut timings = Timings::default();
     let phase = Instant::now();
@@ -389,11 +513,15 @@ pub(crate) fn solve_observed(
         let identity = super::state::identity(tree, model, source, options, &state.postflop)?;
         ensure!(
             state.identity == identity,
-            "L1 state options/source/layout identity mismatch"
+            crate::checkpoint::CheckpointError::InvalidSnapshot(
+                "L1 state options/source/layout identity mismatch"
+            )
         );
         ensure!(
             state.iteration <= o.iterations,
-            "L1 state iteration exceeds iterations upper bound"
+            crate::checkpoint::CheckpointError::InvalidSnapshot(
+                "L1 state iteration exceeds iterations upper bound"
+            )
         );
         state.restore_flop_tables(tree)?;
         let preparation = timings.evaluation_board_preparation;
@@ -416,7 +544,7 @@ pub(crate) fn solve_observed(
         if let Some(solve) = tree.solve_values() {
             solve.reset();
         }
-        let postflop = Strategies::new(tree, source);
+        let postflop = Strategies::try_new_for(tree, source, None)?;
         let identity = super::state::identity(tree, model, source, options, &postflop)?;
         let profile = Profile::uniform(tree);
         let mut regrets = profile.clone();
@@ -469,14 +597,14 @@ pub(crate) fn solve_observed(
      -> Result<Checkpoint> {
         // Only the last evaluation's values are kept; free the earlier ones first.
         *action_values = None;
-        let (e, values) = evaluate_with_action_values(
+        let (e, values) = evaluate_with_action_values::<false>(
             tree,
             average,
             model,
             postflop,
             &eval_boards,
-            options.l1_eval_control,
-            options.l1_eval_regression,
+            eval_control,
+            eval_regression,
             options.action_values,
         )?;
         timings.trunk.evaluation += e.seconds;
@@ -491,8 +619,11 @@ pub(crate) fn solve_observed(
         o.target_nash_conv
             .is_some_and(|x| c.evaluation.nash_conv <= x)
     };
-    let mut reached_target = checkpoints.last().is_some_and(target_met);
-    let restored_iteration = checkpoints.last().map(|c| c.iteration);
+    // A periodic v1 save can be newer than the last evaluation. A target
+    // changed at resume applies only to the average at the saved iteration.
+    let restored = checkpoints.last().filter(|c| c.iteration == iterations);
+    let mut reached_target = restored.is_some_and(target_met);
+    let restored_iteration = restored.map(|c| c.iteration);
     let cancel_requested = || {
         options
             .cancel
@@ -539,7 +670,7 @@ pub(crate) fn solve_observed(
         finished = reached_target || cancel_requested();
         observe_boundary!(Progress, true, Some(&average), finished);
     }
-    let mut stopped_by_stop_file = options.stop_file.is_some_and(Path::exists);
+    let mut stopped_by_stop_file = options.stop_file_requested();
     let mut stopped_by_cancel = cancel_requested();
     let stopped_before_iteration = reached_target
         || iterations == o.iterations
@@ -551,7 +682,7 @@ pub(crate) fn solve_observed(
             || options
                 .max_seconds
                 .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
-            || options.stop_file.is_some_and(Path::exists)
+            || options.stop_file_requested()
     };
     let mut training_boards = Vec::new();
     let average_mapping =
@@ -569,7 +700,10 @@ pub(crate) fn solve_observed(
             observe(Observation::Refresh(refresh))?;
             if refresh.interrupted {
                 stopped_by_cancel = cancel_requested();
-                stopped_by_stop_file = options.stop_file.is_some_and(Path::exists);
+                #[cfg(any(test, feature = "research"))]
+                {
+                    stopped_by_stop_file = options.stop_file_requested();
+                }
                 break;
             }
         }
@@ -583,7 +717,7 @@ pub(crate) fn solve_observed(
         )?;
         let phase = Instant::now();
         if !postflop.leaves.is_empty() {
-            prepare_boards(source, options, None, t, &mut training_boards);
+            prepare_boards(source, options, t, &mut training_boards);
         }
         timings.board_preparation += phase.elapsed().as_secs_f64();
         // Folded-seat expectations depend only on the two active reaches and
@@ -651,8 +785,8 @@ pub(crate) fn solve_observed(
                         average_reach.as_deref(),
                         p,
                         &training_boards,
-                        options.l1_train_control,
-                        options.l1_train_regression,
+                        train_control,
+                        train_regression,
                         &postflop_dcfr,
                         &update_pool,
                     )?;
@@ -663,7 +797,7 @@ pub(crate) fn solve_observed(
             for (i, z, v, moments) in outputs.into_iter().flatten() {
                 if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
                     leaves.values[p][z].copy_from_slice(&v);
-                } else if options.l1_train_control {
+                } else if train_control {
                     // leaf_values left the exact checkdown value (T2) here.
                     let past = &mut regression[i * tree.seats + p];
                     for (c, (value, mut correction)) in
@@ -687,7 +821,7 @@ pub(crate) fn solve_observed(
                         *value = t2 + correction;
                     }
                     if let Some(m) = moments
-                        && options.l1_train_regression
+                        && train_regression
                     {
                         past.weight = REGRESSION_DECAY * past.weight + n;
                         for (x, y) in past.sums.iter_mut().flatten().zip(m.iter().flatten()) {
@@ -720,7 +854,7 @@ pub(crate) fn solve_observed(
             timings.trunk.reaches += phase.elapsed().as_secs_f64();
         }
         iterations = t;
-        stopped_by_stop_file = options.stop_file.is_some_and(Path::exists);
+        stopped_by_stop_file = options.stop_file_requested();
         stopped_by_cancel = cancel_requested();
         if stopped_by_cancel {
             break;
@@ -746,7 +880,7 @@ pub(crate) fn solve_observed(
             let evaluation = checkpoint(t, &average, &postflop, &mut timings, &mut action_values)?;
             reached_target = target_met(&evaluation);
             checkpoints.push(evaluation);
-            stopped_by_stop_file |= options.stop_file.is_some_and(Path::exists);
+            stopped_by_stop_file |= options.stop_file_requested();
             last |= time_limit() || stopped_by_stop_file;
         }
         stopped_by_cancel |= cancel_requested();
@@ -804,6 +938,7 @@ pub(crate) fn solve_observed(
         seconds: elapsed + start.elapsed().as_secs_f64(),
         iterations,
         reached_target,
+        #[cfg(any(test, feature = "research"))]
         stopped_by_stop_file,
         stopped_by_cancel,
         average,
@@ -959,6 +1094,24 @@ fn train_leaf(
 fn prepare_boards(
     source: &dyn BucketSource,
     options: Options,
+    iteration: u64,
+    output: &mut Vec<Board>,
+) {
+    boards_into(
+        source,
+        b"solvers.p2.trunk.l1.board.v1",
+        options.l1_seed,
+        Some(iteration),
+        options.l1_boards,
+        options.l1_sampling,
+        output,
+    );
+}
+
+#[cfg(any(test, feature = "research"))]
+fn prepare_fixed_boards(
+    source: &dyn BucketSource,
+    options: Options,
     flops: Option<&FixedFlops>,
     iteration: u64,
     output: &mut Vec<Board>,
@@ -980,15 +1133,7 @@ fn prepare_boards(
             options.l1_boards,
             output,
         ),
-        None => boards_into(
-            source,
-            b"solvers.p2.trunk.l1.board.v1",
-            options.l1_seed,
-            Some(iteration),
-            options.l1_boards,
-            options.l1_sampling,
-            output,
-        ),
+        None => prepare_boards(source, options, iteration, output),
     }
 }
 
@@ -1002,6 +1147,7 @@ fn prepare_boards(
 /// and runouts. `observer` runs after each iteration; `options.max_seconds`
 /// and `options.stop_file` stop after a finished iteration.
 #[allow(clippy::too_many_arguments)]
+#[cfg(any(test, feature = "research"))]
 pub fn solve_postflop_fixed(
     tree: &Tree,
     model: &Model<'_>,
@@ -1021,6 +1167,7 @@ pub fn solve_postflop_fixed(
 /// Existing state must match all training inputs; the iteration/time bounds
 /// may be extended. Board streams are seeded independently by iteration.
 #[allow(clippy::too_many_arguments)]
+#[cfg(any(test, feature = "research"))]
 pub fn solve_postflop_fixed_with_state(
     tree: &Tree,
     model: &Model<'_>,
@@ -1057,7 +1204,7 @@ pub fn solve_postflop_fixed_with_state(
     );
     profile.validate(tree)?;
     // Only the trained leaves get accumulators: the others are never touched.
-    let mut postflop = Strategies::new_for(tree, source, leaves);
+    let mut postflop = Strategies::try_new_for(tree, source, leaves)?;
     if let Some(leaves) = leaves {
         for z in leaves {
             ensure!(
@@ -1104,7 +1251,7 @@ pub fn solve_postflop_fixed_with_state(
         )?;
         let phase = Instant::now();
         if train_leaves {
-            prepare_boards(source, options, flops, t, &mut boards);
+            prepare_fixed_boards(source, options, flops, t, &mut boards);
         }
         if trace_phases() {
             eprintln!(
@@ -1139,7 +1286,7 @@ pub fn solve_postflop_fixed_with_state(
             || options
                 .max_seconds
                 .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
-            || options.stop_file.is_some_and(Path::exists);
+            || options.stop_file_requested();
         if let Some(state) = state
             && !finished
             && last_save.elapsed().as_secs_f64() >= state.every_seconds

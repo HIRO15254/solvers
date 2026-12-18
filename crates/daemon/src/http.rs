@@ -3,20 +3,21 @@
 //! Deliberately small: one blocking server, bounded request threads, no
 //! async runtime. The daemon's work is spawning processes and reading files.
 
-use std::io::Read;
+use std::io::{Cursor, Read};
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::{Context, Result};
 use protocol::{
-    CreateRunRequest, ErrorCode, ErrorResponse, LineRequest, RelockRequest, SolutionView,
-    TreeRequest, ValidateRequest,
+    CreateRunRequest, ErrorCode, ErrorResponse, InspectView, LineRequest, RelockRequest,
+    SolutionView, TreeRequest, ValidateRequest,
 };
 use serde::Serialize;
 use tiny_http::{Header, Method, Request, Response, Server};
 
 use crate::api::{Api, SolutionQuery};
+use crate::runs::validate_run_id;
 use crate::static_ui::StaticUi;
 use crate::tls::Tls;
 
@@ -94,13 +95,13 @@ impl Daemon {
             }
         }
 
-        let recovered = self.api.recover();
+        let recovered = self.api.recover().context("recovering runs")?;
         if !recovered.requeued.is_empty() {
             println!("resubmitted {} queued run(s)", recovered.requeued.len());
         }
         if !recovered.interrupted.is_empty() {
             println!(
-                "{} run(s) were interrupted by a previous daemon and can be resumed: {}",
+                "{} run(s) were interrupted: {}",
                 recovered.interrupted.len(),
                 recovered.interrupted.join(", ")
             );
@@ -161,7 +162,27 @@ impl Daemon {
                 ErrorResponse::new(ErrorCode::Unauthorized, "missing or invalid bearer token"),
             );
         }
-        let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+        let mut segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+        let decoded_id;
+        if let ["v1", "runs", id, ..] = segments.as_slice() {
+            let id = *id;
+            let id = if id.contains('%') {
+                decoded_id = match decode_component(id, false) {
+                    Ok(id) => id,
+                    Err(error) => return respond_error(request, error),
+                };
+                &decoded_id
+            } else {
+                id
+            };
+            if let Err(error) = validate_run_id(id) {
+                return respond_error(
+                    request,
+                    ErrorResponse::new(ErrorCode::InvalidRequest, error.to_string()),
+                );
+            }
+            segments[2] = id;
+        }
 
         match (&method, segments.as_slice()) {
             (Method::Get, ["v1"]) => respond_ok(request, &self.api.info()),
@@ -217,12 +238,55 @@ impl Daemon {
                 .unwrap_or(0);
                 respond(request, self.api.events(id, from))
             }
+            (Method::Get, ["v1", "runs", id, "progress"]) => {
+                let from = match query_value(&query, "from") {
+                    Ok(None) => 0,
+                    Ok(Some(value)) => match value.parse() {
+                        Ok(offset) => offset,
+                        Err(_) => {
+                            return respond_error(
+                                request,
+                                ErrorResponse::new(
+                                    ErrorCode::InvalidRequest,
+                                    "from must be an unsigned byte offset",
+                                ),
+                            );
+                        }
+                    },
+                    Err(error) => return respond_error(request, error),
+                };
+                respond(request, self.api.progress(id, from))
+            }
             (Method::Get, ["v1", "runs", id, "artifacts"]) => {
                 respond(request, self.api.artifacts(id))
             }
             (Method::Get, ["v1", "runs", id, "artifacts", name]) => {
                 match self.api.artifact(id, name) {
-                    Ok((bytes, content_type)) => send_bytes(request, 200, &bytes, content_type),
+                    Ok((file, length, content_type)) => send_reader(
+                        request,
+                        200,
+                        file.take(length),
+                        usize::try_from(length).ok(),
+                        content_type,
+                    ),
+                    Err(error) => respond_error(request, error),
+                }
+            }
+            (Method::Get, ["v1", "runs", id, "inspect", view]) => {
+                let result = (|| {
+                    let view = InspectView::parse(view).ok_or_else(|| {
+                        ErrorResponse::new(
+                            ErrorCode::NotFound,
+                            format!("{view:?} is not an inspect view"),
+                        )
+                    })?;
+                    let node = query_value(&query, "node")?;
+                    let actor = query_value(&query, "actor")?;
+                    self.api
+                        .inspect_preflop(id, view, node.as_deref(), actor.as_deref())
+                })();
+                match result {
+                    Ok(bytes) => send_bytes(request, 200, &bytes, "application/json"),
                     Err(error) => respond_error(request, error),
                 }
             }
@@ -453,18 +517,34 @@ fn send(request: Request, status: u16, body: &str) -> Result<()> {
     send_bytes(request, status, body.as_bytes(), "application/json")
 }
 
-/// Artifacts are served as bytes with their own content type: a `.mwsol` is
-/// binary and a `.jsonl` is a stream of lines, neither of which a client
-/// should be told is a JSON document.
 fn send_bytes(request: Request, status: u16, body: &[u8], content_type: &str) -> Result<()> {
+    send_reader(
+        request,
+        status,
+        Cursor::new(body),
+        Some(body.len()),
+        content_type,
+    )
+}
+
+/// Stream an artifact instead of buffering a potentially large solution.
+fn send_reader(
+    request: Request,
+    status: u16,
+    body: impl Read,
+    length: Option<usize>,
+    content_type: &str,
+) -> Result<()> {
     let header = Header::from_bytes(&b"Content-Type"[..], content_type.as_bytes())
         .map_err(|()| anyhow::anyhow!("building the content-type header"))?;
     request
-        .respond(
-            Response::from_data(body)
-                .with_status_code(status)
-                .with_header(header),
-        )
+        .respond(Response::new(
+            status.into(),
+            vec![header],
+            body,
+            length,
+            None,
+        ))
         .context("writing the response")
 }
 

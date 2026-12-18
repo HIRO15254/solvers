@@ -24,6 +24,19 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ## [Unreleased]
 
+- One build now includes both heads-up Postflop and 2–9 player Preflop,
+  including the GUI. The CLI no longer has a `p2` feature switch.
+- Saved Preflop strategies distinguish unknown reach from zero. The new
+  solution index records action-value presence; older solutions and
+  checkpoints require a new solve. Postflop checkpoints with an obsolete
+  profile hash must also be re-solved.
+- Run listings and status use `progress` for the latest iteration; cache
+  notices go to stderr. A damaged run no longer hides other runs.
+- A mismatch between the solutions selected for comparison returns exit 2
+  for either solver. Corrupt artifacts return 3; file I/O failures return 1.
+- Odd chips are split once per pot, even when folded contributions create
+  multiple layers with the same eligible winners.
+
 ### Removed
 
 - Removed P2's External-Sampling MCCFR solver. `solver.kind = "range-vector"`
@@ -47,7 +60,7 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
     evaluation cadence in `solver.stop.check_every` for a new solve. `resume
     --stop-target` requires a unit. For re-evaluation use a current run
     directory or checkpoint with `--eval-boards` and `--seed` as needed.
-  - Only `.mwsol` v9 and `.mwckpt` v10 can be read. Earlier versions fail with
+  - Only `.mwsol` v10 and `.mwckpt` v11 can be read. Earlier versions fail with
     exit 3 and `is no longer supported; re-solve from the current configuration`.
     Migrate the config and solve again rather than resuming. `status`,
     `watch`, and `runs ls` can still read old run records.
@@ -86,7 +99,7 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   configured limit; solve and resume still refuse admission. Canceled runs
   omit stale final evaluations, and phase and iteration counts are explicit.
 - P2 stores the acting seat's value of each action, per Preflop decision node
-  and starting-hand class, in `.mwsol` v9. `export <solution> ev` returns `ev`
+  and starting-hand class, in `.mwsol` v10. `export <solution> ev` returns `ev`
   and the new `action_ev` column for the acting seat, `inspect` strategy cells
   and `inspect --view ev` at any node carry both, and `browse` shows them with
   `ev`, `ev <action>` and `combos`. A value is the seat's expected utility when
@@ -114,7 +127,7 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   version 1 JSON, detected by content. It shows class strategies, the seat's
   own reach, combo-weighted frequencies and the stored root evaluation, with
   `--node` (the selectors of `export --node`), `--config` (class-profile JSON
-  only) and `--color auto|always|never`. P1-only builds do not include it.
+  only) and `--color auto|always|never`.
 
 ### Changed
 
@@ -192,8 +205,8 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 - Preflop solver: `[solver.values]` selects how flop values are computed, and
   `[solver.values.solve]` configures the three-player solve. Three-player
   flops default to solving and refreshing values during the final pass;
-  `three_way = "checkdown"` uses checkdown values instead. P2 `.mwckpt` v10
-  saves value tables for resume and re-evaluation. P2 `.mwsol` v9 records the
+  `three_way = "checkdown"` uses checkdown values instead. P2 `.mwckpt` v11
+  saves value tables for resume and re-evaluation. P2 `.mwsol` v10 records the
   providers; comparisons reject different provider combinations.
 - P2 checks its input and artifacts more strictly. `validate` rejects an odd
   `solver.leaves.eval_boards`, and a `solver.leaves.opponent_levels` with

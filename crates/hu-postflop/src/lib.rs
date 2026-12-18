@@ -31,7 +31,7 @@ mod postflop;
 pub mod subtree;
 mod viewer;
 
-pub use aggregate::{class_average, class_of_combo, class_weights};
+pub use aggregate::{class_average, class_weights};
 pub use equity::range_equity;
 pub use postflop::{
     MemoryEstimate, PerStreet, PostflopConfig, PostflopEvaluator, PostflopGame, PostflopNodeInfo,

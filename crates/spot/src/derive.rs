@@ -77,17 +77,20 @@ pub fn assemble(
             ));
         }
         crate::parse::shape(&base, "", "document")?;
+        // Keep the original numeric tokens until the normal input parser rounds
+        // them. Re-serializing toml::Value can erase a fraction of a chip.
+        let lexical = raw
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(|e| SpotError::new(Code::NLH002, "derive", e.to_string()))?;
         for key in ["table", "economics"] {
-            if let Some(section) = base.get(key) {
-                let mut probe = value(source)?;
-                probe
-                    .as_table_mut()
-                    .expect("document")
-                    .insert(key.into(), section.clone());
+            if let Some(section) = lexical.get(key) {
+                let mut probe = source
+                    .parse::<toml_edit::DocumentMut>()
+                    .map_err(|e| SpotError::new(Code::NLH002, "derive", e.to_string()))?;
+                probe[key] = section.clone();
                 let normalized =
-                    Document::parse(&serialize(&probe), path)?.normalize(&CommonSections)?;
-                let expected = value(&source_doc.normalize(&CommonSections)?)?;
-                if value(&normalized)?.get(key) != expected.get(key) {
+                    Document::parse(&probe.to_string(), path)?.normalize(&CommonSections)?;
+                if value(&normalized)?.get(key) != result.get(key) {
                     return Err(SpotError::new(
                         Code::NLH003,
                         key,
@@ -180,6 +183,34 @@ mod tests {
         assert_eq!(doc.spot.meta.name.as_deref(), Some("kept"));
         assert!(doc.spot.tree.script.contains("force bet [a]"));
     }
+    #[test]
+    fn base_comparison_rounds_original_decimal_tokens() {
+        for (rounding, amount) in [
+            ("down", "9.99999999999999999"),
+            ("up", "10.00000000000000001"),
+        ] {
+            let source = SOURCE.replace(
+                "stack = 10",
+                &format!("chip_rounding = '{rounding}'\nstack = 10"),
+            );
+            let check = |base: &str| {
+                assemble(
+                    &source,
+                    Some((base, Path::new("base.toml"))),
+                    "BTN c, BB x",
+                    "Ks 7h 2d",
+                    &ranges(),
+                    DerivedFrom::default(),
+                )
+            };
+            let error = check(&source.replace("stack = 10", &format!("stack = {amount}")))
+                .err()
+                .unwrap();
+            assert_eq!(error.code, Code::NLH003);
+            check(&source.replace("stack = 10", "stack = '10000c'")).unwrap();
+        }
+    }
+
     #[test]
     fn base_shape_schema_and_subgrid_amounts_remain_strict() {
         for raw in [

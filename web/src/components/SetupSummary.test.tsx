@@ -19,7 +19,7 @@ describe("validation warnings", () => {
     const warnings = ["table.sb: 0.5 BB rounded to 2 chips (nearest)", "spot.line: 1.4 BB rounded to 4 chips (down)"];
     const html = renderToStaticMarkup(<ValidationCard
       validation={{ state: "ok", response: { effectiveConfigToml: "", summary: {
-        status: "ok", schema: "solvers.nlh/v1", gameKind: "holdem", product: "postflop",
+        status: "ok", schema: "solvers.nlh/v1", gameKind: "hu-postflop", product: "HuPostflop",
         amountUnit: "BB", utilityUnit: "chips", warnings,
       } } }}
       storageAuto={false} errorStep={null} onRevalidate={() => {}}

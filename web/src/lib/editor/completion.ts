@@ -93,8 +93,11 @@ const TOP_SNIPPETS: readonly Completion[] = [
   snippetCompletion("define ${name} = ${condition}", { label: "define … = …", type: "keyword", detail: "declaration", info: KEYWORD_DOCS.define }),
 ];
 
+const ALL_CONDITIONS = VARIABLES.map(variable);
+const PREFLOP_CONDITIONS = VARIABLES.filter((entry) => !entry.board).map(variable);
+
 /** Completions at `pos` of a script text, or null where none apply. */
-export function scriptCompletions(text: string, pos: number, explicit: boolean): CompletionResult | null {
+export function scriptCompletions(text: string, pos: number, explicit: boolean, preflop = false): CompletionResult | null {
   const lineStart = text.lastIndexOf("\n", pos - 1) + 1;
   const lineBefore = text.slice(lineStart, pos);
   // No completion inside a comment or a quoted text literal.
@@ -119,7 +122,7 @@ export function scriptCompletions(text: string, pos: number, explicit: boolean):
     return result([...SIZE_EXAMPLES.map((size) => literal(size.label, size.doc)), keyword("true"), keyword("false")]);
   }
   const conditionOptions = [
-    ...VARIABLES.map(variable),
+    ...(preflop ? PREFLOP_CONDITIONS : ALL_CONDITIONS),
     ...defines.map((name) => ({ label: name, type: "variable", detail: "define", info: "A named condition." })),
   ];
   if (prev === "=" && prev3 === "define") return result(conditionOptions);
@@ -189,11 +192,11 @@ function scriptAt(state: EditorState, pos: number, embedded: boolean): { text: s
 }
 
 /** A completion source for the script language (`embedded`: inside a TOML `script` string). */
-export function scriptCompletionSource(embedded: boolean) {
+export function scriptCompletionSource(embedded: boolean, isPreflop = () => false) {
   return (context: CompletionContext): CompletionResult | null => {
     const script = scriptAt(context.state, context.pos, embedded);
     if (!script) return null;
-    const result = scriptCompletions(script.text, context.pos - script.offset, context.explicit);
+    const result = scriptCompletions(script.text, context.pos - script.offset, context.explicit, isPreflop());
     return result && { ...result, from: result.from + script.offset };
   };
 }

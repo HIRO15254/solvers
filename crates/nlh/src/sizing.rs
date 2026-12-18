@@ -288,10 +288,9 @@ pub fn merge_targets(targets: &mut Vec<u64>, width: u64) {
 ///
 /// Amounts are table chips; `big_blind` is the table's chips per BB.
 /// Engines supply their own effective-stack and minimum-full-raise policy.
-/// Resolution retains each product's bounds: P1 saturates pot-size addition
-/// on `u32`; P2 checks addition on `u64`. Both snap the increment to a whole
-/// chip with `rounding` before adding the called wager, then bump the minimum
-/// and clamp the stack.
+/// Snap the increment to a whole chip before adding the called wager.
+/// A proposal beyond the chip range saturates before the stack cap; a jam
+/// threshold must not wrap back into the range of legal wagers.
 /// Resolution and `min` thresholds always use `minimum.min(maximum)`, including
 /// when the stack cannot reach a full wager.
 #[derive(Clone, Copy, Debug)]
@@ -386,13 +385,7 @@ impl SizeContext {
             SizeSpec::ToChips { value } => value.min(limit),
             SizeSpec::PotAfterCall { fraction } => {
                 let increment = self.scale_percent(limit, self.pot_after_call, fraction);
-                if limit == u32::MAX as u64 {
-                    self.called_to.saturating_add(increment).min(limit)
-                } else {
-                    self.called_to
-                        .checked_add(increment)
-                        .expect("multiway chip addition overflow")
-                }
+                self.called_to.saturating_add(increment).min(limit)
             }
             SizeSpec::PreviousBetMultiple { factor } => scale(self.previous_bet, factor),
             SizeSpec::MinRaise => self.minimum.min(self.maximum),
@@ -659,20 +652,23 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "multiway chip addition overflow")]
-    fn multiway_pot_increment_remains_checked() {
-        SizeContext {
-            big_blind: 1,
-            called_to: u64::MAX,
-            pot_after_call: 2,
-            previous_bet: 1,
-            minimum: 1,
-            maximum: u64::MAX,
-            effective_stack: u64::MAX,
-            streets_remaining: 1,
+    fn oversized_pot_increment_caps_wagers_but_not_jam_thresholds() {
+        let context = SizeContext {
+            big_blind: 1000,
+            called_to: 1000,
+            pot_after_call: 2500,
+            previous_bet: 1000,
+            minimum: 2000,
+            maximum: 20_000,
+            effective_stack: 20_000,
+            streets_remaining: 4,
             rounding: Rounding::Nearest,
-        }
-        .resolve_u64(SizeSpec::PotAfterCall { fraction: 1.0 });
+        };
+        let huge = SizeSpec::parse("100000000000000000000%", SizeUnit::Bb).unwrap();
+        assert_eq!(context.resolve_u64(huge), 20_000);
+        assert_eq!(context.threshold_u64(huge), u64::MAX);
+        assert_eq!(context.resolve_u32(huge), 20_000);
+        assert_eq!(context.threshold_u32(huge), u32::MAX);
     }
 
     /// Size variants retain their tagged serde representation.

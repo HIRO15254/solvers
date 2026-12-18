@@ -1,11 +1,14 @@
 //! Product-independent CLI argument values for artifact commands.
-#[derive(Clone, Copy, Debug, clap::ValueEnum)]
-pub enum InspectView {
-    Node,
-    Summary,
-    Strategy,
-    Range,
-    Ev,
+pub fn inspect_view(raw: &str) -> Result<mw_preflop::views::InspectView, String> {
+    use mw_preflop::views::InspectView;
+    match raw {
+        "node" => Ok(InspectView::Node),
+        "summary" => Ok(InspectView::Summary),
+        "strategy" => Ok(InspectView::Strategy),
+        "range" => Ok(InspectView::Range),
+        "ev" => Ok(InspectView::Ev),
+        _ => Err("expected node, summary, strategy, range or ev".into()),
+    }
 }
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]

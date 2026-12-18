@@ -1,5 +1,9 @@
-use crate::{BettingState, HoldemGame, SeatVec, Street, betting::HandPhase};
+use crate::HoldemGame;
 use anyhow::{Result, ensure};
+use nlh::{
+    SeatVec, Street,
+    betting::{BettingState, HandPhase},
+};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum StreetProvider {
@@ -125,7 +129,7 @@ impl Subtree {
                 active,
                 flop_spr: active
                     .iter()
-                    .map(|&s| root.seats[crate::SeatId(s as u8)].remaining.raw())
+                    .map(|&s| root.seats[nlh::SeatId(s as u8)].remaining.raw())
                     .min()
                     .unwrap() as f64
                     / root.pot_size().raw() as f64,

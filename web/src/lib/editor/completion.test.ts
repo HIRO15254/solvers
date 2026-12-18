@@ -11,6 +11,13 @@ function labels(source: string, explicit = true): string[] | null {
 }
 
 describe("scriptCompletions", () => {
+  it("offers Preflop history and seat selectors but not board-only conditions", () => {
+    const source = "flop when ";
+    const options = scriptCompletions(source, source.length, true, true)?.options.map((entry) => entry.label);
+    expect(options).toEqual(expect.arrayContaining(["flats", "position", "flop_players"]));
+    expect(options).not.toContain("paired");
+  });
+
   it("offers streets and declarations at the top level and statements inside a block", () => {
     expect(labels("|")).toEqual(expect.arrayContaining(["flop", "param", "define", "street { }"]));
     expect(labels("flop {\n  |\n}")).toEqual(expect.arrayContaining(["replace", "jam", "merge", "checkdown", "when", "if"]));

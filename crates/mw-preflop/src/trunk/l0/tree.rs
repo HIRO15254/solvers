@@ -5,8 +5,9 @@ use std::sync::RwLock;
 
 use super::values::{FlopProvider, FlopValues, SolveValueOptions, SolveValues};
 use crate::trunk::classes::Ordering3;
-use crate::{BettingState, HistoryKey, HoldemGame};
-use crate::{SeatId, SeatStatus, SeatVec, Street, betting::HandPhase};
+use crate::{HistoryKey, HoldemGame};
+use nlh::betting::{Action, BettingState, HandPhase, SeatStatus};
+use nlh::{SeatId, SeatVec, Street};
 
 /// DFS arena; every parent precedes its children. Ordering slots use ascending
 /// active seats, independently of the hero evaluating the terminal.
@@ -207,18 +208,10 @@ impl Tree {
             if active.len() == 3 {
                 three_root = Some(Box::new(state.clone()));
             }
+            // This is the no-further-betting valuation, not a line through
+            // the scripted tree. Joint/Solve validate their actual menus.
             while state.phase == HandPhase::Betting {
-                let actions = game.legal_actions(&state);
-                if actions.is_empty()
-                    && let Some(actor) = game.actor(&state)
-                {
-                    return Err(crate::trunk::empty_menu(game, &state, actor).into());
-                }
-                let check = actions
-                    .iter()
-                    .position(|a| matches!(a, crate::betting::Action::Check))
-                    .ok_or_else(|| anyhow::anyhow!("checkdown requires a legal check"))?;
-                state = game.next_state_with(&state, &actions, check);
+                state.apply_action(Action::Check, &nlh::NoStreetPolicy)?;
             }
         }
         let is_terminal = state.phase != HandPhase::Betting;
@@ -233,8 +226,13 @@ impl Tree {
         );
         ensure!(
             actor.is_none() || state.street == Street::Preflop,
-            "reachable postflop decision on {:?} at {history:?}",
-            state.street
+            crate::input::invalid(
+                "tree.script",
+                format!(
+                    "reachable postflop decision on {:?} at {history:?}",
+                    state.street
+                )
+            )
         );
         let actions = if actor.is_some() {
             game.legal_actions(&state)
@@ -246,6 +244,10 @@ impl Tree {
         {
             return Err(crate::trunk::empty_menu(game, &state, actor).into());
         }
+        ensure!(
+            actions.len() <= 254,
+            crate::input::invalid("tree.script", "preflop nodes may have at most 254 actions")
+        );
         let terminal = if is_terminal {
             let active: Vec<_> = (0..self.seats)
                 .filter(|&i| state.seats[SeatId(i as u8)].status != SeatStatus::Folded)

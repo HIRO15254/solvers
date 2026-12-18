@@ -292,6 +292,19 @@ fn actual_contributions_and_dead_money_cancel_from_reported_chip_ev() {
 }
 
 #[test]
+fn asymmetric_large_stacks_preserve_one_chip_at_showdown() {
+    let doc = document(&source("", "").replace("BTN = 100", "BTN = '1152921504606846976c'"));
+    let models = NlhPayoff::new(&doc.spot).unwrap();
+    let baked = models
+        .pipeline()
+        .bake(&terminal(&doc, (1, 1), TerminalKind::Showdown));
+    let offset = models.ev_offset();
+    close(baked.win_p0[Player::P1] + offset[Player::P1], -0.001);
+    close(baked.win_p1[Player::P1] + offset[Player::P1], 5.501);
+    close(baked.tie[Player::P1] + offset[Player::P1], 2.75);
+}
+
+#[test]
 fn unequal_actual_contributions_and_ante_dead_money_set_the_ev_shift() {
     for (extra, oop_contribution, ip_contribution, pot) in [
         ("bb_ante = 1", 3.5, 2.5, 6.5),

@@ -48,7 +48,8 @@
 use rayon::prelude::*;
 
 use super::{Model, Reach, Terminal, Tree};
-use crate::trunk::classes::{Classes, class};
+use crate::trunk::classes::Classes;
+use nlh::class_of_combo as class;
 
 const COMBOS: usize = 1326;
 /// The walk without a hero.

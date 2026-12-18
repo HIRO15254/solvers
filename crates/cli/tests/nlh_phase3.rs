@@ -119,11 +119,11 @@ fn postflop_resume_stop_overrides_keep_the_default_strategy() {
     let embedded = before.config_toml.as_deref().unwrap();
     assert_eq!(
         before.config_hash,
-        cli::nlh_v1::compatibility_hash(embedded).unwrap()
+        hu_postflop::prepare::compatibility_hash(embedded).unwrap()
     );
     assert_ne!(
         before.config_hash,
-        cli::nlh_v1::compatibility_hash(
+        hu_postflop::prepare::compatibility_hash(
             &embedded.replace("max_iterations = 16", "max_iterations = 23")
         )
         .unwrap()
@@ -352,8 +352,15 @@ fn busy_resume_preserves_run_files_and_active_source_can_be_forked() {
         .iter()
         .map(|name| std::fs::read(source.join(name)).unwrap())
         .collect();
+    // A busy run must be refused before attempting to parse even a bad run.toml.
+    std::fs::write(source.join(runfiles::RUN_CONFIG_FILE), "schema = 'retired'").unwrap();
     let rejected = cli(&["resume", text(&source)]);
     assert_eq!(rejected.status.code(), Some(1));
+    assert_eq!(
+        std::fs::read_to_string(source.join(runfiles::RUN_CONFIG_FILE)).unwrap(),
+        "schema = 'retired'"
+    );
+    std::fs::write(source.join(runfiles::RUN_CONFIG_FILE), &before[0]).unwrap();
     let diagnostic = String::from_utf8_lossy(&rejected.stderr);
     assert!(diagnostic.contains(text(&source)), "{diagnostic}");
     assert!(
@@ -373,6 +380,70 @@ fn busy_resume_preserves_run_files_and_active_source_can_be_forked() {
 }
 
 #[test]
+fn queued_auto_storage_adopts_the_validated_effective_identity() {
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("river.toml");
+    let raw = RIVER.replace("[solver.stop]", "[solver]\nstorage = 'auto'\n[solver.stop]");
+    std::fs::write(&input, raw).unwrap();
+    let run = temp.path().join("queued");
+    std::fs::create_dir(&run).unwrap();
+    let config = run.join(runfiles::RUN_CONFIG_FILE);
+    let validated = ok(&[
+        "validate",
+        text(&input),
+        "--format",
+        "json",
+        "--write-effective",
+        text(&config),
+    ]);
+    let summary: serde_json::Value = serde_json::from_slice(&validated.stdout).unwrap();
+    let accepted = std::fs::read_to_string(&config).unwrap();
+    let requested: toml::Value = accepted.parse().unwrap();
+    assert_eq!(requested["solver"]["storage"].as_str(), Some("auto"));
+    let hash = summary["configHash"].as_str().unwrap();
+    let mut queued = runfiles::RunManifest::new(
+        "queued",
+        "hu-postflop",
+        Some("solvers.nlh/v1".into()),
+        hash,
+        vec!["solve".into()],
+    );
+    queued.state = runfiles::RunState::Queued;
+    queued.relocked_from = Some("base".into());
+    queued.display = Some(runfiles::RunDisplay {
+        name: Some("submitted job".into()),
+        ..Default::default()
+    });
+    queued.write_atomic(&run).unwrap();
+
+    let config_changed = accepted.replace("max_iterations = 16", "max_iterations = 17");
+    std::fs::write(&config, &config_changed).unwrap();
+    let rejected = cli(&["solve", text(&config), "--out", text(&run)]);
+    let diagnostic = String::from_utf8_lossy(&rejected.stderr);
+    assert_eq!(rejected.status.code(), Some(3), "{diagnostic}");
+    assert!(diagnostic.contains("configHash"), "{diagnostic}");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), config_changed);
+    assert_eq!(
+        runfiles::RunManifest::read(&run).unwrap().state,
+        runfiles::RunState::Queued
+    );
+    assert!(!run.join(runfiles::RUN_EVENTS_FILE).exists());
+
+    std::fs::write(&config, accepted).unwrap();
+    ok(&["solve", text(&config), "--out", text(&run)]);
+    let recorded = runfiles::RunManifest::read(&run).unwrap();
+    let actual = std::fs::read(&config).unwrap();
+    assert_eq!(recorded.config_hash, hash);
+    assert_eq!(
+        recorded.config_hash,
+        runfiles::config_hash_hex(&runfiles::config_hash(&actual))
+    );
+    assert_eq!(recorded.display, queued.display);
+    assert_eq!(recorded.relocked_from, queued.relocked_from);
+    assert_eq!(recorded.created_unix_ms, queued.created_unix_ms);
+}
+
+#[test]
 fn resume_result_write_failure_closes_manifest_as_failed() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("river.toml");
@@ -382,7 +453,7 @@ fn resume_result_write_failure_closes_manifest_as_failed() {
     std::fs::remove_file(run.join(runfiles::RUN_RESULT_FILE)).unwrap();
     std::fs::create_dir(run.join(runfiles::RUN_RESULT_FILE)).unwrap();
     let failed = cli(&["resume", text(&run)]);
-    assert!(!failed.status.success());
+    assert_eq!(failed.status.code(), Some(1));
     let manifest = runfiles::RunManifest::read(&run).unwrap();
     assert_eq!(manifest.state, runfiles::RunState::Failed);
     assert!(!manifest.failure.unwrap().is_empty());
@@ -1112,7 +1183,7 @@ fn solve_resume_fork_effective_hashes_units_and_monitoring() {
     assert_eq!(checkpoint.config_toml.as_deref(), Some(effective.as_str()));
     assert_eq!(
         checkpoint.config_hash,
-        cli::nlh_v1::compatibility_hash(&effective).unwrap()
+        hu_postflop::prepare::compatibility_hash(&effective).unwrap()
     );
     assert!((solution.meta.ev.iter().sum::<f64>() - 5.5).abs() < 1e-6);
     let result: serde_json::Value =
@@ -1146,7 +1217,7 @@ fn solve_resume_fork_effective_hashes_units_and_monitoring() {
     );
     let fork_raw = std::fs::read_to_string(fork.join("run.toml")).unwrap();
     assert_eq!(
-        cli::nlh_v1::compatibility_hash(&fork_raw).unwrap(),
+        hu_postflop::prepare::compatibility_hash(&fork_raw).unwrap(),
         checkpoint.config_hash
     );
     let fork_config: toml::Value = toml::from_str(&fork_raw).unwrap();
@@ -1375,18 +1446,8 @@ fn rejects_memory_p2_sol_streets_and_empty_menus_before_creating_a_run() {
         "schema = \"solvers.nlh/v1\"\n[table]\nplayers = 2\nstack = 5\n",
     )
     .unwrap();
-    #[cfg(feature = "p2")]
-    {
-        let result = ok(&["validate", text(&config)]);
-        assert!(String::from_utf8_lossy(&result.stdout).contains("P2 (Multiway Preflop)"));
-    }
-    #[cfg(not(feature = "p2"))]
-    {
-        let result = cli(&["validate", text(&config)]);
-        assert_eq!(result.status.code(), Some(2));
-        let error = String::from_utf8_lossy(&result.stderr);
-        assert!(error.contains("NLH005") && error.contains("this build excludes P2"));
-    }
+    let result = ok(&["validate", text(&config)]);
+    assert!(String::from_utf8_lossy(&result.stdout).contains("P2 (Multiway Preflop)"));
     std::fs::write(&config, RIVER.replace("replace bet [1bb]", "remove check")).unwrap();
     for args in [
         vec!["validate", text(&config)],
@@ -1417,7 +1478,7 @@ stack = 100
 [run]
 threads = 1
 "#;
-    let hash = |text: &str| cli::nlh_v1::compatibility_hash(text).unwrap();
+    let hash = |text: &str| hu_postflop::prepare::compatibility_hash(text).unwrap();
     assert_eq!(
         hash(base),
         hash(&base.replace("name = \"a\"", "name = \"b\""))

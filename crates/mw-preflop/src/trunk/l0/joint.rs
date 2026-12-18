@@ -10,8 +10,9 @@
 //! of them start with every hand, and narrower starting ranges use an estimate of that share
 //! made once per model (`sampled_share`). The reach of such a terminal, a diagnostic, uses
 //! the product over the pairs of opponents.
-use crate::trunk::classes::{Classes, class};
+use crate::trunk::classes::Classes;
 use nlh::NUM_COMBOS;
+use nlh::class_of_combo as class;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;

@@ -14,12 +14,16 @@ vi.mock("../cryst", () => {
 });
 
 describe("run Results button", () => {
-  it("only offers Results for terminal heads-up runs with a solution", () => {
-    const run: RunSummary = { runId: "resume", state: "completed", gameKind: "hu-postflop", configHash: "x", eventsOffset: 0, resumable: true };
+  it("only offers Results for terminal runs with a solution, including failed or stopped Preflop runs", () => {
+    const run = { runId: "resume", state: "completed", gameKind: "hu-postflop", configHash: "x", eventsOffset: 0, resumable: true } satisfies RunSummary;
     expect(renderToStaticMarkup(<ResultsButton run={run} hasSolution />)).toContain("Results");
     expect(renderToStaticMarkup(<ResultsButton run={{ ...run, state: "running" }} hasSolution />)).toBe("");
     expect(renderToStaticMarkup(<ResultsButton run={{ ...run, state: "queued" }} hasSolution />)).toBe("");
     expect(renderToStaticMarkup(<ResultsButton run={run} hasSolution={false} />)).toBe("");
-    expect(renderToStaticMarkup(<ResultsButton run={{ ...run, gameKind: "other" }} hasSolution />)).toBe("");
+    for (const state of ["completed", "canceled", "failed", "interrupted"] as const) {
+      const stopped = { ...run, gameKind: "mw-preflop", state } as const;
+      expect(renderToStaticMarkup(<ResultsButton run={stopped} hasSolution />)).toContain("Results");
+      expect(renderToStaticMarkup(<ResultsButton run={stopped} hasSolution={false} />)).toBe("");
+    }
   });
 });

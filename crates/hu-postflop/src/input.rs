@@ -2,10 +2,10 @@
 //! Amounts in the lowered tree are chips; economics and reporting are separate.
 use crate::{PerStreet, PostflopConfig, StreetTree};
 pub use hu_engine::CfrPrecision;
-use nlh::script::{Rule, Value, VarSource};
+use nlh::script::{Rule, RulePlayer};
 use nlh::{Chips, PerPlayer, Player, Street};
 use serde::{Deserialize, Serialize};
-use spot::{Code, PostflopPlayer, Product, ProductSections, Spot, SpotError, TreeVar};
+use spot::{Code, Product, ProductSections, Spot, SpotError, TreeVar};
 
 mod payoff;
 mod resources;
@@ -436,19 +436,29 @@ impl ProductSections for P1Sections {
         solver: &toml::Table,
         output: &toml::Table,
     ) -> Result<(toml_edit::Table, toml_edit::Table), SpotError> {
-        let settings = Settings::parse(spot, solver, output)?;
+        Settings::parse(spot, solver, output)?.normalize(spot, solver, output)
+    }
+}
+
+impl ProductSections for Settings {
+    fn normalize(
+        &self,
+        _: &Spot,
+        _: &toml::Table,
+        _: &toml::Table,
+    ) -> Result<(toml_edit::Table, toml_edit::Table), SpotError> {
         fn table(value: &impl Serialize) -> Result<toml_edit::Table, SpotError> {
             toml_edit::ser::to_document(value)
                 .map(|doc| doc.as_table().clone())
                 .map_err(|e| invalid("solver", e.to_string()))
         }
-        let mut solver = table(&settings.solver)?;
+        let mut solver = table(&self.solver)?;
         for key in ["algorithm", "stop", "parallel"] {
             let item = solver.remove(key).expect("serialized solver section");
             let nested = item.into_table().expect("serialized solver table");
             solver.insert(key, toml_edit::Item::Table(nested));
         }
-        Ok((solver, table(&settings.output)?))
+        Ok((solver, table(&self.output)?))
     }
 }
 
@@ -456,27 +466,18 @@ impl ProductSections for P1Sections {
 #[derive(Clone, Debug)]
 pub struct NlhStreetRules {
     pub rules: Vec<Rule<TreeVar>>,
-    pub players: PerPlayer<PostflopPlayer>,
+    pub players: PerPlayer<RulePlayer>,
 }
 
 impl Default for NlhStreetRules {
     fn default() -> Self {
-        let player = |seat, position: &str| PostflopPlayer {
-            seat: nlh::SeatId(seat),
-            position: position.into(),
-            preflop: spot::PreflopFacts {
-                limpers: 0,
-                flats: 0,
-                squeeze: false,
-                open_cold_calls: 0,
-                preflop_participant: false,
-                in_position_to_last_aggressor: false,
-                last_preflop_aggressor_position: String::new(),
-            },
+        let player = |position| RulePlayer {
+            position,
+            ..Default::default()
         };
         Self {
             rules: Vec::new(),
-            players: PerPlayer::new(player(0, "BB"), player(1, "BTN")),
+            players: PerPlayer::new(player("BB"), player("BTN")),
         }
     }
 }
@@ -517,6 +518,10 @@ pub fn lower<S>(spot: &Spot, settings: &Settings<S>) -> Result<PostflopConfig, S
             "pot plus twice the effective stack exceeds the P1 u32 chip limit",
         ));
     }
+    let players = PerPlayer::new(
+        RulePlayer::from_state(&spot.start, oop.seat),
+        RulePlayer::from_state(&spot.start, ip.seat),
+    );
     let street = |street| -> Result<StreetTree, SpotError> {
         Ok(StreetTree {
             nlh_rules: Box::new(NlhStreetRules {
@@ -528,7 +533,7 @@ pub fn lower<S>(spot: &Spot, settings: &Settings<S>) -> Result<PostflopConfig, S
                     .filter(|r| r.street == street && street >= spot.context.street)
                     .cloned()
                     .collect(),
-                players: PerPlayer::new(oop.clone(), ip.clone()),
+                players,
             }),
         })
     };
@@ -561,75 +566,6 @@ pub fn lower<S>(spot: &Spot, settings: &Settings<S>) -> Result<PostflopConfig, S
             }
         }),
     })
-}
-
-pub(crate) struct NlhContext<'a> {
-    pub common: nlh::script::RuleContext,
-    pub player: &'a PostflopPlayer,
-}
-impl VarSource<TreeVar> for NlhContext<'_> {
-    fn value(&self, var: TreeVar) -> Value {
-        use TreeVar::*;
-        let facts = &self.player.preflop;
-        match var {
-            Position => Value::Text(position_text(&self.player.position)),
-            Limpers => Value::Number(facts.limpers.into()),
-            Flats => Value::Number(facts.flats.into()),
-            Squeeze => Value::Bool(facts.squeeze),
-            OpenColdCalls => Value::Number(facts.open_cold_calls.into()),
-            PreflopParticipant => Value::Bool(facts.preflop_participant),
-            InPositionToLastAggressor => Value::Bool(facts.in_position_to_last_aggressor),
-            LastPreflopAggressorPosition => {
-                Value::Text(position_text(&facts.last_preflop_aggressor_position))
-            }
-            _ => {
-                use nlh::script::PostflopVar as P;
-                let old = match var {
-                    Aggressions => P::Aggressions,
-                    Raises => P::Raises,
-                    Unopened => P::Unopened,
-                    Players => P::Players,
-                    FlopPlayers => P::FlopPlayers,
-                    InPosition => P::InPosition,
-                    Spr => P::Spr,
-                    Pot => P::Pot,
-                    ToCall => P::ToCall,
-                    FacingPct => P::FacingPct,
-                    Cbet => P::Cbet,
-                    Donk => P::Donk,
-                    BoardCards => P::BoardCards,
-                    BoardSuits => P::BoardSuits,
-                    BoardRanks => P::BoardRanks,
-                    StraightRanks => P::StraightRanks,
-                    Paired => P::Paired,
-                    Monotone => P::Monotone,
-                    TwoTone => P::TwoTone,
-                    Rainbow => P::Rainbow,
-                    FlushPossible => P::FlushPossible,
-                    StraightPossible => P::StraightPossible,
-                    HighCard => P::HighCard,
-                    LowCard => P::LowCard,
-                    _ => unreachable!("handled above"),
-                };
-                self.common.value(old)
-            }
-        }
-    }
-}
-fn position_text(text: &str) -> &'static str {
-    match text {
-        "BTN" => "BTN",
-        "SB" => "SB",
-        "BB" => "BB",
-        "CO" => "CO",
-        "HJ" => "HJ",
-        "LJ" => "LJ",
-        "UTG" => "UTG",
-        "UTG1" => "UTG1",
-        "UTG2" => "UTG2",
-        "" => "",
-        _ => unreachable!("Spot IR has a canonical position"),
-    }
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, saveBlob } from "../api/client";
-import { isTerminal, type ArtifactEntry, type HuProgressRow, type RunEvent, type RunSummary } from "../api/types";
+import { PRODUCTS, isTerminal, supportedProduct, type ArtifactEntry, type RunEvent, type RunSummary } from "../api/types";
 import { Board, KeyValue, Notice, StateBadge } from "../components/common";
 import { ConvergenceChart } from "../components/ConvergenceChart";
 import {
@@ -17,7 +17,7 @@ import {
   Tabs,
 } from "../cryst";
 import { bytes, clock, integer, seconds, significant } from "../lib/format";
-import { exploitability, exploitabilityPercent, runMeta, targetPercent, type RunMeta } from "../lib/runMeta";
+import { convergence, runMeta, savingResult, type RunMeta } from "../lib/runMeta";
 import { navigate } from "../route";
 
 type Filter = "all" | "active" | "done";
@@ -28,18 +28,41 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "done", label: "Finished" },
 ];
 
-/** Loads the display metadata of every listed run, keyed by config hash. */
-function useRunMetas(runs: RunSummary[]): Record<string, RunMeta> {
-  const [metas, setMetas] = useState<Record<string, RunMeta>>({});
+/** RunDetail is keyed by runId. Keep both byte cursors through stop and resume. */
+function useRunLog<T>(id: string, terminal: boolean, read: (id: string, from: number) =>
+  Promise<{ rows: T[]; nextOffset: number; terminal: boolean }>) {
+  const [rows, setRows] = useState<T[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const offset = useRef(0);
   useEffect(() => {
-    for (const run of runs) {
-      if (metas[run.configHash] || run.configHash === "pending") continue;
-      runMeta(run)
-        .then((meta) => setMetas((current) => ({ ...current, [run.configHash]: meta })))
-        .catch(() => undefined);
-    }
-  }, [runs, metas]);
-  return metas;
+    let live = true;
+    let timer: number | undefined;
+    const poll = async () => {
+      let delay = 1500;
+      try {
+        const page = await read(id, offset.current);
+        if (!live) return;
+        setError(null);
+        offset.current = page.nextOffset;
+        if (page.rows.length) setRows((current) => current.concat(page.rows));
+        if (page.terminal) return;
+        if (page.rows.length >= 1024) delay = 0;
+      } catch (error) {
+        if (!live) return;
+        setError((error as Error).message);
+        if (terminal) return;
+      }
+      timer = window.setTimeout(poll, delay);
+    };
+    void poll();
+    return () => { live = false; clearTimeout(timer); };
+  }, [id, terminal, read]);
+  return { rows, error };
+}
+
+async function eventPage(id: string, offset: number) {
+  const { events, ...page } = await api.events(id, offset);
+  return { ...page, rows: events };
 }
 
 export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurrent?: number }) {
@@ -48,10 +71,11 @@ export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurre
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [tick, setTick] = useState(0);
-  const metas = useRunMetas(runs);
+  const metas = useMemo(() => new Map(runs.map((run) => [run.runId, runMeta(run)])), [runs]);
 
   useEffect(() => {
     let live = true;
+    let timer: number | undefined;
     const load = async () => {
       try {
         const list = await api.runs();
@@ -61,20 +85,20 @@ export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurre
       } catch (e) {
         if (live) setError((e as Error).message);
       }
+      if (live) timer = window.setTimeout(load, 2000);
     };
     void load();
-    const timer = setInterval(load, 2000);
     return () => {
       live = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [tick]);
 
   const shown = runs.filter((run) => {
     if (filter === "active" && isTerminal(run.state)) return false;
     if (filter === "done" && !isTerminal(run.state)) return false;
-    const meta = metas[run.configHash];
-    const haystack = `${run.runId} ${meta?.line ?? ""} ${meta?.name ?? ""} ${meta?.board.join("") ?? ""}`.toLowerCase();
+    const meta = metas.get(run.runId)!;
+    const haystack = `${run.runId} ${run.gameKind} ${meta.line} ${meta.name ?? ""} ${meta.board.join("")}`.toLowerCase();
     return haystack.includes(query.toLowerCase());
   });
   const selected = runs.find((run) => run.runId === runId) ?? null;
@@ -128,15 +152,15 @@ export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurre
                 <TableRow>
                   <TableHead>Status</TableHead>
                   <TableHead>run</TableHead>
-                  <TableHead>line</TableHead>
+                  <TableHead>Product · spot</TableHead>
                   <TableHead numeric>iteration</TableHead>
-                  <TableHead numeric>NashConv / 2</TableHead>
+                  <TableHead numeric>NashConv / seats</TableHead>
                   <TableHead numeric>Elapsed</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {shown.map((run) => {
-                  const meta = metas[run.configHash];
+                  const meta = metas.get(run.runId)!;
                   const nashConv = run.lastProgress?.nash_conv;
                   return (
                     <TableRow
@@ -155,15 +179,14 @@ export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurre
                       </TableCell>
                       <TableCell>
                         <span className="mono muted nowrap">
-                          {meta
-                            ? `${meta.line || "Preflop"}${meta.board.length ? ` · ${meta.board.join("")}` : ""}`
-                            : ""}
+                          {supportedProduct(run.gameKind) ? PRODUCTS[run.gameKind].label : run.gameKind}
+                          {meta.line && ` · ${meta.line}`}{meta.board.length > 0 && ` · ${meta.board.join("")}`}
                         </span>
                       </TableCell>
                       <TableCell numeric>{run.progress !== undefined ? integer(run.progress) : ""}</TableCell>
                       <TableCell numeric>
-                        {nashConv !== undefined && run.gameKind === "hu-postflop" ? exploitability(nashConv, meta) : ""}
-                        {nashConv !== undefined && meta?.generalSum && <span> · general-sum, incl. incentives</span>}
+                        {supportedProduct(run.gameKind) && convergence(run).format(nashConv)}
+                        {nashConv !== undefined && meta.generalSum && <span> · general-sum</span>}
                       </TableCell>
                       <TableCell numeric>{run.elapsedSecs !== undefined ? seconds(run.elapsedSecs) : ""}</TableCell>
                     </TableRow>
@@ -178,26 +201,13 @@ export function RunsPage({ runId, maxConcurrent }: { runId?: string; maxConcurre
           <RunDetail
             key={selected.runId}
             run={selected}
-            meta={metas[selected.configHash]}
+            meta={metas.get(selected.runId)!}
             onChanged={() => setTick((t) => t + 1)}
           />
         )}
       </div>
     </>
   );
-}
-
-function parseProgress(text: string): HuProgressRow[] {
-  return text
-    .split("\n")
-    .filter((line) => line.trim())
-    .flatMap((line) => {
-      try {
-        return [JSON.parse(line) as HuProgressRow];
-      } catch {
-        return []; // An unfinished final line: the writer is mid-append.
-      }
-    });
 }
 
 function eventText(event: RunEvent): string {
@@ -215,7 +225,7 @@ function eventText(event: RunEvent): string {
 }
 
 export function ResultsButton({ run, hasSolution }: { run: RunSummary; hasSolution: boolean }) {
-  if (run.gameKind !== "hu-postflop" || !isTerminal(run.state) || !hasSolution) return null;
+  if (!supportedProduct(run.gameKind) || !isTerminal(run.state) || !hasSolution) return null;
   return (
     <Button variant="outline" size="sm" icon="chart-grid-dots"
       onClick={() => navigate({ page: "results", runId: run.runId })}>
@@ -224,60 +234,32 @@ export function ResultsButton({ run, hasSolution }: { run: RunSummary; hasSoluti
   );
 }
 
-function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta?: RunMeta; onChanged: () => void }) {
-  const [events, setEvents] = useState<RunEvent[]>([]);
-  const [progress, setProgress] = useState<HuProgressRow[]>([]);
-  const [artifacts, setArtifacts] = useState<ArtifactEntry[]>([]);
-  const [actionError, setActionError] = useState<string | null>(null);
+function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta: RunMeta; onChanged: () => void }) {
   const terminal = isTerminal(run.state);
-  const hu = run.gameKind === "hu-postflop";
+  const { rows: events, error: eventError } = useRunLog(run.runId, terminal, eventPage);
+  const { rows: progress, error: progressError } = useRunLog(run.runId, terminal, api.progress);
+  const [artifacts, setArtifacts] = useState<ArtifactEntry[] | null>(null);
+  const [artifactError, setArtifactError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  // Follow the event log by byte offset; a terminal page ends the stream,
-  // and a resume (terminal → running) starts it over.
   useEffect(() => {
     let live = true;
-    let offset = 0;
-    setEvents([]);
     let timer: number | undefined;
-    const poll = async () => {
-      try {
-        const page = await api.events(run.runId, offset);
-        if (!live) return;
-        offset = page.nextOffset;
-        if (page.events.length) setEvents((current) => [...current, ...page.events]);
-        if (page.terminal) return;
-      } catch {
-        // Retried on the next tick.
-      }
-      if (live) timer = window.setTimeout(poll, 1500);
-    };
-    void poll();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [run.runId, terminal]);
-
-  // Re-read progress and artifacts while the run moves; once when it is done.
-  useEffect(() => {
-    let live = true;
     const load = async () => {
-      const [text, list] = await Promise.all([
-        hu ? api.artifactText(run.runId, "progress.jsonl").catch(() => "") : Promise.resolve(""),
-        api.artifacts(run.runId).catch(() => []),
-      ]);
-      if (!live) return;
-      setProgress(parseProgress(text));
-      setArtifacts(list);
+      try {
+        const list = await api.artifacts(run.runId);
+        if (!live) return;
+        setArtifacts(list);
+        setArtifactError(null);
+      } catch (error) {
+        if (!live) return;
+        setArtifactError((error as Error).message);
+      }
+      if (!terminal) timer = window.setTimeout(load, 2000);
     };
     void load();
-    if (terminal) return () => void (live = false);
-    const timer = setInterval(load, 2000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [run.runId, terminal, hu]);
+    return () => { live = false; clearTimeout(timer); };
+  }, [run.runId, terminal]);
 
   const act = async (action: () => Promise<unknown>) => {
     setActionError(null);
@@ -289,21 +271,17 @@ function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta?: RunMeta; 
     }
   };
 
-  const last = progress.at(-1);
-  const points = useMemo(
-    () =>
-      progress.map((row) => ({ x: row.iteration, y: exploitabilityPercent(row.nash_conv, meta) ?? row.nash_conv / 2 })),
-    [progress, meta],
-  );
-  const hasSolution = artifacts.some((a) => a.name === "solution.sol");
-  const chartUnit = exploitabilityPercent(1, meta) !== null ? "%" : "";
-  const title = `NashConv / 2${meta?.generalSum ? " (general-sum, incl. incentives)" : ""}${chartUnit ? `（% ${meta?.utilityUnit === "prizes" ? "prizes" : "pot"}）` : ""}`;
-  // With a normalizer the chart title carries the unit, so the stat shows only the figure.
-  const lastPercent = last ? exploitabilityPercent(last.nash_conv, meta) : null;
-  // A stop event after the latest start means the solver is past its last
-  // iteration and writing checkpoint/solution; that can take tens of seconds.
-  const lastStart = events.findLastIndex((event) => event.kind === "state" && event.state === "running");
-  const stopping = !terminal && events.findLastIndex((event) => event.kind === "stop") > lastStart;
+  const last = run.lastProgress ?? progress.at(-1);
+  const mw = run.gameKind === "mw-preflop" && last && "phase" in last ? last : undefined;
+  const metric = convergence(run);
+  const points = useMemo(() => progress
+    .filter((row) => Number.isFinite(row.iteration) && Number.isFinite(row.nash_conv))
+    .map((row) => ({ x: row.iteration, y: row.nash_conv * metric.scale })), [progress, metric.scale]);
+  const product = supportedProduct(run.gameKind) ? PRODUCTS[run.gameKind] : undefined;
+  const hasSolution = !!product && !!artifacts?.some((a) => a.name === product.solution);
+  const title = `${metric.label}${metric.unit ? ` (${metric.unit})` : ""}`;
+  const stopping = savingResult(run.state, events);
+  const resources = run.display?.resources;
 
   return (
     <aside className="split-detail" aria-label="Run details">
@@ -325,7 +303,7 @@ function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta?: RunMeta; 
             </Button>
           )
         )}
-        {run.resumable && (
+        {terminal && run.resumable && (
           <Button variant="outline" size="sm" icon="player-play" onClick={() => act(() => api.resume(run.runId))}>
             Resume
           </Button>
@@ -334,43 +312,57 @@ function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta?: RunMeta; 
       </div>
       {actionError && <Notice variant="destructive" title="Action failed" description={actionError} />}
       {run.failure && <Notice variant="destructive" title="Run failed" description={run.failure} />}
-      {meta && (
-        <div className="row wrap" style={{ gap: 8 }}>
-          {meta.name && <span>{meta.name}</span>}
-          <span className="mono muted">{meta.line || "Preflop root"}</span>
-          <Board cards={meta.board} small />
-        </div>
+      {terminal && product && artifacts && !hasSolution && (
+        <Notice variant="warning" title="No saved solution" description={`${product.solution} is not available for this run.`} />
       )}
+      <div className="row wrap" style={{ gap: 8 }}>
+        <strong>{product?.label ?? run.gameKind}</strong>
+        {meta.name && <span>{meta.name}</span>}
+        <span className="mono muted">{meta.line}</span>
+        <Board cards={meta.board} small />
+      </div>
       <div className="stats">
         <Stat label="Iterations">{run.progress !== undefined ? integer(run.progress) : "—"}</Stat>
         <Stat label="Elapsed">{run.elapsedSecs !== undefined ? seconds(run.elapsedSecs) : "—"}</Stat>
-        {hu && (
-          <Stat label={meta?.generalSum ? "NashConv / 2 (general-sum, incl. incentives)" : "NashConv / 2"}>
-            {last
-              ? lastPercent !== null
-                ? `${significant(lastPercent)}%`
-                : exploitability(last.nash_conv, meta)
-              : "—"}
-          </Stat>
-        )}
+        {product && <Stat label={metric.label}>{metric.format(last?.nash_conv)}</Stat>}
       </div>
-      {hu && <ConvergenceChart title={title} points={points} target={targetPercent(meta)} unit={chartUnit} />}
-      <div className="stack" style={{ gap: 6 }}>
-        <KeyValue label="Stopping target">{meta?.target ?? "None"}</KeyValue>
-        {meta?.resources && (
-          <>
-            <KeyValue label="Nodes">{integer(meta.resources.nodes)}</KeyValue>
-            <KeyValue label="Storage">
-              {meta.resources.storage} · {bytes(meta.resources.memoryEstimateBytes)}
+      {meta.generalSum && <span className="muted">General-sum profile; convergence includes incentives.</span>}
+      {progressError && <Notice variant="warning" title="Cannot load progress" description={progressError} />}
+      {product && <ConvergenceChart title={title} points={points} target={metric.target} unit={metric.unit} />}
+      {mw && (
+        <section className="section">
+          <h3 className="overline">Preflop evaluation · {meta.utilityUnit ?? "utility"}</h3>
+          <KeyValue label={mw.phase === "first-pass" ? "First pass" : "Final pass"}>iteration {integer(mw.phase_iteration)}</KeyValue>
+          <KeyValue label="NashConv">{significant(mw.nash_conv)}</KeyValue>
+          <KeyValue label="Held NashConv">{significant(mw.held_nash_conv)}</KeyValue>
+          <KeyValue label="Auxiliary NashConv">{significant(mw.auxiliary_nash_conv)}</KeyValue>
+          <KeyValue label="Auxiliary held NashConv">{significant(mw.auxiliary_held_nash_conv)}</KeyValue>
+          {mw.seats.map((seat) => (
+            <KeyValue key={seat.seat} label={run.display?.start?.seats.find((s) => s.seat === seat.seat)?.position ?? `Seat ${seat.seat}`}>
+              EV {significant(seat.value)} · gain {significant(seat.gain)}
             </KeyValue>
+          ))}
+          <span className="muted meta">Approximate. The stopping target applies only to the final pass.</span>
+        </section>
+      )}
+      <div className="stack" style={{ gap: 6 }}>
+        <KeyValue label="Stopping target">{run.display ? run.display.target ?? "None" : "—"}</KeyValue>
+        {resources && (
+          <>
+            <KeyValue label="Nodes">{integer(resources.nodes)}</KeyValue>
+            <KeyValue label="Memory estimate">{bytes(resources.memoryEstimateBytes)}</KeyValue>
+            {"storage" in resources
+              ? <KeyValue label="Storage">{resources.storage}</KeyValue>
+              : <KeyValue label="Strategy slots">{integer(resources.slots)}</KeyValue>}
           </>
         )}
-        <KeyValue label="Threads">{meta?.threads ?? "—"}</KeyValue>
-        {meta?.economics && <KeyValue label="Economics">{meta.economics}</KeyValue>}
+        <KeyValue label="Threads">{run.display?.threads ?? "—"}</KeyValue>
+        {meta.economics && <KeyValue label="Economics">{meta.economics}</KeyValue>}
         {run.completion && <KeyValue label="Completion reason">{run.completion}</KeyValue>}
       </div>
       <section className="section">
         <h3 className="overline">events</h3>
+        {eventError && <Notice variant="warning" title="Cannot load events" description={eventError} />}
         {events.map((event) => (
           <div key={event.seq} className="event-row mono">
             <span className="muted">{event.seq}</span>
@@ -383,15 +375,22 @@ function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta?: RunMeta; 
       </section>
       <section className="section">
         <h3 className="overline">artifacts</h3>
+        {artifactError && <Notice variant="warning" title="Cannot load artifacts" description={artifactError} />}
         <div className="row wrap" style={{ gap: 6 }}>
-          {artifacts.map((artifact) => (
+          {artifacts?.map((artifact) => (
             <Button
               key={artifact.name}
               variant="outline"
               size="sm"
               icon="download"
               title={bytes(artifact.bytes)}
-              onClick={async () => saveBlob(await api.artifactBlob(run.runId, artifact.name), artifact.name)}
+              onClick={async () => {
+                try {
+                  saveBlob(await api.artifactBlob(run.runId, artifact.name), artifact.name);
+                } catch (error) {
+                  setActionError((error as Error).message);
+                }
+              }}
             >
               {artifact.name}
             </Button>
