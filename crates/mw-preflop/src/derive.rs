@@ -1,5 +1,5 @@
 //! Saved preflop average strategy → per-combo conditional ranges.
-use crate::mwsol::{MultiwayPublicAction, MultiwaySolutionMetadata, MultiwayStrategyBlock};
+use crate::mwsol::{MultiwayPublicAction, MultiwayStrategyBlock};
 use nlh::{NUM_CLASSES, NUM_COMBOS, Range, betting::Action};
 use std::path::Path;
 
@@ -21,6 +21,7 @@ pub enum DeriveError {
 
 /// The source config and the two surviving seats, in postflop action order.
 pub struct DerivedRanges {
+    pub solution_hash: blake3::Hash,
     pub config_toml: String,
     pub seats: Vec<DerivedSeat>,
 }
@@ -32,14 +33,7 @@ pub struct DerivedSeat {
     pub unvisited_classes: Vec<String>,
 }
 
-fn combo_class(combo: usize) -> usize {
-    let (a, b) = nlh::combo_cards(combo);
-    nlh::class_index(
-        a.rank().max(b.rank()),
-        a.rank().min(b.rank()),
-        a.suit() == b.suit(),
-    )
-}
+use nlh::class_of_combo;
 
 /// Deterministic 169-class order; non-uniform classes use individual combos.
 pub fn format_range(weights: &[f32]) -> String {
@@ -53,16 +47,14 @@ pub fn format_range(weights: &[f32]) -> String {
         }
     };
     for class in 0..NUM_CLASSES {
-        let combos: Vec<_> = (0..NUM_COMBOS)
-            .filter(|&c| combo_class(c) == class)
-            .collect();
+        let combos = crate::trunk::classes::Classes::get().combos(class);
         let weight = weights[combos[0]];
         if combos.iter().all(|&c| weights[c] == weight) {
             if weight > 0.0 {
-                entries.push(entry(crate::views::hand_label(class), weight));
+                entries.push(entry(nlh::class_label(class), weight));
             }
         } else {
-            for combo in combos {
+            for &combo in combos {
                 if weights[combo] > 0.0 {
                     let (a, b) = nlh::combo_cards(combo);
                     entries.push(entry(format!("{a}{b}"), weights[combo]));
@@ -104,16 +96,22 @@ fn public_action(action: &Action) -> MultiwayPublicAction {
 
 /// Read/validate a .mwsol and condition the two surviving ranges on the line.
 pub fn derive(path: &Path, line: &str, board: &str) -> Result<DerivedRanges, DeriveError> {
-    let (metadata, blocks) = crate::views::read_solution(path).map_err(DeriveError::Artifact)?;
-    from_solution(&metadata, &blocks, line, board)
+    let reader =
+        crate::mwsol::MwSolReader::open(path).map_err(|e| DeriveError::Artifact(e.into()))?;
+    from_reader(reader, line, board)
 }
 
-fn from_solution(
-    metadata: &MultiwaySolutionMetadata,
-    blocks: &[MultiwayStrategyBlock],
+fn from_reader(
+    mut reader: crate::mwsol::MwSolReader,
     line: &str,
     board: &str,
 ) -> Result<DerivedRanges, DeriveError> {
+    let solution_hash = reader
+        .solution_hash()
+        .map_err(|e| DeriveError::Artifact(e.into()))?;
+    let metadata = reader.metadata();
+    spot::require_artifact_config(&metadata.config_toml)
+        .map_err(|e| DeriveError::Artifact(e.into()))?;
     let source = spot::Document::parse(&metadata.config_toml, Path::new("embedded.toml"))
         .map_err(|e| DeriveError::Artifact(e.into()))?;
     if source.spot.product != spot::Product::MultiwayPreflop {
@@ -127,13 +125,9 @@ fn from_solution(
     let mut path = Vec::new();
     let mut current = [0; 16];
     for step in &replay.actions {
-        let state = metadata
-            .public_states
-            .iter()
-            .find(|s| s.history == current)
-            .ok_or_else(|| {
-                DeriveError::Artifact(anyhow::anyhow!("public history is internally inconsistent"))
-            })?;
+        let state = metadata.state(current).ok_or_else(|| {
+            DeriveError::Artifact(anyhow::anyhow!("public history is internally inconsistent"))
+        })?;
         let requested = public_action(&step.action);
         if state.actor != Some(step.seat.index() as u8) || state.street != 0 {
             // P2 applies a matched `checkdown` x/f without a decision node;
@@ -163,18 +157,15 @@ fn from_solution(
             })?;
         path.push((current, step.seat.index() as u8, index as u32));
         current = metadata
-            .histories
-            .iter()
-            .find(|e| {
-                e.parent == current
-                    && e.actor == step.seat.index() as u8
-                    && e.action_index == index as u32
-            })
+            .child(current, step.seat.index() as u8, index as u32)
             .map(|e| e.key)
             .ok_or_else(|| {
                 DeriveError::Artifact(anyhow::anyhow!("public history edge is absent"))
             })?;
     }
+    let blocks = reader
+        .read_path(current)
+        .map_err(|e| DeriveError::Artifact(e.into()))?;
     let mut seats = Vec::new();
     for player in [replay.oop.as_ref(), replay.ip.as_ref()]
         .into_iter()
@@ -182,7 +173,7 @@ fn from_solution(
     {
         let start = &source.spot.ranges[player.seat].range;
         let (weights, unvisited_classes) =
-            condition(start, blocks, &path, player.seat.index() as u8);
+            condition(start, &blocks, &path, player.seat.index() as u8);
         if !weights.iter().any(|&w| w > 0.0) {
             return Err(DeriveError::EmptyRange {
                 seat: player.position.clone(),
@@ -197,7 +188,8 @@ fn from_solution(
         });
     }
     Ok(DerivedRanges {
-        config_toml: metadata.config_toml.clone(),
+        solution_hash,
+        config_toml: reader.into_metadata().config_toml,
         seats,
     })
 }
@@ -214,20 +206,20 @@ fn condition(
     }
     let weights = (0..NUM_COMBOS)
         .map(|combo| {
-            (f64::from(start.weight(combo)) * probabilities[combo_class(combo)].unwrap_or(0.0))
+            (f64::from(start.weight(combo)) * probabilities[class_of_combo(combo)].unwrap_or(0.0))
                 as f32
         })
         .collect();
     // Only classes the starting range holds can be dropped.
     let mut held = [false; NUM_CLASSES];
     for combo in (0..NUM_COMBOS).filter(|&c| start.weight(c) > 0.0) {
-        held[combo_class(combo)] = true;
+        held[class_of_combo(combo)] = true;
     }
     let unvisited = probabilities
         .iter()
         .enumerate()
         .filter(|&(c, p)| held[c] && p.is_none())
-        .map(|(c, _)| crate::views::hand_label(c))
+        .map(|(c, _)| nlh::class_label(c))
         .collect();
     (weights, unvisited)
 }
@@ -237,11 +229,29 @@ mod tests {
     use super::*;
     #[test]
     fn synthetic_solution_without_blocks_refuses_empty_surviving_range() {
-        let solution = crate::views::tests::test_solution();
-        let metadata = MultiwaySolutionMetadata::from_solution(&solution);
-        let result = from_solution(&metadata, &[], "BTN c, BB x", "Ks 7h 2d");
+        let mut solution = crate::views::tests::solution_from(crate::views::tests::SMOKE);
+        solution.strategies.clear();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("unvisited.mwsol");
+        write_solution(&path, &solution);
+        let result = derive(&path, "BTN c, BB x", "Ks 7h 2d");
         assert!(matches!(result, Err(DeriveError::EmptyRange { .. })));
     }
+    #[test]
+    fn derive_uses_a_single_file_generation_for_hash_and_strategy() {
+        let solution = crate::views::tests::solution_from(crate::views::tests::SMOKE);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("original.mwsol");
+        write_solution(&path, &solution);
+        let hash = blake3::hash(&std::fs::read(&path).unwrap());
+        let reader = crate::mwsol::MwSolReader::open(&path).unwrap();
+        std::fs::rename(&path, dir.path().join("moved.mwsol")).unwrap();
+        std::fs::write(&path, b"replacement").unwrap();
+        let result = from_reader(reader, "BTN c, BB x", "Ks 7h 2d").unwrap();
+        assert_eq!(result.solution_hash, hash);
+        assert_eq!(result.seats[0].position, "BB");
+    }
+
     #[test]
     fn forced_checkdown_turns_need_no_decision_node() {
         let last = "river when !unopened { replace raise [75%, a] }";
@@ -259,7 +269,7 @@ mod tests {
         );
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("forced.mwsol");
-        crate::mwsol::write_mwsol_with(&path, &solution, crate::mwsol::MwsolStorage::F32).unwrap();
+        write_solution(&path, &solution);
         // SB's implicit fold is the forced x/f, so the line still matches.
         let derived = derive(&path, "BTN c, BB x", "Ks 7h 2d").unwrap();
         let positions: Vec<_> = derived.seats.iter().map(|s| s.position.as_str()).collect();
@@ -272,6 +282,16 @@ mod tests {
         };
         assert_eq!(actor, "SB");
         assert!(available.contains("forced"), "{available}");
+    }
+
+    fn write_solution(path: &Path, solution: &crate::mwsol::MultiwaySolution) {
+        crate::mwsol::write_trunk_mwsol_with(
+            path,
+            solution,
+            &crate::mwsol::tests::test_trunk_metadata(1),
+            crate::mwsol::MwsolStorage::F32,
+        )
+        .unwrap();
     }
 
     #[test]
@@ -295,9 +315,11 @@ mod tests {
                     },
                     actions: vec!["call".into()],
                     probabilities: vec![probability],
+                    action_ev: Vec::new(),
                 });
             }
         }
+        blocks.sort_unstable_by_key(|b| b.key);
         let path = [([0; 16], 0, 0), ([9; 16], 1, 0), ([1; 16], 0, 0)];
         let (weights, missing) = condition(&start, &blocks, &path, 0);
         assert!(missing.is_empty(), "{missing:?}");
@@ -316,7 +338,7 @@ mod tests {
         let (weights, missing) = condition(&start, &blocks, &path, 0);
         assert_eq!(missing, ["AA"]);
         for (combo, &weight) in weights.iter().enumerate() {
-            if combo_class(combo) == 0 {
+            if class_of_combo(combo) == 0 {
                 assert_eq!(weight, 0.0);
             }
         }

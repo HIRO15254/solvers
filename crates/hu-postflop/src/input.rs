@@ -2,17 +2,15 @@
 //! Amounts in the lowered tree are chips; economics and reporting are separate.
 use crate::{PerStreet, PostflopConfig, StreetTree};
 pub use hu_engine::CfrPrecision;
-use nlh::script::{Rule, Value, VarSource};
+use nlh::script::{Rule, RulePlayer};
 use nlh::{Chips, PerPlayer, Player, Street};
 use serde::{Deserialize, Serialize};
-use spot::{Code, PostflopPlayer, Product, ProductSections, Spot, SpotError, TreeVar};
+use spot::{Code, Product, ProductSections, Spot, SpotError, TreeVar};
 
 mod payoff;
 mod resources;
 pub use payoff::{NlhPayoff, NlhRake, NlhUtility};
-pub use resources::{
-    MemoryLimitError, check_memory_limit, physical_memory_bytes, resolve_memory_limit,
-};
+pub use resources::{MemoryLimitError, check_memory_limit};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -110,84 +108,6 @@ impl Default for Algorithm {
     }
 }
 
-/// Evaluation cadence: adaptive with a target, or a fixed iteration interval.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum CheckEvery {
-    #[default]
-    Auto,
-    Fixed(u64),
-}
-
-impl Serialize for CheckEvery {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Self::Auto => serializer.serialize_str("auto"),
-            Self::Fixed(interval) => serializer.serialize_u64(*interval),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for CheckEvery {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Visitor;
-        impl serde::de::Visitor<'_> for Visitor {
-            type Value = CheckEvery;
-
-            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                formatter.write_str("a positive integer or the string \"auto\"")
-            }
-
-            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                if value == "auto" {
-                    Ok(CheckEvery::Auto)
-                } else {
-                    Err(E::invalid_value(serde::de::Unexpected::Str(value), &self))
-                }
-            }
-
-            fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<Self::Value, E> {
-                if value > 0 {
-                    Ok(CheckEvery::Fixed(value))
-                } else {
-                    Err(E::invalid_value(
-                        serde::de::Unexpected::Unsigned(value),
-                        &self,
-                    ))
-                }
-            }
-
-            fn visit_i64<E: serde::de::Error>(self, value: i64) -> Result<Self::Value, E> {
-                match u64::try_from(value) {
-                    Ok(value) => self.visit_u64(value),
-                    Err(_) => Err(E::invalid_value(
-                        serde::de::Unexpected::Signed(value),
-                        &self,
-                    )),
-                }
-            }
-        }
-        deserializer.deserialize_any(Visitor)
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(default, deny_unknown_fields)]
-pub struct Stop {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub target: Option<String>,
-    pub max_iterations: u64,
-    pub check_every: CheckEvery,
-}
-impl Default for Stop {
-    fn default() -> Self {
-        Self {
-            target: None,
-            max_iterations: 1_000_000,
-            check_every: CheckEvery::Auto,
-        }
-    }
-}
-
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Parallel {
@@ -211,7 +131,7 @@ pub struct Solver<S = StorageChoice> {
     #[serde(default = "default_cfr_precision")]
     pub cfr_precision: CfrPrecision,
     pub algorithm: Algorithm,
-    pub stop: Stop,
+    pub stop: spot::stop::Stop<1_000_000>,
     pub parallel: Parallel,
 }
 fn default_cfr_precision() -> CfrPrecision {
@@ -224,7 +144,7 @@ impl<S: Default> Default for Solver<S> {
             storage: S::default(),
             cfr_precision: default_cfr_precision(),
             algorithm: Algorithm::default(),
-            stop: Stop::default(),
+            stop: spot::stop::Stop::default(),
             parallel: Parallel::default(),
         }
     }
@@ -313,20 +233,6 @@ fn number(value: &toml::Value) -> bool {
     value.is_float() || value.is_integer()
 }
 
-fn check_every(table: &toml::Table) -> Result<CheckEvery, SpotError> {
-    const PATH: &str = "solver.stop.check_every";
-    match table.get("check_every") {
-        None => Ok(CheckEvery::Auto),
-        Some(toml::Value::String(value)) if value == "auto" => Ok(CheckEvery::Auto),
-        Some(toml::Value::Integer(value)) if *value > 0 => Ok(CheckEvery::Fixed(*value as u64)),
-        Some(toml::Value::Integer(_)) => Err(invalid(PATH, "must be positive")),
-        Some(_) => Err(SpotError::new(
-            Code::NLH002,
-            PATH,
-            "expected a positive integer or the string \"auto\"",
-        )),
-    }
-}
 fn parameter(table: &toml::Table, name: &str, default: f64) -> Result<f64, SpotError> {
     let path = format!("solver.algorithm.{name}");
     let value = field(table, name, &path, default, number)?;
@@ -362,22 +268,14 @@ impl Settings {
                 "stop",
                 "parallel",
             ],
-            &[
-                "kind",
-                "seed",
-                "opponent_exploration",
-                "batch_sweeps",
-                "abstraction",
-                "discount",
-                "pruning",
-            ],
+            &["kind", "bunching", "leaves", "values"],
         )?;
         keys(
             spot,
             output,
             "output",
             &["solution_streets"],
-            &["probability_encoding"],
+            &["probability_encoding", "action_ev"],
         )?;
         if let Some(t) = section(solver, "stop", "solver.stop")? {
             keys(
@@ -385,13 +283,7 @@ impl Settings {
                 t,
                 "solver.stop",
                 &["target", "max_iterations", "check_every"],
-                &[
-                    "max_sweeps",
-                    "check_every_sweeps",
-                    "confirmations",
-                    "evaluation_samples",
-                    "deviator_traversals",
-                ],
+                &[],
             )?;
         }
         if let Some(t) = section(solver, "parallel", "solver.parallel")? {
@@ -481,16 +373,10 @@ impl Settings {
             };
         }
         if let Some(t) = section(solver, "stop", "solver.stop")? {
-            settings.stop = Stop {
-                target: field(t, "target", "solver.stop.target", None, toml::Value::is_str)?,
-                max_iterations: field(
-                    t,
-                    "max_iterations",
-                    "solver.stop.max_iterations",
-                    settings.stop.max_iterations,
-                    toml::Value::is_integer,
-                )?,
-                check_every: check_every(t)?,
+            settings.stop = spot::stop::Stop {
+                target: spot::stop::target(t)?,
+                max_iterations: spot::stop::max_iterations(t, settings.stop.max_iterations)?,
+                check_every: spot::stop::check_every(t)?,
             };
         }
         if let Some(t) = section(solver, "parallel", "solver.parallel")? {
@@ -532,52 +418,13 @@ impl Settings {
             }
         }
         if let Some(target) = &settings.stop.target {
-            resolve_target(spot, target)?;
+            spot::stop::resolve_target(spot, target)?;
         }
         Ok(Self {
             solver: settings,
             output,
         })
     }
-}
-
-/// Absolute exploitability (NashConv / 2) threshold, in BB or prize units.
-pub fn resolve_target(spot: &Spot, target: &str) -> Result<f64, SpotError> {
-    let tournament = matches!(
-        spot.economics.utility,
-        economics::UtilityConfig::TournamentIcm { .. }
-    );
-    let amount_and_basis = if tournament {
-        let economics::UtilityConfig::TournamentIcm { payouts, .. } = &spot.economics.utility
-        else {
-            unreachable!()
-        };
-        target
-            .strip_suffix("%prizes")
-            .map(|s| (s, payouts.iter().sum::<f64>() / 100.0))
-    } else {
-        target
-            .strip_suffix("%pot")
-            .map(|s| (s, spot.table.setup.scale().to_bb(spot.context.pot) / 100.0))
-            .or_else(|| target.strip_suffix("bb").map(|s| (s, 1.0)))
-    };
-    if let Some((s, basis)) = amount_and_basis {
-        let mut parts = s.split('.');
-        let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
-        let decimal = digits(parts.next().unwrap_or_default())
-            && parts.next().is_none_or(digits)
-            && parts.next().is_none();
-        if decimal && let Ok(value) = s.parse::<f64>() {
-            let threshold = value * basis;
-            if value > 0.0 && threshold.is_finite() && threshold > 0.0 {
-                return Ok(threshold);
-            }
-        }
-    }
-    Err(invalid(
-        "solver.stop.target",
-        "expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes",
-    ))
 }
 
 /// Stateless normalization hook. Parsing is also available through `Settings::parse`.
@@ -589,19 +436,29 @@ impl ProductSections for P1Sections {
         solver: &toml::Table,
         output: &toml::Table,
     ) -> Result<(toml_edit::Table, toml_edit::Table), SpotError> {
-        let settings = Settings::parse(spot, solver, output)?;
+        Settings::parse(spot, solver, output)?.normalize(spot, solver, output)
+    }
+}
+
+impl ProductSections for Settings {
+    fn normalize(
+        &self,
+        _: &Spot,
+        _: &toml::Table,
+        _: &toml::Table,
+    ) -> Result<(toml_edit::Table, toml_edit::Table), SpotError> {
         fn table(value: &impl Serialize) -> Result<toml_edit::Table, SpotError> {
             toml_edit::ser::to_document(value)
                 .map(|doc| doc.as_table().clone())
                 .map_err(|e| invalid("solver", e.to_string()))
         }
-        let mut solver = table(&settings.solver)?;
+        let mut solver = table(&self.solver)?;
         for key in ["algorithm", "stop", "parallel"] {
             let item = solver.remove(key).expect("serialized solver section");
             let nested = item.into_table().expect("serialized solver table");
             solver.insert(key, toml_edit::Item::Table(nested));
         }
-        Ok((solver, table(&settings.output)?))
+        Ok((solver, table(&self.output)?))
     }
 }
 
@@ -609,27 +466,18 @@ impl ProductSections for P1Sections {
 #[derive(Clone, Debug)]
 pub struct NlhStreetRules {
     pub rules: Vec<Rule<TreeVar>>,
-    pub players: PerPlayer<PostflopPlayer>,
+    pub players: PerPlayer<RulePlayer>,
 }
 
 impl Default for NlhStreetRules {
     fn default() -> Self {
-        let player = |seat, position: &str| PostflopPlayer {
-            seat: nlh::SeatId(seat),
-            position: position.into(),
-            preflop: spot::PreflopFacts {
-                limpers: 0,
-                flats: 0,
-                squeeze: false,
-                open_cold_calls: 0,
-                preflop_participant: false,
-                in_position_to_last_aggressor: false,
-                last_preflop_aggressor_position: String::new(),
-            },
+        let player = |position| RulePlayer {
+            position,
+            ..Default::default()
         };
         Self {
             rules: Vec::new(),
-            players: PerPlayer::new(player(0, "BB"), player(1, "BTN")),
+            players: PerPlayer::new(player("BB"), player("BTN")),
         }
     }
 }
@@ -670,6 +518,10 @@ pub fn lower<S>(spot: &Spot, settings: &Settings<S>) -> Result<PostflopConfig, S
             "pot plus twice the effective stack exceeds the P1 u32 chip limit",
         ));
     }
+    let players = PerPlayer::new(
+        RulePlayer::from_state(&spot.start, oop.seat),
+        RulePlayer::from_state(&spot.start, ip.seat),
+    );
     let street = |street| -> Result<StreetTree, SpotError> {
         Ok(StreetTree {
             nlh_rules: Box::new(NlhStreetRules {
@@ -681,7 +533,7 @@ pub fn lower<S>(spot: &Spot, settings: &Settings<S>) -> Result<PostflopConfig, S
                     .filter(|r| r.street == street && street >= spot.context.street)
                     .cloned()
                     .collect(),
-                players: PerPlayer::new(oop.clone(), ip.clone()),
+                players,
             }),
         })
     };
@@ -716,70 +568,31 @@ pub fn lower<S>(spot: &Spot, settings: &Settings<S>) -> Result<PostflopConfig, S
     })
 }
 
-pub(crate) struct NlhContext<'a> {
-    pub common: nlh::script::RuleContext,
-    pub player: &'a PostflopPlayer,
-}
-impl VarSource<TreeVar> for NlhContext<'_> {
-    fn value(&self, var: TreeVar) -> Value {
-        use TreeVar::*;
-        let facts = &self.player.preflop;
-        match var {
-            Position => Value::Text(position_text(&self.player.position)),
-            Limpers => Value::Number(facts.limpers.into()),
-            Flats => Value::Number(facts.flats.into()),
-            Squeeze => Value::Bool(facts.squeeze),
-            OpenColdCalls => Value::Number(facts.open_cold_calls.into()),
-            PreflopParticipant => Value::Bool(facts.preflop_participant),
-            InPositionToLastAggressor => Value::Bool(facts.in_position_to_last_aggressor),
-            LastPreflopAggressorPosition => {
-                Value::Text(position_text(&facts.last_preflop_aggressor_position))
-            }
-            _ => {
-                use nlh::script::PostflopVar as P;
-                let old = match var {
-                    Aggressions => P::Aggressions,
-                    Raises => P::Raises,
-                    Unopened => P::Unopened,
-                    Players => P::Players,
-                    InPosition => P::InPosition,
-                    Spr => P::Spr,
-                    Pot => P::Pot,
-                    ToCall => P::ToCall,
-                    FacingPct => P::FacingPct,
-                    Cbet => P::Cbet,
-                    Donk => P::Donk,
-                    BoardCards => P::BoardCards,
-                    BoardSuits => P::BoardSuits,
-                    BoardRanks => P::BoardRanks,
-                    StraightRanks => P::StraightRanks,
-                    Paired => P::Paired,
-                    Monotone => P::Monotone,
-                    TwoTone => P::TwoTone,
-                    Rainbow => P::Rainbow,
-                    FlushPossible => P::FlushPossible,
-                    StraightPossible => P::StraightPossible,
-                    HighCard => P::HighCard,
-                    LowCard => P::LowCard,
-                    _ => unreachable!("handled above"),
-                };
-                self.common.value(old)
-            }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn preflop_only_keys_get_the_other_product_error() {
+        let base = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 2\nstack = 100\n[spot]\nline = 'BTN r2.5, BB c'\nboard = 'Ks 7h 2d'\n[ranges]\nBTN = 'AA'\nBB = 'QQ'\n";
+        for (section, key) in [
+            ("[solver]\nbunching = false", "solver.bunching"),
+            ("[solver.leaves]", "solver.leaves"),
+            ("[solver.values]", "solver.values"),
+            ("[output]\naction_ev = false", "output.action_ev"),
+        ] {
+            let raw = format!("{base}{section}");
+            let doc = spot::Document::parse(&raw, Path::new("input.toml")).unwrap();
+            let error = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap_err();
+            assert_eq!(
+                error,
+                SpotError::new(
+                    Code::NLH002,
+                    key,
+                    "this spot is solved by P1 (HU Postflop); this key belongs to the other product",
+                )
+            );
         }
-    }
-}
-fn position_text(text: &str) -> &'static str {
-    match text {
-        "BTN" => "BTN",
-        "SB" => "SB",
-        "BB" => "BB",
-        "CO" => "CO",
-        "HJ" => "HJ",
-        "LJ" => "LJ",
-        "UTG" => "UTG",
-        "UTG1" => "UTG1",
-        "UTG2" => "UTG2",
-        "" => "",
-        _ => unreachable!("Spot IR has a canonical position"),
     }
 }

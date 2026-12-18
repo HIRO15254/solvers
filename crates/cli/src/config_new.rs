@@ -18,12 +18,31 @@ pub enum ConfigProduct {
     P1,
 }
 
-const P2_MINIMAL: &str = r#"# Six players, 100 BB each; the omitted tree uses the default menus.
+const P2_MINIMAL: &str = r#"# Six players, 100 BB each.
 schema = "solvers.nlh/v1"
 
 [table]
 players = 6
 stack = 100
+
+# Keep the three-player postflop tree small.
+[tree]
+script = 'flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }'
+
+# Flop values by number of remaining players.
+[solver.values]
+two_way = "joint"         # Learn together with the preflop strategy.
+three_way = "solve"       # solve in the final pass, or use checkdown.
+four_plus = "checkdown"   # Use the value with no further bets.
+
+# Settings for the three-player solve.
+[solver.values.solve]
+flops = 128               # Shared flop boards.
+training_deals = 2000000  # Training deals per leaf.
+value_deals = 4000        # Value samples per hand class and seat.
+refresh_every = 100       # Refresh at iteration 1 and every multiple of this.
+refresh_until = 1000      # Last iteration at which a refresh is allowed.
+seed = 0                  # Random seed for the postflop solve.
 "#;
 
 const P1_MINIMAL: &str = r#"# A small heads-up river spot; the line derives the pot and remaining stacks.
@@ -72,10 +91,7 @@ fn normalize(product: ConfigProduct, raw: &str, display: bool) -> Result<String>
     let document = spot::Document::parse(raw, Path::new("template.toml"))?;
     Ok(match product {
         ConfigProduct::P1 => write(&document, &hu_postflop::input::P1Sections, display)?,
-        #[cfg(feature = "p2")]
         ConfigProduct::P2 => write(&document, &mw_preflop::input::P2Sections, display)?,
-        #[cfg(not(feature = "p2"))]
-        ConfigProduct::P2 => return Err(crate::product_support::input_error()),
     })
 }
 
@@ -95,9 +111,10 @@ fn render(product: ConfigProduct, template: ConfigTemplate) -> Result<String> {
     let effective =
         normalize(product, minimal, true).context("validating built-in solvers.nlh/v1 template")?;
     let mut rendered = String::new();
+    let mut section = "";
     for line in effective.lines() {
         if line.starts_with('[') && line.ends_with(']') {
-            let section = &line[1..line.len() - 1];
+            section = &line[1..line.len() - 1];
             let description = match section {
                 "table" => "Table size, chip denomination, stacks and forced contributions.",
                 "economics" => "Cash or tournament utility.",
@@ -106,10 +123,9 @@ fn render(product: ConfigProduct, template: ConfigTemplate) -> Result<String> {
                 "tree" => "Betting menus and source-order script rules.",
                 "solver" => "Product solver settings.",
                 "solver.algorithm" => "Regret-discount schedule.",
-                "solver.discount" => "Periodic regret-discount cadence.",
-                "solver.pruning" => "Regret-based sampling pruning.",
-                "solver.abstraction" => "Postflop hand abstraction.",
-                "solver.abstraction.buckets" => "Postflop bucket counts by street.",
+                "solver.leaves" => "Trunk postflop leaf card abstraction and sampling.",
+                "solver.values" => "Flop values by number of remaining players.",
+                "solver.values.solve" => "Settings for the three-player solve.",
                 "solver.parallel" => "Chance-node parallelism thresholds.",
                 "solver.stop" => "Stopping limits and evaluation cadence.",
                 "run" => "Resource limits and checkpoint cadence.",
@@ -128,10 +144,17 @@ fn render(product: ConfigProduct, template: ConfigTemplate) -> Result<String> {
         if line.starts_with("cfr_precision =") {
             rendered.push_str("# CFR arithmetic: f32 (default) | f64 (legacy bit-identical); evaluation stays f64.\n");
         }
+        if line.starts_with("action_ev =") {
+            rendered.push_str("# Store Preflop action values in the solution; default true.\n");
+        }
+        if line.starts_with("bunching =") {
+            rendered.push_str("# Model the cards that folded seats hold; default true.\n");
+        }
         if line.starts_with("check_every =") {
-            rendered.push_str(
-                "# auto: adaptive every 3-50 iterations with target, otherwise every 25; an integer fixes the interval.\n",
-            );
+            rendered.push_str(match product {
+                ConfigProduct::P1 => "# auto: adaptive every 3-50 iterations with target, otherwise every 25; an integer fixes the interval.\n",
+                ConfigProduct::P2 => "# auto: every 100 iterations; an integer fixes the interval.\n",
+            });
         }
         if line.starts_with("storage =") {
             rendered.push_str(
@@ -148,6 +171,21 @@ fn render(product: ConfigProduct, template: ConfigTemplate) -> Result<String> {
                 "# Reset DCFR averages at iterations 4, 16, 64, ...; default false for auto/f32/i16-f32avg.\n\
 # With storage = i16, omitting pow4_reset defaults to true; explicit values take priority.\n",
             );
+        }
+        let value_key = if matches!(section, "solver.values" | "solver.values.solve") {
+            line.split_once('=').map(|(key, _)| key.trim())
+        } else {
+            None
+        };
+        if let Some(key) = value_key
+            && let Some(comment) = P2_MINIMAL.lines().find_map(|line| {
+                let (name, rest) = line.split_once('=')?;
+                (key == name.trim()).then_some(rest.split_once('#')?.1)
+            })
+        {
+            rendered.push('#');
+            rendered.push_str(comment);
+            rendered.push('\n');
         }
         rendered.push_str(line);
         rendered.push('\n');
@@ -194,11 +232,7 @@ pub fn run(product: ConfigProduct, template: ConfigTemplate, out: Option<&Path>)
 mod tests {
     use super::*;
 
-    const PRODUCTS: &[ConfigProduct] = &[
-        ConfigProduct::P1,
-        #[cfg(feature = "p2")]
-        ConfigProduct::P2,
-    ];
+    const PRODUCTS: &[ConfigProduct] = &[ConfigProduct::P1, ConfigProduct::P2];
 
     #[test]
     fn all_templates_validate_and_normalize_idempotently() {
@@ -228,7 +262,7 @@ mod tests {
                         assert!(effective.contains("check_every = \"auto\""));
                         assert_eq!(
                             settings.solver.stop.check_every,
-                            hu_postflop::input::CheckEvery::Auto
+                            spot::stop::CheckEvery::Auto
                         );
                         if matches!(template, ConfigTemplate::Full) {
                             assert!(raw.contains("pow4_reset = false"));
@@ -243,7 +277,6 @@ mod tests {
                         );
                         hu_postflop::input::lower(&document.spot, &settings).unwrap();
                     }
-                    #[cfg(feature = "p2")]
                     ConfigProduct::P2 => {
                         assert!(!raw.contains("final_checkpoint"));
                         assert!(!effective.contains("final_checkpoint"));
@@ -255,8 +288,6 @@ mod tests {
                         .unwrap();
                         mw_preflop::input::lower(&document.spot, &settings).unwrap();
                     }
-                    #[cfg(not(feature = "p2"))]
-                    ConfigProduct::P2 => unreachable!("P2 templates are excluded from this build"),
                 }
             }
         }
@@ -407,10 +438,7 @@ mod tests {
             "--threads",
             "--memory",
             "--max-time",
-            "--max-sweeps",
             "--stop-target",
-            "--evaluation-samples",
-            "--evaluation-cadence",
             "--checkpoint-interval",
             "--from",
             "--poll-secs",
@@ -427,9 +455,7 @@ mod tests {
             "--rest-of-street",
             "--view",
             "--actor",
-            "--samples",
             "--seed",
-            "--br-traversals",
             "--boards",
             "--boards-file",
             "--output",
@@ -444,8 +470,6 @@ mod tests {
             "full",
             "ruleHitStatus",
             "not-checked",
-            "complete",
-            "incomplete",
             "warnings",
             "effectiveConfig",
             "memoryLimitBytes",
@@ -571,31 +595,39 @@ mod tests {
             "chance_depth",
             "min_children",
             "kind",
-            "range-vector",
-            "single-hand",
-            "opponent_exploration",
-            "batch_sweeps",
-            "abstraction",
-            "ehs2-percentile",
+            "trunk",
+            "leaves",
+            "levels",
+            "low_spr_levels",
+            "prior",
+            "reach",
+            "flop_groups",
+            "hand",
+            "opponent_levels",
+            "boards",
+            "eval_boards",
+            "leaf_groups",
+            "first_pass_iterations",
+            "values",
+            "two_way",
+            "three_way",
+            "four_plus",
+            "joint",
+            "solve",
+            "checkdown",
+            "flops",
+            "training_deals",
+            "value_deals",
+            "refresh_every",
+            "refresh_until",
             "buckets",
-            "discount",
-            "periodic",
             "none",
-            "every_sweeps",
-            "until_sweeps",
-            "pruning",
-            "regret-based",
             "stop",
             "target",
             "default",
             "off",
             "max_iterations",
             "check_every",
-            "max_sweeps",
-            "check_every_sweeps",
-            "confirmations",
-            "evaluation_samples",
-            "deviator_traversals",
             "run",
             "threads",
             "memory",
@@ -605,6 +637,7 @@ mod tests {
             "final_checkpoint",
             "output",
             "probability_encoding",
+            "action_ev",
             "u16",
             "solution_streets",
             "profile",

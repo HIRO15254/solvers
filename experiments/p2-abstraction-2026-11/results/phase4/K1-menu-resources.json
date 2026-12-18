@@ -1,0 +1,27 @@
+{
+ "note": "solvers validate --resources, K1 product config (32 threads, memory auto), postflop menu of the condition tree vs 50% (raise 50%/100%); preflop identical. Configs are local-only (E:/solvers-tmp/sizecmp).",
+ "condition_tree": {
+  "limitBytes": 27420078899,
+  "requiredBytes": 28837177892,
+  "slots": 413164864,
+  "strategyBytes": 6610637824,
+  "tableBytes": 1453146148,
+  "trainingBufferSlots": 1837633280,
+  "treeBytes": 8404992,
+  "treeNodes": 2052,
+  "withinLimit": false,
+  "workspaceBytes": 20764988928
+ },
+ "menu_50": {
+  "limitBytes": 27420078899,
+  "requiredBytes": 29562572324,
+  "slots": 324673216,
+  "strategyBytes": 5194771456,
+  "tableBytes": 1453146148,
+  "trainingBufferSlots": 2051759360,
+  "treeBytes": 8404992,
+  "treeNodes": 2052,
+  "withinLimit": false,
+  "workspaceBytes": 22906249728
+ }
+}

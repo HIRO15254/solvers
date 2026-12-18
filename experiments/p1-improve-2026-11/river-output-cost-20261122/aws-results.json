@@ -1,0 +1,3411 @@
+{
+  "source": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "planSha256": "12c7eeb7550e82d97ffb376043ace713b678947a6366bf040a10fba3d97b46c8",
+  "driverSha256": "4c33c25f5802b831e9b2a19bd48bd0e7a10fabcb0efc266050832ab3a4a73528",
+  "binarySha256": "66b806fb7ae8ce9ede2853f969814b57ef1af85376a555279f82981fcc126c3f",
+  "version": "solvers 0.2.1 (unknown), heads-up postflop only",
+  "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+  "warmupPairsPerCell": 1,
+  "cases": {
+    "turn-16": {
+      "inputs": {
+        "full": "00300663c9a1b1b6f526238eb05bf6603841184fcffc134b58deb35632ac8a95",
+        "no-rivers": "3965feed8c4398591b1507529a31cc480d14bbf2677c2771564ddcaf2c9b7909"
+      },
+      "pairs": [
+        {
+          "order": [
+            "full",
+            "no-rivers"
+          ],
+          "full": {
+            "solveSeconds": 0.7929908209999894,
+            "solverWallSecs": 0.714094148,
+            "solutionBytes": 8304365,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.008773788000013383,
+                "bytes": 205178,
+                "decisionSha256": "a0350572c0e30aa072510aedba304133f1c11b9f4a0de0dc57874dc172e58ce1"
+              },
+              "4": {
+                "seconds": 0.011062310999989222,
+                "bytes": 817498,
+                "decisionSha256": "b97cb69c729e63f735972866a6f26528cdc33c61dc3e76f4e877247d42e40326"
+              },
+              "12": {
+                "seconds": 0.01995555199999899,
+                "bytes": 2396327,
+                "decisionSha256": "aa51e4f080bc062ece5c38c0c997bb056b9d827bd3033102b41a6afe209273dd"
+              }
+            }
+          },
+          "no-rivers": {
+            "solveSeconds": 0.7482134200000132,
+            "solverWallSecs": 0.710139746,
+            "solutionBytes": 38310,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.023024309000021503,
+                "bytes": 208382,
+                "decisionSha256": "fd587a735ff65e8cb0f2e57c6752b605068f28b20139d43dc1a8353f3733adc3"
+              },
+              "4": {
+                "seconds": 0.07633892200001924,
+                "bytes": 826491,
+                "decisionSha256": "971c6ecb943351e4f254ce9c02c5b7a9ad59143481d9867d076d560a8b9a6478"
+              },
+              "12": {
+                "seconds": 0.2129054610000196,
+                "bytes": 2430257,
+                "decisionSha256": "12d317baf1ac4abd042126f64ea758ff685af749c75e18b5f5a8caf5aeadaec8"
+              }
+            }
+          }
+        },
+        {
+          "order": [
+            "no-rivers",
+            "full"
+          ],
+          "no-rivers": {
+            "solveSeconds": 0.7857340969999882,
+            "solverWallSecs": 0.750980677,
+            "solutionBytes": 38311,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.02252815500000338,
+                "bytes": 208382,
+                "decisionSha256": "fd587a735ff65e8cb0f2e57c6752b605068f28b20139d43dc1a8353f3733adc3"
+              },
+              "4": {
+                "seconds": 0.07715473499999348,
+                "bytes": 826491,
+                "decisionSha256": "971c6ecb943351e4f254ce9c02c5b7a9ad59143481d9867d076d560a8b9a6478"
+              },
+              "12": {
+                "seconds": 0.21437973300001545,
+                "bytes": 2430257,
+                "decisionSha256": "12d317baf1ac4abd042126f64ea758ff685af749c75e18b5f5a8caf5aeadaec8"
+              }
+            }
+          },
+          "full": {
+            "solveSeconds": 0.8154306039999994,
+            "solverWallSecs": 0.738322021,
+            "solutionBytes": 8304366,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.008694935000022497,
+                "bytes": 205178,
+                "decisionSha256": "a0350572c0e30aa072510aedba304133f1c11b9f4a0de0dc57874dc172e58ce1"
+              },
+              "4": {
+                "seconds": 0.010604239000002735,
+                "bytes": 817498,
+                "decisionSha256": "b97cb69c729e63f735972866a6f26528cdc33c61dc3e76f4e877247d42e40326"
+              },
+              "12": {
+                "seconds": 0.01936152600001151,
+                "bytes": 2396327,
+                "decisionSha256": "aa51e4f080bc062ece5c38c0c997bb056b9d827bd3033102b41a6afe209273dd"
+              }
+            }
+          }
+        },
+        {
+          "order": [
+            "full",
+            "no-rivers"
+          ],
+          "full": {
+            "solveSeconds": 0.7795664020000004,
+            "solverWallSecs": 0.702569173,
+            "solutionBytes": 8304366,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.009416576000006671,
+                "bytes": 205178,
+                "decisionSha256": "a0350572c0e30aa072510aedba304133f1c11b9f4a0de0dc57874dc172e58ce1"
+              },
+              "4": {
+                "seconds": 0.011195255000018278,
+                "bytes": 817498,
+                "decisionSha256": "b97cb69c729e63f735972866a6f26528cdc33c61dc3e76f4e877247d42e40326"
+              },
+              "12": {
+                "seconds": 0.019106577999991714,
+                "bytes": 2396327,
+                "decisionSha256": "aa51e4f080bc062ece5c38c0c997bb056b9d827bd3033102b41a6afe209273dd"
+              }
+            }
+          },
+          "no-rivers": {
+            "solveSeconds": 0.7579746950000015,
+            "solverWallSecs": 0.722261217,
+            "solutionBytes": 38311,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.022503983999996535,
+                "bytes": 208382,
+                "decisionSha256": "fd587a735ff65e8cb0f2e57c6752b605068f28b20139d43dc1a8353f3733adc3"
+              },
+              "4": {
+                "seconds": 0.07731899899999917,
+                "bytes": 826491,
+                "decisionSha256": "971c6ecb943351e4f254ce9c02c5b7a9ad59143481d9867d076d560a8b9a6478"
+              },
+              "12": {
+                "seconds": 0.21566662899999756,
+                "bytes": 2430257,
+                "decisionSha256": "12d317baf1ac4abd042126f64ea758ff685af749c75e18b5f5a8caf5aeadaec8"
+              }
+            }
+          }
+        }
+      ],
+      "riverDifferences": {
+        "xx[2c]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.5649422641146596,
+              "resolved": 0.5685421047386449
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.4330939857544128,
+              "resolved": 0.4305578033327199
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.0019637506593366246,
+              "resolved": 0.0009000913704046693
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 462,
+                "max": 0.5763872610999999,
+                "fullOwnReachWeightedMean": 0.07203858938439603
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 391,
+                "max": 0.6786598999999995,
+                "fullOwnReachWeightedMean": 0.011850816240595866
+              },
+              "oop": {
+                "matched": 462,
+                "max": 0.031046100000000187,
+                "fullOwnReachWeightedMean": 0.005649836812431962
+              }
+            }
+          }
+        },
+        "xx[3h]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.5548892928751689,
+              "resolved": 0.5323943135373135
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.43380983372779136,
+              "resolved": 0.4465212728209689
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.011300874786069047,
+              "resolved": 0.021084415250959013
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 460,
+                "max": 0.5084826000056119,
+                "fullOwnReachWeightedMean": 0.07086424723733999
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 390,
+                "max": 3.063792000000001,
+                "fullOwnReachWeightedMean": 0.04942121202198197
+              },
+              "oop": {
+                "matched": 460,
+                "max": 0.10576099999999933,
+                "fullOwnReachWeightedMean": 0.01534803080276095
+              }
+            }
+          }
+        },
+        "xx[4h]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.4427563724078209,
+              "resolved": 0.4422681876463504
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.552101171048096,
+              "resolved": 0.5518694938082145
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.005142460446903126,
+              "resolved": 0.00586231780124428
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 457,
+                "max": 0.28140111920465993,
+                "fullOwnReachWeightedMean": 0.033338935927549614
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 388,
+                "max": 0.38358899999999885,
+                "fullOwnReachWeightedMean": 0.007269390980542062
+              },
+              "oop": {
+                "matched": 457,
+                "max": 0.03229663999999999,
+                "fullOwnReachWeightedMean": 0.004206785476476593
+              }
+            }
+          }
+        },
+        "xx[5h]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.41508679719286073,
+              "resolved": 0.4149841613935027
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.5693010616736839,
+              "resolved": 0.5706257581933163
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.01561214228690993,
+              "resolved": 0.014390081214665852
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 456,
+                "max": 0.7392830851089999,
+                "fullOwnReachWeightedMean": 0.09142065729558672
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 384,
+                "max": 0.6488113999999996,
+                "fullOwnReachWeightedMean": 0.014245027046808427
+              },
+              "oop": {
+                "matched": 456,
+                "max": 0.07330023,
+                "fullOwnReachWeightedMean": 0.009185669153719253
+              }
+            }
+          }
+        },
+        "xx[6h]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.46461656099342724,
+              "resolved": 0.4653628501891029
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.5350075518895107,
+              "resolved": 0.5344797526428026
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.0003758884099107871,
+              "resolved": 0.0001573969648882641
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 454,
+                "max": 0.6179124532000001,
+                "fullOwnReachWeightedMean": 0.07339414711916996
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 384,
+                "max": 1.4100681000000002,
+                "fullOwnReachWeightedMean": 0.012826486752057567
+              },
+              "oop": {
+                "matched": 454,
+                "max": 0.06540730000000039,
+                "fullOwnReachWeightedMean": 0.004824821652799037
+              }
+            }
+          }
+        },
+        "xx[7s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.558732316418553,
+              "resolved": 0.5422775795913335
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.44116882676277824,
+              "resolved": 0.45650046999803484
+            },
+            {
+              "action": "bet 97.5",
+              "full": 9.885818126404699e-05,
+              "resolved": 0.0012219493169249032
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 455,
+                "max": 0.7013142637113225,
+                "fullOwnReachWeightedMean": 0.07204165990030044
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 381,
+                "max": 1.1014233000000004,
+                "fullOwnReachWeightedMean": 0.03298724979675854
+              },
+              "oop": {
+                "matched": 455,
+                "max": 0.07259949999999993,
+                "fullOwnReachWeightedMean": 0.008850745855372944
+              }
+            }
+          }
+        },
+        "xx[8s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.44276053139683813,
+              "resolved": 0.45233589576208333
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.5561327196953475,
+              "resolved": 0.547626437660249
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.001106750259554667,
+              "resolved": 3.766631526742291e-05
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 446,
+                "max": 0.743335556446,
+                "fullOwnReachWeightedMean": 0.1164215210873175
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 381,
+                "max": 2.0199793,
+                "fullOwnReachWeightedMean": 0.016685800963708173
+              },
+              "oop": {
+                "matched": 446,
+                "max": 0.060731000000000535,
+                "fullOwnReachWeightedMean": 0.012236210297483867
+              }
+            }
+          }
+        },
+        "xx[9s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.4929282909067393,
+              "resolved": 0.4499512445617901
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.5070465118880344,
+              "resolved": 0.55004845367609
+            },
+            {
+              "action": "bet 97.5",
+              "full": 2.519901535386745e-05,
+              "resolved": 3.016142110035027e-07
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 441,
+                "max": 0.7835433328058097,
+                "fullOwnReachWeightedMean": 0.1368064002132489
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 370,
+                "max": 1.090569499999999,
+                "fullOwnReachWeightedMean": 0.0684870353150734
+              },
+              "oop": {
+                "matched": 441,
+                "max": 0.05598015999999999,
+                "fullOwnReachWeightedMean": 0.010933813006711594
+              }
+            }
+          }
+        },
+        "xx[Ts]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.554021505531519,
+              "resolved": 0.5780262817747531
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.44597754548817736,
+              "resolved": 0.4219734926754668
+            },
+            {
+              "action": "bet 97.5",
+              "full": 9.484691788607705e-07,
+              "resolved": 2.2600135385620118e-07
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 444,
+                "max": 1.189105580000053,
+                "fullOwnReachWeightedMean": 0.1332817640669683
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 370,
+                "max": 0.8750983999999997,
+                "fullOwnReachWeightedMean": 0.03183383998503283
+              },
+              "oop": {
+                "matched": 444,
+                "max": 0.04518922396,
+                "fullOwnReachWeightedMean": 0.007053604070758882
+              }
+            }
+          }
+        },
+        "xx[Js]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.6008125593022359,
+              "resolved": 0.6261243294470936
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.39916508751779245,
+              "resolved": 0.3738740225087398
+            },
+            {
+              "action": "bet 97.5",
+              "full": 2.2354518674292335e-05,
+              "resolved": 1.6481633133572374e-06
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 447,
+                "max": 1.1587852973471,
+                "fullOwnReachWeightedMean": 0.18191374372036637
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 373,
+                "max": 0.9312823000000003,
+                "fullOwnReachWeightedMean": 0.034518924362477034
+              },
+              "oop": {
+                "matched": 447,
+                "max": 0.032780099999999646,
+                "fullOwnReachWeightedMean": 0.011433099343519389
+              }
+            }
+          }
+        },
+        "xx[Qs]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.7585363261359432,
+              "resolved": 0.7629424638732492
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.2413995507734163,
+              "resolved": 0.23704163333752973
+            },
+            {
+              "action": "bet 97.5",
+              "full": 6.412525878437702e-05,
+              "resolved": 1.590233926759624e-05
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 449,
+                "max": 0.8257610500063483,
+                "fullOwnReachWeightedMean": 0.11361983268101422
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 372,
+                "max": 0.8468377,
+                "fullOwnReachWeightedMean": 0.04113441360274177
+              },
+              "oop": {
+                "matched": 449,
+                "max": 0.03440949999999976,
+                "fullOwnReachWeightedMean": 0.008932031898126207
+              }
+            }
+          }
+        },
+        "xx[Ac]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.7574160926600457,
+              "resolved": 0.7790742033518547
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.24254882308228873,
+              "resolved": 0.2208758083914443
+            },
+            {
+              "action": "bet 97.5",
+              "full": 3.508388162850282e-05,
+              "resolved": 4.998909752189311e-05
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 432,
+                "max": 0.6309151649899999,
+                "fullOwnReachWeightedMean": 0.08840834725481313
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 356,
+                "max": 0.5022269999999995,
+                "fullOwnReachWeightedMean": 0.030909450249326013
+              },
+              "oop": {
+                "matched": 432,
+                "max": 0.10899640000000055,
+                "fullOwnReachWeightedMean": 0.005797506816447324
+              }
+            }
+          }
+        }
+      }
+    },
+    "turn-32": {
+      "inputs": {
+        "full": "00300663c9a1b1b6f526238eb05bf6603841184fcffc134b58deb35632ac8a95",
+        "no-rivers": "3965feed8c4398591b1507529a31cc480d14bbf2677c2771564ddcaf2c9b7909"
+      },
+      "pairs": [
+        {
+          "order": [
+            "full",
+            "no-rivers"
+          ],
+          "full": {
+            "solveSeconds": 0.7312661329999912,
+            "solverWallSecs": 0.643929655,
+            "solutionBytes": 8304368,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.008948272999987239,
+                "bytes": 205178,
+                "decisionSha256": "a0350572c0e30aa072510aedba304133f1c11b9f4a0de0dc57874dc172e58ce1"
+              },
+              "4": {
+                "seconds": 0.010649661000002197,
+                "bytes": 817498,
+                "decisionSha256": "b97cb69c729e63f735972866a6f26528cdc33c61dc3e76f4e877247d42e40326"
+              },
+              "12": {
+                "seconds": 0.02021742200000176,
+                "bytes": 2396327,
+                "decisionSha256": "aa51e4f080bc062ece5c38c0c997bb056b9d827bd3033102b41a6afe209273dd"
+              }
+            }
+          },
+          "no-rivers": {
+            "solveSeconds": 0.6856806790000007,
+            "solverWallSecs": 0.638880996,
+            "solutionBytes": 38312,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.02354056600000831,
+                "bytes": 208382,
+                "decisionSha256": "fd587a735ff65e8cb0f2e57c6752b605068f28b20139d43dc1a8353f3733adc3"
+              },
+              "4": {
+                "seconds": 0.07680508099997496,
+                "bytes": 826491,
+                "decisionSha256": "971c6ecb943351e4f254ce9c02c5b7a9ad59143481d9867d076d560a8b9a6478"
+              },
+              "12": {
+                "seconds": 0.2199249489999886,
+                "bytes": 2430257,
+                "decisionSha256": "12d317baf1ac4abd042126f64ea758ff685af749c75e18b5f5a8caf5aeadaec8"
+              }
+            }
+          }
+        },
+        {
+          "order": [
+            "no-rivers",
+            "full"
+          ],
+          "no-rivers": {
+            "solveSeconds": 0.67933972900002,
+            "solverWallSecs": 0.633994387,
+            "solutionBytes": 38311,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.02401948899998274,
+                "bytes": 208382,
+                "decisionSha256": "fd587a735ff65e8cb0f2e57c6752b605068f28b20139d43dc1a8353f3733adc3"
+              },
+              "4": {
+                "seconds": 0.0766899490000128,
+                "bytes": 826491,
+                "decisionSha256": "971c6ecb943351e4f254ce9c02c5b7a9ad59143481d9867d076d560a8b9a6478"
+              },
+              "12": {
+                "seconds": 0.2149122969999837,
+                "bytes": 2430257,
+                "decisionSha256": "12d317baf1ac4abd042126f64ea758ff685af749c75e18b5f5a8caf5aeadaec8"
+              }
+            }
+          },
+          "full": {
+            "solveSeconds": 0.7285545109999987,
+            "solverWallSecs": 0.632831354,
+            "solutionBytes": 8304367,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.00893236199999592,
+                "bytes": 205178,
+                "decisionSha256": "a0350572c0e30aa072510aedba304133f1c11b9f4a0de0dc57874dc172e58ce1"
+              },
+              "4": {
+                "seconds": 0.010873736999997163,
+                "bytes": 817498,
+                "decisionSha256": "b97cb69c729e63f735972866a6f26528cdc33c61dc3e76f4e877247d42e40326"
+              },
+              "12": {
+                "seconds": 0.019406658000008292,
+                "bytes": 2396327,
+                "decisionSha256": "aa51e4f080bc062ece5c38c0c997bb056b9d827bd3033102b41a6afe209273dd"
+              }
+            }
+          }
+        },
+        {
+          "order": [
+            "full",
+            "no-rivers"
+          ],
+          "full": {
+            "solveSeconds": 0.7320076590000042,
+            "solverWallSecs": 0.636277022,
+            "solutionBytes": 8304366,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.009066875999991453,
+                "bytes": 205178,
+                "decisionSha256": "a0350572c0e30aa072510aedba304133f1c11b9f4a0de0dc57874dc172e58ce1"
+              },
+              "4": {
+                "seconds": 0.011055121999987705,
+                "bytes": 817498,
+                "decisionSha256": "b97cb69c729e63f735972866a6f26528cdc33c61dc3e76f4e877247d42e40326"
+              },
+              "12": {
+                "seconds": 0.01993735299998889,
+                "bytes": 2396327,
+                "decisionSha256": "aa51e4f080bc062ece5c38c0c997bb056b9d827bd3033102b41a6afe209273dd"
+              }
+            }
+          },
+          "no-rivers": {
+            "solveSeconds": 0.6809728359999951,
+            "solverWallSecs": 0.634414079,
+            "solutionBytes": 38311,
+            "quality": {
+              "iterations": 376,
+              "evP0": 1.8305112058560138,
+              "evP1": 3.191204842004441,
+              "explP0": 0.005489772119794956,
+              "explP1": 0.005408630746006171,
+              "nashConv": 0.010898402865801127
+            },
+            "rootDecisionSha256": "ad925a36676916c53b95242e05d4abbe9bb044b1139b1f9d8543578dc7f53a65",
+            "riverRoots": [
+              "xx[2c]",
+              "xx[3h]",
+              "xx[4h]",
+              "xx[5h]",
+              "xx[6h]",
+              "xx[7s]",
+              "xx[8s]",
+              "xx[9s]",
+              "xx[Ts]",
+              "xx[Js]",
+              "xx[Qs]",
+              "xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.025285315000019182,
+                "bytes": 208382,
+                "decisionSha256": "fd587a735ff65e8cb0f2e57c6752b605068f28b20139d43dc1a8353f3733adc3"
+              },
+              "4": {
+                "seconds": 0.07768202600001928,
+                "bytes": 826491,
+                "decisionSha256": "971c6ecb943351e4f254ce9c02c5b7a9ad59143481d9867d076d560a8b9a6478"
+              },
+              "12": {
+                "seconds": 0.21909397499999272,
+                "bytes": 2430257,
+                "decisionSha256": "12d317baf1ac4abd042126f64ea758ff685af749c75e18b5f5a8caf5aeadaec8"
+              }
+            }
+          }
+        }
+      ],
+      "riverDifferences": {
+        "xx[2c]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.5649422641146596,
+              "resolved": 0.5685421047386449
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.4330939857544128,
+              "resolved": 0.4305578033327199
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.0019637506593366246,
+              "resolved": 0.0009000913704046693
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 462,
+                "max": 0.5763872610999999,
+                "fullOwnReachWeightedMean": 0.07203858938439603
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 391,
+                "max": 0.6786598999999995,
+                "fullOwnReachWeightedMean": 0.011850816240595866
+              },
+              "oop": {
+                "matched": 462,
+                "max": 0.031046100000000187,
+                "fullOwnReachWeightedMean": 0.005649836812431962
+              }
+            }
+          }
+        },
+        "xx[3h]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.5548892928751689,
+              "resolved": 0.5323943135373135
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.43380983372779136,
+              "resolved": 0.4465212728209689
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.011300874786069047,
+              "resolved": 0.021084415250959013
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 460,
+                "max": 0.5084826000056119,
+                "fullOwnReachWeightedMean": 0.07086424723733999
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 390,
+                "max": 3.063792000000001,
+                "fullOwnReachWeightedMean": 0.04942121202198197
+              },
+              "oop": {
+                "matched": 460,
+                "max": 0.10576099999999933,
+                "fullOwnReachWeightedMean": 0.01534803080276095
+              }
+            }
+          }
+        },
+        "xx[4h]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.4427563724078209,
+              "resolved": 0.4422681876463504
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.552101171048096,
+              "resolved": 0.5518694938082145
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.005142460446903126,
+              "resolved": 0.00586231780124428
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 457,
+                "max": 0.28140111920465993,
+                "fullOwnReachWeightedMean": 0.033338935927549614
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 388,
+                "max": 0.38358899999999885,
+                "fullOwnReachWeightedMean": 0.007269390980542062
+              },
+              "oop": {
+                "matched": 457,
+                "max": 0.03229663999999999,
+                "fullOwnReachWeightedMean": 0.004206785476476593
+              }
+            }
+          }
+        },
+        "xx[5h]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.41508679719286073,
+              "resolved": 0.4149841613935027
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.5693010616736839,
+              "resolved": 0.5706257581933163
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.01561214228690993,
+              "resolved": 0.014390081214665852
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 456,
+                "max": 0.7392830851089999,
+                "fullOwnReachWeightedMean": 0.09142065729558672
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 384,
+                "max": 0.6488113999999996,
+                "fullOwnReachWeightedMean": 0.014245027046808427
+              },
+              "oop": {
+                "matched": 456,
+                "max": 0.07330023,
+                "fullOwnReachWeightedMean": 0.009185669153719253
+              }
+            }
+          }
+        },
+        "xx[6h]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.46461656099342724,
+              "resolved": 0.4653628501891029
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.5350075518895107,
+              "resolved": 0.5344797526428026
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.0003758884099107871,
+              "resolved": 0.0001573969648882641
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 454,
+                "max": 0.6179124532000001,
+                "fullOwnReachWeightedMean": 0.07339414711916996
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 384,
+                "max": 1.4100681000000002,
+                "fullOwnReachWeightedMean": 0.012826486752057567
+              },
+              "oop": {
+                "matched": 454,
+                "max": 0.06540730000000039,
+                "fullOwnReachWeightedMean": 0.004824821652799037
+              }
+            }
+          }
+        },
+        "xx[7s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.558732316418553,
+              "resolved": 0.5422775795913335
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.44116882676277824,
+              "resolved": 0.45650046999803484
+            },
+            {
+              "action": "bet 97.5",
+              "full": 9.885818126404699e-05,
+              "resolved": 0.0012219493169249032
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 455,
+                "max": 0.7013142637113225,
+                "fullOwnReachWeightedMean": 0.07204165990030044
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 381,
+                "max": 1.1014233000000004,
+                "fullOwnReachWeightedMean": 0.03298724979675854
+              },
+              "oop": {
+                "matched": 455,
+                "max": 0.07259949999999993,
+                "fullOwnReachWeightedMean": 0.008850745855372944
+              }
+            }
+          }
+        },
+        "xx[8s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.44276053139683813,
+              "resolved": 0.45233589576208333
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.5561327196953475,
+              "resolved": 0.547626437660249
+            },
+            {
+              "action": "bet 97.5",
+              "full": 0.001106750259554667,
+              "resolved": 3.766631526742291e-05
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 446,
+                "max": 0.743335556446,
+                "fullOwnReachWeightedMean": 0.1164215210873175
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 381,
+                "max": 2.0199793,
+                "fullOwnReachWeightedMean": 0.016685800963708173
+              },
+              "oop": {
+                "matched": 446,
+                "max": 0.060731000000000535,
+                "fullOwnReachWeightedMean": 0.012236210297483867
+              }
+            }
+          }
+        },
+        "xx[9s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.4929282909067393,
+              "resolved": 0.4499512445617901
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.5070465118880344,
+              "resolved": 0.55004845367609
+            },
+            {
+              "action": "bet 97.5",
+              "full": 2.519901535386745e-05,
+              "resolved": 3.016142110035027e-07
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 441,
+                "max": 0.7835433328058097,
+                "fullOwnReachWeightedMean": 0.1368064002132489
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 370,
+                "max": 1.090569499999999,
+                "fullOwnReachWeightedMean": 0.0684870353150734
+              },
+              "oop": {
+                "matched": 441,
+                "max": 0.05598015999999999,
+                "fullOwnReachWeightedMean": 0.010933813006711594
+              }
+            }
+          }
+        },
+        "xx[Ts]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.554021505531519,
+              "resolved": 0.5780262817747531
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.44597754548817736,
+              "resolved": 0.4219734926754668
+            },
+            {
+              "action": "bet 97.5",
+              "full": 9.484691788607705e-07,
+              "resolved": 2.2600135385620118e-07
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 444,
+                "max": 1.189105580000053,
+                "fullOwnReachWeightedMean": 0.1332817640669683
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 370,
+                "max": 0.8750983999999997,
+                "fullOwnReachWeightedMean": 0.03183383998503283
+              },
+              "oop": {
+                "matched": 444,
+                "max": 0.04518922396,
+                "fullOwnReachWeightedMean": 0.007053604070758882
+              }
+            }
+          }
+        },
+        "xx[Js]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.6008125593022359,
+              "resolved": 0.6261243294470936
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.39916508751779245,
+              "resolved": 0.3738740225087398
+            },
+            {
+              "action": "bet 97.5",
+              "full": 2.2354518674292335e-05,
+              "resolved": 1.6481633133572374e-06
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 447,
+                "max": 1.1587852973471,
+                "fullOwnReachWeightedMean": 0.18191374372036637
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 373,
+                "max": 0.9312823000000003,
+                "fullOwnReachWeightedMean": 0.034518924362477034
+              },
+              "oop": {
+                "matched": 447,
+                "max": 0.032780099999999646,
+                "fullOwnReachWeightedMean": 0.011433099343519389
+              }
+            }
+          }
+        },
+        "xx[Qs]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.7585363261359432,
+              "resolved": 0.7629424638732492
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.2413995507734163,
+              "resolved": 0.23704163333752973
+            },
+            {
+              "action": "bet 97.5",
+              "full": 6.412525878437702e-05,
+              "resolved": 1.590233926759624e-05
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 449,
+                "max": 0.8257610500063483,
+                "fullOwnReachWeightedMean": 0.11361983268101422
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 372,
+                "max": 0.8468377,
+                "fullOwnReachWeightedMean": 0.04113441360274177
+              },
+              "oop": {
+                "matched": 449,
+                "max": 0.03440949999999976,
+                "fullOwnReachWeightedMean": 0.008932031898126207
+              }
+            }
+          }
+        },
+        "xx[Ac]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.7574160926600457,
+              "resolved": 0.7790742033518547
+            },
+            {
+              "action": "bet 2.75",
+              "full": 0.24254882308228873,
+              "resolved": 0.2208758083914443
+            },
+            {
+              "action": "bet 97.5",
+              "full": 3.508388162850282e-05,
+              "resolved": 4.998909752189311e-05
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 432,
+                "max": 0.6309151649899999,
+                "fullOwnReachWeightedMean": 0.08840834725481313
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 356,
+                "max": 0.5022269999999995,
+                "fullOwnReachWeightedMean": 0.030909450249326013
+              },
+              "oop": {
+                "matched": 432,
+                "max": 0.10899640000000055,
+                "fullOwnReachWeightedMean": 0.005797506816447324
+              }
+            }
+          }
+        }
+      }
+    },
+    "flop-16": {
+      "inputs": {
+        "full": "c268ea5339ce39f1b4a4099716319339fe273fa37ed81995deffa6907332f477",
+        "no-rivers": "dcf93aa011a22d0d07e30d250b32be65e2ee735d0b4bc867bacba2a545303e84"
+      },
+      "pairs": [
+        {
+          "order": [
+            "full",
+            "no-rivers"
+          ],
+          "full": {
+            "solveSeconds": 2.4609659780000186,
+            "solverWallSecs": 1.947220571,
+            "solutionBytes": 21813926,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.05059679000001438,
+                "bytes": 18369,
+                "decisionSha256": "d984b807ca575ec60c11bee61ec5a42590c760999773a05ea62c546537a0a4aa"
+              },
+              "4": {
+                "seconds": 0.048782219000003124,
+                "bytes": 72777,
+                "decisionSha256": "e38ad2a5c3b098553671fcee5dfc03abb46a1ab589bf4df26a6231ad40695419"
+              },
+              "12": {
+                "seconds": 0.04953677099999254,
+                "bytes": 213266,
+                "decisionSha256": "710fad03a698414e09f6d1210ae29842afdbc4a8a138c23504a66c89d39e17cd"
+              }
+            }
+          },
+          "no-rivers": {
+            "solveSeconds": 2.3716360919999886,
+            "solverWallSecs": 1.972143536,
+            "solutionBytes": 590955,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.04743497100000127,
+                "bytes": 18493,
+                "decisionSha256": "a551f2610ba508ef7ff70ccfc44efc273834613458aff123cee811d5356cf5a4"
+              },
+              "4": {
+                "seconds": 0.0539927369999873,
+                "bytes": 73274,
+                "decisionSha256": "db5bc3608a99aa1234b29c0dccee8eeecb4e76d7b8d8c6e0b68969474aa2eef3"
+              },
+              "12": {
+                "seconds": 0.07292850199999634,
+                "bytes": 214870,
+                "decisionSha256": "61c254ee0a927c009cb7abddf72b9005a4c07fe593c51379e1aebf9b642f11c0"
+              }
+            }
+          }
+        },
+        {
+          "order": [
+            "no-rivers",
+            "full"
+          ],
+          "no-rivers": {
+            "solveSeconds": 2.3241459669999927,
+            "solverWallSecs": 1.921974284,
+            "solutionBytes": 590957,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.048435823000005485,
+                "bytes": 18493,
+                "decisionSha256": "a551f2610ba508ef7ff70ccfc44efc273834613458aff123cee811d5356cf5a4"
+              },
+              "4": {
+                "seconds": 0.05636744800000315,
+                "bytes": 73274,
+                "decisionSha256": "db5bc3608a99aa1234b29c0dccee8eeecb4e76d7b8d8c6e0b68969474aa2eef3"
+              },
+              "12": {
+                "seconds": 0.07276655200001869,
+                "bytes": 214870,
+                "decisionSha256": "61c254ee0a927c009cb7abddf72b9005a4c07fe593c51379e1aebf9b642f11c0"
+              }
+            }
+          },
+          "full": {
+            "solveSeconds": 2.4520647589999953,
+            "solverWallSecs": 1.933480271,
+            "solutionBytes": 21813926,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.04826363699999092,
+                "bytes": 18369,
+                "decisionSha256": "d984b807ca575ec60c11bee61ec5a42590c760999773a05ea62c546537a0a4aa"
+              },
+              "4": {
+                "seconds": 0.04938516999999365,
+                "bytes": 72777,
+                "decisionSha256": "e38ad2a5c3b098553671fcee5dfc03abb46a1ab589bf4df26a6231ad40695419"
+              },
+              "12": {
+                "seconds": 0.04880518300001313,
+                "bytes": 213266,
+                "decisionSha256": "710fad03a698414e09f6d1210ae29842afdbc4a8a138c23504a66c89d39e17cd"
+              }
+            }
+          }
+        },
+        {
+          "order": [
+            "full",
+            "no-rivers"
+          ],
+          "full": {
+            "solveSeconds": 2.4814713119999965,
+            "solverWallSecs": 1.948838616,
+            "solutionBytes": 21813924,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.04803960200001711,
+                "bytes": 18369,
+                "decisionSha256": "d984b807ca575ec60c11bee61ec5a42590c760999773a05ea62c546537a0a4aa"
+              },
+              "4": {
+                "seconds": 0.0481474050000088,
+                "bytes": 72777,
+                "decisionSha256": "e38ad2a5c3b098553671fcee5dfc03abb46a1ab589bf4df26a6231ad40695419"
+              },
+              "12": {
+                "seconds": 0.04972707900000728,
+                "bytes": 213266,
+                "decisionSha256": "710fad03a698414e09f6d1210ae29842afdbc4a8a138c23504a66c89d39e17cd"
+              }
+            }
+          },
+          "no-rivers": {
+            "solveSeconds": 2.364525076999996,
+            "solverWallSecs": 1.962759491,
+            "solutionBytes": 590957,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.04746871500000793,
+                "bytes": 18493,
+                "decisionSha256": "a551f2610ba508ef7ff70ccfc44efc273834613458aff123cee811d5356cf5a4"
+              },
+              "4": {
+                "seconds": 0.05447473500001365,
+                "bytes": 73274,
+                "decisionSha256": "db5bc3608a99aa1234b29c0dccee8eeecb4e76d7b8d8c6e0b68969474aa2eef3"
+              },
+              "12": {
+                "seconds": 0.07361300700000584,
+                "bytes": 214870,
+                "decisionSha256": "61c254ee0a927c009cb7abddf72b9005a4c07fe593c51379e1aebf9b642f11c0"
+              }
+            }
+          }
+        }
+      ],
+      "riverDifferences": {
+        "xx[8h]xx[2c]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[3d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9939944129841778,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.005926902679063358,
+              "resolved": 2.4366772965924793e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 7.868472163522856e-05,
+              "resolved": 7.928341798344175e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 1.212451348354391,
+                "fullOwnReachWeightedMean": 0.012011175480561844
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 2.7203440000000043,
+                "fullOwnReachWeightedMean": 0.657255784333333
+              },
+              "oop": {
+                "matched": 41,
+                "max": 41.4702930926514,
+                "fullOwnReachWeightedMean": 1.0408453014511052
+              }
+            }
+          }
+        },
+        "xx[8h]xx[4d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9976342470011771,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.0017793127493519905,
+              "resolved": 2.632511372242697e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.0005864404534374894,
+              "resolved": 5.346534104794914e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.6585488299949687,
+                "fullOwnReachWeightedMean": 0.004731506935927391
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 25,
+                "max": 1.2767820000000043,
+                "fullOwnReachWeightedMean": 0.30280129095426983
+              },
+              "oop": {
+                "matched": 41,
+                "max": 50.377623092651405,
+                "fullOwnReachWeightedMean": 0.7036092965163578
+              }
+            }
+          }
+        },
+        "xx[8h]xx[5d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9972061727836551,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.0024381747355992447,
+              "resolved": 2.4970278054122616e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.00035565280293478575,
+              "resolved": 7.955171917794199e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 40,
+                "max": 0.5072021636642652,
+                "fullOwnReachWeightedMean": 0.00558765584077015
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 25,
+                "max": 1.466197000000001,
+                "fullOwnReachWeightedMean": 0.32870418064124385
+              },
+              "oop": {
+                "matched": 40,
+                "max": 44.5831280926514,
+                "fullOwnReachWeightedMean": 0.6990537843988389
+              }
+            }
+          }
+        },
+        "xx[8h]xx[6d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[7d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[8s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[9s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[Ts]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9948810621196388,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.005118078185546473,
+              "resolved": 2.6276496582736525e-10
+            },
+            {
+              "action": "bet 76",
+              "full": 8.603985782555601e-07,
+              "resolved": 9.375732781808933e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 38,
+                "max": 0.8614938399963848,
+                "fullOwnReachWeightedMean": 0.010237876033901031
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 8.985291000000004,
+                "fullOwnReachWeightedMean": 1.8716812051295904
+              },
+              "oop": {
+                "matched": 38,
+                "max": 41.1047419073486,
+                "fullOwnReachWeightedMean": 1.8531028872479425
+              }
+            }
+          }
+        },
+        "xx[8h]xx[Js]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9948788038954786,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.005120336351184674,
+              "resolved": 2.62535848778921e-10
+            },
+            {
+              "action": "bet 76",
+              "full": 8.607051360161029e-07,
+              "resolved": 9.376229903715293e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 38,
+                "max": 0.8616769699963845,
+                "fullOwnReachWeightedMean": 0.010242392525973438
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 8.977940000000004,
+                "fullOwnReachWeightedMean": 1.8694693876421504
+              },
+              "oop": {
+                "matched": 38,
+                "max": 41.100244907348596,
+                "fullOwnReachWeightedMean": 1.8517491638512864
+              }
+            }
+          }
+        },
+        "xx[8h]xx[Qs]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.998119921395137,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.0018799778138002612,
+              "resolved": 1.9480690047830583e-10
+            },
+            {
+              "action": "bet 76",
+              "full": 1.0125535341991011e-07,
+              "resolved": 5.448032338589104e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 37,
+                "max": 0.7841731071553857,
+                "fullOwnReachWeightedMean": 0.003760159642918436
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 4.539816999999999,
+                "fullOwnReachWeightedMean": 0.9471729717153259
+              },
+              "oop": {
+                "matched": 37,
+                "max": 35.813454,
+                "fullOwnReachWeightedMean": 0.7790251009346316
+              }
+            }
+          }
+        },
+        "xx[8h]xx[Ac]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9993006927075798,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.0006937293133432535,
+              "resolved": 3.54744704861052e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 5.577924621331916e-06,
+              "resolved": 4.880346325803711e-12
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 36,
+                "max": 0.5786220999950774,
+                "fullOwnReachWeightedMean": 0.001398613911996245
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 21,
+                "max": 1.2542270000000002,
+                "fullOwnReachWeightedMean": 0.31461315609531043
+              },
+              "oop": {
+                "matched": 36,
+                "max": 43.6829849073486,
+                "fullOwnReachWeightedMean": 0.5107899687074828
+              }
+            }
+          }
+        }
+      }
+    },
+    "flop-32": {
+      "inputs": {
+        "full": "c268ea5339ce39f1b4a4099716319339fe273fa37ed81995deffa6907332f477",
+        "no-rivers": "dcf93aa011a22d0d07e30d250b32be65e2ee735d0b4bc867bacba2a545303e84"
+      },
+      "pairs": [
+        {
+          "order": [
+            "full",
+            "no-rivers"
+          ],
+          "full": {
+            "solveSeconds": 2.3473600250000004,
+            "solverWallSecs": 1.794034184,
+            "solutionBytes": 21813924,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.05030895499999133,
+                "bytes": 18369,
+                "decisionSha256": "d984b807ca575ec60c11bee61ec5a42590c760999773a05ea62c546537a0a4aa"
+              },
+              "4": {
+                "seconds": 0.04925900599999977,
+                "bytes": 72777,
+                "decisionSha256": "e38ad2a5c3b098553671fcee5dfc03abb46a1ab589bf4df26a6231ad40695419"
+              },
+              "12": {
+                "seconds": 0.05029019500000231,
+                "bytes": 213266,
+                "decisionSha256": "710fad03a698414e09f6d1210ae29842afdbc4a8a138c23504a66c89d39e17cd"
+              }
+            }
+          },
+          "no-rivers": {
+            "solveSeconds": 2.224229833999999,
+            "solverWallSecs": 1.795006382,
+            "solutionBytes": 590959,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.0491319029999886,
+                "bytes": 18493,
+                "decisionSha256": "a551f2610ba508ef7ff70ccfc44efc273834613458aff123cee811d5356cf5a4"
+              },
+              "4": {
+                "seconds": 0.05708435699997949,
+                "bytes": 73274,
+                "decisionSha256": "db5bc3608a99aa1234b29c0dccee8eeecb4e76d7b8d8c6e0b68969474aa2eef3"
+              },
+              "12": {
+                "seconds": 0.07444728000001533,
+                "bytes": 214870,
+                "decisionSha256": "61c254ee0a927c009cb7abddf72b9005a4c07fe593c51379e1aebf9b642f11c0"
+              }
+            }
+          }
+        },
+        {
+          "order": [
+            "no-rivers",
+            "full"
+          ],
+          "no-rivers": {
+            "solveSeconds": 2.229996706999998,
+            "solverWallSecs": 1.79882849,
+            "solutionBytes": 590956,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.05007704900000931,
+                "bytes": 18493,
+                "decisionSha256": "a551f2610ba508ef7ff70ccfc44efc273834613458aff123cee811d5356cf5a4"
+              },
+              "4": {
+                "seconds": 0.05689859200001024,
+                "bytes": 73274,
+                "decisionSha256": "db5bc3608a99aa1234b29c0dccee8eeecb4e76d7b8d8c6e0b68969474aa2eef3"
+              },
+              "12": {
+                "seconds": 0.07887145499998383,
+                "bytes": 214870,
+                "decisionSha256": "61c254ee0a927c009cb7abddf72b9005a4c07fe593c51379e1aebf9b642f11c0"
+              }
+            }
+          },
+          "full": {
+            "solveSeconds": 2.352126539000011,
+            "solverWallSecs": 1.801429534,
+            "solutionBytes": 21813925,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.0486566079999875,
+                "bytes": 18369,
+                "decisionSha256": "d984b807ca575ec60c11bee61ec5a42590c760999773a05ea62c546537a0a4aa"
+              },
+              "4": {
+                "seconds": 0.04871549000000641,
+                "bytes": 72777,
+                "decisionSha256": "e38ad2a5c3b098553671fcee5dfc03abb46a1ab589bf4df26a6231ad40695419"
+              },
+              "12": {
+                "seconds": 0.04997493600001235,
+                "bytes": 213266,
+                "decisionSha256": "710fad03a698414e09f6d1210ae29842afdbc4a8a138c23504a66c89d39e17cd"
+              }
+            }
+          }
+        },
+        {
+          "order": [
+            "full",
+            "no-rivers"
+          ],
+          "full": {
+            "solveSeconds": 2.334024064999994,
+            "solverWallSecs": 1.7787526219999998,
+            "solutionBytes": 21813927,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.04962978599999701,
+                "bytes": 18369,
+                "decisionSha256": "d984b807ca575ec60c11bee61ec5a42590c760999773a05ea62c546537a0a4aa"
+              },
+              "4": {
+                "seconds": 0.049874942999991845,
+                "bytes": 72777,
+                "decisionSha256": "e38ad2a5c3b098553671fcee5dfc03abb46a1ab589bf4df26a6231ad40695419"
+              },
+              "12": {
+                "seconds": 0.049390849999980446,
+                "bytes": 213266,
+                "decisionSha256": "710fad03a698414e09f6d1210ae29842afdbc4a8a138c23504a66c89d39e17cd"
+              }
+            }
+          },
+          "no-rivers": {
+            "solveSeconds": 2.209532257999996,
+            "solverWallSecs": 1.7749800040000001,
+            "solutionBytes": 590956,
+            "quality": {
+              "iterations": 106,
+              "evP0": 4.97791730981843,
+              "evP1": 40.55921002582015,
+              "explP0": 0.04658437048466624,
+              "explP1": 0.04668376962685272,
+              "nashConv": 0.09326814011151896
+            },
+            "rootDecisionSha256": "7c25b4f5a8cc813621935575b5ddb0186ccc81dce49fe09d6c6cc626b4fc03af",
+            "riverRoots": [
+              "xx[8h]xx[2c]",
+              "xx[8h]xx[3d]",
+              "xx[8h]xx[4d]",
+              "xx[8h]xx[5d]",
+              "xx[8h]xx[6d]",
+              "xx[8h]xx[7d]",
+              "xx[8h]xx[8s]",
+              "xx[8h]xx[9s]",
+              "xx[8h]xx[Ts]",
+              "xx[8h]xx[Js]",
+              "xx[8h]xx[Qs]",
+              "xx[8h]xx[Ac]"
+            ],
+            "reads": {
+              "1": {
+                "seconds": 0.05097242400000823,
+                "bytes": 18493,
+                "decisionSha256": "a551f2610ba508ef7ff70ccfc44efc273834613458aff123cee811d5356cf5a4"
+              },
+              "4": {
+                "seconds": 0.05773845600000982,
+                "bytes": 73274,
+                "decisionSha256": "db5bc3608a99aa1234b29c0dccee8eeecb4e76d7b8d8c6e0b68969474aa2eef3"
+              },
+              "12": {
+                "seconds": 0.07603392400000075,
+                "bytes": 214870,
+                "decisionSha256": "61c254ee0a927c009cb7abddf72b9005a4c07fe593c51379e1aebf9b642f11c0"
+              }
+            }
+          }
+        }
+      ],
+      "riverDifferences": {
+        "xx[8h]xx[2c]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[3d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9939944129841778,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.005926902679063358,
+              "resolved": 2.4366772965924793e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 7.868472163522856e-05,
+              "resolved": 7.928341798344175e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 1.212451348354391,
+                "fullOwnReachWeightedMean": 0.012011175480561844
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 2.7203440000000043,
+                "fullOwnReachWeightedMean": 0.657255784333333
+              },
+              "oop": {
+                "matched": 41,
+                "max": 41.4702930926514,
+                "fullOwnReachWeightedMean": 1.0408453014511052
+              }
+            }
+          }
+        },
+        "xx[8h]xx[4d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9976342470011771,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.0017793127493519905,
+              "resolved": 2.632511372242697e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.0005864404534374894,
+              "resolved": 5.346534104794914e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.6585488299949687,
+                "fullOwnReachWeightedMean": 0.004731506935927391
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 25,
+                "max": 1.2767820000000043,
+                "fullOwnReachWeightedMean": 0.30280129095426983
+              },
+              "oop": {
+                "matched": 41,
+                "max": 50.377623092651405,
+                "fullOwnReachWeightedMean": 0.7036092965163578
+              }
+            }
+          }
+        },
+        "xx[8h]xx[5d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9972061727836551,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.0024381747355992447,
+              "resolved": 2.4970278054122616e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.00035565280293478575,
+              "resolved": 7.955171917794199e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 40,
+                "max": 0.5072021636642652,
+                "fullOwnReachWeightedMean": 0.00558765584077015
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 25,
+                "max": 1.466197000000001,
+                "fullOwnReachWeightedMean": 0.32870418064124385
+              },
+              "oop": {
+                "matched": 40,
+                "max": 44.5831280926514,
+                "fullOwnReachWeightedMean": 0.6990537843988389
+              }
+            }
+          }
+        },
+        "xx[8h]xx[6d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[7d]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[8s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[9s]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9965156929387405,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.002664563870960737,
+              "resolved": 2.4352357580799567e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 0.000819743349446458,
+              "resolved": 7.934766357428247e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 41,
+                "max": 0.7453726599943284,
+                "fullOwnReachWeightedMean": 0.00696861500801896
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 1.5677549999999982,
+                "fullOwnReachWeightedMean": 0.34876699453761906
+              },
+              "oop": {
+                "matched": 41,
+                "max": 45.855741907348595,
+                "fullOwnReachWeightedMean": 0.7233659553188014
+              }
+            }
+          }
+        },
+        "xx[8h]xx[Ts]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9948810621196388,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.005118078185546473,
+              "resolved": 2.6276496582736525e-10
+            },
+            {
+              "action": "bet 76",
+              "full": 8.603985782555601e-07,
+              "resolved": 9.375732781808933e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 38,
+                "max": 0.8614938399963848,
+                "fullOwnReachWeightedMean": 0.010237876033901031
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 8.985291000000004,
+                "fullOwnReachWeightedMean": 1.8716812051295904
+              },
+              "oop": {
+                "matched": 38,
+                "max": 41.1047419073486,
+                "fullOwnReachWeightedMean": 1.8531028872479425
+              }
+            }
+          }
+        },
+        "xx[8h]xx[Js]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9948788038954786,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.005120336351184674,
+              "resolved": 2.62535848778921e-10
+            },
+            {
+              "action": "bet 76",
+              "full": 8.607051360161029e-07,
+              "resolved": 9.376229903715293e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 38,
+                "max": 0.8616769699963845,
+                "fullOwnReachWeightedMean": 0.010242392525973438
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 8.977940000000004,
+                "fullOwnReachWeightedMean": 1.8694693876421504
+              },
+              "oop": {
+                "matched": 38,
+                "max": 41.100244907348596,
+                "fullOwnReachWeightedMean": 1.8517491638512864
+              }
+            }
+          }
+        },
+        "xx[8h]xx[Qs]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.998119921395137,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.0018799778138002612,
+              "resolved": 1.9480690047830583e-10
+            },
+            {
+              "action": "bet 76",
+              "full": 1.0125535341991011e-07,
+              "resolved": 5.448032338589104e-14
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 37,
+                "max": 0.7841731071553857,
+                "fullOwnReachWeightedMean": 0.003760159642918436
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 26,
+                "max": 4.539816999999999,
+                "fullOwnReachWeightedMean": 0.9471729717153259
+              },
+              "oop": {
+                "matched": 37,
+                "max": 35.813454,
+                "fullOwnReachWeightedMean": 0.7790251009346316
+              }
+            }
+          }
+        },
+        "xx[8h]xx[Ac]": {
+          "actions": [
+            {
+              "action": "check",
+              "full": 0.9993006927075798,
+              "resolved": 1.0
+            },
+            {
+              "action": "bet 16.005",
+              "full": 0.0006937293133432535,
+              "resolved": 3.54744704861052e-11
+            },
+            {
+              "action": "bet 76",
+              "full": 5.577924621331916e-06,
+              "resolved": 4.880346325803711e-12
+            }
+          ],
+          "strategy": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "oop": {
+                "matched": 36,
+                "max": 0.5786220999950774,
+                "fullOwnReachWeightedMean": 0.001398613911996245
+              }
+            }
+          },
+          "ev": {
+            "fullOnly": 0,
+            "resolvedOnly": 0,
+            "bySeat": {
+              "ip": {
+                "matched": 21,
+                "max": 1.2542270000000002,
+                "fullOwnReachWeightedMean": 0.31461315609531043
+              },
+              "oop": {
+                "matched": 36,
+                "max": 43.6829849073486,
+                "fullOwnReachWeightedMean": 0.5107899687074828
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

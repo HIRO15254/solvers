@@ -1,0 +1,36 @@
+# Deliberately filtered weighted check-through ranges, not a population estimate.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 2
+stack = 19
+
+[economics]
+kind = "cash"
+
+[spot]
+line = "BTN r3, BB c / BB x, BTN x / BB x, BTN x"
+board = "Kh 8d 8s 4c 2h"
+
+[ranges]
+BB = "KsQh:0.8,KsQs:0.95,KsQc:0.55,KsQd:0.35,KsTc:0.72,KsTs:0.63,KsTh:0.64,KsTd:0.42,8h7s:0.85,8h7h:0.6,8h7c:0.35,4h4d:0.5,4h4s:0.75,Ah4d:0.45,As4s:0.72,Jc9c:0.32,Jc9h:0.48,7h6h:0.5,7s6s:0.6,7c6c:0.42,7d6d:0.26"
+BTN = "KdJc:0.4,KdJd:0.95,KdJh:0.85,KdJs:0.65,AcKd:0.63,AdKd:0.68,AhKd:0.47,AsKd:0.59,8c6h:0.86,8c6s:0.7,8c6c:0.68,8c6d:0.51,8c8h:0.45,Ac4d:0.51,Ad4h:0.62,Ac5c:0.35,Ad5d:0.43,5h3h:0.33,5s3s:0.48,5c3c:0.55,5d3d:0.62,9d5h:0.35,9s5s:0.42,9c5c:0.44"
+
+[tree]
+script = '''river { replace bet [50%, 125%] replace raise [a] }'''
+
+[solver]
+storage = "f32"
+cfr_precision = "f32"
+iso_merging = false
+
+[solver.algorithm]
+schedule = "dcfr"
+
+[solver.stop]
+max_iterations = 40000
+check_every = 10
+
+[run]
+threads = 1
+memory = "512MiB"

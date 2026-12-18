@@ -1,0 +1,13 @@
+{
+ "lines": [
+  "4bet:5"
+ ],
+ "variants": [
+  {
+   "name": "s0-pub",
+   "threads": 4,
+   "train_flags": [],
+   "diag_flags": []
+  }
+ ]
+}

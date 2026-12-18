@@ -4,11 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Sampled 2-9 player NLHE solving with side pots and tournament utility"
+description = "2-9 player NLHE preflop solving with side pots and tournament utility"
 
 [dependencies]
 anyhow = { workspace = true }
-hu-engine = { workspace = true }
 nlh = { workspace = true }
 economics = { workspace = true }
 runfiles = { workspace = true }
@@ -27,5 +26,77 @@ tempfile = { workspace = true }
 thiserror = { workspace = true }
 zstd = { workspace = true }
 
-[dev-dependencies]
-libc = { workspace = true }
+[features]
+research = []
+
+[[example]]
+name = "flop_features"
+required-features = ["research"]
+
+[[example]]
+name = "fold_cards"
+required-features = ["research"]
+
+[[example]]
+name = "l0_eval"
+required-features = ["research"]
+
+[[example]]
+name = "l0_real"
+required-features = ["research"]
+
+[[example]]
+name = "l1_avg1_upgrade"
+required-features = ["research"]
+
+[[example]]
+name = "l1_leaf_diag"
+required-features = ["research"]
+
+[[example]]
+name = "l1_store_swap"
+required-features = ["research"]
+
+[[example]]
+name = "line_ends"
+required-features = ["research"]
+
+[[example]]
+name = "node_ev"
+required-features = ["research"]
+
+[[example]]
+name = "node_ev_all"
+required-features = ["research"]
+
+[[example]]
+name = "node_ev_cards"
+required-features = ["research"]
+
+[[example]]
+name = "preflop_tree_dump"
+required-features = ["research"]
+
+[[example]]
+name = "profile_distance"
+required-features = ["research"]
+
+[[example]]
+name = "self3_postflop"
+required-features = ["research"]
+
+[[example]]
+name = "three_leaf"
+required-features = ["research"]
+
+[[example]]
+name = "trunk_export"
+required-features = ["research"]
+
+[[example]]
+name = "trunk_solve"
+required-features = ["research"]
+
+[[example]]
+name = "trunk_tables"
+required-features = ["research"]

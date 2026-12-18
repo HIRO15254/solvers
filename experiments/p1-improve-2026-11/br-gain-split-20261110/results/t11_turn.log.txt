@@ -1,0 +1,36 @@
+iter    20  avg  29.4112%
+iter    40  avg  13.2371%
+iter    60  avg   7.7617%
+iter    80  avg   4.6412%
+iter   100  avg   3.0641%
+iter   120  avg   2.0481%
+iter   140  avg   1.4651%
+iter   160  avg   1.1554%
+iter   180  avg   0.9867%
+iter   200  avg   0.7946%
+iter   220  avg   0.7242%
+iter   240  avg   0.6665%
+iter   260  avg   0.5705%
+iter   280  avg   0.4909%
+iter   300  avg   0.4122%
+iter   320  avg   0.3719%
+iter   340  avg   0.3354%
+iter   360  avg   0.3012%
+iter   380  avg   0.2679%
+  br split: parts 0.013971714 / 0.015497880 BB, reported 0.013971702 / 0.015497906 BB (0.1s)
+iter   400  avg   0.2423%
+iter   420  avg   0.2199%
+iter   440  avg   0.2030%
+iter   460  avg   0.1861%
+iter   480  avg   0.1696%
+iter   500  avg   0.1563%
+iter   520  avg   0.1476%
+iter   540  avg   0.1382%
+iter   560  avg   0.1274%
+iter   580  avg   0.1210%
+iter   600  avg   0.1119%
+iter   620  avg   0.1062%
+iter   640  avg   0.1003%
+iter   660  avg   0.0952%
+  br split: parts 0.005107274 / 0.005365928 BB, reported 0.005107255 / 0.005365946 BB (0.1s)
+{"config":"experiments/p1-improve-2026-11/configs/t11_turn.toml","iterations":660,"reached01":660,"reached03":380,"stepSecs":18.21309369999999,"wallSecs":19.3156813}

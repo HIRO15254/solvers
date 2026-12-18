@@ -10,5 +10,3 @@ description = "Versioned wire types for the solvers job daemon"
 runfiles = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-
-[dev-dependencies]

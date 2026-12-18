@@ -63,6 +63,11 @@ impl Street {
         }
     }
 
+    /// Streets including this one, for a bare geometric `e` size.
+    pub const fn streets_remaining(self) -> u8 {
+        (Self::ALL.len() - self.index()) as u8
+    }
+
     pub const fn next(self) -> Option<Self> {
         match self {
             Self::Preflop => Some(Self::Flop),

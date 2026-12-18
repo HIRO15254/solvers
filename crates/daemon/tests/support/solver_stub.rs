@@ -2,7 +2,24 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const NOW: u64 = 1_700_000_000_000;
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock")
+        .as_millis() as u64
+}
+
+fn write_manifest(directory: &Path, contents: &str, pause: bool) {
+    let temporary = directory.join(".manifest.json.tmp");
+    std::fs::write(&temporary, contents).expect("write temporary manifest");
+    if pause {
+        std::fs::write(directory.join("manifest-staged"), b"").unwrap();
+        while !directory.join("publish-manifest").exists() {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+    std::fs::rename(temporary, directory.join("manifest.json")).expect("publish manifest");
+}
 
 fn main() {
     let mut args = std::env::args_os().skip(1).collect::<Vec<_>>();
@@ -17,6 +34,7 @@ fn main() {
         "line" => line(&args[1..]),
         "solve" | "resume" => solve_or_resume(command, &args[1..]),
         "export" => export(&args[1..]),
+        "inspect" => inspect(&args[1..]),
         _ => {}
     }
 }
@@ -28,6 +46,26 @@ fn export(args: &[std::ffi::OsString]) {
         .map(|pair| format!("{:?}", pair[1].to_string_lossy()))
         .unwrap_or_else(|| "null".to_string());
     println!(r#"{{"node":{node}}}"#);
+}
+
+fn inspect(args: &[std::ffi::OsString]) {
+    assert!(
+        Path::new(&args[0])
+            .extension()
+            .is_some_and(|ext| ext == "mwsol")
+    );
+    let flag = |name: &str| {
+        args.windows(2)
+            .find(|pair| pair[0] == name)
+            .map(|pair| format!("{:?}", pair[1].to_string_lossy()))
+            .unwrap_or_else(|| "null".to_string())
+    };
+    println!(
+        r#"{{"view":{},"node":{},"actor":{}}}"#,
+        flag("--view"),
+        flag("--node"),
+        flag("--actor")
+    );
 }
 
 fn validate(args: &[std::ffi::OsString]) {
@@ -43,7 +81,10 @@ fn validate(args: &[std::ffi::OsString]) {
         .map(|pair| Path::new(&pair[1]))
         .expect("--write-effective path");
     std::fs::copy(config, effective).expect("write effective config");
-    println!(r#"{{"status":"valid","schema":"solvers.nlh/v1"}}"#);
+    println!(
+        r#"{{"status":"valid","schema":"solvers.nlh/v1","gameKind":"hu-postflop","utilityUnit":"BB","configHash":"{}"}}"#,
+        "a".repeat(64)
+    );
 }
 
 fn line(args: &[std::ffi::OsString]) {
@@ -81,6 +122,28 @@ fn solve_or_resume(command: &str, args: &[std::ffi::OsString]) {
             .expect("--out directory")
     };
     let config = std::fs::read_to_string(directory.join("run.toml")).unwrap_or_default();
+    use std::io::Write as _;
+    let mut invocations = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(directory.join("stub-invocations"))
+        .expect("open invocation log");
+    writeln!(invocations, "{}", std::process::id()).expect("record invocation");
+    if config.contains("WAIT_ADOPT") {
+        std::fs::write(directory.join("before-adopt"), b"").expect("record pre-adoption barrier");
+        while !directory.join("adopt").exists() {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(directory.join("run.lock"))
+        .expect("open run lock");
+    lock.try_lock().expect("acquire run lock");
+    let started = now();
     if config.contains("EARLY_EXIT") {
         std::process::exit(1);
     }
@@ -100,14 +163,14 @@ fn solve_or_resume(command: &str, args: &[std::ffi::OsString]) {
         ),
         run_id,
         std::process::id(),
-        NOW,
-        NOW,
+        started,
+        started,
     );
-    std::fs::write(directory.join("manifest.json"), running).expect("write running manifest");
+    write_manifest(&directory, &running, config.contains("PAUSE_MANIFEST"));
     std::fs::write(
         directory.join("events.jsonl"),
         format!(
-            "{{\"seq\":0,\"unixMs\":{NOW},\"level\":\"info\",\"kind\":\"state\",\"state\":\"running\"}}\n"
+            "{{\"seq\":0,\"unixMs\":{started},\"level\":\"info\",\"kind\":\"state\",\"state\":\"running\"}}\n"
         ),
     )
     .expect("write running event");
@@ -130,13 +193,13 @@ fn solve_or_resume(command: &str, args: &[std::ffi::OsString]) {
     )
     .expect("write progress");
     let completed_event = format!(
-        "{{\"seq\":1,\"unixMs\":{NOW},\"level\":\"info\",\"kind\":\"state\",\"state\":\"completed\"}}\n"
+        "{{\"seq\":1,\"unixMs\":{},\"level\":\"info\",\"kind\":\"state\",\"state\":\"completed\"}}\n",
+        now()
     );
     let mut events = std::fs::OpenOptions::new()
         .append(true)
         .open(directory.join("events.jsonl"))
         .expect("open events");
-    use std::io::Write as _;
     events
         .write_all(completed_event.as_bytes())
         .expect("write completed event");
@@ -147,7 +210,10 @@ fn solve_or_resume(command: &str, args: &[std::ffi::OsString]) {
             r#""command":["solve"],"pid":1,"createdUnixMs":{},"startedUnixMs":{},"#,
             r#""finishedUnixMs":{},"failure":null,"completion":"max-iterations"}}"#,
         ),
-        run_id, NOW, NOW, NOW,
+        run_id,
+        started,
+        started,
+        now(),
     );
-    std::fs::write(directory.join("manifest.json"), completed).expect("write completed manifest");
+    write_manifest(&directory, &completed, false);
 }

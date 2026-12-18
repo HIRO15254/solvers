@@ -1,7 +1,8 @@
 //! Frozen-profile subtree traversal with whole-tree reporting.
 use crate::index::GameIndex;
+use crate::profile::LineTarget;
 use anyhow::Result;
-use hu_engine::{NodeKind, Solver, Storage, SubtreeRoot};
+use hu_engine::{NodeKind, Solver, Storage, SubtreeRoot, TerminalEvaluator};
 use nlh::{PerPlayer, Player};
 use std::collections::BTreeSet;
 
@@ -17,6 +18,38 @@ pub(crate) struct SubtreeSolve {
     roots: Vec<SubtreeRoot>,
     outside_ev: PerPlayer<f64>,
     outside_gain: PerPlayer<f64>,
+    /// `freeze_upstream.line` only: one entry per root, in the same order.
+    lines: Vec<Line>,
+}
+
+struct Line {
+    target: LineTarget,
+    /// Share of all deals that reach the line node with the entry reaches.
+    weight: f64,
+}
+
+/// One line of a `freeze_upstream.line` solve (NL8). The values hold on the
+/// condition that every hand arriving at `parent` takes `action`.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct LineReport {
+    pub parent: String,
+    pub action: String,
+    pub node: String,
+    /// Pot at the line node, in BB.
+    pub pot_bb: f64,
+    /// Share of all deals that reach the line node under the condition.
+    pub reach: f64,
+    /// NashConv / 2 below the line node given that it is reached, in the run's utility unit.
+    pub exploitability: f64,
+    /// The stop threshold for `exploitability`; absent without a stop target.
+    pub target: Option<f64>,
+}
+
+impl LineReport {
+    /// Exploitability over its stop threshold; at most 1 once the line has converged.
+    pub fn ratio(&self) -> Option<f64> {
+        self.target.map(|target| self.exploitability / target)
+    }
 }
 
 /// Construct the maximal disjoint profile entries and their frozen entry reaches.
@@ -25,44 +58,54 @@ pub fn roots<S: Storage>(
     index: &GameIndex,
     targets: &BTreeSet<hu_engine::NodeId>,
 ) -> Vec<SubtreeRoot> {
+    maximal_paths(index, targets)
+        .map(|path| root_with_reach(solver, &path))
+        .collect()
+}
+
+fn maximal_paths<'a>(
+    index: &'a GameIndex,
+    targets: &'a BTreeSet<u32>,
+) -> impl Iterator<Item = Vec<u32>> + 'a {
+    targets.iter().filter_map(|&node| {
+        let path = hu_engine::path_from_root(&index.parents, node);
+        (!path[..path.len() - 1].iter().any(|id| targets.contains(id))).then_some(path)
+    })
+}
+
+fn root_with_reach<S: Storage>(
+    solver: &Solver<crate::PostflopEvaluator, S>,
+    path: &[u32],
+) -> SubtreeRoot {
     let game = solver.game();
     let tree = &game.tree;
-    targets
-        .iter()
-        .filter_map(|&node| {
-            let path = hu_engine::path_from_root(&index.parents, node);
-            if path[..path.len() - 1].iter().any(|id| targets.contains(id)) {
-                return None;
-            }
-            let reach = hu_engine::reach_on_path(
-                tree,
-                PerPlayer::new(
-                    game.root_ranges[Player::P0].as_slice(),
-                    game.root_ranges[Player::P1].as_slice(),
-                ),
-                &path,
-                |id, _, out| out.copy_from_slice(&solver.average_strategy_at(id)),
+    let reach = hu_engine::reach_on_path(
+        tree,
+        PerPlayer::new(
+            game.root_ranges[Player::P0].as_slice(),
+            game.root_ranges[Player::P1].as_slice(),
+        ),
+        path,
+        |id, _, out| out.copy_from_slice(&solver.average_strategy_at(id)),
+    );
+    let mut chance_weight = 1.0;
+    let mut chance_depth = 0;
+    for hop in path.windows(2) {
+        let parent = tree.node(hop[0]);
+        if parent.kind == NodeKind::Chance {
+            chance_depth += 1;
+            chance_weight *= f64::from(
+                tree.deal(parent, (hop[1] - parent.first_child) as usize)
+                    .weight,
             );
-            let mut chance_weight = 1.0;
-            let mut chance_depth = 0;
-            for hop in path.windows(2) {
-                let parent = tree.node(hop[0]);
-                if parent.kind == NodeKind::Chance {
-                    chance_depth += 1;
-                    chance_weight *= f64::from(
-                        tree.deal(parent, (hop[1] - parent.first_child) as usize)
-                            .weight,
-                    );
-                }
-            }
-            Some(SubtreeRoot {
-                node,
-                reach,
-                chance_weight,
-                chance_depth,
-            })
-        })
-        .collect()
+        }
+    }
+    SubtreeRoot {
+        node: path[path.len() - 1],
+        reach,
+        chance_weight,
+        chance_depth,
+    }
 }
 
 fn subtree_values<S: Storage>(
@@ -81,6 +124,10 @@ fn subtree_values<S: Storage>(
 }
 
 impl SubtreeSolve {
+    pub(crate) fn root_count(&self) -> usize {
+        self.roots.len()
+    }
+
     pub fn step<S: Storage>(
         &self,
         solver: &mut Solver<crate::PostflopEvaluator, S>,
@@ -94,47 +141,140 @@ impl SubtreeSolve {
         &self,
         solver: &Solver<crate::PostflopEvaluator, S>,
     ) -> (PerPlayer<f64>, PerPlayer<f64>) {
-        let (ev, gain) = subtree_values(solver, &self.roots);
-        (
-            PerPlayer::new(
-                self.outside_ev[Player::P0] + ev[Player::P0],
-                self.outside_ev[Player::P1] + ev[Player::P1],
-            ),
-            PerPlayer::new(
-                self.outside_gain[Player::P0] + gain[Player::P0],
-                self.outside_gain[Player::P1] + gain[Player::P1],
-            ),
-        )
+        let (ev, gain, _) = self.evaluate_lines(solver, None);
+        (ev, gain)
+    }
+
+    /// Whether this solve stops on its lines instead of the whole tree.
+    pub fn has_lines(&self) -> bool {
+        !self.lines.is_empty()
+    }
+
+    /// Whole-tree EV and gain as in `evaluate`, plus every line's conditional
+    /// exploitability from the same value pass. `target` is the whole-tree
+    /// threshold; `pot_relative` scales it by each line's pot over the root pot.
+    pub fn evaluate_lines<S: Storage>(
+        &self,
+        solver: &Solver<crate::PostflopEvaluator, S>,
+        target: Option<(f64, bool)>,
+    ) -> (PerPlayer<f64>, PerPlayer<f64>, Vec<LineReport>) {
+        let values = solver.subtree_values(&self.roots);
+        // Same summation order as before lines existed: the roots first, then the outside.
+        let mut ev = PerPlayer::new(0.0, 0.0);
+        let mut gain = PerPlayer::new(0.0, 0.0);
+        for value in &values {
+            for p in Player::BOTH {
+                ev[p] += value[p].0;
+                gain[p] += value[p].1 - value[p].0;
+            }
+        }
+        let ev = PerPlayer::new(
+            self.outside_ev[Player::P0] + ev[Player::P0],
+            self.outside_ev[Player::P1] + ev[Player::P1],
+        );
+        let gain = PerPlayer::new(
+            self.outside_gain[Player::P0] + gain[Player::P0],
+            self.outside_gain[Player::P1] + gain[Player::P1],
+        );
+        let lines = self
+            .lines
+            .iter()
+            .zip(&values)
+            .map(|(line, value)| {
+                let gain: f64 = Player::BOTH
+                    .into_iter()
+                    .map(|p| value[p].1 - value[p].0)
+                    .sum();
+                LineReport {
+                    parent: line.target.parent_history.clone(),
+                    action: line.target.action.clone(),
+                    node: line.target.history.clone(),
+                    pot_bb: line.target.pot_bb,
+                    reach: line.weight,
+                    exploitability: gain / 2.0 / line.weight,
+                    target: target.map(|(target, pot_relative)| {
+                        if pot_relative {
+                            target * line.target.pot_ratio
+                        } else {
+                            target
+                        }
+                    }),
+                }
+            })
+            .collect();
+        (ev, gain, lines)
     }
 }
+
+/// Attach the lines to their entry roots and measure each line's deal share.
+fn lines_for<S: Storage>(
+    solver: &Solver<crate::PostflopEvaluator, S>,
+    roots: &[SubtreeRoot],
+    lines: &[LineTarget],
+) -> Result<Vec<Line>> {
+    if lines.is_empty() {
+        return Ok(Vec::new());
+    }
+    let game = solver.game();
+    assert_eq!(roots.len(), lines.len(), "one entry root per line");
+    roots
+        .iter()
+        .zip(lines)
+        .map(|(root, line)| {
+            assert_eq!(root.node, line.node, "lines are ordered by node");
+            let mut mass = vec![0.0f32; root.reach[Player::P0].len()];
+            game.evaluator
+                .compat_mass(line.space, Player::P0, &root.reach[Player::P1], &mut mass);
+            let joint: f64 = root.reach[Player::P0]
+                .iter()
+                .zip(&mass)
+                .map(|(&reach, &mass)| f64::from(reach) * f64::from(mass))
+                .sum();
+            let weight = root.chance_weight * joint / game.normalizer;
+            if !(weight.is_finite() && weight > 0.0) {
+                return Err(crate::profile::ProfileResolveError(format!(
+                    "freeze_upstream.line: no hand reaches {:?} under the base solution",
+                    line.parent_history
+                ))
+                .into());
+            }
+            Ok(Line {
+                target: line.clone(),
+                weight,
+            })
+        })
+        .collect()
+}
 /// Select maximal targeted subtrees before allocating CFR storage.
+/// With `lines` (`freeze_upstream.line`) the roots are the line nodes instead:
+/// the subtree below each locked action, also when the locked node is the root.
 pub(crate) fn select_roots(
     tree: &hu_engine::PublicTree,
     index: &GameIndex,
     summary: &crate::profile::ProfileSummary,
+    lines: &[LineTarget],
     base: &crate::artifact::LoadedSol,
     map: &crate::base_map::BaseMap,
 ) -> std::result::Result<Vec<u32>, &'static str> {
-    let targets: BTreeSet<_> = summary
-        .resolved_nodes
-        .iter()
-        .filter(|n| !matches!(n.kind, crate::profile::ResolvedNodeKind::Frozen))
-        .map(|n| n.node)
-        .collect();
-    if targets.is_empty() {
-        return Err("no-targets");
-    }
-    if targets.contains(&0) {
-        return Err("root-target");
-    }
-    let roots: Vec<_> = targets
-        .iter()
-        .copied()
-        .filter(|&node| {
-            let path = hu_engine::path_from_root(&index.parents, node);
-            !path[..path.len() - 1].iter().any(|id| targets.contains(id))
-        })
-        .collect();
+    let roots: Vec<_> = if lines.is_empty() {
+        let targets: BTreeSet<_> = summary
+            .resolved_nodes
+            .iter()
+            .filter(|n| !matches!(n.kind, crate::profile::ResolvedNodeKind::Frozen))
+            .map(|n| n.node)
+            .collect();
+        if targets.is_empty() {
+            return Err("no-targets");
+        }
+        if targets.contains(&0) {
+            return Err("root-target");
+        }
+        maximal_paths(index, &targets)
+            .map(|path| path[path.len() - 1])
+            .collect()
+    } else {
+        lines.iter().map(|line| line.node).collect()
+    };
     let mut spans: Vec<_> = roots
         .iter()
         .map(|&node| {
@@ -159,19 +299,20 @@ pub(crate) fn select_roots(
 
 /// Calculate the frozen residual using a solver with streamed outside averages.
 /// Runs before checkpoint restoration so resumed solves use the same baseline.
+/// With `lines` the outside residual never forces a whole-tree solve: the stop
+/// condition is each line's own exploitability, which the outside cannot change.
 pub(crate) fn prepare_compact<S: Storage>(
     solver: &Solver<crate::PostflopEvaluator, S>,
     index: &GameIndex,
-    summary: &crate::profile::ProfileSummary,
+    roots: &[u32],
+    lines: &[LineTarget],
     target: Option<f64>,
-) -> Option<SubtreeSolve> {
-    let targets = summary
-        .resolved_nodes
+) -> Result<Option<SubtreeSolve>> {
+    let roots: Vec<_> = roots
         .iter()
-        .filter(|n| !matches!(n.kind, crate::profile::ResolvedNodeKind::Frozen))
-        .map(|n| n.node)
+        .map(|&node| root_with_reach(solver, &hu_engine::path_from_root(&index.parents, node)))
         .collect();
-    let roots = roots(solver, index, &targets);
+    let lines = lines_for(solver, &roots, lines)?;
     let (full_ev, full_gain) = solver.evaluate();
     let (part_ev, part_gain) = subtree_values(solver, &roots);
     let outside_ev = PerPlayer::new(
@@ -182,16 +323,19 @@ pub(crate) fn prepare_compact<S: Storage>(
         full_gain[Player::P0] - part_gain[Player::P0],
         full_gain[Player::P1] - part_gain[Player::P1],
     );
-    if target
-        .is_some_and(|target| (outside_gain[Player::P0] + outside_gain[Player::P1]) / 2.0 >= target)
+    if lines.is_empty()
+        && target.is_some_and(|target| {
+            (outside_gain[Player::P0] + outside_gain[Player::P1]) / 2.0 >= target
+        })
     {
-        None
+        Ok(None)
     } else {
-        Some(SubtreeSolve {
+        Ok(Some(SubtreeSolve {
             roots,
             outside_ev,
             outside_gain,
-        })
+            lines,
+        }))
     }
 }
 
@@ -314,6 +458,7 @@ pub(crate) fn prepare<S: Storage>(
             roots,
             outside_ev,
             outside_gain,
+            lines: Vec::new(),
         }),
         Some(scope),
     ))

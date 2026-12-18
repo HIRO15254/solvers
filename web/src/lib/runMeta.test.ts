@@ -1,77 +1,59 @@
-import { describe, expect, it, vi } from "vitest";
-import { api } from "../api/client";
-import type { RunSummary } from "../api/types";
-import { runMeta } from "./runMeta";
+import { describe, expect, it } from "vitest";
+import type { RunDisplay, RunEvent, RunSummary } from "../api/types";
+import { convergence, runMeta, savingResult } from "./runMeta";
 
-vi.mock("../api/client", () => ({ api: { artifactText: vi.fn(), validate: vi.fn() } }));
+const run = {
+  runId: "cash", configHash: "hash", gameKind: "hu-postflop", state: "completed", resumable: false, eventsOffset: 0,
+} as const;
+const display: RunDisplay = { generalSum: false, utilityUnit: "BB" };
 
-describe("run profile metadata", () => {
-  it("shows common stacks in the table's display form in the economics badge", async () => {
-    vi.mocked(api.validate).mockRejectedValue(new Error("no validation"));
-    for (const [hash, table, economics, expected] of [
-      ["stack-bb", "stack = 100", "", "100bb · No rake"],
-      ["stack-chips", "stack = '301c'\nbb_chips = 3", "", "301c · No rake"],
-      ["stack-chips-rake", "stack = '50000c'", "[economics.rake]\nrate = 0.05", "50bb · rake 5%"],
-      ["stack-chips-icm", "stack = '50000c'", "[economics]\nkind = 'tournament'", "50bb · ICM"],
-      ["no-common-stack", "", "", "No rake"],
+describe("run display snapshot", () => {
+  it("uses the prize pool, never the chip pot, for absolute ICM targets and samples", () => {
+    const chart = convergence({ ...run, display: { ...display, utilityUnit: "prizes", prizePool: 200, target: "2.5prizes" } });
+    expect(chart.target).toBe(1.25);
+    expect(chart.format(5)).toBe("1.25 % prizes");
+  });
+
+  it("does not label historical runs as cash or infer a heads-up divisor for Preflop", () => {
+    const historical = { ...run, gameKind: "mw-preflop" } as const;
+    expect(convergence(historical).format(6)).toBe("6");
+    expect(runMeta(historical).economics).toBe("");
+  });
+
+  it("uses every seat in the Preflop stopping metric and preserves zero", () => {
+    const preflop: RunSummary = {
+      ...run, gameKind: "mw-preflop", display: { ...display, target: "0.25bb" },
+      lastProgress: { phase: "final-pass", phase_iteration: 0, iteration: 15, elapsed_secs: 1,
+        nash_conv: 0, held_nash_conv: 0, auxiliary_nash_conv: 0, auxiliary_held_nash_conv: 0,
+        seats: [0, 1, 2].map((seat) => ({ seat, value: 0, gain: 0, held_gain: 0, auxiliary_gain: 0 })) },
+    };
+    expect(convergence(preflop).format(6)).toBe("2 BB");
+    expect(convergence(preflop).format(0)).toBe("0 BB");
+    expect(convergence(preflop).target).toBe(0.25);
+    expect(convergence({ ...preflop, display: { ...display, start: {
+      street: "preflop", board: [], seats: [], pot: 1.5, oop: null, ip: null, effective_stack: null, previous_street_aggressor: null,
+    } } }).format(0.45)).toBe("10 % pot");
+  });
+
+  it("formats stacks, rake and persisted wagers with the table chip scale", () => {
+    for (const [bbChips, stack, line, expected, economics] of [
+      [1000, "50000c", "BTN r2500c, BB c / BB b1250c, BTN c", "BTN r2.5, BB c / BB b1.25, BTN c", "50bb · rake 5%"],
+      [3, "301c", "BTN r6c, BB c / BB b15c, BTN c", "BTN r6c, BB c / BB b15c, BTN c", "301c · rake 5%"],
+      [1, 100, "BTN r6c, BB c", "BTN r6, BB c", "100bb · rake 5%"],
     ] as const) {
-      vi.mocked(api.artifactText).mockResolvedValueOnce(`schema = 'solvers.nlh/v1'\n[table]\n${table}\n${economics}\n`);
-      const run = { runId: hash, configHash: hash, gameKind: "hu-postflop" } as RunSummary;
-      expect((await runMeta(run)).economics).toBe(expected);
+      const meta = runMeta({ ...run, display: { ...display, bbChips, stack, line, rake: 0.05, generalSum: true } });
+      expect(meta.line).toBe(expected);
+      expect(meta.economics).toBe(economics);
+      expect(meta.generalSum).toBe(true);
     }
   });
+});
 
-  it("renders persisted chip wagers in the table's display form", async () => {
-    vi.mocked(api.validate).mockRejectedValue(new Error("no validation"));
-    for (const [hash, bbChips, line, expected] of [
-      ["line-decimal", 1000, "BTN r2500c, BB c / BB b1250c, BTN c", "BTN r2.5, BB c / BB b1.25, BTN c"],
-      ["line-chips", 3, "BTN r6c, BB c / BB b15c, BTN c", "BTN r6c, BB c / BB b15c, BTN c"],
-      ["line-integer", 1, "BTN r6c, BB c", "BTN r6, BB c"],
-    ] as const) {
-      vi.mocked(api.artifactText).mockResolvedValueOnce(
-        `schema = 'solvers.nlh/v1'\n[table]\nbb_chips = ${bbChips}\n[spot]\nline = '${line}'\n`,
-      );
-      const run = { runId: hash, configHash: hash, gameKind: "hu-postflop" } as RunSummary;
-      expect((await runMeta(run)).line).toBe(expected);
-    }
-  });
-
-  it("marks incentive and frequency runs as general-sum, but not lock-only runs", async () => {
-    vi.mocked(api.validate).mockRejectedValue(new Error("no validation"));
-    for (const [hash, profile, expected] of [
-      ["none", "", false],
-      ["lock", "[[profile.lock]]\nnode = 'root'\n", false],
-      ["incentive", "[[profile.incentive]]\nnode = 'root'\n", true],
-      ["frequency", "[[profile.frequency]]\nnode = 'root'\n", true],
-    ] as const) {
-      vi.mocked(api.artifactText).mockResolvedValueOnce(`schema = 'solvers.nlh/v1'\n${profile}`);
-      const run = { runId: hash, configHash: hash, gameKind: "hu-postflop" } as RunSummary;
-      expect((await runMeta(run)).generalSum).toBe(expected);
-    }
-  });
-
-  const frozenToml =
-    "schema = 'solvers.nlh/v1'\n[profile.freeze_upstream]\nsolution = '/runs/base/solution.sol'\nsha256 = 'ab'\n[[profile.lock]]\nnode = 'x'\n";
-  const validated = { summary: { start: { pot: 2 }, utilityUnit: "BB" } } as never;
-
-  it("validates a frozen run against the run its solution path names, not its relock source", async () => {
-    vi.mocked(api.validate).mockReset().mockResolvedValueOnce(validated);
-    vi.mocked(api.artifactText).mockResolvedValueOnce(frozenToml);
-    const run = { runId: "frozen", configHash: "frozen", gameKind: "hu-postflop", relockedFrom: "parent" } as RunSummary;
-    const meta = await runMeta(run);
-    const [toml, , base] = vi.mocked(api.validate).mock.calls[0]!;
-    expect(toml).not.toContain("freeze_upstream");
-    expect(toml).toContain("[[profile.lock]]");
-    expect(base).toBe("base");
-    expect(meta.start?.pot).toBe(2);
-  });
-
-  it("keeps the start state of a frozen run whose base run is gone", async () => {
-    vi.mocked(api.validate).mockReset().mockRejectedValueOnce(new Error("unknown run")).mockResolvedValueOnce(validated);
-    vi.mocked(api.artifactText).mockResolvedValueOnce(frozenToml);
-    const run = { runId: "orphan", configHash: "orphan", gameKind: "hu-postflop" } as RunSummary;
-    const meta = await runMeta(run);
-    expect(vi.mocked(api.validate).mock.calls.map((call) => call[2])).toEqual(["base", undefined]);
-    expect(meta.start?.pot).toBe(2);
-  });
+it("keeps cancel available for a queued resume even with a previous stop", () => {
+  const event = { level: "info", unixMs: 0 } as const;
+  const events: RunEvent[] = [{ ...event, seq: 0, kind: "state", state: "running" }, { ...event, seq: 1, kind: "stop", reason: "cancelled" }];
+  expect(savingResult("running", events)).toBe(true);
+  expect(savingResult("queued", events)).toBe(false);
+  events.push({ ...event, seq: 2, kind: "state", state: "running" });
+  expect(savingResult("running", events)).toBe(false);
 });

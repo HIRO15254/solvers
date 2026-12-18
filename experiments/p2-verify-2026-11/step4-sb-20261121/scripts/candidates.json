@@ -1,0 +1,35 @@
+{
+  "note": "Candidates for the choice of SB-n (Step 4, B1). Each candidate changes one factor of the present setting. A candidate with a 'layout' changes the Postflop store layout, so make_b1_specs.py trains an S0 reference in the same layout (same layout and prior arguments, reach mode 'current'). A candidate with only a 'prior' keeps the layout and uses the present S0 D1 store ('s0') as its reference. 'lines' is 'all', 'high' (SPR above 2.5), 'low' (SPR at most 2.5), or a list of line ids of lines.tsv. 'time_factor' scales the expected seconds of the candidate's steps (1.0 = the time of the present setting; the records have no time for the other sizes). 'stage' is 'b1' (one factor at a time) or 'b1c' (the later combination; the entries below are placeholders and disabled).",
+  "defaults": {
+    "threads": 4,
+    "diag_seconds": 40,
+    "memory_gib_hint": 3,
+    "table": "{INPUT}/v2-f128-t128-r128.postcard",
+    "present": {"relative": "16x4", "low_spr": "2.5:2", "prior": 10}
+  },
+  "candidates": [
+    {"id": "prior0", "stage": "b1", "lines": "all", "prior": {"prior": 0}, "time_factor": 1.0,
+     "title": "prior 0", "note": "--l1-relative-prior 0"},
+    {"id": "prior30", "stage": "b1", "lines": "all", "prior": {"prior": 30}, "time_factor": 1.0,
+     "title": "prior 30", "note": "--l1-relative-prior 30"},
+    {"id": "priorf10", "stage": "b1", "lines": "all", "prior": {"prior": 0, "fraction": 0.1}, "time_factor": 1.0,
+     "title": "prior 10% of the range",
+     "note": "--l1-relative-prior 0 --l1-relative-prior-fraction 0.1, as 'olpf' of 30-abs-level.md section 7. The fraction ADDS to the prior, so the present prior 10 is set to 0."},
+    {"id": "h-16x2", "stage": "b1", "lines": "high", "layout": {"relative": "16x2"}, "time_factor": 1.0,
+     "title": "16x2 on the high-SPR lines", "note": "the rule 2.5:2 stays; it does nothing at SPR above 2.5"},
+    {"id": "h-8x4", "stage": "b1", "lines": "high", "layout": {"relative": "8x4"}, "time_factor": 1.0,
+     "title": "8x4 on the high-SPR lines", "note": "the rule 2.5:2 stays; it does nothing at SPR above 2.5"},
+    {"id": "h-8x8", "stage": "b1", "lines": "high", "layout": {"relative": "8x8"}, "time_factor": 1.0,
+     "title": "8x8 on the high-SPR lines", "note": "the rule 2.5:2 stays; it does nothing at SPR above 2.5"},
+    {"id": "l-norule", "stage": "b1", "lines": "low", "layout": {"low_spr": "none"}, "time_factor": 1.0,
+     "title": "16x4, rule off, on the low-SPR lines", "note": "--l1-relative-low-spr-levels none"},
+    {"id": "l-4x8", "stage": "b1", "lines": "low", "layout": {"relative": "4x8", "low_spr": "none"}, "time_factor": 1.0,
+     "title": "4x8, rule off, on the low-SPR lines", "note": "the rule is off so that the size applies to the low-SPR leaves (30-abs-level.md section 6 ran these without the rule)"},
+    {"id": "l-8x4", "stage": "b1", "lines": "low", "layout": {"relative": "8x4", "low_spr": "none"}, "time_factor": 1.0,
+     "title": "8x4, rule off, on the low-SPR lines", "note": "the rule is off so that the size applies to the low-SPR leaves"},
+    {"id": "comb-high", "stage": "b1c", "enabled": false, "lines": "high", "layout": {"relative": "8x4"}, "prior": {"prior": 30}, "time_factor": 1.0,
+     "title": "PLACEHOLDER combination for the high-SPR lines", "note": "edit after B1; set enabled to true"},
+    {"id": "comb-low", "stage": "b1c", "enabled": false, "lines": "low", "layout": {"low_spr": "none"}, "prior": {"prior": 30}, "time_factor": 1.0,
+     "title": "PLACEHOLDER combination for the low-SPR lines", "note": "edit after B1; set enabled to true"}
+  ]
+}

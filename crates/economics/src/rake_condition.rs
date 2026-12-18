@@ -1,11 +1,34 @@
 pub use nlh::settlement::RakeConditionContext;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct CompiledRakeCondition {
     bits: [u64; 5],
 }
 
 impl CompiledRakeCondition {
+    fn from_predicate(matches: impl Fn(RakeConditionContext) -> bool) -> Self {
+        let mut bits = [0; 5];
+        for flop_dealt in [false, true] {
+            for showdown in [false, true] {
+                for players_dealt in 2..=9 {
+                    for players_saw_flop in 0..=9 {
+                        let context = RakeConditionContext {
+                            flop_dealt,
+                            showdown,
+                            players_dealt,
+                            players_saw_flop,
+                        };
+                        if matches(context) {
+                            let index = context_index(context);
+                            bits[index / 64] |= 1_u64 << (index % 64);
+                        }
+                    }
+                }
+            }
+        }
+        Self { bits }
+    }
+
     pub fn matches(self, context: RakeConditionContext) -> bool {
         let index = context_index(context);
         self.bits[index / 64] & (1_u64 << (index % 64)) != 0
@@ -18,48 +41,12 @@ impl CompiledRakeCondition {
     }
 }
 
+/// Parse once. A predicate is a mask over all 320 contexts, so boolean
+/// operators can combine their operands directly, without an expression arena.
 pub fn compile(source: &str) -> Result<CompiledRakeCondition, String> {
-    let probe = RakeConditionContext {
-        flop_dealt: false,
-        showdown: false,
-        players_dealt: 2,
-        players_saw_flop: 0,
-    };
-    evaluate(source, probe)?;
-    let mut bits = [0_u64; 5];
-    for flop_dealt in [false, true] {
-        for showdown in [false, true] {
-            for players_dealt in 2..=9 {
-                for players_saw_flop in 0..=9 {
-                    let context = RakeConditionContext {
-                        flop_dealt,
-                        showdown,
-                        players_dealt,
-                        players_saw_flop,
-                    };
-                    if evaluate(source, context)? {
-                        let index = context_index(context);
-                        bits[index / 64] |= 1_u64 << (index % 64);
-                    }
-                }
-            }
-        }
-    }
-    Ok(CompiledRakeCondition { bits })
-}
-
-fn context_index(context: RakeConditionContext) -> usize {
-    ((((context.flop_dealt as usize) * 2 + context.showdown as usize) * 8
-        + usize::from(context.players_dealt.saturating_sub(2)))
-        * 10)
-        + usize::from(context.players_saw_flop)
-}
-
-fn evaluate(source: &str, context: RakeConditionContext) -> Result<bool, String> {
     let mut parser = Parser {
         source: source.as_bytes(),
         position: 0,
-        context,
     };
     let value = parser.parse_or()?;
     parser.skip_space();
@@ -72,39 +59,52 @@ fn evaluate(source: &str, context: RakeConditionContext) -> Result<bool, String>
     Ok(value)
 }
 
+fn context_index(context: RakeConditionContext) -> usize {
+    ((((context.flop_dealt as usize) * 2 + context.showdown as usize) * 8
+        + usize::from(context.players_dealt.saturating_sub(2)))
+        * 10)
+        + usize::from(context.players_saw_flop)
+}
+
 struct Parser<'a> {
     source: &'a [u8],
     position: usize,
-    context: RakeConditionContext,
 }
 
-impl Parser<'_> {
-    fn parse_or(&mut self) -> Result<bool, String> {
+impl<'a> Parser<'a> {
+    fn parse_or(&mut self) -> Result<CompiledRakeCondition, String> {
         let mut value = self.parse_and()?;
         while self.consume("||") {
-            let right = self.parse_and()?;
-            value = value || right;
+            for (word, right) in value.bits.iter_mut().zip(self.parse_and()?.bits) {
+                *word |= right;
+            }
         }
         Ok(value)
     }
 
-    fn parse_and(&mut self) -> Result<bool, String> {
+    fn parse_and(&mut self) -> Result<CompiledRakeCondition, String> {
         let mut value = self.parse_unary()?;
         while self.consume("&&") {
-            let right = self.parse_unary()?;
-            value = value && right;
+            for (word, right) in value.bits.iter_mut().zip(self.parse_unary()?.bits) {
+                *word &= right;
+            }
         }
         Ok(value)
     }
 
-    fn parse_unary(&mut self) -> Result<bool, String> {
-        if self.consume("!") {
-            return Ok(!self.parse_unary()?);
+    fn parse_unary(&mut self) -> Result<CompiledRakeCondition, String> {
+        let mut negate = false;
+        while self.consume("!") {
+            negate = !negate;
         }
-        self.parse_primary()
+        let mut value = self.parse_primary()?;
+        if negate {
+            value.bits = value.bits.map(|word| !word);
+        }
+        Ok(value)
     }
 
-    fn parse_primary(&mut self) -> Result<bool, String> {
+    fn parse_primary(&mut self) -> Result<CompiledRakeCondition, String> {
         if self.consume("(") {
             let value = self.parse_or()?;
             if !self.consume(")") {
@@ -112,26 +112,24 @@ impl Parser<'_> {
             }
             return Ok(value);
         }
-        let identifier = self.identifier()?;
-        match identifier.as_str() {
-            "true" => Ok(true),
-            "false" => Ok(false),
-            "flop_dealt" => Ok(self.context.flop_dealt),
-            "showdown" => Ok(self.context.showdown),
-            "won_without_showdown" => Ok(!self.context.showdown),
-            "players_dealt" => {
-                let left = i64::from(self.context.players_dealt);
-                self.numeric_comparison(left)
-            }
-            "players_saw_flop" => {
-                let left = i64::from(self.context.players_saw_flop);
-                self.numeric_comparison(left)
-            }
+        match self.identifier()? {
+            "true" => Ok(CompiledRakeCondition {
+                bits: [u64::MAX; 5],
+            }),
+            "false" => Ok(CompiledRakeCondition { bits: [0; 5] }),
+            "flop_dealt" => Ok(CompiledRakeCondition::from_predicate(|c| c.flop_dealt)),
+            "showdown" => Ok(CompiledRakeCondition::from_predicate(|c| c.showdown)),
+            "won_without_showdown" => Ok(CompiledRakeCondition::from_predicate(|c| !c.showdown)),
+            "players_dealt" => self.numeric_comparison(|c| c.players_dealt),
+            "players_saw_flop" => self.numeric_comparison(|c| c.players_saw_flop),
             other => Err(format!("unknown rake condition identifier {other:?}")),
         }
     }
 
-    fn numeric_comparison(&mut self, left: i64) -> Result<bool, String> {
+    fn numeric_comparison(
+        &mut self,
+        count: impl Fn(RakeConditionContext) -> u8,
+    ) -> Result<CompiledRakeCondition, String> {
         let operator = ["<=", ">=", "==", "!=", "<", ">"]
             .into_iter()
             .find(|operator| self.consume(operator))
@@ -152,18 +150,21 @@ impl Parser<'_> {
             .map_err(|_| "rake condition is not UTF-8".to_string())?
             .parse::<i64>()
             .map_err(|_| "invalid rake condition integer".to_string())?;
-        Ok(match operator {
-            "<=" => left <= right,
-            ">=" => left >= right,
-            "==" => left == right,
-            "!=" => left != right,
-            "<" => left < right,
-            ">" => left > right,
+        let compare: fn(i64, i64) -> bool = match operator {
+            "<=" => |a, b| a <= b,
+            ">=" => |a, b| a >= b,
+            "==" => |a, b| a == b,
+            "!=" => |a, b| a != b,
+            "<" => |a, b| a < b,
+            ">" => |a, b| a > b,
             _ => unreachable!(),
-        })
+        };
+        Ok(CompiledRakeCondition::from_predicate(|context| {
+            compare(i64::from(count(context)), right)
+        }))
     }
 
-    fn identifier(&mut self) -> Result<String, String> {
+    fn identifier(&mut self) -> Result<&'a str, String> {
         self.skip_space();
         let start = self.position;
         while self
@@ -180,7 +181,6 @@ impl Parser<'_> {
             ));
         }
         std::str::from_utf8(&self.source[start..self.position])
-            .map(str::to_owned)
             .map_err(|_| "rake condition is not UTF-8".to_string())
     }
 
@@ -228,6 +228,37 @@ mod tests {
             players_saw_flop: 4,
         }));
         assert!(compile("cards_seen > 3").is_err());
+    }
+
+    #[test]
+    fn boolean_masks_match_the_predicate_across_word_boundaries() {
+        let condition = compile(
+            "!(flop_dealt || players_saw_flop != 0) && !!won_without_showdown \
+             || showdown && players_dealt >= 5 && players_saw_flop < 7",
+        )
+        .unwrap();
+        for flop_dealt in [false, true] {
+            for showdown in [false, true] {
+                for players_dealt in 2..=9 {
+                    for players_saw_flop in 0..=9 {
+                        let context = RakeConditionContext {
+                            flop_dealt,
+                            showdown,
+                            players_dealt,
+                            players_saw_flop,
+                        };
+                        assert_eq!(
+                            condition.matches(context),
+                            (!flop_dealt && players_saw_flop == 0 && !showdown)
+                                || (showdown && players_dealt >= 5 && players_saw_flop < 7),
+                            "{context:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(compile("true || unknown").is_err());
+        assert!(compile("false && players_dealt <= 9223372036854775808").is_err());
     }
 
     #[test]

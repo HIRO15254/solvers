@@ -59,7 +59,9 @@ export function SetupTree({
   startStreet,
   roles,
   params,
+  preflop,
 }: {
+  preflop: boolean;
   /** The street the spot starts on; earlier rows do not reach the tree. */
   startStreet: string | null;
   roles: Record<SizeRole, string> | null;
@@ -68,7 +70,7 @@ export function SetupTree({
   const { doc, update } = useDoc();
   const scriptId = useId();
   const script = fieldText(getAt(doc, ["tree", "script"]));
-  const table = useMemo(() => readSizeScript(script), [script]);
+  const table = useMemo(() => preflop ? null : readSizeScript(script), [script, preflop]);
   const [view, setView] = useState(() => (table ? "sizes" : "script"));
   const write = (next: SizeTable) => update(["tree", "script"], sizeScript(next) || undefined);
   const unused = (street: string) =>
@@ -93,16 +95,17 @@ export function SetupTree({
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Bet sizes</CardTitle>
-          <CardAction>
+          <CardTitle>{preflop ? "Preflop and continuation rules" : "Bet sizes"}</CardTitle>
+          {!preflop && <CardAction>
             <Tabs variant="pill" items={VIEWS} value={view} onValueChange={setView} />
-          </CardAction>
+          </CardAction>}
         </CardHeader>
         <CardContent>
-          {view === "script" ? (
+          {preflop || view === "script" ? (
             <Field label="Script" hint={SCRIPT_HELP} htmlFor={scriptId}>
               <CodeEditor
                 id={scriptId}
+                preflop={preflop}
                 label="Script"
                 language="script"
                 value={script}

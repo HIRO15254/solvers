@@ -190,7 +190,11 @@ pub(crate) fn shape(value: &Value, path: &str, kind: &str) -> Result<(), SpotErr
             ("action", "string"),
             ("target", "number"),
         ],
-        "profile_freeze" => &[("solution", "string"), ("sha256", "string")],
+        "profile_freeze" => &[
+            ("solution", "string"),
+            ("sha256", "string"),
+            ("line", "bool"),
+        ],
         primitive => {
             let valid = match primitive {
                 "string" => value.is_str(),
@@ -499,7 +503,6 @@ pub(crate) fn document_with_mode(
         None => None,
     };
     let run = run(raw.run, product)?;
-    restore_warning_spellings(lexical.as_item(), "", &mut warnings);
     Ok(Document {
         spot: Spot {
             meta: raw.meta,
@@ -578,17 +581,10 @@ pub(crate) fn decimal_amount(
     if !crate::dialect::plain_decimal(text) {
         return Err(value_error(key, "must be a plain decimal BB amount"));
     }
-    let (amount, changed) = scale
+    let rounded = scale
         .parse_bb_rounded(text, rounding)
         .map_err(|_| amount_error(key))?;
-    if changed {
-        warnings.push(format!(
-            "{key}: {text} BB rounded to {} chips using {}",
-            amount.raw(),
-            format!("{rounding:?}").to_ascii_lowercase()
-        ));
-    }
-    nonzero(amount, key, zero)
+    report_amount(rounded, text, key, zero, rounding, warnings)
 }
 
 /// Whole chips of a decoded BB key when its original spelling is unavailable.
@@ -607,9 +603,20 @@ fn bb_amount(
             "must be a finite non-negative BB amount within chip capacity",
         )
     })?;
-    let (amount, changed) = scale
+    let rounded = scale
         .from_decimal_rounded(mantissa, exponent, rounding)
         .map_err(|_| amount_error(key))?;
+    report_amount(rounded, &text, key, zero, rounding, warnings)
+}
+
+fn report_amount(
+    (amount, changed): (MwChips, bool),
+    text: &str,
+    key: &str,
+    zero: bool,
+    rounding: Rounding,
+    warnings: &mut Vec<String>,
+) -> Result<MwChips, SpotError> {
     if changed {
         warnings.push(format!(
             "{key}: {text} BB rounded to {} chips using {}",
@@ -736,7 +743,10 @@ fn amount(
                         "must be a finite non-negative BB amount within chip capacity",
                     )
                 })?;
-                return decimal_amount(&text, key, zero, scale, rounding, warnings);
+                let rounded = scale
+                    .parse_bb_rounded(&text, rounding)
+                    .map_err(|_| amount_error(key))?;
+                return report_amount(rounded, numeric, key, zero, rounding, warnings);
             }
             if let Some(digits) = s.strip_suffix('c') {
                 if digits.is_empty()
@@ -799,43 +809,6 @@ fn either_list(
             Ok((key.to_owned(), amounts))
         })
         .transpose()
-}
-
-fn restore_warning_spellings(item: &toml_edit::Item, path: &str, warnings: &mut [String]) {
-    if let Some(table) = item.as_table_like() {
-        for (key, child) in table.iter() {
-            let path = if path.is_empty() {
-                key.to_owned()
-            } else {
-                format!("{path}.{key}")
-            };
-            restore_warning_spellings(child, &path, warnings);
-        }
-    } else if let Some(value) = item.as_value() {
-        restore_value_spellings(value, path, warnings);
-    }
-}
-
-fn restore_value_spellings(value: &toml_edit::Value, path: &str, warnings: &mut [String]) {
-    if let Some(array) = value.as_array() {
-        for (i, value) in array.iter().enumerate() {
-            restore_value_spellings(value, &format!("{path}.{i}"), warnings);
-        }
-        return;
-    }
-    let spelling = match value {
-        toml_edit::Value::Integer(v) => v.display_repr().into_owned(),
-        toml_edit::Value::Float(v) => v.display_repr().into_owned(),
-        _ => return,
-    };
-    let prefix = format!("{path}: ");
-    for warning in warnings.iter_mut() {
-        if let Some(rest) = warning.strip_prefix(&prefix)
-            && let Some((_, suffix)) = rest.split_once(" BB rounded to ")
-        {
-            *warning = format!("{prefix}{spelling} BB rounded to {suffix}");
-        }
-    }
 }
 
 fn positive(number: i64, key: &str) -> Result<u64, SpotError> {
@@ -1115,8 +1088,6 @@ fn economics(
                         "economics.rake.rounding",
                     )?;
                     let when = r.when.unwrap_or_else(|| "flop_dealt".into());
-                    economics::rake_condition::compile(&when)
-                        .map_err(|e| value_error("economics.rake.when", e))?;
                     RakeConfig::Generic {
                         rate,
                         cap_chips,
@@ -1131,9 +1102,10 @@ fn economics(
         }
         "tournament" => {
             if raw.rake.is_some() {
-                return Err(value_error(
+                return Err(SpotError::new(
+                    Code::NLH002,
                     "economics.rake",
-                    "tournament economics cannot have rake",
+                    "key applies only to cash economics",
                 ));
             }
             let (field_key, outside) = either_list(
@@ -1186,9 +1158,12 @@ fn economics(
         }
         _ => return Err(value_error("economics.kind", "expected cash or tournament")),
     };
-    let compiled_rake = rake
-        .compile(scale)
-        .map_err(|e| value_error("economics.rake", e.to_string()))?;
+    let compiled_rake = rake.compile(scale).map_err(|e| match e {
+        economics::ConfigError::RakeCondition(message) => {
+            value_error("economics.rake.when", message)
+        }
+        other => value_error("economics.rake", other.to_string()),
+    })?;
     utility
         .validate(players)
         .map_err(|e| value_error("economics", e.to_string()))?;
@@ -1249,9 +1224,10 @@ fn round_tree_bb(
                     && previous_word == "jam"
                     && matches!(last_word, "bet" | "raise"));
             let param = params.iter().find(|param| param.name == word);
-            previous_word = last_word;
-            last_word = word;
             let literal = param.map_or(word, |param| param.default.as_str());
+            // A param may stand for the verb or the action kind that opens a size context.
+            previous_word = last_word;
+            last_word = literal;
             if bare_size
                 && probe
                 && (crate::dialect::plain_decimal(literal.strip_suffix("bb").unwrap_or(literal))
@@ -1378,55 +1354,60 @@ fn tree(
         };
         overrides.insert(key.clone(), text);
     }
-    let probe = round_tree_bb(
-        &script,
-        &[],
-        &overrides,
-        scale,
-        rounding,
-        &mut Vec::new(),
-        true,
-    )?;
-    let schema = Script::compile(&probe, &overrides, &NLH_V1).map_err(|e| {
-        if e.line == 0 {
-            for key in overrides.keys() {
-                if e.message == format!("override {key:?} does not name a declared param") {
-                    return value_error(
-                        format!("tree.params.{key}"),
-                        "override does not name a declared param",
-                    );
+    let preflop = product == Product::MultiwayPreflop;
+    let dialect = nlh::script::Dialect {
+        vars: if preflop {
+            crate::dialect::PREFLOP_VARS
+        } else {
+            NLH_V1.vars
+        },
+        ..NLH_V1
+    };
+    let script_error = |e: nlh::script::ScriptError| {
+        let message = if preflop {
+            format!("{}: {e}", product.name())
+        } else {
+            e.to_string()
+        };
+        value_error("tree.script", message)
+    };
+    let params = if overrides.is_empty() && !script.contains("param") {
+        Vec::new()
+    } else {
+        let probe = round_tree_bb(
+            &script,
+            &[],
+            &overrides,
+            scale,
+            rounding,
+            &mut Vec::new(),
+            true,
+        )?;
+        Script::compile(&probe, &overrides, &dialect)
+            .map_err(|e| {
+                if e.line == 0 {
+                    for key in overrides.keys() {
+                        if e.message == format!("override {key:?} does not name a declared param") {
+                            return value_error(
+                                format!("tree.params.{key}"),
+                                "override does not name a declared param",
+                            );
+                        }
+                    }
                 }
-            }
-        }
-        value_error("tree.script", e.to_string())
-    })?;
+                script_error(e)
+            })?
+            .params
+    };
     let transformed = round_tree_bb(
-        &script,
-        &schema.params,
-        &overrides,
-        scale,
-        rounding,
-        warnings,
-        false,
+        &script, &params, &overrides, scale, rounding, warnings, false,
     )?;
     let compiled_dialect = nlh::script::Dialect {
         size_parser: Some(crate::dialect::parse_compiled_size_literal),
-        ..NLH_V1
+        ..dialect
     };
-    let compiled = Script::compile(&transformed, &overrides, &compiled_dialect)
-        .map_err(|e| value_error("tree.script", e.to_string()))?;
-    let preflop_dialect = nlh::script::Dialect {
-        vars: crate::dialect::PREFLOP_VARS,
-        ..compiled_dialect
-    };
-    if product == Product::MultiwayPreflop {
-        Script::compile(&transformed, &overrides, &preflop_dialect).map_err(|e| {
-            value_error(
-                "tree.script",
-                format!("P2 (Multiway Preflop) cannot read board variables: {e}"),
-            )
-        })?;
-    }
+    let compiled =
+        Script::compile(&transformed, &overrides, &compiled_dialect).map_err(script_error)?;
     Ok(Tree {
         script,
         compiled,
@@ -1633,6 +1614,33 @@ mod rounding_warning_tests {
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("tree.params.size"));
         assert!(warnings[0].contains("3.5 BB"));
+    }
+
+    #[test]
+    fn sizes_after_a_param_verb_or_action_kind_are_rounded_with_a_warning() {
+        let source =
+            "param verb = replace\nparam kind = raise\npreflop { verb kind [2.5] jam kind > 3.2 }";
+        let overrides = BTreeMap::new();
+        let compiled = Script::compile(source, &overrides, &NLH_V1).unwrap();
+        let mut warnings = Vec::new();
+        let transformed = round_tree_bb(
+            source,
+            &compiled.params,
+            &overrides,
+            ChipScale::new(3).unwrap(),
+            Rounding::Nearest,
+            &mut warnings,
+            false,
+        )
+        .unwrap();
+        assert!(transformed.ends_with("preflop { verb kind [8c] jam kind > 10c }"));
+        assert_eq!(
+            warnings,
+            [
+                "tree.script:3:22: 2.5 BB rounded to 8 chips using nearest",
+                "tree.script:3:38: 3.2 BB rounded to 10 chips using nearest",
+            ]
+        );
     }
 
     #[test]

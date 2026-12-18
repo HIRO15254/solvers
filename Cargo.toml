@@ -31,7 +31,6 @@ hu-postflop = { path = "crates/hu-postflop" }
 mw-preflop = { path = "crates/mw-preflop" }
 runfiles = { path = "crates/runfiles" }
 protocol = { path = "crates/protocol" }
-daemon = { path = "crates/daemon" }
 
 # NOTE: aya_poker's "std" feature is broken in 0.1.0 (aya_base gates no_std on
 # `cfg(std)` instead of `feature = "std"`), so we use the default no_std build.
@@ -63,9 +62,5 @@ windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 tiny_http = { path = "third_party/tiny_http" }
 
 [profile.release]
-lto = "thin"
-codegen-units = 1
-
-[profile.bench]
 lto = "thin"
 codegen-units = 1

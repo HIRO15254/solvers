@@ -1,5 +1,6 @@
 [package]
 name = "cli"
+build = "../build-version.rs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,17 +11,12 @@ description = "solvers command-line interface"
 name = "solvers"
 path = "src/main.rs"
 
-[features]
-default = ["p2"]
-p2 = ["dep:mw-preflop"]
-
 [dependencies]
 runfiles = { workspace = true }
 hu-postflop = { workspace = true }
 spot = { workspace = true }
-mw-preflop = { workspace = true, optional = true }
+mw-preflop = { workspace = true }
 anyhow = { workspace = true }
-blake3 = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -30,6 +26,7 @@ toml = { workspace = true }
 toml_edit = { workspace = true }
 
 [dev-dependencies]
+blake3 = { workspace = true }
 postcard = { workspace = true }
 nlh = { workspace = true }
 hu-engine = { workspace = true, features = ["serde"] }

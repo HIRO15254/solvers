@@ -1,6 +1,7 @@
 //! Resolution of user profile selectors into compact engine constraints.
 use crate::index::{GameIndex, TreeView};
 use crate::{NodeId, NodeKind, PostflopConfig, PostflopGame};
+use anyhow::{Context, bail};
 use hu_engine::{NodeIncentive, NodeLock, Profile};
 use nlh::iso::{all_suit_perms, permute_card, permute_combo};
 use nlh::{Card, NUM_COMBOS, Range};
@@ -76,6 +77,122 @@ pub struct ResolvedProfile {
     pub targets: Vec<FrequencyTarget>,
     pub summary: ProfileSummary,
     pub frozen_nodes: Vec<NodeId>,
+    /// The lines of `freeze_upstream.line`, by ascending line node; empty otherwise.
+    pub lines: Vec<LineTarget>,
+}
+
+/// One line of `freeze_upstream.line` (NL8): the node reached when every hand
+/// arriving at `parent` takes `action`.
+#[derive(Clone, Debug)]
+pub struct LineTarget {
+    pub parent: NodeId,
+    pub node: NodeId,
+    pub parent_history: String,
+    pub action: String,
+    pub history: String,
+    /// Card-removal space of the line node's board.
+    pub space: u32,
+    pub pot_bb: f64,
+    /// Pot at the line node over the pot at the root.
+    pub pot_ratio: f64,
+}
+
+/// Resolve the lines of `freeze_upstream.line`. Every profile entry must be one
+/// lock that gives all board-live hands of its node the same single action with
+/// confidence 1; that action must lead to an action node, and no entry may lie
+/// below another (its ancestors would be frozen to the base strategy).
+fn resolve_lines(
+    game: &mut PostflopGame,
+    index: &GameIndex,
+    config: &PostflopConfig,
+    engine: &Profile,
+    summary: &ProfileSummary,
+    matched: &BTreeSet<NodeId>,
+) -> Result<Vec<LineTarget>, ProfileResolveError> {
+    let tree = &game.game.tree;
+    let view = TreeView { tree, index };
+    if matched.is_empty() {
+        return Err(error(
+            "freeze_upstream.line requires a lock that fixes one action for every hand",
+        ));
+    }
+    let below_another = |id: NodeId| {
+        let mut node = index.parents[id as usize];
+        while node != NodeId::MAX {
+            if matched.contains(&node) {
+                return true;
+            }
+            node = index.parents[node as usize];
+        }
+        false
+    };
+    if tree.node(0).kind != NodeKind::Action {
+        return Err(error(
+            "freeze_upstream.line requires an action node at the root",
+        ));
+    }
+    let root_pot = f64::from(view.pot(0));
+    let mut found = Vec::new();
+    for &parent in matched {
+        let history = view.history(parent);
+        if below_another(parent) {
+            return Err(error(format!(
+                "freeze_upstream.line: the profile entry at {history:?} lies below another entry; only locks of separate lines are supported"
+            )));
+        }
+        let invalid = || {
+            error(format!(
+                "freeze_upstream.line requires one lock at {history:?} that gives every hand the same single action with confidence 1"
+            ))
+        };
+        let mut entries = summary.resolved_nodes.iter().filter(|n| n.node == parent);
+        let (Some(entry), None) = (entries.next(), entries.next()) else {
+            return Err(invalid());
+        };
+        if !matches!(entry.kind, ResolvedNodeKind::Lock)
+            || entry.partial != Some(false)
+            || entry.confidence != Some(1.0)
+        {
+            return Err(invalid());
+        }
+        let node = tree.node(parent);
+        let hands = tree.storage_ref(node).num_hands as usize;
+        let lock = engine.locks[node.aux as usize]
+            .as_ref()
+            .ok_or_else(invalid)?;
+        let locked: Vec<_> = (0..hands).filter(|&h| lock.confidence[h] == 1.0).collect();
+        let action = (0..node.num_children as usize)
+            .find(|&a| {
+                !locked.is_empty() && locked.iter().all(|&h| lock.fixed[a * hands + h] == 1.0)
+            })
+            .ok_or_else(invalid)?;
+        let label = view.actions(parent)[action].to_owned();
+        let child = node.first_child + action as u32;
+        if tree.node(child).kind != NodeKind::Action {
+            return Err(error(format!(
+                "freeze_upstream.line requires the locked action to lead to an action node; {label:?} at {history:?} ends the hand or the street"
+            )));
+        }
+        found.push((parent, child, history, label));
+    }
+    found.sort_unstable_by_key(|line| line.1);
+    let mut lines = Vec::with_capacity(found.len());
+    for (parent, child, parent_history, action) in found {
+        let board = view.profile_board(child, &config.board);
+        let space = game.game.evaluator.register_profile_board(&board);
+        let pot = view.pot(child);
+        lines.push(LineTarget {
+            parent,
+            node: child,
+            parent_history,
+            action,
+            history: view.history(child),
+            space,
+            pot_bb: config.scale.to_bb(nlh::MwChips(u64::from(pot))),
+            pot_ratio: f64::from(pot) / root_pot,
+        });
+    }
+    Ok(lines)
 }
 
 fn range(text: &str) -> Result<Range, ProfileResolveError> {
@@ -175,26 +292,32 @@ fn add_incentive(
     a: usize,
     mask: &[bool],
     value: f64,
-) {
+) -> Result<(), ProfileResolveError> {
     let incentive = profile.incentives[s].get_or_insert_with(|| NodeIncentive {
         bonus: vec![0.0; actions * hands],
         space,
     });
     for (h, &selected) in mask.iter().enumerate() {
         if selected {
-            incentive.bonus[a * hands + h] += value as f32;
+            let bonus = &mut incentive.bonus[a * hands + h];
+            *bonus += value as f32;
+            if !bonus.is_finite() {
+                return Err(error("incentive exceeds the supported numeric range"));
+            }
         }
     }
+    Ok(())
 }
 
 /// Resolve a profile against the actual indexed tree. Cash utilities and pots
 /// are in BB. Tournament callers must reject incentives and frequency targets.
+#[cfg(any(test, feature = "test-support"))]
 pub fn resolve_profile(
     game: &mut PostflopGame,
     config: &PostflopConfig,
     ir: &ProfileIr,
     base: Option<&dyn Fn(NodeId) -> anyhow::Result<Option<Vec<f32>>>>,
-) -> Result<ResolvedProfile, ProfileResolveError> {
+) -> anyhow::Result<ResolvedProfile> {
     let start = crate::artifact::start_street_from_board_len(config.board.len());
     let index = GameIndex::from_game(
         &game.game,
@@ -203,11 +326,18 @@ pub fn resolve_profile(
         config.scale,
         config.chip_rounding,
     );
+    resolve_indexed(game, &index, config, ir, base)
+}
+
+pub(crate) fn resolve_indexed(
+    game: &mut PostflopGame,
+    index: &GameIndex,
+    config: &PostflopConfig,
+    ir: &ProfileIr,
+    base: Option<&dyn Fn(NodeId) -> anyhow::Result<Option<Vec<f32>>>>,
+) -> anyhow::Result<ResolvedProfile> {
     let tree = &game.game.tree;
-    let view = TreeView {
-        tree,
-        index: &index,
-    };
+    let view = TreeView { tree, index };
     let n = tree.storage_refs.len();
     let mut engine = Profile {
         locks: vec![None; n],
@@ -273,7 +403,7 @@ pub fn resolve_profile(
                 for (label, probability) in strategy {
                     let a = action(view, id, label)?;
                     if !fixed[a].is_nan() {
-                        return Err(error(format!("duplicate action {label:?}")));
+                        return Err(error(format!("duplicate action {label:?}")).into());
                     }
                     fixed[a] = *probability as f32;
                 }
@@ -291,7 +421,7 @@ pub fn resolve_profile(
                         && sum < 1.0 - 1e-6
                         && fixed.iter().all(|x| !x.is_nan()))
                 {
-                    return Err(error(format!(
+                    bail!(error(format!(
                         "invalid lock probabilities or confidence at {:?}, hands {:?}, combo {:?}, actions {:?}",
                         view.history(id),
                         lock.hands,
@@ -302,7 +432,7 @@ pub fn resolve_profile(
                 for (h, &selected) in selected.iter().enumerate() {
                     if selected {
                         if entry.confidence[h] != 0.0 {
-                            return Err(error(format!(
+                            bail!(error(format!(
                                 "overlapping locks at {:?}",
                                 view.history(id)
                             )));
@@ -330,7 +460,7 @@ pub fn resolve_profile(
             summary.matched_nodes += 1;
         }
         if summary.matched_hands == before.1 {
-            return Err(error(format!(
+            bail!(error(format!(
                 "lock {:?} selects no hands at any matched node",
                 lock.node
             )));
@@ -365,7 +495,7 @@ pub fn resolve_profile(
                 a,
                 &selected,
                 value,
-            );
+            )?;
             summary.matched_nodes += 1;
             summary.matched_hands += selected.iter().filter(|&&v| v).count();
             summary.resolved_nodes.push(ResolvedNode {
@@ -378,7 +508,7 @@ pub fn resolve_profile(
             });
         }
         if summary.matched_hands == before.1 {
-            return Err(error(format!(
+            bail!(error(format!(
                 "incentive {:?} selects no hands at any matched node",
                 incentive.node
             )));
@@ -403,7 +533,7 @@ pub fn resolve_profile(
                     .enumerate()
                     .any(|(h, &v)| v && l.confidence[h] > 0.0)
             }) {
-                return Err(error(format!(
+                bail!(error(format!(
                     "frequency target overlaps lock at {:?}",
                     view.history(id)
                 )));
@@ -419,7 +549,7 @@ pub fn resolve_profile(
                 a,
                 &selected,
                 0.0,
-            );
+            )?;
             let selected_hands: Vec<_> = selected
                 .iter()
                 .enumerate()
@@ -446,7 +576,7 @@ pub fn resolve_profile(
             });
         }
         if summary.matched_hands == before.1 {
-            return Err(error(format!(
+            bail!(error(format!(
                 "frequency {:?} selects no hands at any matched node",
                 frequency.node
             )));
@@ -471,22 +601,22 @@ pub fn resolve_profile(
             let s = node.aux as usize;
             let hands = tree.storage_ref(node).num_hands as usize;
             let fixed = base(id)
-                .map_err(|e| error(format!("base solution strategy: {e:#}")))?
+                .context("reading base solution strategy")?
                 .ok_or_else(|| error(format!("base solution lacks node {:?}", view.history(id))))?;
             if fixed.len() != hands * node.num_children as usize {
-                return Err(error("base solution strategy shape mismatch"));
+                return Err(error("base solution strategy shape mismatch").into());
             }
             if targets
                 .iter()
                 .any(|target| target.storage_ref as usize == s)
             {
-                return Err(error(format!(
+                bail!(error(format!(
                     "frequency target overlaps frozen ancestor {:?}",
                     view.history(id)
                 )));
             }
             if engine.locks[s].is_some() {
-                return Err(error(format!(
+                bail!(error(format!(
                     "explicit lock overlaps frozen ancestor {:?}",
                     view.history(id)
                 )));
@@ -505,10 +635,20 @@ pub fn resolve_profile(
             });
         }
     }
+    let lines = if ir
+        .freeze_upstream
+        .as_ref()
+        .is_some_and(|freeze| freeze.line)
+    {
+        resolve_lines(game, index, config, &engine, &summary, &matched)?
+    } else {
+        Vec::new()
+    };
     Ok(ResolvedProfile {
         engine,
         targets,
         summary,
         frozen_nodes: frozen.into_iter().collect(),
+        lines,
     })
 }

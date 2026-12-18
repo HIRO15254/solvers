@@ -1,0 +1,13 @@
+tree: nodes=565064 terminals=352520 rank_tables=1176 storage=119.8 MiB (f32) / 61.5 MiB (i16) / 90.7 MiB (i16-f32avg)
+memory estimate: 791.8 MiB (f32) / 784.1 MiB (i16) / 787.9 MiB (i16-f32avg); resident 268.1 MiB (game 47.4 MiB, 16 threads x 1.8 MiB), checkpoint encoder 232.0 MiB
+storage: f32
+warning: freeze_upstream subtree memory estimate: 813529317 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=2.852e-2 expl_p1=4.666e-2 nash_conv=7.518e-2
+iter=      25 line={"parent":"r32.495","action":"raise to 76","node":"r32.495r76","pot_bb":156.995,"reach":2.885660300709115e-6,"exploitability":8.47710503472783e-6,"target":0.15699500000000002}
+done: iterations=25 wall=0.01s ev_p0=4.977995 ev_p1=40.559131 nash_conv=7.518e-2
+freeze_upstream scope=subtree roots=1 fallback=none
+line: parent="r32.495" action="raise to 76" node="r32.495r76" pot=156.995bb reach=2.886e-6 exploitability=8.477e-6 target=1.570e-1
+note: conditional result: below "r32.495r76" this solution assumes that every hand arriving at "r32.495" takes "raise to 76"
+sol: wrote runs/e3-line/flop_4bp/r32.495r76\solution.sol (17.28 MiB, 209736 blocks, mode=Full)
+process_wall_secs=1.21

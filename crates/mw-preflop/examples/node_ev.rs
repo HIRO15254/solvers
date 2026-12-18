@@ -4,7 +4,6 @@
 //! then scaled by exact trunk opponent mass, matching l1_leaf_diag.
 use anyhow::{Context, Result, bail, ensure};
 use mw_preflop::{
-    Street,
     card_abstraction::{Ehs2Abstraction, Ehs2Params},
     trunk::{
         classes::Classes,
@@ -13,15 +12,15 @@ use mw_preflop::{
         tables::{HuShowdownTable, ThreeWayTable},
     },
 };
+use nlh::Street;
 use std::path::PathBuf;
 
 const USAGE: &str = "node_ev --config TOML --ehs2-cache PATH --profile JSON --postflop BIN \
     --line label/label/... [--boards 2048] [--seed 0] [--tables-dir PATH] \
     [--l1-relative BUCKETS[xLEVELS]:STRENGTH_TABLE_128] \
     [--l1-relative-prior COMBOS] [--l1-flop-groups none|recommended|FILE[:flop]] \
-    [--l1-hand none|PART[,PART...] (made:N|draws|potential:N|flop-draws|pairs|backdoor|gutshot, or category[:N] alone)] [--l1-low-spr MAX_SPR:BUCKETS[xLEVELS]:GROUPS] \
-    [--l1-refine texture:0|1|2,recall:N]";
-const RECALL_USAGE: &str = "--l1-refine texture:0|1|2,recall:N (relative mode keeps the original flop strength); --l1-hand draws,flop-draws keeps a binary flop draw class";
+    [--l1-relative-reach current|average] \
+    [--l1-hand none|PART[,PART...] (made:N|draws|potential:N|flop-draws|pairs|backdoor|gutshot, or category[:N] alone)]";
 
 fn main() -> Result<()> {
     let mut config = None;
@@ -32,12 +31,11 @@ fn main() -> Result<()> {
     let mut boards = 2048_u32;
     let mut seed = 0_u64;
     let mut flop_groups: Option<String> = None;
-    let mut low_spr: Option<String> = None;
     let mut hand = None;
     let mut tables_dir = PathBuf::from(".cache/p2-trunk");
     let mut relative: Option<(usize, usize, PathBuf)> = None;
     let mut relative_prior: Option<f64> = None;
-    let mut refinement = l1::Refinement::NONE;
+    let mut relative_reach = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let value = args
@@ -52,11 +50,7 @@ fn main() -> Result<()> {
             "--boards" => boards = value.parse()?,
             "--seed" => seed = value.parse()?,
             "--l1-flop-groups" => flop_groups = Some(value),
-            "--l1-low-spr" => low_spr = Some(value),
             "--l1-hand" => hand = Some(l1::HandSplit::parse(&value)?),
-            "--l1-refine" => {
-                refinement = l1::Refinement::parse(&value).context(RECALL_USAGE)?;
-            }
             "--tables-dir" => tables_dir = value.into(),
             "--l1-relative" => {
                 let (spec, path) = value
@@ -66,21 +60,29 @@ fn main() -> Result<()> {
                 relative = Some((n.parse()?, levels.parse()?, PathBuf::from(path)));
             }
             "--l1-relative-prior" => relative_prior = Some(value.parse()?),
+            "--l1-relative-reach" => {
+                relative_reach = Some(match value.as_str() {
+                    "current" => l1::RelativeReach::Current,
+                    "average" => l1::RelativeReach::Average,
+                    _ => bail!("--l1-relative-reach must be current or average"),
+                })
+            }
             _ => bail!("{USAGE}"),
         }
     }
-    ensure!(
-        low_spr.is_none() || relative.is_some(),
-        "--l1-low-spr requires --l1-relative"
-    );
     ensure!(
         boards >= 2 && boards.is_multiple_of(2),
         "--boards must be even and >= 2"
     );
     ensure!(
-        relative.is_some() || (relative_prior.is_none() && flop_groups.is_none() && hand.is_none()),
-        "--l1-relative-prior, --l1-flop-groups and --l1-hand require --l1-relative"
+        relative.is_some()
+            || (relative_prior.is_none()
+                && flop_groups.is_none()
+                && hand.is_none()
+                && relative_reach.is_none()),
+        "--l1-relative-prior, --l1-relative-reach, --l1-flop-groups and --l1-hand require --l1-relative"
     );
+    let relative_reach = relative_reach.unwrap_or_default();
     let relative_prior = relative_prior.unwrap_or(0.0);
     ensure!(
         relative_prior.is_finite() && relative_prior >= 0.0,
@@ -88,18 +90,13 @@ fn main() -> Result<()> {
     );
     let config = config.context("--config")?;
     let game = l0::game_from_config(&std::fs::read_to_string(&config)?, &config)?;
-    let tree = Tree::build_with(&game, l0::FlopLeaves::L1)?;
+    let tree = Tree::build_with(&game, l0::FlopValues::JOINT)?;
     let t2 = HuShowdownTable::load_or_build(&tables_dir)?;
     let t3 = ThreeWayTable::load_or_build(&tables_dir, 4096, 0)?;
     let tables = (&t2, &t3);
     let model = Model::new(&game, &tables, EvaluationOptions::default())?;
-    let counts = &model.game().config().abstraction;
     let abstraction = Ehs2Abstraction::load_or_build(
-        Ehs2Params {
-            flop_buckets: u32::from(counts.flop_buckets),
-            turn_buckets: u32::from(counts.turn_buckets),
-            river_buckets: u32::from(counts.river_buckets),
-        },
+        Ehs2Params::STANDARD,
         &[Street::Flop, Street::Turn, Street::River],
         Some(ehs2.as_deref().context("--ehs2-cache")?),
     );
@@ -107,10 +104,6 @@ fn main() -> Result<()> {
         serde_json::from_slice(&std::fs::read(profile_path.context("--profile")?)?)?;
     let profile = Profile::from_json(&tree, &document)?;
     drop(document);
-    let refined = l1::Refined {
-        base: &abstraction,
-        refinement,
-    };
     let strength = relative.as_ref().map(|(_, _, path)| {
         Ehs2Abstraction::load_or_build(
             Ehs2Params {
@@ -136,24 +129,15 @@ fn main() -> Result<()> {
                 counts: [*n; 3],
                 levels: *levels,
                 prior: relative_prior,
-                prior_fraction: 0.0,
-                reach: l1::RelativeReach::Current,
-                refinement,
+                reach: relative_reach,
                 flops: flop_groups.as_ref(),
                 hand: hand.unwrap_or_default(),
                 runout: l1::Runout::default(),
                 opponent_levels: [false; 3],
             });
-    let low_spr_spec = low_spr.as_deref().map(l1::LowSprSpec::parse).transpose()?;
-    let low_spr_source = relative_source
-        .as_ref()
-        .zip(low_spr_spec.as_ref())
-        .map(|(base, spec)| l1::LowSprCards::new(*base, spec))
-        .transpose()?;
-    let buckets: &dyn l1::BucketSource = match (&low_spr_source, &relative_source) {
-        (Some(source), _) => source,
-        (_, Some(source)) => source,
-        _ => &refined,
+    let buckets: &dyn l1::BucketSource = match &relative_source {
+        Some(source) => source,
+        None => &abstraction,
     };
     let mut strategies = l1::Strategies::new(&tree, buckets);
     strategies.read_average(
@@ -197,12 +181,12 @@ fn main() -> Result<()> {
             || !node
                 .terminal
                 .as_ref()
-                .is_some_and(|t| t.l1.is_some() && t.active.contains(&hero))
+                .is_some_and(|t| t.joint().is_some() && t.active.contains(&hero))
         {
             continue;
         }
         let diagnostic =
-            l1::leaf_diagnostic(&tree, &profile, &model, &strategies, &boards, z, hero)?;
+            l1::leaf_diagnostic(&tree, &profile, &model, &strategies, &boards, (z, hero))?;
         let values = std::array::from_fn(|c| {
             if diagnostic.mass[c] > 0.0 {
                 diagnostic.profile[c] / diagnostic.mass[c]
@@ -219,7 +203,14 @@ fn main() -> Result<()> {
         "node {root}, actor {hero}, boards {}, seed {seed}",
         boards.len()
     );
-    println!("EV in bb, action minus fold; L1 compatible-board mass normalized as l1_leaf_diag");
+    let unit = if model.game().is_chip_ev() {
+        "bb"
+    } else {
+        "prizes"
+    };
+    println!(
+        "EV in {unit}, action minus fold; L1 compatible-board mass normalized as l1_leaf_diag"
+    );
     println!("range shares use combo count * starting class weight * own trunk reach");
     println!(
         "model: hero-conditioned classes; ignores opponent/opponent overlap and folded cards; T3/K4 sampled as solver"

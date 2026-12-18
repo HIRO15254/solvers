@@ -32,36 +32,17 @@ river when unopened { replace bet [50%, a] }
 river when !unopened { replace raise [75%, a] }
 '''
 
-[solver]
-kind = "range-vector"
-seed = 19
-opponent_exploration = 0.0
-batch_sweeps = 1
-
-[solver.discount]
-kind = "none"
-
-[solver.pruning]
-kind = "regret-based"
-
-[solver.abstraction]
-kind = "ehs2-percentile"
-
-[solver.abstraction.buckets]
-flop = 2
-turn = 2
-river = 2
-
 [solver.stop]
-target = 1000000.0
-check_every_sweeps = 1
-confirmations = 1
-evaluation_samples = 8
-deviator_traversals = 1
-max_sweeps = 2
+max_iterations = 2
+check_every = 1
+
+[solver.leaves]
+leaf_groups = "none"
+boards = 2
+eval_boards = 2
 
 [run]
-memory = "64MiB"
+memory = "2GiB"
 threads = 1
 checkpoint_interval = "15m"
 

@@ -3,20 +3,17 @@ use rustc_hash::FxHashMap;
 use serde::Serialize;
 use std::sync::RwLock;
 
+use super::values::{FlopProvider, FlopValues, SolveValueOptions, SolveValues};
 use crate::trunk::classes::Ordering3;
-use crate::{BettingState, ExternalSamplingGame, FeatureHashAbstraction, HistoryKey, HoldemGame};
-use crate::{SeatId, SeatStatus, SeatVec, Street, betting::HandPhase};
+use crate::{HistoryKey, HoldemGame};
+use nlh::betting::{Action, BettingState, HandPhase, SeatStatus};
+use nlh::{SeatId, SeatVec, Street};
 
 /// DFS arena; every parent precedes its children. Ordering slots use ascending
 /// active seats, independently of the hero evaluating the terminal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FlopLeaves {
-    Reject,
-    Checkdown,
-    L1,
-}
-
 pub struct Tree {
+    flop_values: Option<FlopValues>,
+    solve_values: Option<SolveValues>,
     pub nodes: Vec<Node>,
     pub seats: usize,
     pub flop_leaves: usize,
@@ -33,9 +30,12 @@ pub struct Node {
 }
 
 pub struct Terminal {
+    pub provider: Option<FlopProvider>,
     pub active: Vec<usize>,
-    pub l1: Option<crate::trunk::l1::Subtree>,
+    l1: Option<crate::trunk::l1::Subtree>,
     pub state: BettingState,
+    /// First scripted decision for a three-player flop, before the trunk checks it down.
+    pub(crate) three_root: Option<Box<BettingState>>,
     /// One uncontested vector, three two-way vectors, or thirteen three-way
     /// vectors. Larger showdowns use the lazily filled ordering cache.
     pub payoffs: Vec<Vec<f64>>,
@@ -43,11 +43,16 @@ pub struct Terminal {
 }
 
 impl Terminal {
-    pub(crate) fn ranked(
-        &self,
-        game: &HoldemGame<FeatureHashAbstraction>,
-        ranks: &[u16],
-    ) -> Result<Vec<f64>> {
+    pub fn joint(&self) -> Option<&crate::trunk::l1::Subtree> {
+        (self.provider == Some(FlopProvider::Joint)).then(|| self.l1.as_ref().unwrap())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn joint_mut(&mut self) -> Option<&mut crate::trunk::l1::Subtree> {
+        (self.provider == Some(FlopProvider::Joint)).then(|| self.l1.as_mut().unwrap())
+    }
+
+    pub(crate) fn ranked(&self, game: &HoldemGame, ranks: &[u16]) -> Result<Vec<f64>> {
         let ranks = SeatVec::try_new(
             (0..self.state.seats.len())
                 .map(|i| self.active.iter().position(|&a| a == i).map(|a| ranks[a]))
@@ -105,75 +110,108 @@ impl Terminal {
 }
 
 impl Tree {
-    pub fn build(game: &HoldemGame<FeatureHashAbstraction>) -> Result<Self> {
-        Self::build_with(game, FlopLeaves::Reject)
+    pub fn build(game: &HoldemGame) -> Result<Self> {
+        Self::build_mode(game, game.root_state(), None)
     }
 
-    pub fn build_with(game: &HoldemGame<FeatureHashAbstraction>, mode: FlopLeaves) -> Result<Self> {
-        Self::build_mode(game, game.root_state(), mode)
+    pub fn build_with(game: &HoldemGame, values: FlopValues) -> Result<Self> {
+        Self::build_with_options(game, values, SolveValueOptions::default())
+    }
+
+    pub fn build_with_options(
+        game: &HoldemGame,
+        values: FlopValues,
+        options: SolveValueOptions,
+    ) -> Result<Self> {
+        values.validate()?;
+        let mut tree = Self::build_mode(game, game.root_state(), Some(values))?;
+        if values.three_way == FlopProvider::Solve {
+            tree.solve_values = Some(SolveValues::build(&tree, options)?);
+        }
+        Ok(tree)
+    }
+
+    pub fn flop_values(&self) -> Option<FlopValues> {
+        self.flop_values
+    }
+
+    pub fn solve_values(&self) -> Option<&SolveValues> {
+        self.solve_values.as_ref()
     }
 
     #[cfg(test)]
-    pub(super) fn build_root(
-        game: &HoldemGame<FeatureHashAbstraction>,
-        root: BettingState,
-    ) -> Result<Self> {
-        Self::build_mode(game, root, FlopLeaves::Reject)
+    pub(super) fn build_root(game: &HoldemGame, root: BettingState) -> Result<Self> {
+        Self::build_mode(game, root, None)
     }
 
     fn build_mode(
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         root: BettingState,
-        mode: FlopLeaves,
+        flop_values: Option<FlopValues>,
     ) -> Result<Self> {
-        game.require_l0_chip_ev()?;
-        let mut tree = Self {
-            nodes: Vec::new(),
-            flop_leaves: 0,
-            seats: game.num_players(),
-            game_fingerprint: game.game_fingerprint(),
-        };
-        tree.visit(game, root, HistoryKey::ROOT, None, mode)?;
-        Ok(tree)
+        crate::trunk::build_stack(|| {
+            let mut tree = Self {
+                flop_values,
+                solve_values: None,
+                nodes: Vec::new(),
+                flop_leaves: 0,
+                seats: game.num_players(),
+                game_fingerprint: game.game_fingerprint(),
+            };
+            tree.visit(game, root, HistoryKey::ROOT, None)?;
+            Ok(tree)
+        })
     }
 
     fn visit(
         &mut self,
-        game: &HoldemGame<FeatureHashAbstraction>,
+        game: &HoldemGame,
         mut state: BettingState,
         history: HistoryKey,
         parent: Option<(usize, usize)>,
-        mode: FlopLeaves,
     ) -> Result<usize> {
+        crate::trunk::check_depth(
+            std::iter::successors(parent, |&(p, _)| self.nodes[p].parent)
+                .map(|(p, a)| self.nodes[p].labels[a].as_str()),
+            state.street,
+        )?;
         let index = self.nodes.len();
         let mut l1 = None;
+        let mut three_root = None;
+        let mut provider = None;
         if state.phase == HandPhase::Betting
             && state.street != Street::Preflop
-            && mode != FlopLeaves::Reject
+            && let Some(values) = self.flop_values
         {
             self.flop_leaves += 1;
             let active: Vec<_> = (0..self.seats)
                 .filter(|&i| state.seats[SeatId(i as u8)].status != SeatStatus::Folded)
                 .collect();
-            if mode == FlopLeaves::L1
-                && active.len() == 2
+            let selected = values.select(active.len());
+            let selected = if selected == FlopProvider::Joint
                 && active
                     .iter()
-                    .all(|&i| state.seats[SeatId(i as u8)].status == SeatStatus::Active)
+                    .any(|&i| state.seats[SeatId(i as u8)].status != SeatStatus::Active)
             {
+                FlopProvider::Checkdown
+            } else {
+                selected
+            };
+            provider = Some(selected);
+            if selected == FlopProvider::Joint {
                 l1 = Some(crate::trunk::l1::Subtree::build(
                     game,
                     state.clone(),
                     [active[0], active[1]],
                 )?);
             }
+            if active.len() == 3 {
+                three_root = Some(Box::new(state.clone()));
+            }
+            // This is the no-further-betting valuation, not a line through
+            // the scripted tree. Joint/Solve validate their actual menus.
             while state.phase == HandPhase::Betting {
-                let actions = game.node_actions(&state);
-                let check = actions
-                    .iter()
-                    .position(|a| matches!(a, crate::betting::Action::Check))
-                    .ok_or_else(|| anyhow::anyhow!("checkdown requires a legal check"))?;
-                state = game.next_state_with(&state, &actions, check);
+                state.apply_action(Action::Check, &nlh::NoStreetPolicy)?;
             }
         }
         let is_terminal = state.phase != HandPhase::Betting;
@@ -188,26 +226,38 @@ impl Tree {
         );
         ensure!(
             actor.is_none() || state.street == Street::Preflop,
-            "reachable postflop decision on {:?} at {history:?}",
-            state.street
+            crate::input::invalid(
+                "tree.script",
+                format!(
+                    "reachable postflop decision on {:?} at {history:?}",
+                    state.street
+                )
+            )
         );
         let actions = if actor.is_some() {
-            game.node_actions(&state)
+            game.legal_actions(&state)
         } else {
             Vec::new()
         };
+        if let Some(actor) = actor
+            && actions.is_empty()
+        {
+            return Err(crate::trunk::empty_menu(game, &state, actor).into());
+        }
         ensure!(
-            actor.is_none() || !actions.is_empty(),
-            "decision without legal actions"
+            actions.len() <= 254,
+            crate::input::invalid("tree.script", "preflop nodes may have at most 254 actions")
         );
         let terminal = if is_terminal {
             let active: Vec<_> = (0..self.seats)
                 .filter(|&i| state.seats[SeatId(i as u8)].status != SeatStatus::Folded)
                 .collect();
             let mut t = Terminal {
+                provider,
                 active,
                 l1,
                 state: state.clone(),
+                three_root,
                 payoffs: Vec::new(),
                 cache: RwLock::new(FxHashMap::default()),
             };
@@ -227,14 +277,14 @@ impl Tree {
                 };
                 // Chip EV of a folded player is independent of every showdown ordering.
                 for i in 0..self.seats {
-                    if !t.active.contains(&i) {
+                    if game.is_chip_ev() && !t.active.contains(&i) {
                         ensure!(
                             t.payoffs.iter().all(|u| u[i] == t.payoffs[0][i]),
                             "folded payoff depends on ordering"
                         );
                     }
                 }
-                if t.active.len() >= 4 {
+                if game.is_chip_ev() && t.active.len() >= 4 {
                     // Check folded utilities before sampling, covering every
                     // possible sole winner and opposite strict rank orders.
                     let mut orders: Vec<Vec<u16>> = (0..t.active.len())
@@ -267,10 +317,7 @@ impl Tree {
             parent,
             history,
             actor,
-            labels: actions
-                .iter()
-                .map(HoldemGame::<FeatureHashAbstraction>::action_label)
-                .collect(),
+            labels: actions.iter().map(HoldemGame::action_label).collect(),
             children: Vec::new(),
             terminal,
         });
@@ -281,7 +328,6 @@ impl Tree {
                     game.next_state_with(&state, &actions, a),
                     history.child(actor, a),
                     Some((index, a)),
-                    mode,
                 )?;
                 self.nodes[index].children.push(child);
             }
@@ -321,7 +367,11 @@ impl Tree {
     pub fn l1_leaf_count(&self) -> usize {
         self.nodes
             .iter()
-            .filter(|n| n.terminal.as_ref().is_some_and(|t| t.l1.is_some()))
+            .filter(|n| {
+                n.terminal
+                    .as_ref()
+                    .is_some_and(|t| t.provider == Some(FlopProvider::Joint))
+            })
             .count()
     }
 

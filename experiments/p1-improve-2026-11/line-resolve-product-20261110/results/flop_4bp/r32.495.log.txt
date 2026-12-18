@@ -1,0 +1,17 @@
+tree: nodes=565064 terminals=352520 rank_tables=1176 storage=119.8 MiB (f32) / 61.5 MiB (i16) / 90.7 MiB (i16-f32avg)
+memory estimate: 619.9 MiB (f32) / 574.6 MiB (i16) / 603.7 MiB (i16-f32avg); resident 268.1 MiB (game 47.4 MiB, 16 threads x 1.8 MiB), checkpoint encoder 232.0 MiB
+storage: f32
+warning: freeze_upstream subtree memory estimate: 830299053 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=2.388e-1 expl_p1=1.490e0 nash_conv=1.728e0
+iter=      25 line={"parent":"","action":"bet 32.495","node":"r32.495","pot_bb":80.995,"reach":1.0,"exploitability":0.8642143460832088,"target":0.080995}
+iter=      50 expl_p0=1.637e-1 expl_p1=4.518e-1 nash_conv=6.155e-1
+iter=      50 line={"parent":"","action":"bet 32.495","node":"r32.495","pot_bb":80.995,"reach":1.0,"exploitability":0.30774929917416216,"target":0.080995}
+iter=     100 expl_p0=1.842e-2 expl_p1=1.366e-1 nash_conv=1.551e-1
+iter=     100 line={"parent":"","action":"bet 32.495","node":"r32.495","pot_bb":80.995,"reach":1.0,"exploitability":0.07753485503830149,"target":0.080995}
+done: iterations=100 wall=0.56s ev_p0=-12.333194 ev_p1=56.948726 nash_conv=1.551e-1
+freeze_upstream scope=subtree roots=1 fallback=none
+line: parent="root" action="bet 32.495" node="r32.495" pot=80.995bb reach=1.000e0 exploitability=7.753e-2 target=8.099e-2
+note: conditional result: below "r32.495" this solution assumes that every hand arriving at "root" takes "bet 32.495"
+sol: wrote runs/e3-line/flop_4bp/r32.495\solution.sol (11.20 MiB, 209736 blocks, mode=Full)
+process_wall_secs=1.64

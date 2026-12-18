@@ -4,7 +4,7 @@
 
 本書は現行の`solvers`・`solversd`・run directory・HTTPとviewerの境界を記す。
 公開操作は[CLI reference](cli-reference.jp.md)、入力は[共通Input規範](nlh-input-v1.jp.md)、
-計算と保存は[P1規範](hu-postflop.jp.md)・[P2暫定規範](mw-preflop.jp.md)、
+計算と保存は[P1規範](hu-postflop.jp.md)・[P2規範](mw-preflop.jp.md)、
 crateの構造は[architecture.md](architecture.md)を参照する。
 作業状態は[Linear](status.jp.md)、移行手順は[再構築計画](plans/two-product-restructure.jp.md)に置く。
 
@@ -33,14 +33,14 @@ solvers (cli)
 hu-postflop / mw-preflop       runfiles
 ```
 
-CLIのnormal workspace依存は`spot`・`hu-postflop`・`runfiles`と、`p2` featureで有効になる`mw-preflop`である。
-`spot`が共通InputとSpot IRを、製品がgame/session・資源判定・solve/resume・成果物とtyped queryを持つ。
+CLIのnormal workspace依存は`spot`・`hu-postflop`・`mw-preflop`・`runfiles`である。通常build・配布buildとも両製品を含む。
+`spot`が共通InputとSpot IRを、製品がgame・資源判定・solve/resume・成果物とtyped queryを持つ。
 P1のpayoff builderは`hu_postflop::input::NlhPayoff`であり、共通のrake/ICMは`economics`にある。
-P2のsession・abstraction・停止評価は`mw_preflop::{prepare,session,run,views}`にある。
+P2は`mw_preflop::prepare`で入力をlowerし、`trunk_run`で資源判定・solve/resume・評価を行い、`views`で保存解を照会する。
 
 製品APIはcancel flagを明示的に受け取り、typed observationとdiagnosticをcallbackへ渡す。
 cacheを使うP2のAPIはcache rootも受け取る。CLIは場所を選び、進捗を保存し、eventとexit codeを写す。
-checkpoint・solution・評価cacheの入出力は製品が所有する。CLIはrun directoryを作成/採用し、
+checkpointとsolutionの入出力は製品が所有する。CLIはrun directoryを作成/採用し、
 `run.toml`・manifest・events・progress・`run.json`のlifecycleとJSON/CSV/人向け表示を担う。
 
 `protocol`はHTTP DTOと`runfiles`の型を使う。`daemon`のworkspace依存は`runfiles`と`protocol`だけである。
@@ -65,9 +65,9 @@ Windowsはprocess終了とcreation timeも検査する。creationがrun開始時
 
 ### R3. 監視は追記専用 event の offset で再開する
 
-client は既読の byte offset を保持し、切断後はその位置から読み直す。
-`seq` の連続性で欠落を検出し、書込み途中の最終行は完成後に読む。
-数値の時系列と離散 event は別ファイルにする。
+client は event と progress の既読 byte offset を個別に保持し、切断後はその位置から読み直す。
+event の `seq` の連続性で欠落を検出し、書込み途中の最終行は完成後に読む。
+数値の時系列と離散 event は別ファイルにし、両方をHTTPで増分取得できる。
 
 ### R4. config の検証・正規化は Rust 実装へ集約する
 
@@ -83,7 +83,7 @@ daemonはCLIの`validate` / `line` / `tree`子processへ委譲する。CLIは`sp
 P2のsolution viewも繰り返しのnode selectorをCLIへ渡す。exportの行名・額のBB単位はP1と共通だが、
 P2で利用できない値はnull（CSVは空欄）、無い配列は空配列であり、0へ補完しない。
 P2のaction頻度はclass別の手番seat到達weightで加重し、到達量が不明なら頻度も不明である。
-P2のrest-of-streetは拒否し、decision・lock・River再解決はP1専用とする。
+P2の`decision`は1回の読込みでnodeの各viewをまとめる。`rest-of-street`・`lock`・River再解決はP1専用とする。
 selector構文とHTTP errorの詳細はCLI referenceに従う。
 
 ### R6. production config は schema 必須、solve の出力は run directory
@@ -126,7 +126,7 @@ EHS² の名前は format version と bucket 数を含み、異なる設定を�
 pid/nonce を含む一時ファイルを書いて rename する。同じ内容を並列に構築することの抑止と、
 ファイルを壊さず保存することは別問題であり、前者の lock/coalescing は実装済みとは扱わない。
 
-現行はbucket idを保存する単層cacheを使う。P1はmachine cacheを使わない。
+P2 trunkは同じcache rootの`p2-trunk/`にもT2/T3 tablesを置く（既定のbunchingでは、手が重ならない配りのT3とboard rank別のT2も置く）。P1はmachine cacheを使わない。
 
 ### R10. remote へ送る config は self-contained
 
@@ -147,7 +147,9 @@ relockのprofile mergeは`solvers relock --print-config`、solveは通常のjob�
 
 ### R11. queued run もディスク上に存在する
 
-job 受理時に `run.toml` と `queued` manifest を書く。起動時は queued run を再投入するが、
+job 受理時に `run.toml` と `queued` manifest を書く。manifestの`gameKind`・`configSchema`・`configHash`は検証結果から、
+`display`は実効configと検証結果から得る。`display`は名前・開始状態・単位・停止目標・資源見積りなどの表示用snapshotで、
+進捗行のない待機中から一覧・詳細に返す。起動時は queued run を再投入するが、
 interrupted run を自動 resume しない。queue中の cancel は manifest を atomic に `canceled` に
 更新してから dequeue し、再起動時も再投入しない。未開始の新規 run は checkpoint が無いため
 `resumable: false` である。待機中の resume を cancel した場合は元の checkpoint が残る。
@@ -172,6 +174,7 @@ queued の場合は manifest の状態と、`manifest.json` / `run.toml` / `stdo
 ├── run.json             # 結果サマリ
 ├── checkpoint.mwckpt    # Multiway の再開用 state
 ├── solution.mwsol       # Multiway の閲覧用 artifact
+├── pass1.profile.json   # trunk own leaf groupsの第一pass profile
 ├── checkpoint.ckpt      # HU系の再開用 state (Multiwayとは別形式)
 ├── solution.sol         # HU postflop の戦略・値
 └── stdout.log           # daemon が起動した child の stdout/stderr
@@ -207,7 +210,8 @@ process生成直後からmarker保存までにdaemonが停止すると、再起�
 ### 5.3 manifest.json
 
 `RunManifest` は schema version、run id、game/config identity、CLI version、command、pid、
-開始/終了時刻、failure/completion を持つ。状態遷移時に一時ファイルへ書き、rename で置き換える。
+開始/終了時刻、failure/completion を持つ。待機中のqueue順・コマンドは`queueSequence`・`queuedCommand`に記録し、
+`display`は表示専用で互換性判定には使わない。状態遷移時に一時ファイルへ書き、rename で置き換える。
 wire name と optional field を変更するときは `runfiles` / `protocol` と reader の互換性を検証する。
 
 ### 5.4 events.jsonl
@@ -219,9 +223,17 @@ wire name と optional field を変更するときは `runfiles` / `protocol` �
 {"seq":3,"unixMs":0,"level":"info","kind":"stop","reason":"target-reached"}
 ```
 
-1 行 1 JSON、追記のみ、`seq` は 0 から単調増加する。resume は既存 event の続きへ書く。
+1 行 1 JSON、追記のみ、`seq` は 0 から単調増加する。P2のcheckpoint eventの`sweeps`には保存iteration数を入れる。
+resume は既存 event の続きへ書く。
 reader は byte offset を保持し、未完了の最終行を次回へ残す。
 statusの`eventsOffset`も最後の改行までの完全record境界を返す。events/progressの再開writerは最後の改行以降の不完全なsuffixだけをtruncateして追記し、完全行を保持する。readerは不完全な最終行だけを無視する。P1の評価履歴では改行済みの不正JSONは履歴全体を従来どおりfail-closedとする。
+
+### 5.5 progress.jsonl
+
+各行は製品固有のCLI JSONであり、`iteration`・`elapsed_secs`・`nash_conv`を共有する。
+P1は席別の`expl_p0`・`expl_p1`を持ち、P2は`phase`・`phase_iteration`、held/auxiliaryの評価と席別の値・利得を持つ。
+両passの切替点や再開で同じ`iteration`が現れ得るため、iterationを追記位置の代わりに使わない。
+`runfiles`が完全行の境界とoffsetを管理し、`protocol`・daemonは行を製品横断の数値へ変換しない。
 
 ## 6. CLI 表面
 
@@ -233,6 +245,7 @@ P1 compareは木・保存node・seat別comboリスト・utility単位を常に�
 range計算は`mw_preflop::derive`、共通document組立ては`spot::derive`、
 P1検証は`hu_postflop::prepare`、入出力と表示はCLIにある。daemonにderive endpointは無い。
 製品によって対応する操作が異なるため、ここで共通対応を仮定しない。
+通常の結果出力とエラー診断はstdoutとstderrに分ける。daemonが起動したsolve/resumeでは両方が`stdout.log`に入る。
 全コマンド・引数は [cli-reference.jp.md](cli-reference.jp.md) を参照する。
 
 ## 7. daemon protocol
@@ -250,11 +263,13 @@ GET  /v1/runs                          run 一覧
 GET  /v1/runs/{id}                     state と進捗の要約
 POST /v1/runs/{id}/relock              P1 solutionからprofileを変更して新run投入
 GET  /v1/runs/{id}/events?from=OFFSET   event page
+GET  /v1/runs/{id}/progress?from=OFFSET progress page
 POST /v1/runs/{id}/cancel              協調停止
 POST /v1/runs/{id}/resume              明示的な再開
 GET  /v1/runs/{id}/artifacts            契約上の artifact 一覧
 GET  /v1/runs/{id}/artifacts/{name}     artifact download
 GET  /v1/runs/{id}/solution/{view}      P1 .sol / P2 .mwsol の CLI export への委譲
+GET  /v1/runs/{id}/inspect/{view}       P2 .mwsol の CLI inspect への委譲
 ```
 
 `POST /v1/line`は`configToml`と任意の`moves: string[]`を受け、
@@ -272,20 +287,26 @@ P1の製品APIがsolveと共通の木/indexを構築し、exportと同じselecto
 artifact の名前は run directory 契約の allow-list に限る。任意の directory listing を
 file share として公開しない。solution view は `solution.sol` があればP1、それ以外では
 `solution.mwsol` があればP2をCLI `export`へ渡し、どちらも無ければ`unavailable`を返す。
-`format=csv`でCSVを選べる（既定JSON）。P1のみ`node=SELECTOR`を繰り返せ、percent encodingと
+`format=csv`でCSVを選べる（既定JSON）。両製品とも`node=SELECTOR`を繰り返せ、percent encodingと
 `+`をspaceへ復号して指定順で`--node`へ渡す。P1のみ`resolve=rivers`で`--resolve-rivers`を付け、
 no-riversで未保存のRiverを1 requestごとのCLI processで再solveする（request間のcacheは持たない）。
 Riverのprofileと固定祖先はsolutionに含まれる制約で再現し、frequencyには元runの最終λを固定する。基準solutionへのアクセスは不要で、返す値は再計算値である。
-P1のみの`decision` viewは`actions`・`strategy`・`ev`を1つのJSON objectで返し、再solveを1回に抑える。
-P1のみ`restOfStreet=true`で`--rest-of-street`を付け、各nodeの後にそのstreetの残りのaction nodeを返す。
-P2への`node`・`restOfStreet`・`resolve`・`decision`指定、`rivers`以外の`resolve`値、`true` / `false`以外の
+`decision` viewは`actions`・`strategy`・`ev`を1つのJSON objectで返す。P1ではRiverの再solveを1回に抑え、P2では`tree`と`range`も同じJSON objectで返す。
+P1のみ`restOfStreet=true`で`--rest-of-street`を付け、node別のviewでは各nodeの後にそのstreetの残りのaction nodeを返す。
+P2の`strategy`、`range`、`ev`の手の列は`class`である。P1の`combo`とは異なる。
+`decision`への`format=csv`指定、P2への`restOfStreet=true`・`resolve`指定、`rivers`以外の`resolve`値、`true` / `false`以外の
 `restOfStreet`値と不正selectorは
-HTTP 400 `invalid-request`、その他のexport失敗は`internal`である。追加契約のためprotocol versionは1を保つ。
-event は SSE ではなく `nextOffset` と `terminal` を持つ page として返す。
+HTTP 400 `invalid-request`、その他のexport失敗は`internal`である。CLIの拒否はstderrを`message`に保持する。
+`/inspect/{view}`はP2専用で、保存解の`summary`・`node`・`strategy`・`range`・`ev`をJSONで返す。
+`node` selectorは任意の1件（省略時root、`summary`では指定不可）、`actor`は`node`・`strategy`のみで指定できる。
+P1への指定は`invalid-request`、解がない場合は`unavailable`である。追加契約のためprotocol versionは1を保つ。
+
+event と progress は SSE ではなく、`nextOffset` と `terminal` を持つpageとして返す。
+progress pageの`rows`は最大1024件の完全行で、未完了の行はoffsetを進めない。
+progressの`terminal`はrunが終了状態で、かつ読取り時点の末尾まで読み終えた場合にtrueとなる。
 run一覧と詳細の`RunSummary.lastProgress`は最後の`progress.jsonl`行を製品固有のkeyのまま返す
-（行が無ければ省略）。既存の`progress`・`elapsedSecs`も保つ。P1のraw行は
-`iteration`・`elapsed_secs`・`expl_p0`・`expl_p1`・`nash_conv`を含み、
-clientは`nash_conv / 2`でExploitabilityを表示できる。
+（行が無ければ省略）。`progress`・`elapsedSecs`は最新行から得る。
+`RunSummary.display`には投入時の表示用snapshotを返す。これを記録しない旧runでは省略する。
 
 認証 token は明示 `--token`、`SOLVERSD_TOKEN`、新規乱数の順で選び、起動時に表示する。
 自動的に client の設定 directory へ保存する動作は持たない。TLS と bind の条件は R7 に従う。
@@ -317,7 +338,7 @@ UI無しの`--open`はlisten前の引数error（exit 2）である。
 
 ## 8. viewer 境界
 
-viewerはP1の対話`inspect`、両製品のartifact query、`web/`のWeb GUIである。
+viewerはP1の対話`inspect`、P2の対話`browse`、両製品のartifact query、`web/`のWeb GUIである。
 `cli::inspect`はstdin/stdoutのREPL loop、navigation state、command errorとgridの描画を持つ。
 live solve、reach・equity・combo・action gridは`hu_postflop::queries`からtyped dataを受け取る。
 保存済み戦略は`artifact::SolProvider`を使う。未保存Riverは同じproviderがlazy re-solveする。
@@ -332,24 +353,37 @@ Web GUI（React + TypeScript、Vite）はdaemon HTTPだけを使うclientであ�
 
 |画面|使うAPI|GUIが持つもの|
 |---|---|---|
-|Setup|`POST /v1/line`、`POST /v1/validate`（`resources`付き）、`POST /v1/tree`、`GET /v1/runs`、`POST /v1/runs`|P1入力の1つの文書を卓・開始状況・Range・Tree・Solverのstepで編集し、文書全体のTOML直接編集はstepの列から区切った右端のbuttonで開く。spot名・run名・TOMLの保存名は右列の卓の図の上の1つの名前（`meta.name`）で、空なら卓の行動順・line APIが手に残す2人・boardから綴った自動の名前をplaceholderに示し、検証・run投入・保存する文書の`meta.name`へ書く。run名とTOMLのfile名は名前の英数字・`.`・`_`・`-`以外を`_`に置き換え（daemonはURL pathのrun idをpercent-decodeしない）、`GET /v1/runs`の既存runと重なれば`-n`を付ける。右列の卓の図は文書の`[table]`と`spot.line`をline APIでreplayした席・wager・pot・boardと、`seats`の2人のstackの小さい方をeffective、それをpotで割ったSPR、手に残る2人のOOP / IPの印を描き、席の押下で2人のactive playerを選ぶ。卓の図に検証の結果は書かない。右列の検証はvalidate結果のtreeと資源の見積り・warningを示し、error文（`NLHnnn: key: 理由`）が名指すkeyの入力欄の直下に理由を示し、その入力欄を持つstep（無ければTOML、`meta.name`は名前の欄）を開く。右列のTreeは検証が通った文書をtree APIへ渡し、返る行（節点のstreet・手番・pot・terminal・子のaction、chance nodeのcard）を描くだけで、選んだ節点のpathを次の`nodes`として送る。`tree.script`のerrorの行番号はサイズ表が書いた行からcellへ戻すだけで、理由は書き換えない。卓の席ごと入力はstack・blind・anteの全員分の列を`[table]`のkeyへ写すだけで、列の順はline APIのroot（straddle無しの卓）の行動順から得る。lineは文字（カンマと` / `の空白だけを文法の形へ揃える）、その2人が残る経緯（2bet〜5bet・squeeze・limp・iso、固定額、postflopの進行）、またはbadgeから書く。badgeは今のstreetの行動の後に、そのstreetで手番が来る席のpositionだけを並べる。その席は、line APIのreplayで次の手番から順に`next.options`のcheck（無ければfold）を足していき、streetが閉じるまでに`next`になった席であり、GUIは手番の順を持たない。badgeのpopoverはその席の手番での`next.options`を示し、選ぶと補ったcheck / foldに続けて手順（`moves`）に足す。組み立て途中のlineはstrictなline文法では別の意味（残りの暗黙fold）になるため、GUIは押して作った`moves`を、それが綴った`line`と卓が変わらない間だけ保持してreplayする。bet・raiseの額はline APIへ渡し、拒否された場合はそのerrorを示す。presetはpreflopの行動順・postflopの先手・potをline APIから受けてline文字列を綴るだけで、GUIでbetting規則を再実装しない。`[ranges]`のkeyはline APIのreplayが手に残す2人（次の手番がOOP）へ付け替え、rangeの中身は変えない。Treeのサイズ表はstreet×OOP/IP×bet/raiseのsize literalを`in_position`・`donk`・`aggressions`の条件だけの`tree.script`へ書き、rule単位で書き戻せるscriptだけを表で開く。sizeの解釈・合法性・未一致ruleはvalidate結果に任せる。line APIのreplayがpostflopのstreetを始めるとき、`boardCards`より多いboardは先頭の`boardCards`枚だけを使い、残りは文書に残したまま薄く示して、検証・run投入・TOMLの保存へは除いたboardを渡す。賞金はpresetから埋める専用dialogで編集する。TOML直接編集は読めた文書をstepと共有し、読めない文書は渡さない。複数行の文字列は`'''`の複数行literalで書く。stepに無いkeyは文書のまま保持し、既定値・検証・正規化はvalidate結果を表示する。templateは`examples/hu-postflop/`をbuild時に取り込み、`meta.name`を外して読む|
-|Runs|`GET /v1/runs`、`/events`、`/artifacts`、`cancel`、`resume`|一覧の`lastProgress`と`progress.jsonl`から`nash_conv / 2`を描く。%pot換算はvalidate結果の開始pot、%prizes換算はconfigのpayout合計を使う。stop eventから終了stateまでを保存中として示す|
-|Results|`/solution/{summary,tree,decision}?node=`（未保存River節点は`&resolve=rivers`）、Exportは`/solution/strategy?format=csv`|`tree`の`children`で節点を辿り、chance nodeはlabelからcardを選ぶ。action nodeの頻度・戦略・EVは`decision`の1 requestで得る。13×13 gridはcombo行を到達weightで重み付けしたclass集計であり、戦略・EVの計算はしない|
+|Setup|`POST /v1/line`、`POST /v1/validate`（`resources`付き）、`POST /v1/tree`（P1のみ）、`GET /v1/runs`、`POST /v1/runs`|P1はTable・Start・Range・Tree・Profile・Solver、P2はTable・Range・Tree・Solverで編集する。P2の卓はPreflop root、Rangeは全席、Treeはscript、SolverはP2の資源・出力・近似設定を扱う。TOML直接編集はstepと別に開く|
+|Runs|`GET /v1/runs`、`/events`、`/progress`、`/artifacts`、`cancel`、`resume`|`display`と`lastProgress`を使い、一覧のrunごとにvalidateを呼ばない。詳細ではeventとprogressをoffsetで増分取得する。P1は`nash_conv / 2`、P2は席数が分かれば`nash_conv / 席数`を描く。%pot・%prizesへの換算は`display`の開始pot・賞金総額を使う。現在の実行のstop eventから終了stateまでを保存中とし、待機中のresumeは以前のstop eventがあってもcancelできる|
+|Results（P1）|`/solution/summary`、`/solution/{tree,decision}?node=`、`/solution/strategy?format=csv`、`relock`|`tree`の`children`で節点を辿り、chance nodeはlabelからcardを選ぶ。action nodeの頻度・戦略・EVは`decision`の1 requestで得る。13×13 gridはcombo行を到達weightで加重してclassに集約する|
+|Results（P2）|`/solution/summary`、`/solution/decision?node=`、`/solution/strategy?format=csv`|`decision`の1 requestで表示に必要な行を得て、`children`で木を辿る。action nodeではclass単位の戦略・到達range・頻度と保存済みEVを描く。terminalでは到達rangeだけを示す。不明な値と0は区別する。|
 |Guide|なし|各画面の操作手順と、このGUIから撮ったscreenshot（`web/public/guide/*.png`、buildで`dist/guide/`へ写す）を並べる静的な頁|
+
+Setupは製品ごとの同梱templateを読み込み、既存の`meta.name`を外す。spot名・run名・TOMLの保存名は
+`meta.name`から決め、空なら局面から自動で付ける。run IDは安全な文字に整え、既存IDと重なれば番号を足す。
+TOMLとformは読める文書を共有し、formにないkeyを保持する。卓の図はline APIが返す状態を、検証欄はvalidateの結果を表示する。
+browserのlocal draftには検証済みの文書を残す。古いdraftが読めない、または画面を描画できない場合に、保存済みrunやfileには触れずdraftを解除できる。
+daemonの診断はkeyと位置に対応する入力欄（無ければTOML）に結び付け、理由を書き換えない。
+P1のline builderはdaemonが返す手番と`next.options`からbadgeを作り、組み立て途中は暗黙foldの入らない明示`moves`を使う。
+P1の`[ranges]`のkeyはreplayで手に残る席へ付け替えるが、rangeの中身は変えない。
+replayが使わない余分なboardは文書に保持しつつ、検証・run投入・保存するTOMLには含めない。
 
 Setupのbet・raise入力欄の範囲はBBで示す。Rangeのgrid用parserはweightを直接f32に丸め、空白をRustと同じUnicode White_Spaceとして扱う。最終的な入力検証はdaemonが行う。
 SetupのTree previewは文書またはchip scaleの変更時に歩いたstreetを無効化し、最初のstreetから再取得する。card配布は最後の要求だけを反映し、失敗は該当branchに表示する。
 
-ResultsのRange詳細は選択席の`decision.ev`行を使い、手番でない席には戦略を表示しない。RunsのResults buttonは終了済みでsolutionがあるrunに限定する。
+P1 ResultsのRange詳細は選択席の`decision.ev`行を使い、手番でない席には戦略を表示しない。
+両製品ともRunsのResults buttonは、終了状態（`completed`・`failed`・`canceled`・`interrupted`）で
+対応するsolutionがあるrunに限定する。終了状態でもsolutionがなければその旨を表示する。
 
 P1のprofileはSetupでlock・incentive・frequencyを追加・編集・削除し、同じInput文書に保存する。
 hand selector、action label、confidenceや目標の妥当性はCLIの検証に委ねる。
+`freeze_upstream.line`（線の解き直し、NL8）はCLIだけで指定できる。daemonは`freeze_upstream`を自分で組み立て、relockには`--freeze-upstream`だけを渡すため、APIとWeb GUIからは指定できない。
 `freeze_upstream.solution`のhost pathはdaemonのself-contained境界で拒否する。SetupではCLI用TOMLの
 pathとは別にdaemon管理runを基準として選べる。検証・solveにはpathではなくrun IDを送る。
 Resultsはsolutionに記録されたprofileを表示し、lock対象と上流固定を通常の戦略表示と区別する。
 上流固定の基準は、記録されたpath `<runs root>/<run ID>/solution.sol`のrun IDとSHA-256の先頭で示し、host pathは表示しない。
-Runs・Resultsが上流固定runの`run.toml`を検証するときは、`freeze_upstream`を除き、そのrun IDを`freezeBaseRunId`として送る。
-基準runが無ければ`freeze_upstream`を除いて検証する。開始状態（席名、%pot換算の分母）は上流固定に依らない。
+Runsの表示には提出時のsnapshotを使うため、上流固定runでも表示のために`run.toml`を再検証しない。
+開始状態（席名、%pot換算の分母）は上流固定に依らない。
 incentiveを含む一般和のrunでは、表示EVにincentive加点を含まないことを示す。頻度目標には
 達成頻度・誤差・λを併記する。profileの無いsolutionの表示と既存responseは変えない。
 
@@ -358,8 +392,8 @@ script本文の宣言既定値は変更せず、validateのparam診断と同じ�
 サイズ表は各streetの攻撃回数を3回までにする`when aggressions >= 3 { remove raise }`を
 他のruleより後へ書く。構造上の攻撃回数上限やsizeのthreshold併合は持たない。
 
-Results画面はEquity・node比較・hand分類を持たない（対応するexport viewが無い）。未保存のRiver節点（`stored: false`のaction）は
-tree行を先に表示し、その節点に`restOfStreet=true&resolve=rivers`の`tree`と`decision`を1回ずつ要求する。
+Results画面はEquity・node比較・hand分類を持たない（対応するexport viewが無い）。P1の未保存River節点（`stored: false`のaction）は
+tree行を先に表示し、その節点に`restOfStreet=true`の`tree`と`restOfStreet=true&resolve=rivers`の`decision`を1回ずつ要求する。
 Riverは最後のstreetなので、1回の再solveでその節点より下の全action nodeの行が得られ、GUIはそれを節点ごとに分けて保持する。
 そのRiverの中のaction nodeへの移動は保持した行を表示し、再solveしない。取得中は再solve中、取得後は再計算値である旨を示す。
 River cardを選び直すと（同じcardでも）保持した再solveの行を全て捨て、選んだRiverを解き直す。daemonもCLIも再solveの結果を保存しない。
@@ -396,8 +430,7 @@ TOMLはissueのkey pathを持つheader・keyの行（`tree.script`は文字列�
 
 ## 9. 研究経路と test 基盤の扱い
 
-P2の本番solverとtoy testはcurrent-street recall/dense arenaを使う。
-full recallの構築・復元は明示errorで拒否する。旧identityのcodec読込みと本番受入を区別する。
+P2の公開計算はtrunkのL0/L1を使う。実験用class-profile JSONはCLIで閲覧できるが、runの再開用stateではない。
 P1は独立の凍結`cfr-ref` oracleと差分試験を持つ。unit testは計算の所有crateに置き、
 CLI integration testは公開入力・run lifecycle・表示を、daemon testはHTTP/process境界を検証する。
 regression pinとtest層は[architecture.md §7](architecture.md#7-正当性検証)を参照する。

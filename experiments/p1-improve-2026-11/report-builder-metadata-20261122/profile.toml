@@ -1,0 +1,21 @@
+schema = "solvers.nlh/v1"
+[table]
+players = 2
+stack = 21
+[spot]
+line = "BTN c, BB x / BB x, BTN x / BB x, BTN x"
+board = "2s 7s Ks 4h 3d"
+[ranges]
+BB = "AK,KQ,AA"
+BTN = "QQ,JJ"
+[tree]
+script = "river { replace bet [50%] } river when aggressions >= 1 { remove raise }"
+[solver.stop]
+max_iterations = 3
+check_every = 3
+[[profile.lock]]
+node = "root"
+hands = "AA"
+strategy = { check = 1.0 }
+[run]
+memory = "1GiB"

@@ -1,0 +1,753 @@
+{
+  "source": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "boards": [
+    "Ac Kd 6h",
+    "As Kh 6d",
+    "Jc 6c 3c",
+    "Jh 6h 3h"
+  ],
+  "history": "x",
+  "combo": "AdAh",
+  "iterations": 150,
+  "threads": 32,
+  "driverSha256": "cb8923a0de4c37f2e49b5480a3ce099bd30deee1cc886b74c9205ca317e07419",
+  "binaries": {
+    "solver": "66b806fb7ae8ce9ede2853f969814b57ef1af85376a555279f82981fcc126c3f",
+    "planner": "511351960795a14502a2e4da9c267e9af29333986c81a0e69b2d5d595ac37869",
+    "transfer": "293fee6ef7655a95386ecdc96218af5e3b5d1fb1c91eb7dc637e0daef7ba5baa"
+  },
+  "trials": [
+    {
+      "raw": {
+        "throughAnswersSeconds": 8.352377678000266,
+        "throughWritesSeconds": 8.225577987000179,
+        "queriesSeconds": 0.12679969100008748,
+        "literalResults": [
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.0019531548,
+              0.75985354,
+              0.23773555,
+              0.00045777066,
+              0.0
+            ]
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.044265747,
+              0.7091217,
+              0.24613953,
+              0.00047302246,
+              0.0
+            ]
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.020019837,
+              0.9462577,
+              0.033722438,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.00057984283,
+              0.99197376,
+              0.0065766387,
+              0.00086976425,
+              0.0
+            ]
+          }
+        ],
+        "actualSolves": {
+          "0": {
+            "nashConv": 0.03754126555728021,
+            "explP0": 0.012634979025289539,
+            "explP1": 0.024906286531990673,
+            "evP0": 4.623680429389008,
+            "evP1": 41.10315666477176,
+            "iterations": 150,
+            "bytes": 15774731
+          },
+          "1": {
+            "nashConv": 0.20235304449596825,
+            "explP0": 0.04373539277236915,
+            "explP1": 0.1586176517235991,
+            "evP0": 4.629389664030423,
+            "evP1": 41.097366177078584,
+            "iterations": 150,
+            "bytes": 15741525
+          },
+          "2": {
+            "nashConv": 0.7100316484769187,
+            "explP0": 0.48059835888090596,
+            "explP1": 0.22943328959601272,
+            "evP0": 18.780669882183982,
+            "evP1": 26.397473150775546,
+            "iterations": 150,
+            "bytes": 10204701
+          },
+          "3": {
+            "nashConv": 0.10190863836379283,
+            "explP0": 0.05869287536257772,
+            "explP1": 0.0432157630012151,
+            "evP0": 18.800669783637638,
+            "evP1": 26.405053817090533,
+            "iterations": 150,
+            "bytes": 10261890
+          }
+        }
+      },
+      "plan": {
+        "throughAnswersSeconds": 7.25781755800017,
+        "throughWritesSeconds": 4.109718719000284,
+        "queriesSeconds": 3.1480988389998856,
+        "literalResults": [
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.0019531548,
+              0.75985354,
+              0.23773555,
+              0.00045777066,
+              0.0
+            ]
+          },
+          {
+            "actions": [
+              "check",
+              "bet 6.305",
+              "bet 18.43",
+              "bet 32.495",
+              "bet 76"
+            ],
+            "literal_member_history": "x",
+            "member_board": [
+              "As",
+              "Kh",
+              "6d"
+            ],
+            "member_training_iterations": 0,
+            "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+            "probabilities": [
+              0.0019531548023223877,
+              0.7598535418510437,
+              0.2377355545759201,
+              0.0004577706567943096,
+              0.0
+            ],
+            "reference_literal_expanded_probabilities": null,
+            "requested_combo": "AdAh",
+            "requested_history": "x",
+            "seat": 1,
+            "source_board": [
+              "Ac",
+              "Kd",
+              "6h"
+            ],
+            "source_combo": [
+              "Ah",
+              "Ad"
+            ],
+            "source_history": "x",
+            "source_iterations": 150,
+            "source_representation": "full-sol-u16",
+            "source_to_member_at_node_cdhs": [
+              3,
+              2,
+              1,
+              0
+            ],
+            "source_to_member_root_cdhs": [
+              3,
+              2,
+              1,
+              0
+            ],
+            "kind": "mapped-sol",
+            "stockSourceMaxDifference": 4.5759201150463724e-09
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.020019837,
+              0.9462577,
+              0.033722438,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "actions": [
+              "check",
+              "bet 6.305",
+              "bet 18.43",
+              "bet 32.495",
+              "bet 76"
+            ],
+            "literal_member_history": "x",
+            "member_board": [
+              "Jh",
+              "6h",
+              "3h"
+            ],
+            "member_training_iterations": 0,
+            "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+            "probabilities": [
+              0.0154571533203125,
+              0.8556976318359375,
+              0.1231231689453125,
+              0.0057220458984375,
+              0.0
+            ],
+            "reference_literal_expanded_probabilities": null,
+            "requested_combo": "AdAh",
+            "requested_history": "x",
+            "seat": 1,
+            "source_board": [
+              "Jc",
+              "6c",
+              "3c"
+            ],
+            "source_combo": [
+              "Ah",
+              "Ac"
+            ],
+            "source_history": "x",
+            "source_iterations": 150,
+            "source_representation": "full-sol-u16",
+            "source_to_member_at_node_cdhs": [
+              2,
+              0,
+              1,
+              3
+            ],
+            "source_to_member_root_cdhs": [
+              2,
+              0,
+              1,
+              3
+            ],
+            "kind": "mapped-sol",
+            "stockSourceMaxDifference": 1.8359375131282718e-09
+          }
+        ],
+        "actualSolves": {
+          "0": {
+            "nashConv": 0.03754126555728021,
+            "explP0": 0.012634979025289539,
+            "explP1": 0.024906286531990673,
+            "evP0": 4.623680429389008,
+            "evP1": 41.10315666477176,
+            "iterations": 150,
+            "bytes": 15774734
+          },
+          "2": {
+            "nashConv": 0.7100316484769187,
+            "explP0": 0.48059835888090596,
+            "explP1": 0.22943328959601272,
+            "evP0": 18.780669882183982,
+            "evP1": 26.397473150775546,
+            "iterations": 150,
+            "bytes": 10204703
+          }
+        }
+      }
+    },
+    {
+      "plan": {
+        "throughAnswersSeconds": 7.353916781999942,
+        "throughWritesSeconds": 4.168311929000083,
+        "queriesSeconds": 3.185604852999859,
+        "literalResults": [
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.0019531548,
+              0.75985354,
+              0.23773555,
+              0.00045777066,
+              0.0
+            ]
+          },
+          {
+            "actions": [
+              "check",
+              "bet 6.305",
+              "bet 18.43",
+              "bet 32.495",
+              "bet 76"
+            ],
+            "literal_member_history": "x",
+            "member_board": [
+              "As",
+              "Kh",
+              "6d"
+            ],
+            "member_training_iterations": 0,
+            "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+            "probabilities": [
+              0.0019531548023223877,
+              0.7598535418510437,
+              0.2377355545759201,
+              0.0004577706567943096,
+              0.0
+            ],
+            "reference_literal_expanded_probabilities": null,
+            "requested_combo": "AdAh",
+            "requested_history": "x",
+            "seat": 1,
+            "source_board": [
+              "Ac",
+              "Kd",
+              "6h"
+            ],
+            "source_combo": [
+              "Ah",
+              "Ad"
+            ],
+            "source_history": "x",
+            "source_iterations": 150,
+            "source_representation": "full-sol-u16",
+            "source_to_member_at_node_cdhs": [
+              3,
+              2,
+              1,
+              0
+            ],
+            "source_to_member_root_cdhs": [
+              3,
+              2,
+              1,
+              0
+            ],
+            "kind": "mapped-sol",
+            "stockSourceMaxDifference": 4.5759201150463724e-09
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.020019837,
+              0.9462577,
+              0.033722438,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "actions": [
+              "check",
+              "bet 6.305",
+              "bet 18.43",
+              "bet 32.495",
+              "bet 76"
+            ],
+            "literal_member_history": "x",
+            "member_board": [
+              "Jh",
+              "6h",
+              "3h"
+            ],
+            "member_training_iterations": 0,
+            "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+            "probabilities": [
+              0.0154571533203125,
+              0.8556976318359375,
+              0.1231231689453125,
+              0.0057220458984375,
+              0.0
+            ],
+            "reference_literal_expanded_probabilities": null,
+            "requested_combo": "AdAh",
+            "requested_history": "x",
+            "seat": 1,
+            "source_board": [
+              "Jc",
+              "6c",
+              "3c"
+            ],
+            "source_combo": [
+              "Ah",
+              "Ac"
+            ],
+            "source_history": "x",
+            "source_iterations": 150,
+            "source_representation": "full-sol-u16",
+            "source_to_member_at_node_cdhs": [
+              2,
+              0,
+              1,
+              3
+            ],
+            "source_to_member_root_cdhs": [
+              2,
+              0,
+              1,
+              3
+            ],
+            "kind": "mapped-sol",
+            "stockSourceMaxDifference": 1.8359375131282718e-09
+          }
+        ],
+        "actualSolves": {
+          "0": {
+            "nashConv": 0.03754126555728021,
+            "explP0": 0.012634979025289539,
+            "explP1": 0.024906286531990673,
+            "evP0": 4.623680429389008,
+            "evP1": 41.10315666477176,
+            "iterations": 150,
+            "bytes": 15774731
+          },
+          "2": {
+            "nashConv": 0.7100316484769187,
+            "explP0": 0.48059835888090596,
+            "explP1": 0.22943328959601272,
+            "evP0": 18.780669882183982,
+            "evP1": 26.397473150775546,
+            "iterations": 150,
+            "bytes": 10204705
+          }
+        }
+      },
+      "raw": {
+        "throughAnswersSeconds": 8.420689425000091,
+        "throughWritesSeconds": 8.291160451999986,
+        "queriesSeconds": 0.1295289730001059,
+        "literalResults": [
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.0019531548,
+              0.75985354,
+              0.23773555,
+              0.00045777066,
+              0.0
+            ]
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.044265747,
+              0.7091217,
+              0.24613953,
+              0.00047302246,
+              0.0
+            ]
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.020019837,
+              0.9462577,
+              0.033722438,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.00057984283,
+              0.99197376,
+              0.0065766387,
+              0.00086976425,
+              0.0
+            ]
+          }
+        ],
+        "actualSolves": {
+          "0": {
+            "nashConv": 0.03754126555728021,
+            "explP0": 0.012634979025289539,
+            "explP1": 0.024906286531990673,
+            "evP0": 4.623680429389008,
+            "evP1": 41.10315666477176,
+            "iterations": 150,
+            "bytes": 15774731
+          },
+          "1": {
+            "nashConv": 0.20235304449596825,
+            "explP0": 0.04373539277236915,
+            "explP1": 0.1586176517235991,
+            "evP0": 4.629389664030423,
+            "evP1": 41.097366177078584,
+            "iterations": 150,
+            "bytes": 15741524
+          },
+          "2": {
+            "nashConv": 0.7100316484769187,
+            "explP0": 0.48059835888090596,
+            "explP1": 0.22943328959601272,
+            "evP0": 18.780669882183982,
+            "evP1": 26.397473150775546,
+            "iterations": 150,
+            "bytes": 10204705
+          },
+          "3": {
+            "nashConv": 0.10190863836379283,
+            "explP0": 0.05869287536257772,
+            "explP1": 0.0432157630012151,
+            "evP0": 18.800669783637638,
+            "evP1": 26.405053817090533,
+            "iterations": 150,
+            "bytes": 10261890
+          }
+        }
+      }
+    },
+    {
+      "raw": {
+        "throughAnswersSeconds": 8.364371355999992,
+        "throughWritesSeconds": 8.2373582969999,
+        "queriesSeconds": 0.12701305900009174,
+        "literalResults": [
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.0019531548,
+              0.75985354,
+              0.23773555,
+              0.00045777066,
+              0.0
+            ]
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.044265747,
+              0.7091217,
+              0.24613953,
+              0.00047302246,
+              0.0
+            ]
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.020019837,
+              0.9462577,
+              0.033722438,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.00057984283,
+              0.99197376,
+              0.0065766387,
+              0.00086976425,
+              0.0
+            ]
+          }
+        ],
+        "actualSolves": {
+          "0": {
+            "nashConv": 0.03754126555728021,
+            "explP0": 0.012634979025289539,
+            "explP1": 0.024906286531990673,
+            "evP0": 4.623680429389008,
+            "evP1": 41.10315666477176,
+            "iterations": 150,
+            "bytes": 15774734
+          },
+          "1": {
+            "nashConv": 0.20235304449596825,
+            "explP0": 0.04373539277236915,
+            "explP1": 0.1586176517235991,
+            "evP0": 4.629389664030423,
+            "evP1": 41.097366177078584,
+            "iterations": 150,
+            "bytes": 15741525
+          },
+          "2": {
+            "nashConv": 0.7100316484769187,
+            "explP0": 0.48059835888090596,
+            "explP1": 0.22943328959601272,
+            "evP0": 18.780669882183982,
+            "evP1": 26.397473150775546,
+            "iterations": 150,
+            "bytes": 10204702
+          },
+          "3": {
+            "nashConv": 0.10190863836379283,
+            "explP0": 0.05869287536257772,
+            "explP1": 0.0432157630012151,
+            "evP0": 18.800669783637638,
+            "evP1": 26.405053817090533,
+            "iterations": 150,
+            "bytes": 10261891
+          }
+        }
+      },
+      "plan": {
+        "throughAnswersSeconds": 7.283463499999925,
+        "throughWritesSeconds": 4.138774944000033,
+        "queriesSeconds": 3.144688555999892,
+        "literalResults": [
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.0019531548,
+              0.75985354,
+              0.23773555,
+              0.00045777066,
+              0.0
+            ]
+          },
+          {
+            "actions": [
+              "check",
+              "bet 6.305",
+              "bet 18.43",
+              "bet 32.495",
+              "bet 76"
+            ],
+            "literal_member_history": "x",
+            "member_board": [
+              "As",
+              "Kh",
+              "6d"
+            ],
+            "member_training_iterations": 0,
+            "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+            "probabilities": [
+              0.0019531548023223877,
+              0.7598535418510437,
+              0.2377355545759201,
+              0.0004577706567943096,
+              0.0
+            ],
+            "reference_literal_expanded_probabilities": null,
+            "requested_combo": "AdAh",
+            "requested_history": "x",
+            "seat": 1,
+            "source_board": [
+              "Ac",
+              "Kd",
+              "6h"
+            ],
+            "source_combo": [
+              "Ah",
+              "Ad"
+            ],
+            "source_history": "x",
+            "source_iterations": 150,
+            "source_representation": "full-sol-u16",
+            "source_to_member_at_node_cdhs": [
+              3,
+              2,
+              1,
+              0
+            ],
+            "source_to_member_root_cdhs": [
+              3,
+              2,
+              1,
+              0
+            ],
+            "kind": "mapped-sol",
+            "stockSourceMaxDifference": 4.5759201150463724e-09
+          },
+          {
+            "kind": "native-export",
+            "probabilities": [
+              0.020019837,
+              0.9462577,
+              0.033722438,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "actions": [
+              "check",
+              "bet 6.305",
+              "bet 18.43",
+              "bet 32.495",
+              "bet 76"
+            ],
+            "literal_member_history": "x",
+            "member_board": [
+              "Jh",
+              "6h",
+              "3h"
+            ],
+            "member_training_iterations": 0,
+            "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+            "probabilities": [
+              0.0154571533203125,
+              0.8556976318359375,
+              0.1231231689453125,
+              0.0057220458984375,
+              0.0
+            ],
+            "reference_literal_expanded_probabilities": null,
+            "requested_combo": "AdAh",
+            "requested_history": "x",
+            "seat": 1,
+            "source_board": [
+              "Jc",
+              "6c",
+              "3c"
+            ],
+            "source_combo": [
+              "Ah",
+              "Ac"
+            ],
+            "source_history": "x",
+            "source_iterations": 150,
+            "source_representation": "full-sol-u16",
+            "source_to_member_at_node_cdhs": [
+              2,
+              0,
+              1,
+              3
+            ],
+            "source_to_member_root_cdhs": [
+              2,
+              0,
+              1,
+              3
+            ],
+            "kind": "mapped-sol",
+            "stockSourceMaxDifference": 1.8359375131282718e-09
+          }
+        ],
+        "actualSolves": {
+          "0": {
+            "nashConv": 0.03754126555728021,
+            "explP0": 0.012634979025289539,
+            "explP1": 0.024906286531990673,
+            "evP0": 4.623680429389008,
+            "evP1": 41.10315666477176,
+            "iterations": 150,
+            "bytes": 15774733
+          },
+          "2": {
+            "nashConv": 0.7100316484769187,
+            "explP0": 0.48059835888090596,
+            "explP1": 0.22943328959601272,
+            "evP0": 18.780669882183982,
+            "evP1": 26.397473150775546,
+            "iterations": 150,
+            "bytes": 10204702
+          }
+        }
+      }
+    }
+  ],
+  "templateSha256": "b0dd67530f8ecb34beb8e4375b782592492787f668443c263011b2c106cbb235",
+  "medianPairedRatio": {
+    "throughAnswersSeconds": 0.8707723736793797,
+    "throughWritesSeconds": 0.5024395922546434,
+    "queriesSeconds": 24.758781347023696
+  }
+}

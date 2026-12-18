@@ -1,50 +1,41 @@
 //! P2 common-input adapter. Game/session construction stays typed.
 use super::SCHEMA;
-use anyhow::{Result, bail};
+use crate::run_dir::RunAction;
+use anyhow::{Context, Result};
+use mw_preflop::checkpoint::{TrunkCheckpointMetadata, TrunkCheckpointPhase};
 use serde_json::json;
+use std::fs::File;
+use std::io::Seek;
 use std::path::Path;
 
-use mw_preflop::prepare::{
-    Prepared, check_resources, prepare, resources, utility_unit, warnings_for_hits,
-};
-pub(crate) fn validate(
-    raw: &str,
-    path: &Path,
+use mw_preflop::prepare::{Prepared, prepare, utility_unit};
+pub(super) fn validate(
+    document: spot::Document,
     format: crate::validate::ValidationFormat,
     show: bool,
     write: Option<&Path>,
     with_resources: bool,
 ) -> Result<()> {
-    let p = prepare(raw, path)?;
+    let p = mw_preflop::prepare::prepare_document(document)?;
     let mut summary = p.document.summary();
-    let measured = if with_resources {
-        Some(resources(&p)?)
+    let trunk_resources = if with_resources {
+        Some(mw_preflop::trunk_run::preflight(&p.lowered)?)
     } else {
+        mw_preflop::trunk_run::validate_providers(&p.lowered)?;
         None
     };
-    let rule_hit_status = match &measured {
-        None => {
-            summary.warnings.push(
-                "unused tree rules not checked; use validate --resources to check them".into(),
-            );
-            "not-checked"
-        }
-        Some((r, hits)) if r.complete => {
-            summary
-                .warnings
-                .extend(warnings_for_hits(&p.lowered.game, hits));
-            "complete"
-        }
-        Some(_) => "incomplete",
-    };
-    let mut value = serde_json::to_value(&summary)?;
-    crate::validate::diagnostic_bb(&mut value, p.document.spot.table.setup.scale());
-    value["status"] = json!("valid");
+    let rule_hit_status = "not-checked";
+    summary
+        .warnings
+        .push("unused tree rules are not checked for preflop configs".into());
+    let mut value = super::validation_json(
+        &summary,
+        &p.document,
+        "mw-preflop",
+        utility_unit(&p),
+        &p.effective,
+    )?;
     value["ruleHitStatus"] = json!(rule_hit_status);
-    value["schema"] = json!(SCHEMA);
-    value["gameKind"] = json!("mw-preflop");
-    value["amountUnit"] = json!("BB");
-    value["utilityUnit"] = json!(utility_unit(&p));
     let effective_value: toml::Value = p.effective.parse()?;
     value["table"] = serde_json::to_value(&effective_value["table"])?;
     value["table"]["firstActor"] =
@@ -65,267 +56,446 @@ pub(crate) fn validate(
             .collect::<Vec<_>>()
     );
 
-    if let Some((r, _)) = measured {
-        value["resources"] = json!({
-            "complete": r.complete, "recall": "current-street", "decisionNodes": r.decision_nodes,
-            "terminalEdges": r.terminal_edges, "policyColumns": r.policy_columns,
-            "policySlots": r.policy_slots, "solverStateBytes": r.solver_state_bytes,
-            "memoryLimitBytes": p.lowered.run.memory_bytes, "withinLimit": r.complete,
-            "icm": r.icm.map(|i| json!({"fieldPlayers": i.field_players, "paidPlaces": i.paid_places,
-                "mode": if i.quadrature_nodes.is_some() { "quadrature" } else { "exact" },
-                "quadratureNodes": i.quadrature_nodes})),
-        });
+    if let Some(resources) = trunk_resources {
+        value["resources"] = serde_json::to_value(resources)?;
     }
-    if show {
-        value["effectiveConfig"] = serde_json::to_value(&effective_value)?;
-    }
-    if let Some(path) = write {
-        std::fs::write(path, &p.effective)?;
-    }
-    match format {
-        crate::validate::ValidationFormat::Json => {
-            println!("{}", serde_json::to_string_pretty(&value)?)
+    if !super::write_validation(
+        &mut value,
+        format,
+        show,
+        write,
+        &p.effective,
+        Some(&effective_value),
+    )? {
+        let scale = p.document.spot.table.setup.scale();
+        println!(
+            "valid: schema={SCHEMA} product=P2 (Multiway Preflop) amounts={} utility={}",
+            if scale.is_decimal() { "BB" } else { "chips" },
+            utility_unit(&p)
+        );
+        println!(
+            "table: {} players; first actor {}",
+            p.document.spot.table.setup.starting_stacks.len(),
+            p.document.spot.table.positions[p.document.spot.table.setup.preflop_first_to_act]
+        );
+        for seat in p.document.spot.table.positions.seats() {
+            println!(
+                "{}: stack {} range {}",
+                p.document.spot.table.positions[seat],
+                hu_postflop::prepare::bb(p.document.spot.table.stacks[seat].raw(), scale),
+                p.document.spot.ranges[seat].text
+            );
         }
-        crate::validate::ValidationFormat::Human => {
-            let scale = p.document.spot.table.setup.scale();
+        println!(
+            "{}",
+            super::economics_description(&p.document.spot, &effective_value["economics"])
+        );
+        println!("rule hits: {rule_hit_status}");
+        for rule in &summary.tree.rules {
+            println!("tree rule: {rule}");
+        }
+        for param in &summary.tree.params {
             println!(
-                "valid: schema={SCHEMA} product=P2 (Multiway Preflop) amounts={} utility={}",
-                if scale.is_decimal() { "BB" } else { "chips" },
-                utility_unit(&p)
+                "tree param: {} = {} ({})",
+                param.name, param.value, param.kind
             );
-            println!(
-                "table: {} players; first actor {}",
-                p.lowered.game.seats.len(),
-                p.document.spot.table.positions[p.document.spot.table.setup.preflop_first_to_act]
-            );
-            for seat in p.document.spot.table.positions.seats() {
-                println!(
-                    "{}: stack {} range {}",
-                    p.document.spot.table.positions[seat],
-                    hu_postflop::prepare::bb(p.document.spot.table.stacks[seat].raw(), scale),
-                    p.document.spot.ranges[seat].text
-                );
+        }
+        for warning in &summary.warnings {
+            println!("warning: {warning}");
+        }
+        if with_resources {
+            println!("resources:");
+            for (key, value) in value["resources"].as_object().expect("resources object") {
+                println!("  {key}: {value}");
             }
-            let mut economics = value["economics"].clone();
-            let display = |amount: &mut serde_json::Value| {
-                let chips = amount
-                    .as_str()
-                    .expect("normalized chip amount")
-                    .trim_end_matches('c')
-                    .parse()
-                    .expect("normalized chip amount");
-                *amount = json!(hu_postflop::prepare::bb(chips, scale));
-            };
-            if let Some(rake) = economics.get_mut("rake") {
-                for key in ["cap", "rounding_unit"] {
-                    if let Some(amount) = rake.get_mut(key) {
-                        display(amount);
-                    }
-                }
-            }
-            if let Some(field) = economics
-                .get_mut("outside_field")
-                .and_then(|v| v.as_array_mut())
-            {
-                for amount in field {
-                    display(amount);
-                }
-            }
-            println!("economics: {economics}");
-            println!("rule hits: {rule_hit_status}");
-            for rule in &summary.tree.rules {
-                println!("tree rule: {rule}");
-            }
-            for param in &summary.tree.params {
-                println!(
-                    "tree param: {} = {} ({})",
-                    param.name, param.value, param.kind
-                );
-            }
-            for warning in &summary.warnings {
-                println!("warning: {warning}");
-            }
-            if with_resources {
-                println!("resources: {}", value["resources"]);
-            }
-            if show {
-                println!("\n{}", p.effective);
-            }
+        }
+        if show {
+            println!("\n{}", p.effective);
         }
     }
     Ok(())
 }
 
-pub(crate) fn solve(
-    raw: &str,
-    path: &Path,
-    out: &Path,
-    threads: Option<usize>,
-    memory: Option<&str>,
-    max_time: Option<&str>,
-) -> Result<()> {
-    let raw = super::p1::overrides(raw, threads, memory, max_time, None)?;
-    let p = prepare(&raw, path)?;
-    check_resources(&p)?;
-    crate::run_dir::create_or_adopt(out)?;
-    execute(p, out, None, false)
+pub(super) fn solve(document: spot::Document, out: &Path) -> Result<()> {
+    let p = mw_preflop::prepare::prepare_document(document)?;
+    let plan = mw_preflop::trunk_run::plan_run(&p.lowered)?;
+    let resources = plan.resources();
+    println!("tree: nodes={}", resources.tree_nodes);
+    println!(
+        "memory estimate: required={} limit={}",
+        resources.required_bytes, resources.limit_bytes
+    );
+    mw_preflop::trunk_run::check_memory_limit(resources)?;
+    let _lock = crate::run_dir::create_or_adopt(out)?;
+    execute(&p, plan, out, None)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn resume(
-    raw: &str,
     checkpoint: &Path,
+    directory: &Path,
     out: Option<&Path>,
-    threads: Option<usize>,
-    memory: Option<&str>,
-    max_time: Option<&str>,
-    max_sweeps: Option<u64>,
-    target: Option<f64>,
-    samples: Option<u64>,
-    cadence: Option<u64>,
-    interval: Option<&str>,
+    metadata: TrunkCheckpointMetadata,
+    mut file: File,
+    edited: Option<&str>,
+    overrides: crate::resume::Overrides<'_>,
 ) -> Result<()> {
-    let raw = super::p1::overrides(raw, threads, memory, max_time, interval)?;
-    let mut doc: toml_edit::DocumentMut = raw.parse()?;
-    if !doc.contains_key("solver") {
-        doc["solver"] = toml_edit::Item::Table(toml_edit::Table::new());
-    }
-    if doc["solver"].as_table_like().is_none() {
-        bail!("NLH002: solver: expected a table");
-    }
-    if doc["solver"].get("stop").is_none() {
-        doc["solver"]["stop"] = toml_edit::Item::Table(toml_edit::Table::new());
-    }
-    if doc["solver"]["stop"].as_table_like().is_none() {
-        bail!("NLH002: solver.stop: expected a table");
-    }
-    for (key, value) in [
-        ("max_sweeps", max_sweeps),
-        ("evaluation_samples", samples),
-        ("check_every_sweeps", cadence),
-    ] {
-        if let Some(value) = value {
-            doc["solver"]["stop"][key] = toml_edit::value(i64::try_from(value)?);
+    let path = directory.join(runfiles::RUN_CONFIG_FILE);
+    let embedded = metadata.config_toml.as_str();
+    let historical =
+        prepare(embedded, &path).map_err(|error| super::embedded_config_error(error, "preflop"))?;
+    let p = if let Some(edited) = edited.filter(|text| *text != embedded) {
+        let merged = crate::resume::merge_config(
+            crate::resume::Product::Preflop,
+            embedded,
+            edited,
+            &historical.effective,
+            &prepare(edited, &path)?.effective,
+        )?;
+        prepare(&overrides.apply(&merged)?, &path)?
+    } else {
+        match overrides.apply(embedded)? {
+            std::borrow::Cow::Borrowed(_) => historical,
+            std::borrow::Cow::Owned(raw) => prepare(&raw, &path)?,
         }
-    }
-    if let Some(value) = target {
-        doc["solver"]["stop"]["target"] = toml_edit::value(value);
-    }
-    let p = prepare(&doc.to_string(), Path::new("run.toml"))?;
-    check_resources(&p)?;
-    let directory = out.unwrap_or_else(|| checkpoint.parent().unwrap_or(Path::new(".")));
-    // Check compatibility before creating/writing a fork directory.
-    let session = mw_preflop::prepare::build_typed_session(
-        p.lowered.clone(),
-        p.effective.clone(),
-        Some(checkpoint),
-        crate::cache::root().as_deref(),
-        &mut crate::multiway_solve::print_abstraction,
-    )?;
-    drop(session);
-    if out.is_some() {
-        crate::run_dir::create_or_adopt(directory)?;
-    } else {
-        crate::run_dir::lock_directory(directory)?;
-    }
-    let active_checkpoint = if out.is_some() {
-        directory.join(runfiles::RUN_CHECKPOINT_FILE)
-    } else {
-        checkpoint.to_path_buf()
     };
-    if out.is_some() {
-        std::fs::copy(checkpoint, &active_checkpoint)?;
+    let iteration = mw_preflop::trunk::l1::peek_iteration(&mut file)?;
+    if metadata.phase == TrunkCheckpointPhase::FinalPass {
+        crate::resume::check_iteration_limit(
+            p.lowered.trunk.stop.max_iterations,
+            iteration,
+            overrides.max_iterations,
+        )?;
     }
-    execute(p, directory, Some(&active_checkpoint), target.is_some())
+    let plan = mw_preflop::trunk_run::plan_run(&p.lowered)?;
+    mw_preflop::trunk_run::check_memory_limit(plan.resources())?;
+    if let Some(out) = out {
+        let _lock = crate::run_dir::create_or_adopt(out)?;
+        execute(
+            &p,
+            plan,
+            out,
+            Some(Continuation::Fork {
+                file,
+                source: directory,
+            }),
+        )
+    } else {
+        drop(file);
+        execute(&p, plan, directory, Some(Continuation::InPlace(checkpoint)))
+    }
 }
 
-fn execute(p: Prepared, directory: &Path, checkpoint: Option<&Path>, reset: bool) -> Result<()> {
+enum Continuation<'a> {
+    InPlace(&'a Path),
+    Fork { file: File, source: &'a Path },
+}
+
+/// Checkpoint writers replace the path atomically. Copy the opened file, not
+/// the path, so a concurrent solve cannot substitute a newer generation.
+fn copy_checkpoint(mut source: File, destination: &Path) -> Result<()> {
+    source.rewind()?;
+    let mut temporary =
+        tempfile::NamedTempFile::new_in(destination.parent().expect("run directory"))?;
+    std::io::copy(&mut source, temporary.as_file_mut())
+        .with_context(|| format!("copying checkpoint to {}", destination.display()))?;
+    temporary
+        .persist(destination)
+        .map_err(|error| error.error)?;
+    Ok(())
+}
+
+fn execute(
+    p: &Prepared,
+    plan: mw_preflop::trunk_run::RunPlan<'_>,
+    directory: &Path,
+    continuation: Option<Continuation<'_>>,
+) -> Result<()> {
+    for warning in &p.document.warnings {
+        eprintln!("warning: {warning}");
+    }
+
     let paths = crate::run_dir::RunPaths::multiway(directory);
-    let hash = runfiles::config_hash(p.effective.as_bytes());
-    let command = vec![
-        if checkpoint.is_some() {
-            "resume".into()
-        } else {
-            "solve".into()
-        },
-        directory.display().to_string(),
-    ];
-    let mut recorder = if checkpoint.is_some() {
-        crate::run_dir::RunRecorder::reopen(
-            directory,
-            "mw-preflop",
-            Some(SCHEMA.into()),
-            hash,
-            &p.effective,
-            command,
-        )?
-    } else {
-        crate::run_dir::RunRecorder::start(
-            directory,
-            "mw-preflop",
-            Some(SCHEMA.into()),
-            hash,
-            &p.effective,
-            command,
-        )?
+    let action = match continuation {
+        None => RunAction::Solve,
+        Some(Continuation::InPlace(_)) => RunAction::Resume,
+        Some(Continuation::Fork { .. }) => RunAction::Fork,
     };
-    let config = p.lowered;
-    let outcome = if let Some(checkpoint) = checkpoint {
-        crate::multiway_solve::resume_observed(
-            &p.effective,
-            config,
-            Some(&paths.result),
-            Some(&paths.progress),
-            checkpoint,
-            hash,
-            Some(&paths.solution),
-            Some(&crate::CLI_CANCEL),
-            reset,
-            true,
-            &mut |o| recorder.observe(&o),
-        )
-    } else {
-        crate::multiway_solve::run_observed(
-            &p.effective,
-            config,
-            Some(&paths.result),
-            Some(&paths.progress),
-            Some(&paths.checkpoint),
-            hash,
-            Some(&paths.solution),
-            Some(&crate::CLI_CANCEL),
-            true,
-            &mut |o| recorder.observe(&o),
-        )
+    let (recorder, hash) =
+        crate::run_dir::RunRecorder::begin(&paths, "mw-preflop", &p.effective, action)?;
+    let checkpoint = match continuation {
+        None => None,
+        Some(Continuation::InPlace(path)) => Some(path),
+        Some(Continuation::Fork { file, source }) => {
+            // The product reconstructs the first-pass profile from the
+            // copied checkpoint; the live sidecar could be newer.
+            let copied = copy_checkpoint(file, &paths.checkpoint).and_then(|()| {
+                crate::run_dir::copy_if_present(
+                    &source.join(runfiles::RUN_PROGRESS_FILE),
+                    &paths.progress,
+                )
+            });
+            if let Err(error) = copied {
+                return recorder.finish(Err(error));
+            }
+            Some(paths.checkpoint.as_path())
+        }
     };
-    let completion = crate::run_dir::completion_status(directory);
-    recorder.finish(outcome, completion)
+    execute_trunk(p, plan, &paths, checkpoint, hash, recorder)
+}
+
+fn execute_trunk(
+    p: &Prepared,
+    plan: mw_preflop::trunk_run::RunPlan<'_>,
+    paths: &crate::run_dir::RunPaths,
+    checkpoint: Option<&Path>,
+    hash: [u8; 32],
+    mut recorder: crate::run_dir::RunRecorder,
+) -> Result<()> {
+    use mw_preflop::trunk_run::TrunkRunObservation;
+
+    let positions: Vec<_> = p
+        .document
+        .spot
+        .table
+        .positions
+        .seats()
+        .map(|seat| p.document.spot.table.positions[seat].to_string())
+        .collect();
+    let cache = crate::cache::root();
+    let request = mw_preflop::trunk_run::ProductRunRequest {
+        raw_config: &p.effective,
+        plan,
+        directory: &paths.directory,
+        config_hash: hash,
+        cancel: Some(&crate::CLI_CANCEL),
+        cache_root: cache.as_deref(),
+    };
+    let mut progress = match runfiles::JsonlWriter::create_or_append(&paths.progress) {
+        Ok(progress) => progress,
+        Err(error) => return recorder.finish(Err(error.into())),
+    };
+    let mut observer = |observation: TrunkRunObservation| -> Result<()> {
+        match observation {
+            TrunkRunObservation::Warning { message } => eprintln!("warning: {message}"),
+            TrunkRunObservation::ValueRefresh(refresh) => {
+                let message = format!(
+                    "leaf3 refresh iteration={} solved={} fallbacks={} seconds={:.3}{}",
+                    refresh.iteration,
+                    refresh.solved_leaves,
+                    refresh.fallback_leaves,
+                    refresh.seconds,
+                    if refresh.interrupted {
+                        " (interrupted)"
+                    } else {
+                        ""
+                    }
+                );
+                println!("{message}");
+                let _ = recorder
+                    .events_mut()
+                    .info(runfiles::RunEventPayload::Notice { message });
+            }
+            TrunkRunObservation::Progress { metrics } => {
+                progress.append(&metrics)?;
+                println!(
+                    "iter={} nash_conv={} auxiliary_nash_conv={}",
+                    metrics.iteration, metrics.nash_conv, metrics.auxiliary_nash_conv
+                );
+            }
+            TrunkRunObservation::Checkpoint {
+                phase: _,
+                iteration,
+            } => {
+                let _ = recorder
+                    .events_mut()
+                    .info(runfiles::RunEventPayload::Checkpoint { sweeps: iteration });
+            }
+            TrunkRunObservation::Phase {
+                phase,
+                slots,
+                storage_bytes,
+            } => {
+                println!("storage: phase={phase:?} slots={slots} bytes={storage_bytes}");
+            }
+            TrunkRunObservation::Tables {
+                table,
+                cached,
+                elapsed_secs,
+            } => {
+                eprintln!(
+                    "tables: {table} {} in {elapsed_secs:.2}s",
+                    if cached { "loaded" } else { "built" }
+                );
+            }
+        }
+        Ok(())
+    };
+    let result = mw_preflop::trunk_run::product_run(request, checkpoint, &mut observer);
+    match result {
+        Ok(result) => finish_trunk(result, paths, recorder, &positions),
+        Err(error) => recorder.finish(Err(error)),
+    }
+}
+
+fn finish_trunk(
+    result: mw_preflop::trunk_run::ProductRunResult,
+    paths: &crate::run_dir::RunPaths,
+    mut recorder: crate::run_dir::RunRecorder,
+    positions: &[String],
+) -> Result<()> {
+    let persisted = (|| -> Result<()> {
+        let mut rendered = serde_json::to_value(&result)?;
+        if let Some(evaluation) = &result.evaluation {
+            rendered["evaluation"] = mw_preflop::views::evaluation_json(evaluation, positions)?;
+        }
+        crate::run_dir::write_result(paths, &rendered)
+    })();
+    if let Err(error) = persisted {
+        return recorder.finish(Err(error));
+    }
+    print!(
+        "done: iterations={} wall={:.2}s status={}",
+        result.iterations,
+        result.wall_secs,
+        result.status.as_str()
+    );
+    if let Some(evaluation) = &result.evaluation {
+        for seat in &evaluation.seats {
+            print!(
+                " ev_{}={} gain_{}={}",
+                positions[seat.seat], seat.value, positions[seat.seat], seat.gain
+            );
+        }
+        print!(
+            " nash_conv={} auxiliary_nash_conv={}",
+            evaluation.nash_conv, evaluation.auxiliary_nash_conv
+        );
+    }
+    println!();
+    if paths.solution.is_file() {
+        println!("sol: wrote {}", paths.solution.display());
+    }
+    let _ = recorder.events_mut().info(runfiles::RunEventPayload::Stop {
+        reason: result.status.as_str().into(),
+    });
+    recorder.finish(match result.checkpoint_error {
+        Some(error) => Err(error.into()),
+        None => Ok(result.status),
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
-    fn product_diagnostics_keep_cli_exit_mapping() {
-        use mw_preflop::session::{MultiwayResourcePreflight, ResourceLimit};
-        for limit in [ResourceLimit::Node, ResourceLimit::Memory] {
-            let measurement = MultiwayResourcePreflight {
-                complete: false,
-                limit: Some(limit),
-                recall: mw_preflop::RecallMode::Street,
-                decision_nodes: 1,
-                terminal_edges: None,
-                icm: None,
-                policy_columns: None,
-                policy_slots: None,
-                solver_state_bytes: None,
-            };
-            let error = mw_preflop::prepare::ensure_resources(&measurement).unwrap_err();
-            assert_eq!(crate::error_exit_code(&error), 75);
+    fn checkpoint_fork_copies_the_open_generation_after_path_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.mwckpt");
+        let destination = dir.path().join("fork.mwckpt");
+        std::fs::write(&source, b"checked generation").unwrap();
+        let mut checked = File::open(&source).unwrap();
+        checked.seek(std::io::SeekFrom::End(0)).unwrap();
+        std::fs::rename(&source, dir.path().join("original.mwckpt")).unwrap();
+        std::fs::write(&source, b"newer generation").unwrap();
+        copy_checkpoint(checked, &destination).unwrap();
+        assert_eq!(std::fs::read(&source).unwrap(), b"newer generation");
+        assert_eq!(std::fs::read(&destination).unwrap(), b"checked generation");
+    }
+    #[test]
+    fn final_checkpoint_error_publishes_summary_and_failed_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = crate::run_dir::RunPaths::multiway(dir.path());
+        let recorder = crate::run_dir::RunRecorder::start(
+            dir.path(),
+            "mw-preflop",
+            Some(SCHEMA.into()),
+            [0; 32],
+            "",
+            vec![],
+        )
+        .unwrap();
+        let result = mw_preflop::trunk_run::ProductRunResult {
+            kind: "mw-preflop",
+            game_kind: "mw-preflop",
+            config_schema: SCHEMA,
+            checkpoint_error: Some(mw_preflop::checkpoint::CheckpointError::WriteIo {
+                path: paths.checkpoint.clone(),
+                source: std::io::Error::other("injected failure"),
+            }),
+            phase: mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass,
+            status: spot::stop::StopReason::MaxIterations,
+            iterations: 2,
+            pass1_iterations: 0,
+            wall_secs: 1.0,
+            evaluation: None,
+            utility_unit: "BB",
+            config_hash: "hash".into(),
+            value_providers: mw_preflop::mwsol::ValueProviders::default(),
+        };
+        let error = finish_trunk(result, &paths, recorder, &[]).unwrap_err();
+        assert_eq!(crate::error_exit_code(&error), 1);
+        assert!(paths.result.is_file());
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join("manifest.json")).unwrap())
+                .unwrap();
+        assert_eq!(manifest["state"], "failed");
+        assert!(manifest.to_string().contains("checkpoint.mwckpt"));
+    }
+    #[test]
+    fn run_summary_evaluation_keeps_index_and_adds_position() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = crate::run_dir::RunPaths::multiway(dir.path());
+        let recorder = crate::run_dir::RunRecorder::start(
+            dir.path(),
+            "mw-preflop",
+            Some(SCHEMA.into()),
+            [0; 32],
+            "",
+            vec![],
+        )
+        .unwrap();
+        let mut seat = serde_json::json!({"seat": 0});
+        for field in [
+            "value",
+            "value_a",
+            "value_b",
+            "best_response",
+            "gain",
+            "held_a_to_b",
+            "held_b_to_a",
+            "held_gain",
+            "auxiliary_best_response",
+            "auxiliary_gain",
+            "auxiliary_held_a_to_b",
+            "auxiliary_held_b_to_a",
+            "auxiliary_held_gain",
+            "l1_reach_share",
+            "telescoping_residual",
+            "auxiliary_telescoping_residual",
+        ] {
+            seat[field] = serde_json::json!(0.0);
         }
-        for family in ["solvers.multiway-preflop/v1", "solvers.postflop/v1"] {
-            let error = crate::nlh_v1::require_artifact_config(&format!("schema = '{family}'\n"))
-                .unwrap_err();
-            assert_eq!(crate::error_exit_code(&error), 3);
-        }
+        let evaluation = serde_json::from_value(serde_json::json!({"nash_conv": 0.0, "held_nash_conv": 0.0, "auxiliary_nash_conv": 0.0, "auxiliary_held_nash_conv": 0.0, "evaluation_seconds": 0.0, "seats": [seat]})).unwrap();
+        let result = mw_preflop::trunk_run::ProductRunResult {
+            kind: "mw-preflop",
+            game_kind: "mw-preflop",
+            config_schema: SCHEMA,
+            checkpoint_error: None,
+            phase: mw_preflop::checkpoint::TrunkCheckpointPhase::FinalPass,
+            status: spot::stop::StopReason::MaxIterations,
+            iterations: 2,
+            pass1_iterations: 0,
+            wall_secs: 1.0,
+            evaluation: Some(evaluation),
+            utility_unit: "BB",
+            config_hash: "hash".into(),
+            value_providers: mw_preflop::mwsol::ValueProviders::default(),
+        };
+        finish_trunk(result, &paths, recorder, &["BTN".into()]).unwrap();
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&paths.result).unwrap()).unwrap();
+        assert_eq!(report["evaluation"]["seats"][0]["seat"], 0);
+        assert_eq!(report["evaluation"]["seats"][0]["position"], "BTN");
     }
 }

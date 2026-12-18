@@ -12,9 +12,7 @@ use runfiles::{
     RUN_MANIFEST_FILE, RUN_PROGRESS_FILE, RUN_RESULT_FILE, RUN_SOLUTION_FILE, RunEventLevel,
     RunEventLog, RunEventPayload, RunManifest, RunState,
 };
-
-#[cfg(feature = "p2")]
-use crate::multiway_solve::MultiwayRunObservation;
+use spot::stop::StopReason;
 
 /// The artifact paths inside one run directory.
 ///
@@ -30,37 +28,25 @@ pub struct RunPaths {
 }
 
 impl RunPaths {
-    /// Layout for the sampled multiway engine (`.mwckpt` / `.mwsol`).
+    /// Layout for the multiway preflop solver (`.mwckpt` / `.mwsol`).
     pub fn multiway(directory: &Path) -> Self {
-        Self {
-            directory: directory.to_path_buf(),
-            result: directory.join(RUN_RESULT_FILE),
-            progress: directory.join(RUN_PROGRESS_FILE),
-            checkpoint: directory.join(RUN_CHECKPOINT_FILE),
-            solution: directory.join(RUN_SOLUTION_FILE),
-        }
+        Self::new(directory, RUN_CHECKPOINT_FILE, RUN_SOLUTION_FILE)
     }
 
     /// Layout for the exact heads-up engine (`.ckpt` / `.sol`).
     pub fn heads_up(directory: &Path) -> Self {
+        Self::new(directory, RUN_HU_CHECKPOINT_FILE, RUN_HU_SOLUTION_FILE)
+    }
+
+    fn new(directory: &Path, checkpoint: &str, solution: &str) -> Self {
         Self {
             directory: directory.to_path_buf(),
             result: directory.join(RUN_RESULT_FILE),
             progress: directory.join(RUN_PROGRESS_FILE),
-            checkpoint: directory.join(RUN_HU_CHECKPOINT_FILE),
-            solution: directory.join(RUN_HU_SOLUTION_FILE),
+            checkpoint: directory.join(checkpoint),
+            solution: directory.join(solution),
         }
     }
-}
-
-/// Keep ownership until process exit, including manifest finalization.
-pub(crate) fn lock_directory(directory: &Path) -> Result<()> {
-    static LOCKS: std::sync::Mutex<Vec<runfiles::RunLock>> = std::sync::Mutex::new(Vec::new());
-    std::fs::create_dir_all(directory)
-        .with_context(|| format!("creating {}", directory.display()))?;
-    let lock = runfiles::RunLock::acquire(directory)?;
-    LOCKS.lock().expect("run lock registry poisoned").push(lock);
-    Ok(())
 }
 
 /// Prepares `directory` to receive a run: absent, empty, or queued.
@@ -70,32 +56,59 @@ pub(crate) fn lock_directory(directory: &Path) -> Result<()> {
 /// artifacts. The one exception is a directory a scheduler prepared: a
 /// `queued` manifest and the config to run, and nothing else. Queued runs
 /// have to exist on disk, because that is the only place the daemon keeps
-/// state, and a daemon restart has to find them again.
-pub fn create_or_adopt(directory: &Path) -> Result<()> {
-    lock_directory(directory)?;
-    let mut entries: Vec<String> = std::fs::read_dir(directory)
-        .with_context(|| format!("reading {}", directory.display()))?
-        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
-        .collect::<std::io::Result<Vec<_>>>()
-        .with_context(|| format!("reading {}", directory.display()))?;
-    entries.retain(|name| name != runfiles::RUN_LOCK_FILE);
-    if entries.is_empty() {
-        return Ok(());
+/// state, and a daemon restart has to find them again. The caller owns the
+/// returned lock through manifest finalization.
+pub fn create_or_adopt(directory: &Path) -> Result<runfiles::RunLock> {
+    std::fs::create_dir_all(directory)
+        .with_context(|| format!("creating {}", directory.display()))?;
+    let lock = runfiles::RunLock::acquire(directory)?;
+    let entries =
+        std::fs::read_dir(directory).with_context(|| format!("reading {}", directory.display()))?;
+    let mut has_entries = false;
+    let mut only_prepared = true;
+    for entry in entries {
+        let name = entry
+            .with_context(|| format!("reading {}", directory.display()))?
+            .file_name();
+        if name == runfiles::RUN_LOCK_FILE {
+            continue;
+        }
+        has_entries = true;
+        // The scheduler opens stdout.log before the run starts.
+        if !matches!(
+            name.to_str(),
+            Some(RUN_MANIFEST_FILE | RUN_CONFIG_FILE | "stdout.log")
+        ) {
+            only_prepared = false;
+            break;
+        }
     }
-    // `stdout.log` is the scheduler's own capture of this process, opened
-    // before the run starts.
-    let prepared = [RUN_MANIFEST_FILE, RUN_CONFIG_FILE, "stdout.log"];
-    let only_prepared = entries.iter().all(|name| prepared.contains(&name.as_str()));
-    let queued = RunManifest::read(directory)
-        .map(|manifest| manifest.state == RunState::Queued)
-        .unwrap_or(false);
-    if only_prepared && queued {
-        return Ok(());
+    if !has_entries
+        || (only_prepared
+            && read_manifest(directory)?.is_some_and(|manifest| manifest.state == RunState::Queued))
+    {
+        return Ok(lock);
     }
     anyhow::bail!(
         "run output directory {} is not empty, and is not a queued run to adopt",
         directory.display()
     )
+}
+
+fn read_manifest(directory: &Path) -> Result<Option<RunManifest>> {
+    match RunManifest::read(directory) {
+        Ok(manifest) => Ok(Some(manifest)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error)
+            .with_context(|| format!("reading the run manifest in {}", directory.display())),
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum RunAction {
+    Solve,
+    Resume,
+    Fork,
 }
 
 /// Owns a run's `manifest.json` and `events.jsonl` for the duration of a
@@ -117,24 +130,59 @@ impl RunRecorder {
         effective_config: &str,
         command: Vec<String>,
     ) -> Result<Self> {
-        std::fs::write(directory.join(RUN_CONFIG_FILE), effective_config)
-            .with_context(|| format!("writing {RUN_CONFIG_FILE} in {}", directory.display()))?;
+        let queued =
+            read_manifest(directory)?.filter(|manifest| manifest.state == RunState::Queued);
         let run_id = directory
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| directory.display().to_string());
-        let mut manifest =
-            RunManifest::new(run_id, game_kind, config_schema, hex(&config_hash), command);
+        let mut manifest = RunManifest::new(
+            run_id,
+            game_kind,
+            config_schema,
+            runfiles::config_hash_hex(&config_hash),
+            command,
+        );
         // Adopting a queued run keeps the moment it was accepted, so a
         // client sees the wait it actually had rather than the wait after
         // a slot opened.
-        if let Ok(queued) = RunManifest::read(directory)
-            && queued.state == RunState::Queued
-        {
+        if let Some(queued) = queued {
+            let legacy = queued.display.is_none()
+                && queued.config_schema.is_none()
+                && queued.game_kind == "pending"
+                && queued.config_hash == "pending";
+            if !legacy {
+                for (field, accepted, effective) in [
+                    (
+                        "gameKind",
+                        Some(queued.game_kind.as_str()),
+                        Some(manifest.game_kind.as_str()),
+                    ),
+                    (
+                        "configSchema",
+                        queued.config_schema.as_deref(),
+                        manifest.config_schema.as_deref(),
+                    ),
+                    (
+                        "configHash",
+                        Some(queued.config_hash.as_str()),
+                        Some(manifest.config_hash.as_str()),
+                    ),
+                ] {
+                    if accepted != effective {
+                        return Err(crate::nlh_v1::InvalidArtifact(format!(
+                            "queued run {field} mismatch in {}: accepted {accepted:?}, prepared {effective:?}",
+                            directory.display()
+                        )).into());
+                    }
+                }
+            }
+            manifest.run_id = queued.run_id;
             manifest.created_unix_ms = queued.created_unix_ms;
             manifest.relocked_from = queued.relocked_from;
+            manifest.display = queued.display;
         }
-        Self::open_events(directory, manifest)
+        Self::open_events(directory, effective_config, manifest)
     }
 
     /// Reopens an existing run directory for another segment.
@@ -151,39 +199,58 @@ impl RunRecorder {
         effective_config: &str,
         command: Vec<String>,
     ) -> Result<Self> {
-        let previous = match RunManifest::read(directory) {
-            Ok(previous) => previous,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Self::start(
-                    directory,
-                    game_kind,
-                    config_schema,
-                    config_hash,
-                    effective_config,
-                    command,
-                );
-            }
-            Err(error) => {
-                return Err(error).with_context(|| {
-                    format!("reading the run manifest in {}", directory.display())
-                });
-            }
+        let Some(previous) = read_manifest(directory)? else {
+            return Self::start(
+                directory,
+                game_kind,
+                config_schema,
+                config_hash,
+                effective_config,
+                command,
+            );
         };
-        std::fs::write(directory.join(RUN_CONFIG_FILE), effective_config)
-            .with_context(|| format!("writing {RUN_CONFIG_FILE} in {}", directory.display()))?;
         let mut manifest = RunManifest::new(
             previous.run_id,
             game_kind,
             config_schema,
-            hex(&config_hash),
+            runfiles::config_hash_hex(&config_hash),
             command,
         );
         manifest.created_unix_ms = previous.created_unix_ms;
         manifest.relocked_from = previous.relocked_from;
-        Self::open_events(directory, manifest)
+        manifest.display = previous.display;
+        if let Some(display) = &mut manifest.display {
+            let config: toml::Value = toml::from_str(effective_config)?;
+            display.target = config
+                .get("solver")
+                .and_then(|solver| solver.get("stop"))
+                .and_then(|stop| stop.get("target"))
+                .and_then(toml::Value::as_str)
+                .map(str::to_owned);
+            display.name = config
+                .get("meta")
+                .and_then(|meta| meta.get("name"))
+                .and_then(toml::Value::as_str)
+                .map(str::to_owned);
+            display.threads = config
+                .get("run")
+                .and_then(|run| run.get("threads"))
+                .map(|threads| {
+                    threads
+                        .as_str()
+                        .map_or_else(|| threads.to_string(), str::to_owned)
+                });
+        }
+        Self::open_events(directory, effective_config, manifest)
     }
 
-    fn open_events(directory: &Path, mut manifest: RunManifest) -> Result<Self> {
+    fn open_events(
+        directory: &Path,
+        effective_config: &str,
+        mut manifest: RunManifest,
+    ) -> Result<Self> {
+        std::fs::write(directory.join(RUN_CONFIG_FILE), effective_config)
+            .with_context(|| format!("writing {RUN_CONFIG_FILE} in {}", directory.display()))?;
         manifest
             .write_atomic(directory)
             .with_context(|| format!("writing the run manifest in {}", directory.display()))?;
@@ -221,63 +288,45 @@ impl RunRecorder {
         &mut self.events
     }
 
-    /// Turns solver observations into run events. Live and quality samples
-    /// are already in `progress.jsonl`, so only the discrete ones land here.
-    #[cfg(feature = "p2")]
-    pub fn observe(&mut self, observation: &MultiwayRunObservation) {
-        let payload = match observation {
-            MultiwayRunObservation::Abstraction(abstraction) => Some(RunEventPayload::Notice {
-                message: format!(
-                    "ehs2 tables {} in {:.2}s",
-                    if abstraction.cached {
-                        "loaded"
-                    } else {
-                        "built"
-                    },
-                    abstraction.secs
-                ),
-            }),
-            MultiwayRunObservation::Checkpoint(checkpoint) => Some(RunEventPayload::Checkpoint {
-                sweeps: checkpoint.sweeps,
-            }),
-            MultiwayRunObservation::Stop(stop) => Some(RunEventPayload::Stop {
-                reason: stop.reason.clone(),
-            }),
-            MultiwayRunObservation::Live(_)
-            | MultiwayRunObservation::Quality(_)
-            | MultiwayRunObservation::ProgressOpened
-            | MultiwayRunObservation::Progress { .. } => None,
+    pub(crate) fn begin(
+        paths: &RunPaths,
+        game_kind: &str,
+        effective: &str,
+        action: RunAction,
+    ) -> Result<(Self, [u8; 32])> {
+        let open = if matches!(action, RunAction::Resume) {
+            Self::reopen
+        } else {
+            Self::start
         };
-        if let Some(payload) = payload {
-            // A failed event write must not abort a solve that is otherwise
-            // fine; the run is still recoverable from its artifacts.
-            let _ = self.events.info(payload);
-        }
+        let command = match action {
+            RunAction::Solve => "solve",
+            RunAction::Resume | RunAction::Fork => "resume",
+        };
+        let hash = runfiles::config_hash(effective.as_bytes());
+        let recorder = open(
+            &paths.directory,
+            game_kind,
+            Some(crate::nlh_v1::SCHEMA.into()),
+            hash,
+            effective,
+            vec![command.into(), paths.directory.display().to_string()],
+        )?;
+        Ok((recorder, hash))
     }
 
-    pub fn notice(&mut self, message: impl Into<String>) {
-        let _ = self.events.append(
-            RunEventLevel::Warn,
-            RunEventPayload::Notice {
-                message: message.into(),
-            },
-        );
-    }
-
-    /// Records the outcome of the solve and closes the manifest.
-    ///
-    /// `completion` is the solver's terminal status (`target-reached`,
-    /// `cancelled`, ...). A `cancelled` status closes the run as `Canceled`.
-    /// Resumability depends on a saved checkpoint; P1 can omit its final one.
-    pub fn finish(mut self, outcome: Result<()>, completion: Option<String>) -> Result<()> {
-        match outcome {
-            Ok(()) => {
-                let state = match completion.as_deref() {
-                    Some("cancelled") => RunState::Canceled,
-                    _ => RunState::Completed,
+    /// Records the terminal outcome and closes the manifest. A cancelled run
+    /// exits with 130; resumability depends on whether it saved a checkpoint.
+    pub fn finish(mut self, outcome: Result<StopReason>) -> Result<()> {
+        let state = match outcome {
+            Ok(reason) => {
+                let state = if reason == StopReason::Cancelled {
+                    RunState::Canceled
+                } else {
+                    RunState::Completed
                 };
-                self.manifest.finish(state, completion);
-                let _ = self.events.state(state);
+                self.manifest.finish(state, Some(reason.as_str().into()));
+                state
             }
             Err(ref error) => {
                 let message = format!("{error:#}");
@@ -285,28 +334,49 @@ impl RunRecorder {
                 let _ = self
                     .events
                     .append(RunEventLevel::Error, RunEventPayload::Failure { message });
-                let _ = self.events.state(RunState::Failed);
+                RunState::Failed
             }
-        }
+        };
+        let _ = self.events.state(state);
         self.manifest
             .write_atomic(&self.directory)
             .with_context(|| format!("closing the run manifest in {}", self.directory.display()))?;
-        outcome
+        if state == RunState::Canceled {
+            crate::CLI_EXIT_CODE.store(130, std::sync::atomic::Ordering::SeqCst);
+        }
+        outcome.map(|_| ())
     }
 }
 
-/// Reads the terminal status the solver recorded in `run.json`.
-pub fn completion_status(directory: &Path) -> Option<String> {
-    let raw = std::fs::read_to_string(directory.join(RUN_RESULT_FILE)).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    value
-        .get("status")?
-        .as_str()
-        .map(|status| status.to_string())
+/// Publish a complete `run.json` without exposing partial JSON to readers.
+pub(crate) fn write_result(paths: &RunPaths, result: &serde_json::Value) -> Result<()> {
+    use std::io::{BufWriter, Write};
+
+    let mut temporary = tempfile::NamedTempFile::new_in(&paths.directory)?;
+    {
+        let mut writer = BufWriter::new(temporary.as_file_mut());
+        serde_json::to_writer_pretty(&mut writer, result)?;
+        writer.write_all(b"\n")?;
+        writer.flush()?;
+    }
+    temporary.as_file().sync_all()?;
+    temporary
+        .persist(&paths.result)
+        .map_err(|error| error.error)?;
+    Ok(())
 }
 
-fn hex(bytes: &[u8; 32]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+pub(crate) fn copy_if_present(source: &Path, destination: &Path) -> Result<()> {
+    let mut source_file = match std::fs::File::open(source) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).with_context(|| format!("reading {}", source.display())),
+    };
+    let mut destination_file = std::fs::File::create(destination)
+        .with_context(|| format!("creating {}", destination.display()))?;
+    std::io::copy(&mut source_file, &mut destination_file)
+        .with_context(|| format!("copying {} to {}", source.display(), destination.display()))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -319,7 +389,7 @@ mod tests {
         let run = directory.path().join("run");
         std::fs::create_dir(&run).unwrap();
         std::fs::write(run.join("stray.txt"), "x").unwrap();
-        let error = create_or_adopt(&run).unwrap_err().to_string();
+        let error = create_or_adopt(&run).err().unwrap().to_string();
         assert!(error.contains("not empty"), "{error}");
     }
 
@@ -394,7 +464,7 @@ mod tests {
         prepared.write_atomic(&run).unwrap();
         std::fs::write(run.join(RUN_CONFIG_FILE), "schema = \"x\"\n").unwrap();
 
-        create_or_adopt(&run).expect("a queued directory must be adoptable");
+        let _lock = create_or_adopt(&run).expect("a queued directory must be adoptable");
         let recorder = RunRecorder::start(
             &run,
             "hu-postflop",
@@ -404,7 +474,7 @@ mod tests {
             vec!["solve".into()],
         )
         .unwrap();
-        recorder.finish(Ok(()), Some("completed".into())).unwrap();
+        recorder.finish(Ok(StopReason::MaxIterations)).unwrap();
 
         let manifest = RunManifest::read(&run).unwrap();
         assert_eq!(manifest.state, RunState::Completed);
@@ -433,7 +503,7 @@ mod tests {
     fn a_completed_run_closes_its_manifest_and_events() {
         let directory = tempfile::tempdir().unwrap();
         let run = directory.path().join("run");
-        create_or_adopt(&run).unwrap();
+        let _lock = create_or_adopt(&run).unwrap();
         let recorder = RunRecorder::start(
             &run,
             "mw-preflop",
@@ -443,9 +513,7 @@ mod tests {
             vec!["solve".into()],
         )
         .unwrap();
-        recorder
-            .finish(Ok(()), Some("target-reached".into()))
-            .unwrap();
+        recorder.finish(Ok(StopReason::TargetReached)).unwrap();
 
         let manifest = RunManifest::read(&run).unwrap();
         assert_eq!(manifest.state, RunState::Completed);
@@ -474,10 +542,14 @@ mod tests {
     fn a_cancelled_run_closes_as_canceled() {
         let directory = tempfile::tempdir().unwrap();
         let run = directory.path().join("run");
-        create_or_adopt(&run).unwrap();
+        let _lock = create_or_adopt(&run).unwrap();
         let recorder =
             RunRecorder::start(&run, "mw-preflop", None, [0; 32], "", Vec::new()).unwrap();
-        recorder.finish(Ok(()), Some("cancelled".into())).unwrap();
+        recorder.finish(Ok(StopReason::Cancelled)).unwrap();
+        assert_eq!(
+            crate::CLI_EXIT_CODE.swap(0, std::sync::atomic::Ordering::SeqCst),
+            130
+        );
         assert_eq!(RunManifest::read(&run).unwrap().state, RunState::Canceled);
     }
 
@@ -485,14 +557,14 @@ mod tests {
     fn a_failed_run_records_the_error_and_returns_it() {
         let directory = tempfile::tempdir().unwrap();
         let run = directory.path().join("run");
-        create_or_adopt(&run).unwrap();
+        let _lock = create_or_adopt(&run).unwrap();
         let recorder =
             RunRecorder::start(&run, "mw-preflop", None, [0; 32], "", Vec::new()).unwrap();
         let error = recorder
-            .finish(Err(anyhow::anyhow!("policy arena allocation failed")), None)
+            .finish(Err(anyhow::anyhow!("strategy table allocation failed")))
             .unwrap_err()
             .to_string();
-        assert!(error.contains("policy arena"), "{error}");
+        assert!(error.contains("strategy table"), "{error}");
 
         let manifest = RunManifest::read(&run).unwrap();
         assert_eq!(manifest.state, RunState::Failed);
@@ -500,12 +572,12 @@ mod tests {
             manifest
                 .failure
                 .as_deref()
-                .is_some_and(|failure| failure.contains("policy arena"))
+                .is_some_and(|failure| failure.contains("strategy table"))
         );
         let (events, _) = runfiles::read_events(&RunEventLog::path_in(&run), 0).unwrap();
         assert!(events.iter().any(|event| matches!(
             &event.payload,
-            RunEventPayload::Failure { message } if message.contains("policy arena")
+            RunEventPayload::Failure { message } if message.contains("strategy table")
         )));
     }
 }

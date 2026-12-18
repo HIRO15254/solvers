@@ -1,0 +1,276 @@
+{
+  "source_manifest_sha256": "a61ef5b1d3914f2364f82939bc22991cf5b0c43d3b35133ca710da507dccbb18",
+  "block_size": 32,
+  "rows": [
+    {
+      "fixture": "flush-1",
+      "iteration": 50,
+      "original_bytes": 2496,
+      "omitted_values": 142,
+      "arms": {
+        "flow": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 80,
+          "correction_bytes": 482,
+          "stream_sha256": "c6515b940c18acfe192580abf309cdd7ec6cdddf386ed1da0c985c187ad3bebb",
+          "sum_payload_bytes": 2410,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 142,
+          "correction_bytes": 730,
+          "stream_sha256": "af2988a17525f6bfa8b466c11ea836bf745eb872ae00b50d4dfe21905dfa32a6",
+          "sum_payload_bytes": 2658,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.010043399990536273
+    },
+    {
+      "fixture": "flush-1",
+      "iteration": 100,
+      "original_bytes": 2496,
+      "omitted_values": 142,
+      "arms": {
+        "flow": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 87,
+          "correction_bytes": 510,
+          "stream_sha256": "6ed474756b1ff1ff225924b40bd1c3c3c789a7e32149f2be5b41b7e4c241f49e",
+          "sum_payload_bytes": 2438,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 142,
+          "correction_bytes": 730,
+          "stream_sha256": "023cda00d9d3acd9d2da474cc4081f7104a37d025a34f89840248558a74b7d65",
+          "sum_payload_bytes": 2658,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.0017254999838769436
+    },
+    {
+      "fixture": "flush-1",
+      "iteration": 150,
+      "original_bytes": 2496,
+      "omitted_values": 142,
+      "arms": {
+        "flow": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 89,
+          "correction_bytes": 518,
+          "stream_sha256": "c1ab991019bcf9acddd9832c99fce45273b85b52f1ff5d5f2dbfa9ce5bea2fec",
+          "sum_payload_bytes": 2446,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 142,
+          "correction_bytes": 730,
+          "stream_sha256": "2d7c9298e22e1a0ddf5f2eb9349c7a17d3552a49efb43c1e4bf82bc52a6d4c95",
+          "sum_payload_bytes": 2658,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.001653299987083301
+    },
+    {
+      "fixture": "flush-1",
+      "iteration": 200,
+      "original_bytes": 2496,
+      "omitted_values": 142,
+      "arms": {
+        "flow": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 89,
+          "correction_bytes": 518,
+          "stream_sha256": "04e7d1a92cffc2483e1ab79db9d2cdf9dccb1fb89cee704cd68088935ec97ead",
+          "sum_payload_bytes": 2446,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 142,
+          "correction_bytes": 730,
+          "stream_sha256": "d049d25aa0b96401769a8d4f800ff28bc5e4cc9f2587ada73945f047c8b49e77",
+          "sum_payload_bytes": 2658,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.0013247999886516482
+    },
+    {
+      "fixture": "flush-1",
+      "iteration": 300,
+      "original_bytes": 2496,
+      "omitted_values": 142,
+      "arms": {
+        "flow": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 91,
+          "correction_bytes": 526,
+          "stream_sha256": "3c35ed24204c58b2676f191ced325ab36e1b1e1a87b462657106d272c33ee401",
+          "sum_payload_bytes": 2454,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 142,
+          "offset_bytes": 20,
+          "escapes": 142,
+          "correction_bytes": 730,
+          "stream_sha256": "6e9df5b9a8e44ae1f60cd90203ffedb74b57c7d78fb8be09c15a2fa2089ce058",
+          "sum_payload_bytes": 2658,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.0011608000204432756
+    },
+    {
+      "fixture": "medium-1",
+      "iteration": 50,
+      "original_bytes": 12844,
+      "omitted_values": 730,
+      "arms": {
+        "flow": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 327,
+          "correction_bytes": 2130,
+          "stream_sha256": "ce193c18fa39fb9cbd51e338e5ca83b7c8f197c740a467c037c13777eb78e4b3",
+          "sum_payload_bytes": 12054,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 730,
+          "correction_bytes": 3742,
+          "stream_sha256": "94c9b215c8c577d5da67584d84419159ec402f9e3ff021ac4c50abad62f2d6c9",
+          "sum_payload_bytes": 13666,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.00227870000526309
+    },
+    {
+      "fixture": "medium-1",
+      "iteration": 100,
+      "original_bytes": 12844,
+      "omitted_values": 730,
+      "arms": {
+        "flow": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 399,
+          "correction_bytes": 2418,
+          "stream_sha256": "179f6fb330996a2b66b430ce28103721338371575ff4f437a62f4025b6f62bcd",
+          "sum_payload_bytes": 12342,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 730,
+          "correction_bytes": 3742,
+          "stream_sha256": "40c4c0ede0702aea165c843f096ba7291f97a62602209e9a4992acde099d445e",
+          "sum_payload_bytes": 13666,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.00263129998347722
+    },
+    {
+      "fixture": "medium-1",
+      "iteration": 150,
+      "original_bytes": 12844,
+      "omitted_values": 730,
+      "arms": {
+        "flow": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 427,
+          "correction_bytes": 2530,
+          "stream_sha256": "d21de59689a10213a9b93090fa914aa9e5ecf03f5a05bf1dff668c371c1f683f",
+          "sum_payload_bytes": 12454,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 730,
+          "correction_bytes": 3742,
+          "stream_sha256": "8dccb2249afb97d95388ff1f291d33a9b09489ae1a3562e8d17c6a8ed0b432f9",
+          "sum_payload_bytes": 13666,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.0020909000013489276
+    },
+    {
+      "fixture": "medium-1",
+      "iteration": 200,
+      "original_bytes": 12844,
+      "omitted_values": 730,
+      "arms": {
+        "flow": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 434,
+          "correction_bytes": 2558,
+          "stream_sha256": "9454d2c37deafd8c9b073b12b523df14db0d8f60f98e016cd19a5f1a5cf08d75",
+          "sum_payload_bytes": 12482,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 730,
+          "correction_bytes": 3742,
+          "stream_sha256": "c84e86d8fcda51790403477162aced0912386a56edcb949bfe027e52d1e3d7ea",
+          "sum_payload_bytes": 13666,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.0019842999754473567
+    },
+    {
+      "fixture": "medium-1",
+      "iteration": 300,
+      "original_bytes": 12844,
+      "omitted_values": 730,
+      "arms": {
+        "flow": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 446,
+          "correction_bytes": 2606,
+          "stream_sha256": "86bf6c6eb228181f9c203e4ffd83a48e73f668c055e4bcaca22df814741bb19a",
+          "sum_payload_bytes": 12530,
+          "within_gate": false
+        },
+        "zero": {
+          "codes_bytes": 730,
+          "offset_bytes": 92,
+          "escapes": 730,
+          "correction_bytes": 3742,
+          "stream_sha256": "66caf4b13273f33cf7df31fe3297abd7863f06bedffe7e3bb4ed66092b9e86e8",
+          "sum_payload_bytes": 13666,
+          "within_gate": false
+        }
+      },
+      "diagnostic_seconds": 0.0020678000000771135
+    }
+  ]
+}

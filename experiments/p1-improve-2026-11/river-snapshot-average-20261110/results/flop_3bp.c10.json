@@ -1,0 +1,527 @@
+{
+  "algorithm": "Dcfr { alpha: 1.25, beta: 0.5, gamma: 4.0, pow4_reset: false }",
+  "cfrPrecision": "f32",
+  "checkpoints": [
+    {
+      "averageGainBb": [
+        2.500161512270645,
+        4.305686826481883
+      ],
+      "averagePctPot": 15.12410741945006,
+      "iteration": 20,
+      "variants": [
+        {
+          "exploitabilityBb": 5.922839722789223,
+          "gainBb": [
+            4.083051110921281,
+            7.7626283346571645
+          ],
+          "k": 10,
+          "pctPot": 26.323732101285437,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        1.0322184051264296,
+        1.2409475616829146
+      ],
+      "averagePctPot": 5.051479926242987,
+      "iteration": 40,
+      "variants": [
+        {
+          "exploitabilityBb": 3.228526724736464,
+          "gainBb": [
+            2.7011470536533,
+            3.7559063958196277
+          ],
+          "k": 10,
+          "pctPot": 14.349007665495398,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.6803982677632625,
+        0.5787118691589548
+      ],
+      "averagePctPot": 2.798022526493816,
+      "iteration": 60,
+      "variants": [
+        {
+          "exploitabilityBb": 2.0967688794886126,
+          "gainBb": [
+            2.012109139357694,
+            2.181428619619531
+          ],
+          "k": 10,
+          "pctPot": 9.318972797727167,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.3215353885880532,
+        0.32291916953409316
+      ],
+      "averagePctPot": 1.4321212402714363,
+      "iteration": 80,
+      "variants": [
+        {
+          "exploitabilityBb": 1.5071572907976765,
+          "gainBb": [
+            1.4536623445789463,
+            1.5606522370164067
+          ],
+          "k": 10,
+          "pctPot": 6.6984768479896735,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.17609491387231824,
+        0.20526236240905238
+      ],
+      "averagePctPot": 0.8474606139586014,
+      "iteration": 100,
+      "variants": [
+        {
+          "exploitabilityBb": 1.1443763171323593,
+          "gainBb": [
+            1.1232377028927987,
+            1.16551493137192
+          ],
+          "k": 10,
+          "pctPot": 5.0861169650327085,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.18953008330270116,
+        0.17826412403546943
+      ],
+      "averagePctPot": 0.8173204607514901,
+      "iteration": 120,
+      "variants": [
+        {
+          "exploitabilityBb": 0.947651414023722,
+          "gainBb": [
+            0.9696030251461103,
+            0.9256998029013337
+          ],
+          "k": 10,
+          "pctPot": 4.211784062327653,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.24280262285647503,
+        0.3018931007969732
+      ],
+      "averagePctPot": 1.2104349414521072,
+      "iteration": 140,
+      "variants": [
+        {
+          "exploitabilityBb": 0.8494124643892751,
+          "gainBb": [
+            0.8274838381329888,
+            0.8713410906455614
+          ],
+          "k": 10,
+          "pctPot": 3.775166508396778,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.19688718774345482,
+        0.2579463777551858
+      ],
+      "averagePctPot": 1.0107412566636458,
+      "iteration": 160,
+      "variants": [
+        {
+          "exploitabilityBb": 0.7180589950121221,
+          "gainBb": [
+            0.6661940181097048,
+            0.7699239719145394
+          ],
+          "k": 10,
+          "pctPot": 3.191373311164987,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.1421746433207396,
+        0.18732359850126556
+      ],
+      "averagePctPot": 0.7322183151600115,
+      "iteration": 180,
+      "variants": [
+        {
+          "exploitabilityBb": 0.6149573932507431,
+          "gainBb": [
+            0.5689352583958254,
+            0.6609795281056607
+          ],
+          "k": 10,
+          "pctPot": 2.7331439700033022,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.09418475323483211,
+        0.1377456594901627
+      ],
+      "averagePctPot": 0.5154009171666551,
+      "iteration": 200,
+      "variants": [
+        {
+          "exploitabilityBb": 0.5404103266206532,
+          "gainBb": [
+            0.5000502483593916,
+            0.5807704048819149
+          ],
+          "k": 10,
+          "pctPot": 2.40182367386957,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.07510230782326754,
+        0.10377965738142603
+      ],
+      "averagePctPot": 0.3975154782326524,
+      "iteration": 220,
+      "variants": [
+        {
+          "exploitabilityBb": 0.48369626942888777,
+          "gainBb": [
+            0.44026735269743256,
+            0.527125186160343
+          ],
+          "k": 10,
+          "pctPot": 2.1497611974617232,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.06317041356181186,
+        0.07791067411755837
+      ],
+      "averagePctPot": 0.3135135281763783,
+      "iteration": 240,
+      "variants": [
+        {
+          "exploitabilityBb": 0.43852139895247255,
+          "gainBb": [
+            0.39213761538114955,
+            0.48490518252379555
+          ],
+          "k": 10,
+          "pctPot": 1.9489839953443227,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.05492950922622164,
+        0.06046709658785421
+      ],
+      "averagePctPot": 0.2564369018090574,
+      "iteration": 260,
+      "variants": [
+        {
+          "exploitabilityBb": 0.40084780784622565,
+          "gainBb": [
+            0.3527020604422928,
+            0.4489935552501585
+          ],
+          "k": 10,
+          "pctPot": 1.7815458126498918,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.0468644550311792,
+        0.04755729747378723
+      ],
+      "averagePctPot": 0.20982611667770315,
+      "iteration": 280,
+      "variants": [
+        {
+          "exploitabilityBb": 0.36763801406669394,
+          "gainBb": [
+            0.31956523894289557,
+            0.4157107891904923
+          ],
+          "k": 10,
+          "pctPot": 1.6339467291853063,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.039914862736983636,
+        0.03819148021772012
+      ],
+      "averagePctPot": 0.1735696510104528,
+      "iteration": 300,
+      "variants": [
+        {
+          "exploitabilityBb": 0.3393649577607416,
+          "gainBb": [
+            0.2929400667106776,
+            0.3857898488108056
+          ],
+          "k": 10,
+          "pctPot": 1.5082887011588517,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.033948492102774175,
+        0.031156333888270993
+      ],
+      "averagePctPot": 0.14467739109121147,
+      "iteration": 320,
+      "variants": [
+        {
+          "exploitabilityBb": 0.3147254586828616,
+          "gainBb": [
+            0.27013045604187536,
+            0.3593204613238479
+          ],
+          "k": 10,
+          "pctPot": 1.3987798163682739,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.02881736482614361,
+        0.02579801927669756
+      ],
+      "averagePctPot": 0.12136752022853592,
+      "iteration": 340,
+      "variants": [
+        {
+          "exploitabilityBb": 0.29321847738844653,
+          "gainBb": [
+            0.25040711884113787,
+            0.3360298359357552
+          ],
+          "k": 10,
+          "pctPot": 1.3031932328375402,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.024909735943615452,
+        0.021899001225753167
+      ],
+      "averagePctPot": 0.10401941593193027,
+      "iteration": 360,
+      "variants": [
+        {
+          "exploitabilityBb": 0.2743597629730252,
+          "gainBb": [
+            0.23308016355239758,
+            0.31563936239365287
+          ],
+          "k": 10,
+          "pctPot": 1.2193767243245566,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.021629081683212092,
+        0.01871447275802751
+      ],
+      "averagePctPot": 0.08965234320275467,
+      "iteration": 380,
+      "variants": [
+        {
+          "exploitabilityBb": 0.2579617780367851,
+          "gainBb": [
+            0.21819487436312013,
+            0.2977286817104501
+          ],
+          "k": 10,
+          "pctPot": 1.1464967912746005,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.018910709026520145,
+        0.016342321869301735
+      ],
+      "averagePctPot": 0.07834006865738195,
+      "iteration": 400,
+      "variants": [
+        {
+          "exploitabilityBb": 0.2435440101467674,
+          "gainBb": [
+            0.20522496551731884,
+            0.281863054776216
+          ],
+          "k": 10,
+          "pctPot": 1.0824178228745218,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.01672651234393907,
+        0.014360482407785646
+      ],
+      "averagePctPot": 0.06908221055938826,
+      "iteration": 420,
+      "variants": [
+        {
+          "exploitabilityBb": 0.23077477157055082,
+          "gainBb": [
+            0.19377568501130593,
+            0.2677738581297957
+          ],
+          "k": 10,
+          "pctPot": 1.0256656514246703,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.01482230820621755,
+        0.012748622309808333
+      ],
+      "averagePctPot": 0.06126873448005751,
+      "iteration": 440,
+      "variants": [
+        {
+          "exploitabilityBb": 0.21935213233160633,
+          "gainBb": [
+            0.18347998123246878,
+            0.2552242834307439
+          ],
+          "k": 10,
+          "pctPot": 0.9748983659182503,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.013176653066134136,
+        0.01133522096035744
+      ],
+      "averagePctPot": 0.054470831169981276,
+      "iteration": 460,
+      "variants": [
+        {
+          "exploitabilityBb": 0.2089870209835154,
+          "gainBb": [
+            0.17407958573291626,
+            0.24389445623411454
+          ],
+          "k": 10,
+          "pctPot": 0.9288312043711796,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.011790532744332616,
+        0.010213937652244987
+      ],
+      "averagePctPot": 0.04889882310350578,
+      "iteration": 480,
+      "variants": [
+        {
+          "exploitabilityBb": 0.19959285237328883,
+          "gainBb": [
+            0.16571547086441019,
+            0.23347023388216748
+          ],
+          "k": 10,
+          "pctPot": 0.8870793438812837,
+          "weighting": "c"
+        }
+      ]
+    },
+    {
+      "averageGainBb": [
+        0.010660768651134411,
+        0.009229628374919585
+      ],
+      "averagePctPot": 0.044200882280119994,
+      "iteration": 500,
+      "variants": [
+        {
+          "exploitabilityBb": 0.1910960961654551,
+          "gainBb": [
+            0.15811231211817134,
+            0.22407988021273884
+          ],
+          "k": 10,
+          "pctPot": 0.8493159829575782,
+          "weighting": "c"
+        }
+      ]
+    }
+  ],
+  "config": "examples/hu-postflop/flop_3bp.toml",
+  "evalSecs": 25.3467945,
+  "every": 20,
+  "iterations": 500,
+  "ks": [
+    10
+  ],
+  "potBb": 22.5,
+  "productSumCheck": [],
+  "riverAverageBytesF32": 1078721280,
+  "riverElements": 269680320,
+  "samplePasses": 50,
+  "sampleSecs": 6.596946899999998,
+  "stepSecs": 135.5771565000001,
+  "storage": "f32",
+  "storageElements": 271340550,
+  "threads": 16,
+  "wallSecs": 168.8148322,
+  "weightings": [
+    "c"
+  ]
+}

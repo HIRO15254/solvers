@@ -1,11 +1,10 @@
 //! Saved P2 preflop browsing, independent of terminal rendering.
-use crate::ExternalSamplingGame;
-use crate::trunk::l0::{self, ClassProfileDocument, FlopLeaves, Profile, Tree};
+use crate::trunk::l0::{ClassProfileDocument, FlopValues, Profile, Tree};
 use anyhow::{Context, Result, anyhow, ensure};
 use std::{
     collections::BTreeMap,
     fs::File,
-    io::{BufReader, Read},
+    io::{BufReader, Read, Seek},
     path::Path,
 };
 
@@ -19,6 +18,7 @@ pub struct Node {
     pub children: Vec<Option<usize>>,
     pub parent: Option<(usize, usize)>,
     pub probabilities: Vec<Option<Vec<f64>>>,
+    pub action_ev: BTreeMap<usize, Vec<f32>>,
     pub pot_bb: Option<f64>,
     pub stacks_bb: Option<Vec<f64>>,
 }
@@ -31,10 +31,23 @@ impl Node {
             children: Vec::new(),
             parent: None,
             probabilities: vec![None; 169],
+            action_ev: BTreeMap::new(),
             pot_bb: None,
             stacks_bb: None,
         }
     }
+    /// The class value under its saved probabilities.
+    pub fn ev(&self, class: usize) -> Option<f64> {
+        Some(
+            self.probabilities[class]
+                .as_ref()?
+                .iter()
+                .zip(self.action_ev.get(&class)?)
+                .map(|(&p, &v)| p * f64::from(v))
+                .sum(),
+        )
+    }
+
     fn decision(actor: usize, stored_actions: Vec<String>, scale: nlh::ChipScale) -> Self {
         Self {
             actor: Some(actor),
@@ -70,26 +83,15 @@ pub struct Solution {
     pub root: usize,
     pub positions: Vec<String>,
     pub prior_combos: Vec<Vec<f64>>,
-    pub ev: Vec<crate::mwsol::MultiwaySeatResult>,
+    pub trunk_evaluation: Option<crate::mwsol::TrunkEvaluation>,
     pub ev_unit: Option<&'static str>,
-    pub sweeps: Option<u64>,
+    pub iterations: Option<u64>,
     pub stop_status: Option<String>,
     histories: BTreeMap<String, usize>,
     scale: nlh::ChipScale,
     rounding: nlh::Rounding,
 }
-/// Number of physical combinations in a matrix class.
-pub fn class_combos(class: usize) -> f64 {
-    match (class / 13).cmp(&(class % 13)) {
-        std::cmp::Ordering::Equal => 6.0,
-        std::cmp::Ordering::Less => 4.0,
-        std::cmp::Ordering::Greater => 12.0,
-    }
-}
-/// A..2 row-major class label, suited above the diagonal.
-pub fn class_label(class: usize) -> String {
-    crate::views::hand_label(class)
-}
+pub use nlh::{class_combos, class_label};
 
 impl Solution {
     /// Detect by magic/content, including files without a conventional extension.
@@ -101,16 +103,17 @@ impl Solution {
         let mut magic = [0; 8];
         let mut file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
         let length = file.read(&mut magic)?;
+        file.rewind()?;
         if length == 8 && &magic == b"SLVRMWSL" {
             ensure!(
                 config.is_none(),
                 "--config is only supported for p2-class-profile JSON, not .mwsol"
             );
-            return Self::mwsol(path);
+            return Self::mwsol(file);
         }
         let document: ClassProfileDocument = serde_json::from_reader(BufReader::with_capacity(
             1024 * 1024,
-            File::open(path)?,
+            file,
         ))
         .context(
             "browse expects a P2 .mwsol or p2-class-profile version 1 JSON; P1 .sol is unsupported",
@@ -201,39 +204,22 @@ impl Solution {
             nodes,
             root,
             positions: Vec::new(),
-            prior_combos: vec![(0..169).map(class_combos).collect(); seats],
-            ev: Vec::new(),
+            prior_combos: vec![(0..169).map(|class| class_combos(class) as f64).collect(); seats],
+            trunk_evaluation: None,
             ev_unit: None,
-            sweeps: None,
+            iterations: None,
             stop_status: None,
             histories: BTreeMap::new(),
             scale: nlh::ChipScale::DEFAULT,
             rounding: nlh::Rounding::default(),
         })
     }
-    fn config_prior(prepared: &crate::prepare::Prepared) -> Result<Vec<Vec<f64>>> {
-        let mut prior_combos = Vec::new();
-        for seat in &prepared.lowered.game.seats {
-            let range: nlh::Range = if seat.range.trim().is_empty() {
-                nlh::Range::full()
-            } else {
-                seat.range.parse()?
-            };
-            let mut classes = vec![0.0; 169];
-            for combo in 0..nlh::NUM_COMBOS {
-                let (a, b) = nlh::combo_cards(combo);
-                let (a, b) = if a.rank() >= b.rank() { (a, b) } else { (b, a) };
-                classes[nlh::class_index(a.rank(), b.rank(), a.suit() == b.suit())] +=
-                    f64::from(range.weight(combo));
-            }
-            prior_combos.push(classes);
-        }
-        Ok(prior_combos)
-    }
     fn configured_profile(document: ClassProfileDocument, config: &Path) -> Result<Self> {
         let raw = std::fs::read_to_string(config)?;
-        let game = l0::game_from_config(&raw, config)?;
-        let tree = Tree::build_with(&game, FlopLeaves::L1)?;
+        let prepared = crate::prepare::prepare(&raw, config)?;
+        let lowered = &prepared.lowered;
+        let game = crate::HoldemGame::new(&lowered.game, &lowered.utility, &lowered.rake)?;
+        let tree = Tree::build_with(&game, FlopValues::JOINT)?;
         ensure!(
             document.nodes.len() == tree.nodes.iter().filter(|n| n.actor.is_some()).count(),
             "profile decision node count does not match config tree"
@@ -241,15 +227,14 @@ impl Solution {
         let profile = Profile::from_json(&tree, &document)?;
         // Also retain the standalone loader's strict probability-row validation.
         Self::profile(document)?;
-        let prepared = crate::prepare::prepare(&raw, config)?;
-        let scale =
-            nlh::ChipScale::new(prepared.lowered.game.bb_chips).context("invalid bb_chips")?;
-        let bb_chips = prepared.lowered.game.bb_chips as f64;
+        let setup = &prepared.document.spot.table.setup;
+        let scale = setup.scale();
+        let bb_chips = setup.nominal_big_blind.raw() as f64;
         let mut states = vec![game.root_state()];
         let mut nodes = Vec::with_capacity(tree.nodes.len());
         for (i, node) in tree.nodes.iter().enumerate() {
             let state = if let Some((parent, action)) = node.parent {
-                let actions = game.node_actions(&states[parent]);
+                let actions = game.legal_actions(&states[parent]);
                 game.next_state_with(&states[parent], &actions, action)
             } else {
                 game.root_state()
@@ -272,6 +257,7 @@ impl Solution {
                 probabilities: (0..169)
                     .map(|c| node.actor.map(|_| profile.row(&tree, i, c).to_vec()))
                     .collect(),
+                action_ev: BTreeMap::new(),
                 pot_bb: Some(state.pot_size().0 as f64 / bb_chips),
                 stacks_bb: Some(
                     state
@@ -294,19 +280,21 @@ impl Solution {
                 .iter()
                 .cloned()
                 .collect(),
-            prior_combos: Self::config_prior(&prepared)?,
-            ev: Vec::new(),
+            prior_combos: crate::views::prior_classes(&prepared).collect(),
+            trunk_evaluation: None,
             ev_unit: None,
-            sweeps: None,
+            iterations: None,
             stop_status: None,
             histories: BTreeMap::new(),
             scale,
-            rounding: prepared.lowered.game.chip_rounding,
+            rounding: prepared.document.spot.table.setup.chip_rounding,
         })
     }
-    fn mwsol(path: &Path) -> Result<Self> {
-        let (metadata, blocks) = crate::views::read_solution(path)?;
-        let prepared = crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?;
+    fn mwsol(file: File) -> Result<Self> {
+        let mut reader = crate::mwsol::MwSolReader::from_file(file)?;
+        let prepared = crate::views::prepare_solution(reader.metadata())?;
+        let blocks = reader.read_all_strategies()?;
+        let metadata = reader.into_metadata();
         let positions = prepared
             .document
             .spot
@@ -316,12 +304,12 @@ impl Solution {
             .cloned()
             .collect();
         let ev_unit = Some(crate::prepare::utility_unit(&prepared));
-        let prior_combos = Self::config_prior(&prepared)?;
+        let prior_combos = crate::views::prior_classes(&prepared).collect();
         let mut ids = BTreeMap::new();
         let mut histories = BTreeMap::new();
         let mut nodes = Vec::new();
         let bb_chips = metadata.bb_chips as f64;
-        for state in metadata.public_states.iter().filter(|s| s.street == 0) {
+        for state in &metadata.public_states {
             ids.insert(state.history, nodes.len());
             histories.insert(
                 state.history.iter().map(|b| format!("{b:02x}")).collect(),
@@ -367,7 +355,7 @@ impl Solution {
                 nodes[child].parent = Some((parent, action));
             }
         }
-        for block in blocks.iter().filter(|b| b.key.street == 0) {
+        for block in blocks.into_iter().filter(|b| b.key.street == 0) {
             if let Some(&node) = ids.get(&block.key.history) {
                 let class = block.key.bucket_path[0] as usize;
                 ensure!(
@@ -386,21 +374,24 @@ impl Solution {
                     })
                     .collect();
                 nodes[node].probabilities[class] = Some(row);
+                if !block.action_ev.is_empty() {
+                    nodes[node].action_ev.insert(class, block.action_ev);
+                }
             }
         }
         Ok(Self {
-            kind: "P2 .mwsol (approximate average)",
+            kind: "P2 .mwsol (preflop average)",
             nodes,
             root,
             positions,
             prior_combos,
-            sweeps: Some(metadata.sweeps),
+            iterations: Some(metadata.trunk.iterations),
             stop_status: Some(metadata.stop_status),
-            ev: metadata.seats,
+            trunk_evaluation: metadata.trunk.evaluation,
             ev_unit,
             histories,
             scale: nlh::ChipScale::new(metadata.bb_chips).context("invalid bb_chips")?,
-            rounding: prepared.lowered.game.chip_rounding,
+            rounding: prepared.document.spot.table.setup.chip_rounding,
         })
     }
     /// An action by display label (amounts in display notation, BB, `Nbb` or `Nc`) or index.
@@ -464,13 +455,11 @@ impl Solution {
             if self.nodes[parent].actor != Some(seat) {
                 continue;
             }
-            for (class, weight) in range.iter_mut().enumerate() {
-                *weight = match (*weight, &self.nodes[parent].probabilities[class]) {
-                    (Some(0.0), _) => Some(0.0),
-                    (Some(w), Some(row)) => Some(w * row[action]),
-                    _ => None,
-                };
-            }
+            crate::views::condition_classes(&mut range, |class| {
+                self.nodes[parent].probabilities[class]
+                    .as_ref()
+                    .map(|row| row[action])
+            });
         }
         Ok(range)
     }

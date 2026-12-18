@@ -1,0 +1,2253 @@
+{
+  "baseline": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "machine": "Windows-11-10.0.26300-SP0",
+  "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)\nbinary: rustc\ncommit-hash: 2d8144b7880597b6e6d3dfd63a9a9efae3f533d3\ncommit-date: 2026-07-07\nhost: x86_64-pc-windows-msvc\nrelease: 1.97.0\nLLVM version: 22.1.6\n",
+  "stock_sha256": "28c98eb8d40c5a7359cee8e6cffb22ea981eb1cfc85a5ae7eafaceefa8c6e872",
+  "helper_sha256": "0a903e176d2583c2e6891b363caf0e23afd247035d39616be023e4b6c876f27e",
+  "public_config_sha256": "b6d937d45d28e3e1f210265612ed1c0346f0e11e9e188d13eb2b5f282e048861",
+  "helper_source_sha256": "0ab15c63efc63c1540206426212fe322946b6d5af124fdee39d2dd538e36421f",
+  "holdout_sha256": "fde93bbab5d233f9148df726df33d107e5717852d12f5d84b49d0e992e4fc097",
+  "cases": {
+    "mono-150-f32": {
+      "decoded_sol_quantized": {
+        "member": {
+          "br_bb": [
+            19.26126381329128,
+            26.626907283351535
+          ],
+          "ev_bb": [
+            18.78066975729806,
+            26.397474325838544
+          ],
+          "fused_ev_bb": [
+            18.78066975729806,
+            26.397474325838544
+          ],
+          "fused_gain_bb": [
+            0.48059405599321625,
+            0.22943295751299164
+          ],
+          "fused_nashconv_bb": 0.7100270135062079,
+          "gain_bb": [
+            0.48059405599321625,
+            0.22943295751299164
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.7100270135062079
+        },
+        "source": {
+          "br_bb": [
+            19.26126438095456,
+            26.626907289028168
+          ],
+          "ev_bb": [
+            18.780669507526216,
+            26.397474220820836
+          ],
+          "fused_ev_bb": [
+            18.780669507526216,
+            26.397474220820836
+          ],
+          "fused_gain_bb": [
+            0.4805948734283447,
+            0.229433068207332
+          ],
+          "fused_nashconv_bb": 0.7100279416356767,
+          "gain_bb": [
+            0.4805948734283447,
+            0.229433068207332
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.7100279416356767
+        }
+      },
+      "exact_literal_expansion": {
+        "member": {
+          "br_bb": [
+            19.261269603456768,
+            26.62690869967143
+          ],
+          "ev_bb": [
+            18.780670347667876,
+            26.397473207541875
+          ],
+          "fused_ev_bb": [
+            18.780670347667876,
+            26.397473207541875
+          ],
+          "fused_gain_bb": [
+            0.48059925578889384,
+            0.22943549212955272
+          ],
+          "fused_nashconv_bb": 0.7100347479184466,
+          "gain_bb": [
+            0.48059925578889384,
+            0.22943549212955272
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.7100347479184466
+        },
+        "member_lifted_from_member_quotient": {
+          "br_bb": [
+            19.261269603456768,
+            26.62690869967143
+          ],
+          "ev_bb": [
+            18.780670347667876,
+            26.397473207541875
+          ],
+          "fused_ev_bb": [
+            18.780670347667876,
+            26.397473207541875
+          ],
+          "fused_gain_bb": [
+            0.48059925578889384,
+            0.22943549212955272
+          ],
+          "fused_nashconv_bb": 0.7100347479184466,
+          "gain_bb": [
+            0.48059925578889384,
+            0.22943549212955272
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.7100347479184466
+        },
+        "source": {
+          "br_bb": [
+            19.261269603456768,
+            26.62690900053297
+          ],
+          "ev_bb": [
+            18.78066999571664,
+            26.397473525433313
+          ],
+          "fused_ev_bb": [
+            18.78066999571664,
+            26.397473525433313
+          ],
+          "fused_gain_bb": [
+            0.4805996077401291,
+            0.22943547509965434
+          ],
+          "fused_nashconv_bb": 0.7100350828397834,
+          "gain_bb": [
+            0.4805996077401291,
+            0.22943547509965434
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.7100350828397834
+        },
+        "two_lifts_live_probabilities_compared": 16425036,
+        "two_lifts_max_difference_witness": null,
+        "two_lifts_max_live_probability_delta": 0.0,
+        "two_lifts_positive_live_probability_deltas": 0
+      },
+      "group_size": 24,
+      "member_board": [
+        "Jh",
+        "6h",
+        "3h"
+      ],
+      "member_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 1396,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 44109,
+        "private_pair_compatibilities_compared": 4131440,
+        "source_merged_edges": 80613,
+        "terminal_basis_values_compared": 0
+      },
+      "member_to_source_cdhs": [
+        1,
+        2,
+        0,
+        3
+      ],
+      "native_checkpoint": {
+        "member": {
+          "br_bb": [
+            19.261268910907564,
+            26.626906735556467
+          ],
+          "ev_bb": [
+            18.78066951887948,
+            26.39747287829717
+          ],
+          "fused_ev_bb": [
+            18.78066951887948,
+            26.39747287829717
+          ],
+          "fused_gain_bb": [
+            0.4805993920280818,
+            0.22943385725929621
+          ],
+          "fused_nashconv_bb": 0.710033249287378,
+          "gain_bb": [
+            0.4805993920280818,
+            0.22943385725929621
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.710033249287378
+        },
+        "source": {
+          "br_bb": [
+            19.26126824106489,
+            26.62690644037156
+          ],
+          "ev_bb": [
+            18.780669882183982,
+            26.397473150775546
+          ],
+          "fused_ev_bb": [
+            18.780669882183982,
+            26.397473150775546
+          ],
+          "fused_gain_bb": [
+            0.48059835888090596,
+            0.22943328959601272
+          ],
+          "fused_nashconv_bb": 0.7100316484769187,
+          "gain_bb": [
+            0.48059835888090596,
+            0.22943328959601272
+          ],
+          "iterations": 150,
+          "nashconv_bb": 0.7100316484769187
+        }
+      },
+      "native_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          60704,
+          1326,
+          101555
+        ],
+        "actions_flop_turn_river": [
+          16,
+          1288,
+          59400
+        ],
+        "chance_edges": 38820,
+        "distinct_chance_charts_compared": 698,
+        "distinct_member_stock_reach_maps_verified": 1396,
+        "distinct_source_stock_reach_maps_verified": 1396,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 1202280,
+        "source_merged_edges": 17238,
+        "terminal_basis_values_compared": 349349200
+      },
+      "physical_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 4131440,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 1212668800
+      },
+      "root_combos": [
+        43,
+        40
+      ],
+      "root_normalizer": 1344.0,
+      "source_board": [
+        "Jc",
+        "6c",
+        "3c"
+      ],
+      "source_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 1396,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 44109,
+        "private_pair_compatibilities_compared": 4131440,
+        "source_merged_edges": 80613,
+        "terminal_basis_values_compared": 0
+      },
+      "source_to_member_cdhs": [
+        2,
+        0,
+        1,
+        3
+      ],
+      "stock_independent_saved_source": {
+        "ev_bb": [
+          18.780669882183982,
+          26.397473150775546
+        ],
+        "gain_bb": [
+          0.48059835888090596,
+          0.22943328959601272
+        ],
+        "iterations": 150,
+        "nashconv_bb": 0.7100316484769187
+      },
+      "stock_iso": true,
+      "config_sha256": [
+        "dcaaec2401557be3907e98bcef1d5638124aaf005c78ce70c4f58b80fd4d69e3",
+        "f340ffdd646a85de02944cd761147cb7b8698f493345bc6193fcd9d46b294114"
+      ],
+      "source_checkpoint_sha256": "157c029b1bb3c694a4a1940c171b4720650463e8c7a80df11c9f83bd0e8c690d",
+      "source_solution_sha256": "06eebf5441568c30f4cc79e4079c5f63140083415c7a5c3cf17da48fe487e8eb",
+      "independent_literal_solves": [
+        {
+          "evP0": 18.780669882183982,
+          "evP1": 26.397473150775546,
+          "explP0": 0.48059835888090596,
+          "explP1": 0.22943328959601272,
+          "iterations": 150,
+          "nashConv": 0.7100316484769187
+        },
+        {
+          "evP0": 18.800669783637638,
+          "evP1": 26.405053817090533,
+          "explP0": 0.05869287536257772,
+          "explP1": 0.0432157630012151,
+          "iterations": 150,
+          "nashConv": 0.10190863836379283
+        }
+      ]
+    },
+    "mono-300-f32": {
+      "decoded_sol_quantized": {
+        "member": {
+          "br_bb": [
+            18.853560390926543,
+            26.432895544029417
+          ],
+          "ev_bb": [
+            18.80113040833246,
+            26.404083087330772
+          ],
+          "fused_ev_bb": [
+            18.80113040833246,
+            26.404083087330772
+          ],
+          "fused_gain_bb": [
+            0.052429982594080826,
+            0.028812456698644517
+          ],
+          "fused_nashconv_bb": 0.08124243929272534,
+          "gain_bb": [
+            0.052429982594080826,
+            0.028812456698644517
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08124243929272534
+        },
+        "source": {
+          "br_bb": [
+            18.853560617991857,
+            26.432895873274123
+          ],
+          "ev_bb": [
+            18.801130340212868,
+            26.40408344495864
+          ],
+          "fused_ev_bb": [
+            18.801130340212868,
+            26.40408344495864
+          ],
+          "fused_gain_bb": [
+            0.052430277778988454,
+            0.028812428315480698
+          ],
+          "fused_nashconv_bb": 0.08124270609446915,
+          "gain_bb": [
+            0.052430277778988454,
+            0.028812428315480698
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08124270609446915
+        }
+      },
+      "exact_literal_expansion": {
+        "member": {
+          "br_bb": [
+            18.853566362744285,
+            26.43288501103719
+          ],
+          "ev_bb": [
+            18.801131623131887,
+            26.404083413737162
+          ],
+          "fused_ev_bb": [
+            18.801131623131887,
+            26.404083413737162
+          ],
+          "fused_gain_bb": [
+            0.05243473961239786,
+            0.028801597300029957
+          ],
+          "fused_nashconv_bb": 0.08123633691242782,
+          "gain_bb": [
+            0.05243473961239786,
+            0.028801597300029957
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08123633691242782
+        },
+        "member_lifted_from_member_quotient": {
+          "br_bb": [
+            18.853566362744285,
+            26.43288501103719
+          ],
+          "ev_bb": [
+            18.801131623131887,
+            26.404083413737162
+          ],
+          "fused_ev_bb": [
+            18.801131623131887,
+            26.404083413737162
+          ],
+          "fused_gain_bb": [
+            0.05243473961239786,
+            0.028801597300029957
+          ],
+          "fused_nashconv_bb": 0.08123633691242782,
+          "gain_bb": [
+            0.05243473961239786,
+            0.028801597300029957
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08123633691242782
+        },
+        "source": {
+          "br_bb": [
+            18.853566305977957,
+            26.432885206881025
+          ],
+          "ev_bb": [
+            18.80113156636556,
+            26.404083149773733
+          ],
+          "fused_ev_bb": [
+            18.80113156636556,
+            26.404083149773733
+          ],
+          "fused_gain_bb": [
+            0.05243473961239786,
+            0.02880205710728978
+          ],
+          "fused_nashconv_bb": 0.08123679671968764,
+          "gain_bb": [
+            0.05243473961239786,
+            0.02880205710728978
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08123679671968764
+        },
+        "two_lifts_live_probabilities_compared": 16425036,
+        "two_lifts_max_difference_witness": null,
+        "two_lifts_max_live_probability_delta": 0.0,
+        "two_lifts_positive_live_probability_deltas": 0
+      },
+      "group_size": 24,
+      "member_board": [
+        "Jh",
+        "6h",
+        "3h"
+      ],
+      "member_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 1396,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 44109,
+        "private_pair_compatibilities_compared": 4131440,
+        "source_merged_edges": 80613,
+        "terminal_basis_values_compared": 0
+      },
+      "member_to_source_cdhs": [
+        1,
+        2,
+        0,
+        3
+      ],
+      "native_checkpoint": {
+        "member": {
+          "br_bb": [
+            18.85356535230364,
+            26.432881934302195
+          ],
+          "ev_bb": [
+            18.801131918316795,
+            26.40408320086343
+          ],
+          "fused_ev_bb": [
+            18.801131918316795,
+            26.40408320086343
+          ],
+          "fused_gain_bb": [
+            0.0524334339868453,
+            0.02879873343876449
+          ],
+          "fused_nashconv_bb": 0.08123216742560979,
+          "gain_bb": [
+            0.0524334339868453,
+            0.02879873343876449
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08123216742560979
+        },
+        "source": {
+          "br_bb": [
+            18.853565488542827,
+            26.432881820769538
+          ],
+          "ev_bb": [
+            18.801131418773107,
+            26.40408283472061
+          ],
+          "fused_ev_bb": [
+            18.801131418773107,
+            26.40408283472061
+          ],
+          "fused_gain_bb": [
+            0.0524340697697232,
+            0.02879898604892528
+          ],
+          "fused_nashconv_bb": 0.08123305581864848,
+          "gain_bb": [
+            0.0524340697697232,
+            0.02879898604892528
+          ],
+          "iterations": 300,
+          "nashconv_bb": 0.08123305581864848
+        }
+      },
+      "native_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          60704,
+          1326,
+          101555
+        ],
+        "actions_flop_turn_river": [
+          16,
+          1288,
+          59400
+        ],
+        "chance_edges": 38820,
+        "distinct_chance_charts_compared": 698,
+        "distinct_member_stock_reach_maps_verified": 1396,
+        "distinct_source_stock_reach_maps_verified": 1396,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 1202280,
+        "source_merged_edges": 17238,
+        "terminal_basis_values_compared": 349349200
+      },
+      "physical_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 4131440,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 1212668800
+      },
+      "root_combos": [
+        43,
+        40
+      ],
+      "root_normalizer": 1344.0,
+      "source_board": [
+        "Jc",
+        "6c",
+        "3c"
+      ],
+      "source_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 1396,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 44109,
+        "private_pair_compatibilities_compared": 4131440,
+        "source_merged_edges": 80613,
+        "terminal_basis_values_compared": 0
+      },
+      "source_to_member_cdhs": [
+        2,
+        0,
+        1,
+        3
+      ],
+      "stock_independent_saved_source": {
+        "ev_bb": [
+          18.801131418773107,
+          26.40408283472061
+        ],
+        "gain_bb": [
+          0.0524340697697232,
+          0.02879898604892528
+        ],
+        "iterations": 300,
+        "nashconv_bb": 0.08123305581864848
+      },
+      "stock_iso": true,
+      "config_sha256": [
+        "96fb4947d5926b4069d757ec90cd7d7198e3e59164cf3355aa43c8c299d644ac",
+        "ec9bb24710e1db5c341dc08be1451f052069e2774b890ac524a003d0e4fd4614"
+      ],
+      "source_checkpoint_sha256": "b5fd427fba5e73476d8c742a1a29a64198a847448f7f85b4ca7d7cd13078816e",
+      "source_solution_sha256": "2a1095df57ace92eb276cd6d8f70df3816a57591b8e22c8a7da0049d798cf822",
+      "independent_literal_solves": [
+        {
+          "evP0": 18.801131418773107,
+          "evP1": 26.40408283472061,
+          "explP0": 0.0524340697697232,
+          "explP1": 0.02879898604892528,
+          "iterations": 300,
+          "nashConv": 0.08123305581864848
+        },
+        {
+          "evP0": 18.80174808275132,
+          "evP1": 26.406416413329897,
+          "explP0": 0.02053083692278168,
+          "explP1": 0.01652804158982768,
+          "iterations": 300,
+          "nashConv": 0.03705887851260936
+        }
+      ]
+    },
+    "mono-150-f64": {
+      "decoded_sol_quantized": {
+        "member": {
+          "br_bb": [
+            18.990554775510518,
+            26.486916891166143
+          ],
+          "ev_bb": [
+            18.8001743044172,
+            26.39850399607704
+          ],
+          "fused_ev_bb": [
+            18.8001743044172,
+            26.39850399607704
+          ],
+          "fused_gain_bb": [
+            0.1903804710933139,
+            0.0884128950891041
+          ],
+          "fused_nashconv_bb": 0.278793366182418,
+          "gain_bb": [
+            0.1903804710933139,
+            0.0884128950891041
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.278793366182418
+        },
+        "source": {
+          "br_bb": [
+            18.990554843630107,
+            26.48691685994466
+          ],
+          "ev_bb": [
+            18.800174417949858,
+            26.398504217465717
+          ],
+          "fused_ev_bb": [
+            18.800174417949858,
+            26.398504217465717
+          ],
+          "fused_gain_bb": [
+            0.19038042568025126,
+            0.08841264247894287
+          ],
+          "fused_nashconv_bb": 0.27879306815919414,
+          "gain_bb": [
+            0.19038042568025126,
+            0.08841264247894287
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.27879306815919414
+        }
+      },
+      "exact_literal_expansion": {
+        "member": {
+          "br_bb": [
+            18.990566503433953,
+            26.48692747808638
+          ],
+          "ev_bb": [
+            18.800173850286576,
+            26.398505435103463
+          ],
+          "fused_ev_bb": [
+            18.800173850286576,
+            26.398505435103463
+          ],
+          "fused_gain_bb": [
+            0.19039265314737985,
+            0.088422042982919
+          ],
+          "fused_nashconv_bb": 0.27881469613029886,
+          "gain_bb": [
+            0.19039265314737985,
+            0.088422042982919
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.27881469613029886
+        },
+        "member_lifted_from_member_quotient": {
+          "br_bb": [
+            18.990566503433953,
+            26.48692747808638
+          ],
+          "ev_bb": [
+            18.800173850286576,
+            26.398505435103463
+          ],
+          "fused_ev_bb": [
+            18.800173850286576,
+            26.398505435103463
+          ],
+          "fused_gain_bb": [
+            0.19039265314737985,
+            0.088422042982919
+          ],
+          "fused_nashconv_bb": 0.27881469613029886,
+          "gain_bb": [
+            0.19039265314737985,
+            0.088422042982919
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.27881469613029886
+        },
+        "source": {
+          "br_bb": [
+            18.990566696439473,
+            26.48692758878072
+          ],
+          "ev_bb": [
+            18.800173963819233,
+            26.398505432265146
+          ],
+          "fused_ev_bb": [
+            18.800173963819233,
+            26.398505432265146
+          ],
+          "fused_gain_bb": [
+            0.19039273262023926,
+            0.08842215651557561
+          ],
+          "fused_nashconv_bb": 0.27881488913581487,
+          "gain_bb": [
+            0.19039273262023926,
+            0.08842215651557561
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.27881488913581487
+        },
+        "two_lifts_live_probabilities_compared": 16425036,
+        "two_lifts_max_difference_witness": null,
+        "two_lifts_max_live_probability_delta": 0.0,
+        "two_lifts_positive_live_probability_deltas": 0
+      },
+      "group_size": 24,
+      "member_board": [
+        "Jh",
+        "6h",
+        "3h"
+      ],
+      "member_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 1396,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 44109,
+        "private_pair_compatibilities_compared": 4131440,
+        "source_merged_edges": 80613,
+        "terminal_basis_values_compared": 0
+      },
+      "member_to_source_cdhs": [
+        1,
+        2,
+        0,
+        3
+      ],
+      "native_checkpoint": {
+        "member": {
+          "br_bb": [
+            18.990566151482717,
+            26.48692579780306
+          ],
+          "ev_bb": [
+            18.80017402058556,
+            26.398505369822185
+          ],
+          "fused_ev_bb": [
+            18.80017402058556,
+            26.398505369822185
+          ],
+          "fused_gain_bb": [
+            0.19039213089715812,
+            0.08842042798087713
+          ],
+          "fused_nashconv_bb": 0.27881255887803524,
+          "gain_bb": [
+            0.19039213089715812,
+            0.08842042798087713
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.27881255887803524
+        },
+        "source": {
+          "br_bb": [
+            18.990566685086204,
+            26.48692575239
+          ],
+          "ev_bb": [
+            18.800173566454934,
+            26.398505349953968
+          ],
+          "fused_ev_bb": [
+            18.800173566454934,
+            26.398505349953968
+          ],
+          "fused_gain_bb": [
+            0.19039311863127217,
+            0.08842040243602911
+          ],
+          "fused_nashconv_bb": 0.2788135210673013,
+          "gain_bb": [
+            0.19039311863127217,
+            0.08842040243602911
+          ],
+          "iterations": 150,
+          "nashconv_bb": 0.2788135210673013
+        }
+      },
+      "native_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          60704,
+          1326,
+          101555
+        ],
+        "actions_flop_turn_river": [
+          16,
+          1288,
+          59400
+        ],
+        "chance_edges": 38820,
+        "distinct_chance_charts_compared": 698,
+        "distinct_member_stock_reach_maps_verified": 1396,
+        "distinct_source_stock_reach_maps_verified": 1396,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 1202280,
+        "source_merged_edges": 17238,
+        "terminal_basis_values_compared": 349349200
+      },
+      "physical_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 4131440,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 1212668800
+      },
+      "root_combos": [
+        43,
+        40
+      ],
+      "root_normalizer": 1344.0,
+      "source_board": [
+        "Jc",
+        "6c",
+        "3c"
+      ],
+      "source_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 1396,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 44109,
+        "private_pair_compatibilities_compared": 4131440,
+        "source_merged_edges": 80613,
+        "terminal_basis_values_compared": 0
+      },
+      "source_to_member_cdhs": [
+        2,
+        0,
+        1,
+        3
+      ],
+      "stock_independent_saved_source": {
+        "ev_bb": [
+          18.800173566454934,
+          26.398505349953968
+        ],
+        "gain_bb": [
+          0.19039311863127217,
+          0.08842040243602911
+        ],
+        "iterations": 150,
+        "nashconv_bb": 0.2788135210673013
+      },
+      "stock_iso": true,
+      "config_sha256": [
+        "3bc78aadefad5cc7bc96a3dfb73e5c54c9378a8d1de94f141ac3bc492e2308d4",
+        "54aa805679d1ac49b0a73e5e73b2acff1b2a2b0766a87af4d1e8b56ee13034f0"
+      ],
+      "source_checkpoint_sha256": "c4248b666d11f44a5220a5e7433f1eb2f8e31d43f7f0bcbd30c4926882b0e71f",
+      "source_solution_sha256": "1c75b2a0f0639328a4590639a67cd6d15850755622728e8aa4d3b090429aa63d",
+      "independent_literal_solves": [
+        {
+          "evP0": 18.800173566454934,
+          "evP1": 26.398505349953968,
+          "explP0": 0.19039311863127217,
+          "explP1": 0.08842040243602911,
+          "iterations": 150,
+          "nashConv": 0.2788135210673013
+        },
+        {
+          "evP0": 18.80045223236084,
+          "evP1": 26.406204958756764,
+          "explP0": 0.0575013501303534,
+          "explP1": 0.03896930671873511,
+          "iterations": 150,
+          "nashConv": 0.09647065684908851
+        }
+      ]
+    },
+    "rainbow-150-f32": {
+      "decoded_sol_quantized": {
+        "member": {
+          "br_bb": [
+            4.636302207334197,
+            41.12804892881073
+          ],
+          "ev_bb": [
+            4.623687231801721,
+            41.1031499152636
+          ],
+          "fused_ev_bb": [
+            4.623687231801721,
+            41.1031499152636
+          ],
+          "fused_gain_bb": [
+            0.01261497553247537,
+            0.024899013547130977
+          ],
+          "fused_nashconv_bb": 0.03751398907960635,
+          "gain_bb": [
+            0.01261497553247537,
+            0.024899013547130977
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.03751398907960635
+        },
+        "source": {
+          "br_bb": [
+            4.636302254669857,
+            41.128048795157106
+          ],
+          "ev_bb": [
+            4.623687089794743,
+            41.103149826161186
+          ],
+          "fused_ev_bb": [
+            4.623687089794743,
+            41.103149826161186
+          ],
+          "fused_gain_bb": [
+            0.012615164875114715,
+            0.02489896899592381
+          ],
+          "fused_nashconv_bb": 0.037514133871038524,
+          "gain_bb": [
+            0.012615164875114715,
+            0.02489896899592381
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.037514133871038524
+        }
+      },
+      "exact_literal_expansion": {
+        "member": {
+          "br_bb": [
+            4.636315450181055,
+            41.128063118370775
+          ],
+          "ev_bb": [
+            4.623680646576151,
+            41.10315684297659
+          ],
+          "fused_ev_bb": [
+            4.623680646576151,
+            41.10315684297659
+          ],
+          "fused_gain_bb": [
+            0.012634803604903766,
+            0.024906275394187105
+          ],
+          "fused_nashconv_bb": 0.03754107899909087,
+          "gain_bb": [
+            0.012634803604903766,
+            0.024906275394187105
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.03754107899909087
+        },
+        "member_lifted_from_member_quotient": {
+          "br_bb": [
+            4.636315450181055,
+            41.128063118370775
+          ],
+          "ev_bb": [
+            4.623680646576151,
+            41.10315684297659
+          ],
+          "fused_ev_bb": [
+            4.623680646576151,
+            41.10315684297659
+          ],
+          "fused_gain_bb": [
+            0.012634803604903766,
+            0.024906275394187105
+          ],
+          "fused_nashconv_bb": 0.03754107899909087,
+          "gain_bb": [
+            0.012634803604903766,
+            0.024906275394187105
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.03754107899909087
+        },
+        "source": {
+          "br_bb": [
+            4.636315408414298,
+            41.12806295130375
+          ],
+          "ev_bb": [
+            4.623680429389008,
+            41.10315666477176
+          ],
+          "fused_ev_bb": [
+            4.623680429389008,
+            41.10315666477176
+          ],
+          "fused_gain_bb": [
+            0.012634979025289539,
+            0.024906286531990673
+          ],
+          "fused_nashconv_bb": 0.03754126555728021,
+          "gain_bb": [
+            0.012634979025289539,
+            0.024906286531990673
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.03754126555728021
+        },
+        "two_lifts_live_probabilities_compared": 11873520,
+        "two_lifts_max_difference_witness": null,
+        "two_lifts_max_live_probability_delta": 0.0,
+        "two_lifts_positive_live_probability_deltas": 0
+      },
+      "group_size": 24,
+      "member_board": [
+        "As",
+        "Kh",
+        "6d"
+      ],
+      "member_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 0
+      },
+      "member_to_source_cdhs": [
+        3,
+        2,
+        1,
+        0
+      ],
+      "native_checkpoint": {
+        "member": {
+          "br_bb": [
+            4.636315450181055,
+            41.128063118370775
+          ],
+          "ev_bb": [
+            4.623680646576151,
+            41.10315684297659
+          ],
+          "fused_ev_bb": [
+            4.623680646576151,
+            41.10315684297659
+          ],
+          "fused_gain_bb": [
+            0.012634803604903766,
+            0.024906275394187105
+          ],
+          "fused_nashconv_bb": 0.03754107899909087,
+          "gain_bb": [
+            0.012634803604903766,
+            0.024906275394187105
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.03754107899909087
+        },
+        "source": {
+          "br_bb": [
+            4.636315408414298,
+            41.12806295130375
+          ],
+          "ev_bb": [
+            4.623680429389008,
+            41.10315666477176
+          ],
+          "fused_ev_bb": [
+            4.623680429389008,
+            41.10315666477176
+          ],
+          "fused_gain_bb": [
+            0.012634979025289539,
+            0.024906286531990673
+          ],
+          "fused_nashconv_bb": 0.03754126555728021,
+          "gain_bb": [
+            0.012634979025289539,
+            0.024906286531990673
+          ],
+          "iterations": 150,
+          "nashconv_bb": 0.03754126555728021
+        }
+      },
+      "native_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 609154560
+      },
+      "physical_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 609154560
+      },
+      "root_combos": [
+        36,
+        24
+      ],
+      "root_normalizer": 685.0,
+      "source_board": [
+        "Ac",
+        "Kd",
+        "6h"
+      ],
+      "source_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 0
+      },
+      "source_to_member_cdhs": [
+        3,
+        2,
+        1,
+        0
+      ],
+      "stock_independent_saved_source": {
+        "ev_bb": [
+          4.623680429389008,
+          41.10315666477176
+        ],
+        "gain_bb": [
+          0.012634979025289539,
+          0.024906286531990673
+        ],
+        "iterations": 150,
+        "nashconv_bb": 0.03754126555728021
+      },
+      "stock_iso": true,
+      "config_sha256": [
+        "738c50b9eb99b875976e7d8d194b689d2e095c2eb31fa4271ed5f1634e3a0387",
+        "c98b5873ddc0b616804a77463d5a5890d6c927f05181e0d1b81f1cc5644d57a9"
+      ],
+      "source_checkpoint_sha256": "415dabe89d08d999bdc2967838fc5426d516f17988df85b8795c66ef48ad5c92",
+      "source_solution_sha256": "26a08ce1c585acc4ceab68f42be2a37cc2dd4f01d2623309ad09c0d17046a555",
+      "independent_literal_solves": [
+        {
+          "evP0": 4.623680429389008,
+          "evP1": 41.10315666477176,
+          "explP0": 0.012634979025289539,
+          "explP1": 0.024906286531990673,
+          "iterations": 150,
+          "nashConv": 0.03754126555728021
+        },
+        {
+          "evP0": 4.629389664030423,
+          "evP1": 41.097366177078584,
+          "explP0": 0.04373539277236915,
+          "explP1": 0.1586176517235991,
+          "iterations": 150,
+          "nashConv": 0.20235304449596825
+        }
+      ]
+    },
+    "rainbow-300-f32": {
+      "decoded_sol_quantized": {
+        "member": {
+          "br_bb": [
+            4.65029362588033,
+            41.128998459864704
+          ],
+          "ev_bb": [
+            4.62371701706935,
+            41.104382947935676
+          ],
+          "fused_ev_bb": [
+            4.62371701706935,
+            41.104382947935676
+          ],
+          "fused_gain_bb": [
+            0.026576608810980673,
+            0.02461551192903144
+          ],
+          "fused_nashconv_bb": 0.051192120740012115,
+          "gain_bb": [
+            0.026576608810980673,
+            0.02461551192903144
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.051192120740012115
+        },
+        "source": {
+          "br_bb": [
+            4.650293709413848,
+            41.12899888310119
+          ],
+          "ev_bb": [
+            4.62371707554281,
+            41.10438281428205
+          ],
+          "fused_ev_bb": [
+            4.62371707554281,
+            41.10438281428205
+          ],
+          "fused_gain_bb": [
+            0.026576633871037814,
+            0.02461606881914591
+          ],
+          "fused_nashconv_bb": 0.05119270269018372,
+          "gain_bb": [
+            0.026576633871037814,
+            0.02461606881914591
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.05119270269018372
+        }
+      },
+      "exact_literal_expansion": {
+        "member": {
+          "br_bb": [
+            4.650296045567867,
+            41.129004552242534
+          ],
+          "ev_bb": [
+            4.623716972518142,
+            41.10438224625413
+          ],
+          "fused_ev_bb": [
+            4.623716972518142,
+            41.10438224625413
+          ],
+          "fused_gain_bb": [
+            0.0265790730497244,
+            0.024622305988398097
+          ],
+          "fused_nashconv_bb": 0.051201379038122496,
+          "gain_bb": [
+            0.0265790730497244,
+            0.024622305988398097
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.051201379038122496
+        },
+        "member_lifted_from_member_quotient": {
+          "br_bb": [
+            4.650296045567867,
+            41.129004552242534
+          ],
+          "ev_bb": [
+            4.623716972518142,
+            41.10438224625413
+          ],
+          "fused_ev_bb": [
+            4.623716972518142,
+            41.10438224625413
+          ],
+          "fused_gain_bb": [
+            0.0265790730497244,
+            0.024622305988398097
+          ],
+          "fused_nashconv_bb": 0.051201379038122496,
+          "gain_bb": [
+            0.0265790730497244,
+            0.024622305988398097
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.051201379038122496
+        },
+        "source": {
+          "br_bb": [
+            4.650296048352317,
+            41.129004685896156
+          ],
+          "ev_bb": [
+            4.62371701150045,
+            41.10438213487611
+          ],
+          "fused_ev_bb": [
+            4.62371701150045,
+            41.10438213487611
+          ],
+          "fused_gain_bb": [
+            0.026579036851867244,
+            0.024622551020044625
+          ],
+          "fused_nashconv_bb": 0.05120158787191187,
+          "gain_bb": [
+            0.026579036851867244,
+            0.024622551020044625
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.05120158787191187
+        },
+        "two_lifts_live_probabilities_compared": 11873520,
+        "two_lifts_max_difference_witness": null,
+        "two_lifts_max_live_probability_delta": 0.0,
+        "two_lifts_positive_live_probability_deltas": 0
+      },
+      "group_size": 24,
+      "member_board": [
+        "As",
+        "Kh",
+        "6d"
+      ],
+      "member_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 0
+      },
+      "member_to_source_cdhs": [
+        3,
+        2,
+        1,
+        0
+      ],
+      "native_checkpoint": {
+        "member": {
+          "br_bb": [
+            4.650296045567867,
+            41.129004552242534
+          ],
+          "ev_bb": [
+            4.623716972518142,
+            41.10438224625413
+          ],
+          "fused_ev_bb": [
+            4.623716972518142,
+            41.10438224625413
+          ],
+          "fused_gain_bb": [
+            0.0265790730497244,
+            0.024622305988398097
+          ],
+          "fused_nashconv_bb": 0.051201379038122496,
+          "gain_bb": [
+            0.0265790730497244,
+            0.024622305988398097
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.051201379038122496
+        },
+        "source": {
+          "br_bb": [
+            4.650296048352317,
+            41.129004685896156
+          ],
+          "ev_bb": [
+            4.62371701150045,
+            41.10438213487611
+          ],
+          "fused_ev_bb": [
+            4.62371701150045,
+            41.10438213487611
+          ],
+          "fused_gain_bb": [
+            0.026579036851867244,
+            0.024622551020044625
+          ],
+          "fused_nashconv_bb": 0.05120158787191187,
+          "gain_bb": [
+            0.026579036851867244,
+            0.024622551020044625
+          ],
+          "iterations": 300,
+          "nashconv_bb": 0.05120158787191187
+        }
+      },
+      "native_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 609154560
+      },
+      "physical_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 609154560
+      },
+      "root_combos": [
+        36,
+        24
+      ],
+      "root_normalizer": 685.0,
+      "source_board": [
+        "Ac",
+        "Kd",
+        "6h"
+      ],
+      "source_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 0
+      },
+      "source_to_member_cdhs": [
+        3,
+        2,
+        1,
+        0
+      ],
+      "stock_independent_saved_source": {
+        "ev_bb": [
+          4.62371701150045,
+          41.10438213487611
+        ],
+        "gain_bb": [
+          0.026579036851867244,
+          0.024622551020044625
+        ],
+        "iterations": 300,
+        "nashconv_bb": 0.05120158787191187
+      },
+      "stock_iso": true,
+      "config_sha256": [
+        "5aba12dfdee40d1ef497a9585d3d5a6f3dbb2130bef172bc3efd43b1a6237a52",
+        "d1499c307f614b684449b48cad9a7f79e6bbd740d839f3900540069cc2bd9767"
+      ],
+      "source_checkpoint_sha256": "b0fc6fc2b0a91753f0deefee7c156c4965ac9223d5c65b3fbc26ca1fbb9b3387",
+      "source_solution_sha256": "f9ad97134735457d45766e6e9c5c76928899d9f8050a43bb377ff38de95d243a",
+      "independent_literal_solves": [
+        {
+          "evP0": 4.62371701150045,
+          "evP1": 41.10438213487611,
+          "explP0": 0.026579036851867244,
+          "explP1": 0.024622551020044625,
+          "iterations": 300,
+          "nashConv": 0.05120158787191187
+        },
+        {
+          "evP0": 4.624023456991154,
+          "evP1": 41.10471322832316,
+          "explP0": 0.005177362817917697,
+          "explP1": 0.008116595414435324,
+          "iterations": 300,
+          "nashConv": 0.01329395823235302
+        }
+      ]
+    },
+    "rainbow-150-f64": {
+      "decoded_sol_quantized": {
+        "member": {
+          "br_bb": [
+            4.644637847120745,
+            41.168605008090495
+          ],
+          "ev_bb": [
+            4.625612453822672,
+            41.10089941094391
+          ],
+          "fused_ev_bb": [
+            4.625612453822672,
+            41.10089941094391
+          ],
+          "fused_gain_bb": [
+            0.0190253932980724,
+            0.06770559714658475
+          ],
+          "fused_nashconv_bb": 0.08673099044465715,
+          "gain_bb": [
+            0.0190253932980724,
+            0.06770559714658475
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08673099044465715
+        },
+        "source": {
+          "br_bb": [
+            4.644638114427998,
+            41.16860528653555
+          ],
+          "ev_bb": [
+            4.625612604183001,
+            41.100899566873146
+          ],
+          "fused_ev_bb": [
+            4.625612604183001,
+            41.100899566873146
+          ],
+          "fused_gain_bb": [
+            0.019025510244997434,
+            0.06770571966240979
+          ],
+          "fused_nashconv_bb": 0.08673122990740723,
+          "gain_bb": [
+            0.019025510244997434,
+            0.06770571966240979
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08673122990740723
+        }
+      },
+      "exact_literal_expansion": {
+        "member": {
+          "br_bb": [
+            4.6446437974915895,
+            41.1686244546932
+          ],
+          "ev_bb": [
+            4.6256081769066135,
+            41.10090503553404
+          ],
+          "fused_ev_bb": [
+            4.6256081769066135,
+            41.10090503553404
+          ],
+          "fused_gain_bb": [
+            0.019035620584975987,
+            0.06771941915915747
+          ],
+          "fused_nashconv_bb": 0.08675503974413346,
+          "gain_bb": [
+            0.019035620584975987,
+            0.06771941915915747
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08675503974413346
+        },
+        "member_lifted_from_member_quotient": {
+          "br_bb": [
+            4.6446437974915895,
+            41.1686244546932
+          ],
+          "ev_bb": [
+            4.6256081769066135,
+            41.10090503553404
+          ],
+          "fused_ev_bb": [
+            4.6256081769066135,
+            41.10090503553404
+          ],
+          "fused_gain_bb": [
+            0.019035620584975987,
+            0.06771941915915747
+          ],
+          "fused_nashconv_bb": 0.08675503974413346,
+          "gain_bb": [
+            0.019035620584975987,
+            0.06771941915915747
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08675503974413346
+        },
+        "source": {
+          "br_bb": [
+            4.64464385596505,
+            41.16862475541386
+          ],
+          "ev_bb": [
+            4.625608034899635,
+            41.100904924156026
+          ],
+          "fused_ev_bb": [
+            4.625608034899635,
+            41.100904924156026
+          ],
+          "fused_gain_bb": [
+            0.019035821065415348,
+            0.06771983125783976
+          ],
+          "fused_nashconv_bb": 0.0867556523232551,
+          "gain_bb": [
+            0.019035821065415348,
+            0.06771983125783976
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.0867556523232551
+        },
+        "two_lifts_live_probabilities_compared": 11873520,
+        "two_lifts_max_difference_witness": null,
+        "two_lifts_max_live_probability_delta": 0.0,
+        "two_lifts_positive_live_probability_deltas": 0
+      },
+      "group_size": 24,
+      "member_board": [
+        "As",
+        "Kh",
+        "6d"
+      ],
+      "member_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 0
+      },
+      "member_to_source_cdhs": [
+        3,
+        2,
+        1,
+        0
+      ],
+      "native_checkpoint": {
+        "member": {
+          "br_bb": [
+            4.6446437974915895,
+            41.1686244546932
+          ],
+          "ev_bb": [
+            4.6256081769066135,
+            41.10090503553404
+          ],
+          "fused_ev_bb": [
+            4.6256081769066135,
+            41.10090503553404
+          ],
+          "fused_gain_bb": [
+            0.019035620584975987,
+            0.06771941915915747
+          ],
+          "fused_nashconv_bb": 0.08675503974413346,
+          "gain_bb": [
+            0.019035620584975987,
+            0.06771941915915747
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.08675503974413346
+        },
+        "source": {
+          "br_bb": [
+            4.64464385596505,
+            41.16862475541386
+          ],
+          "ev_bb": [
+            4.625608034899635,
+            41.100904924156026
+          ],
+          "fused_ev_bb": [
+            4.625608034899635,
+            41.100904924156026
+          ],
+          "fused_gain_bb": [
+            0.019035821065415348,
+            0.06771983125783976
+          ],
+          "fused_nashconv_bb": 0.0867556523232551,
+          "gain_bb": [
+            0.019035821065415348,
+            0.06771983125783976
+          ],
+          "iterations": 150,
+          "nashconv_bb": 0.0867556523232551
+        }
+      },
+      "native_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 609154560
+      },
+      "physical_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 609154560
+      },
+      "root_combos": [
+        36,
+        24
+      ],
+      "root_normalizer": 685.0,
+      "source_board": [
+        "Ac",
+        "Kd",
+        "6h"
+      ],
+      "source_quotient_to_physical_mapping": {
+        "action_chance_terminal_nodes": [
+          209736,
+          2808,
+          352520
+        ],
+        "actions_flop_turn_river": [
+          16,
+          2744,
+          206976
+        ],
+        "chance_edges": 134799,
+        "distinct_chance_charts_compared": 0,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2075328,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 0
+      },
+      "source_to_member_cdhs": [
+        3,
+        2,
+        1,
+        0
+      ],
+      "stock_independent_saved_source": {
+        "ev_bb": [
+          4.625608034899635,
+          41.100904924156026
+        ],
+        "gain_bb": [
+          0.019035821065415348,
+          0.06771983125783976
+        ],
+        "iterations": 150,
+        "nashconv_bb": 0.0867556523232551
+      },
+      "stock_iso": true,
+      "config_sha256": [
+        "b34ac67ffae371fcfd06cd68a2bd47c65c35b81612ecb7f477fd36d89041005e",
+        "610289d43e9772138b9aaaf03824ac07d65148a905a72e3780851f33475e2e53"
+      ],
+      "source_checkpoint_sha256": "d2d891c75a3a6a74336681cab1d27488042cf2e31d5cc14817f52db654c01141",
+      "source_solution_sha256": "1ab0f5f7e49c2f7aae3664cd71180b71b0403673c98bdbdfcb9fc1e116d61992",
+      "independent_literal_solves": [
+        {
+          "evP0": 4.625608034899635,
+          "evP1": 41.100904924156026,
+          "explP0": 0.019035821065415348,
+          "explP1": 0.06771983125783976,
+          "iterations": 150,
+          "nashConv": 0.0867556523232551
+        },
+        {
+          "evP0": 4.627594063751889,
+          "evP1": 41.09867490225464,
+          "explP0": 0.0224977646430915,
+          "explP1": 0.09939606381158939,
+          "iterations": 150,
+          "nashConv": 0.12189382845468089
+        }
+      ]
+    },
+    "unmerged-12-f32": {
+      "decoded_sol_quantized": {
+        "member": {
+          "br_bb": [
+            0.473506999558865,
+            5.030177309140528
+          ],
+          "ev_bb": [
+            0.47104537758921294,
+            5.028954951598827
+          ],
+          "fused_ev_bb": [
+            0.47104537758921294,
+            5.028954951598827
+          ],
+          "fused_gain_bb": [
+            0.0024616219696520503,
+            0.0012223575417023014
+          ],
+          "fused_nashconv_bb": 0.0036839795113543516,
+          "gain_bb": [
+            0.0024616219696520503,
+            0.0012223575417023014
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.0036839795113543516
+        },
+        "source": {
+          "br_bb": [
+            0.47350697491505667,
+            5.030177303390307
+          ],
+          "ev_bb": [
+            0.47104533240889745,
+            5.028954935991082
+          ],
+          "fused_ev_bb": [
+            0.47104533240889745,
+            5.028954935991082
+          ],
+          "fused_gain_bb": [
+            0.0024616425061592118,
+            0.0012223673992255435
+          ],
+          "fused_nashconv_bb": 0.0036840099053847553,
+          "gain_bb": [
+            0.0024616425061592118,
+            0.0012223673992255435
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.0036840099053847553
+        }
+      },
+      "group_size": 24,
+      "member_board": [
+        "Kh",
+        "7d",
+        "2c"
+      ],
+      "member_to_source_cdhs": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "native_checkpoint": {
+        "member": {
+          "br_bb": [
+            0.4735089458036388,
+            5.030177550649854
+          ],
+          "ev_bb": [
+            0.47102558984322807,
+            5.028974497424784
+          ],
+          "fused_ev_bb": [
+            0.47102558984322807,
+            5.028974497424784
+          ],
+          "fused_gain_bb": [
+            0.002483355960410716,
+            0.0012030532250699721
+          ],
+          "fused_nashconv_bb": 0.003686409185480688,
+          "gain_bb": [
+            0.002483355960410716,
+            0.0012030532250699721
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.003686409185480688
+        },
+        "source": {
+          "br_bb": [
+            0.473509013574112,
+            5.030177527648966
+          ],
+          "ev_bb": [
+            0.4710255867627522,
+            5.02897448838872
+          ],
+          "fused_ev_bb": [
+            0.4710255867627522,
+            5.02897448838872
+          ],
+          "fused_gain_bb": [
+            0.0024834268113598235,
+            0.0012030392602455642
+          ],
+          "fused_nashconv_bb": 0.0036864660716053876,
+          "gain_bb": [
+            0.0024834268113598235,
+            0.0012030392602455642
+          ],
+          "iterations": 12,
+          "nashconv_bb": 0.0036864660716053876
+        }
+      },
+      "native_stock_tree_mapping": {
+        "action_chance_terminal_nodes": [
+          14410,
+          150,
+          7058
+        ],
+        "actions_flop_turn_river": [
+          4,
+          294,
+          14112
+        ],
+        "chance_edges": 7203,
+        "distinct_chance_charts_compared": 2401,
+        "distinct_member_stock_reach_maps_verified": 4802,
+        "distinct_source_stock_reach_maps_verified": 4802,
+        "first_noncommuting_basis_witness": null,
+        "noncommuting_charts_seat_count": 0,
+        "nonidentity_chance_recanonicalizations": 0,
+        "private_pair_compatibilities_compared": 2437708,
+        "source_merged_edges": 0,
+        "terminal_basis_values_compared": 14624176
+      },
+      "root_combos": [
+        37,
+        28
+      ],
+      "root_normalizer": 928.7600033545496,
+      "source_board": [
+        "Ks",
+        "7h",
+        "2d"
+      ],
+      "source_to_member_cdhs": [
+        3,
+        0,
+        1,
+        2
+      ],
+      "stock_independent_saved_source": {
+        "ev_bb": [
+          0.4710255867627522,
+          5.02897448838872
+        ],
+        "gain_bb": [
+          0.0024834268113598235,
+          0.0012030392602455642
+        ],
+        "iterations": 12,
+        "nashconv_bb": 0.0036864660716053876
+      },
+      "stock_iso": false,
+      "config_sha256": [
+        "03bccd302691ee7c8085ba0660894bb7d845cdd0cbc7d9762b8c0a2811dd052b",
+        "fcf215f15c82f273c3f03a4f34f607c0827a026e1d14d4719c61d61641b920bf"
+      ],
+      "source_checkpoint_sha256": "459e84cd86e80098ac7a0576e52dc757570afdd04e95991f597ecb60b88cf938",
+      "source_solution_sha256": "b9c8bfbfb93b6d69097c1dcc2bf837dc0b764ae1fe485136cbb475f0e7df9c1d",
+      "independent_literal_solves": [
+        {
+          "evP0": 0.4710255867627522,
+          "evP1": 5.02897448838872,
+          "explP0": 0.0024834268113598235,
+          "explP1": 0.0012030392602455642,
+          "iterations": 12,
+          "nashConv": 0.0036864660716053876
+        },
+        {
+          "evP0": 0.4710255816286253,
+          "evP1": 5.028974370919901,
+          "explP0": 0.0024833641750134916,
+          "explP1": 0.0012030811547196762,
+          "iterations": 12,
+          "nashConv": 0.003686445329733168
+        }
+      ]
+    }
+  },
+  "asymmetric_negative": {
+    "diagnostic": "Error: no full weighted-range-preserving suit witness",
+    "override": "BTN AsKs:0.4",
+    "config_sha256": [
+      "a3284f8dbb1b9199c81846786cb4bae45a9e497a9a23d00976f5508547538863",
+      "ad1e57330b0b955822af3b6887352bc89deabadf66a7e22e12e979166e2ca196"
+    ]
+  }
+}

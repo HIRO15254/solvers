@@ -1,0 +1,151 @@
+{
+  "checkpoints": [
+    {
+      "iteration": 0,
+      "nash_conv": 16.022114938484968,
+      "seats": [
+        {
+          "best_response": 2.6639331741464476,
+          "gain": 2.482785978055281,
+          "seat": 0,
+          "value": 0.1811471960911666
+        },
+        {
+          "best_response": 2.452126710457517,
+          "gain": 2.385651141394716,
+          "seat": 1,
+          "value": 0.06647556906280107
+        },
+        {
+          "best_response": 2.335720981148243,
+          "gain": 2.413719386894455,
+          "seat": 2,
+          "value": -0.07799840574621238
+        },
+        {
+          "best_response": 3.0497976952161854,
+          "gain": 3.0869472735209196,
+          "seat": 3,
+          "value": -0.03714957830473429
+        },
+        {
+          "best_response": 2.839198555668241,
+          "gain": 2.9602301012607697,
+          "seat": 4,
+          "value": -0.12103154559252868
+        },
+        {
+          "best_response": 2.695638905691889,
+          "gain": 2.692781057358826,
+          "seat": 5,
+          "value": 0.002857848333063024
+        }
+      ],
+      "seconds": 64.4954864
+    },
+    {
+      "iteration": 1000,
+      "nash_conv": 0.00012481782461799817,
+      "seats": [
+        {
+          "best_response": 0.15667520264245985,
+          "gain": 0.000024943250673370443,
+          "seat": 0,
+          "value": 0.15665025939178648
+        },
+        {
+          "best_response": -0.2079885473019527,
+          "gain": 0.000040491307163631474,
+          "seat": 1,
+          "value": -0.20802903860911634
+        },
+        {
+          "best_response": -0.2537243155753055,
+          "gain": 0.00002341263911831426,
+          "seat": 2,
+          "value": -0.2537477282144238
+        },
+        {
+          "best_response": 0.08639773578036458,
+          "gain": 8.582691124872643e-6,
+          "seat": 3,
+          "value": 0.08638915308923971
+        },
+        {
+          "best_response": 0.09873900176398827,
+          "gain": 9.536076440372354e-6,
+          "seat": 4,
+          "value": 0.0987294656875479
+        },
+        {
+          "best_response": 0.1192484955150652,
+          "gain": 0.000017851860097437,
+          "seat": 5,
+          "value": 0.11923064365496776
+        }
+      ],
+      "seconds": 2415.1871423
+    }
+  ],
+  "disjoint_hands": true,
+  "fold_cards": true,
+  "format": "p2-trunk-solve",
+  "game_fingerprint": "72bdec85a25e1742e89b1bfc273001a2f21a2ce93f42c4d606707c808aac8d44",
+  "iterations": 1000,
+  "k4": {
+    "samples": 2048,
+    "seed": 1
+  },
+  "l1_leaf3_transfer": false,
+  "options": {
+    "alpha": 1.5,
+    "beta": 0.0,
+    "eval_every": 1000,
+    "gamma": 2.0,
+    "iterations": 1000,
+    "k4_min_samples": 16,
+    "k4_samples": 256,
+    "target_nash_conv": null
+  },
+  "reached_target": false,
+  "source": "C:\\Users\\PC_User\\solvers-wt\\p2-verify-2026-11/examples/bench/6max_20bb_checkdown.toml",
+  "tables": {
+    "t2": {
+      "file": "t2-v1.bin",
+      "payload_blake3": "885e99f5307de34fb311d4075ed9fc9d9ecb72ec15db36ee896704239b70da87"
+    },
+    "t3": {
+      "file": "t3-disjoint-v1-n4096-seed0.bin",
+      "payload_blake3": "e402794ca3edb47a866818e64eada85bc6db2cae99ccadd0c857e248be802c0c",
+      "samples": 4096,
+      "seed": 0
+    }
+  },
+  "terminals": {
+    "counts_by_k": [
+      0,
+      670,
+      1883,
+      2075,
+      1145,
+      321,
+      37
+    ]
+  },
+  "timings": {
+    "model": 0.0047206,
+    "solve": {
+      "evaluation": 135.2873234,
+      "k4": 690.7906126999995,
+      "reaches": 1059.5828344999984,
+      "t2": 27.62204469999994,
+      "t3": 481.7995449999991,
+      "update": 12.634608300000018
+    },
+    "tables": 0.2328344,
+    "total": 2415.9951165,
+    "tree": 0.0444708
+  },
+  "version": 1,
+  "warnings": []
+}

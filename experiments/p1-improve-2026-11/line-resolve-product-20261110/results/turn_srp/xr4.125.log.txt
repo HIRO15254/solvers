@@ -1,0 +1,24 @@
+tree: nodes=9303 terminals=5820 rank_tables=48 storage=29.8 MiB (f32) / 14.9 MiB (i16) / 22.4 MiB (i16-f32avg)
+memory estimate: 446.0 MiB (f32) / 437.8 MiB (i16) / 441.9 MiB (i16-f32avg); resident 114.7 MiB (game 2.0 MiB, 8 threads x 8.2 MiB), checkpoint encoder 128.0 MiB
+storage: f32
+warning: unmatched Turn tree rule 1
+warning: freeze_upstream subtree memory estimate: 457307048 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=6.630e-1 expl_p1=3.963e-1 nash_conv=1.059e0
+iter=      25 line={"parent":"x","action":"bet 4.125","node":"xr4.125","pot_bb":9.625,"reach":0.9943032227383918,"exploitability":0.5323965406240267,"target":0.009625000000000002}
+iter=      50 expl_p0=1.608e-1 expl_p1=1.205e-1 nash_conv=2.813e-1
+iter=      50 line={"parent":"x","action":"bet 4.125","node":"xr4.125","pot_bb":9.625,"reach":0.9943032227383918,"exploitability":0.14115361750163632,"target":0.009625000000000002}
+iter=     100 expl_p0=4.000e-2 expl_p1=2.969e-2 nash_conv=6.969e-2
+iter=     100 line={"parent":"x","action":"bet 4.125","node":"xr4.125","pot_bb":9.625,"reach":0.9943032227383918,"exploitability":0.034734527122638206,"target":0.009625000000000002}
+iter=     150 expl_p0=1.823e-2 expl_p1=1.315e-2 nash_conv=3.137e-2
+iter=     150 line={"parent":"x","action":"bet 4.125","node":"xr4.125","pot_bb":9.625,"reach":0.9943032227383918,"exploitability":0.015466261854155568,"target":0.009625000000000002}
+iter=     183 expl_p0=1.189e-2 expl_p1=9.238e-3 nash_conv=2.113e-2
+iter=     183 line={"parent":"x","action":"bet 4.125","node":"xr4.125","pot_bb":9.625,"reach":0.9943032227383918,"exploitability":0.01031524507627973,"target":0.009625000000000002}
+iter=     189 expl_p0=1.084e-2 expl_p1=8.534e-3 nash_conv=1.937e-2
+iter=     189 line={"parent":"x","action":"bet 4.125","node":"xr4.125","pot_bb":9.625,"reach":0.9943032227383918,"exploitability":0.009432580042228004,"target":0.009625000000000002}
+done: iterations=189 wall=0.20s ev_p0=2.022685 ev_p1=2.785623 nash_conv=1.937e-2
+freeze_upstream scope=subtree roots=1 fallback=none
+line: parent="x" action="bet 4.125" node="xr4.125" pot=9.625bb reach=9.943e-1 exploitability=9.433e-3 target=9.625e-3
+note: conditional result: below "xr4.125" this solution assumes that every hand arriving at "x" takes "bet 4.125"
+sol: wrote runs/e3-line/turn_srp/xr4.125\solution.sol (6.12 MiB, 3470 blocks, mode=Full)
+process_wall_secs=0.50

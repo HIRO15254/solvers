@@ -77,6 +77,250 @@ fn normalized_solution(path: &Path) -> Vec<u8> {
     postcard::to_allocvec(&payload).unwrap()
 }
 
+fn assert_run_stop(run: &Path, output: &Output, status: &str, iteration: u64) {
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(run.join("run.json")).unwrap()).unwrap();
+    assert_eq!(result["status"], status);
+    assert_eq!(result["iterations"], iteration);
+    assert_eq!(
+        runfiles::RunManifest::read(run)
+            .unwrap()
+            .completion
+            .as_deref(),
+        Some(status)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let done = stdout
+        .lines()
+        .find(|line| line.starts_with("done: "))
+        .unwrap();
+    assert!(
+        done.split_whitespace()
+            .any(|field| field.strip_prefix("status=") == Some(status)),
+        "{done}"
+    );
+}
+
+#[test]
+fn postflop_resume_stop_overrides_keep_the_default_strategy() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("spot.toml");
+    // Neither A nor B is on the default evaluation cadence. An extra
+    // evaluation at A must not affect learning with the default algorithm.
+    let raw = RIVER.replace("check_every = 4\n", "");
+    std::fs::write(&path, &raw).unwrap();
+    let source = temp.path().join("source");
+    let output = ok(&["solve", text(&path), "--out", text(&source)]);
+    assert_run_stop(&source, &output, "max-iterations", 16);
+    let checkpoint = source.join("checkpoint.ckpt");
+    let before = hu_postflop::checkpoint::read_checkpoint(&checkpoint).unwrap();
+    // The production writer still stores the pre-change hash including both
+    // stop keys. Exercise that identity both with and without overrides.
+    let embedded = before.config_toml.as_deref().unwrap();
+    assert_eq!(
+        before.config_hash,
+        hu_postflop::prepare::compatibility_hash(embedded).unwrap()
+    );
+    assert_ne!(
+        before.config_hash,
+        hu_postflop::prepare::compatibility_hash(
+            &embedded.replace("max_iterations = 16", "max_iterations = 23")
+        )
+        .unwrap()
+    );
+    let unchanged = temp.path().join("unchanged");
+    let output = ok(&["resume", text(&checkpoint), "--out", text(&unchanged)]);
+    assert_run_stop(&unchanged, &output, "max-iterations", 16);
+
+    let run_config = source.join("run.toml");
+    std::fs::write(
+        &run_config,
+        embedded.replace("max_iterations = 16", "max_iterations = 22"),
+    )
+    .unwrap();
+    let edited = temp.path().join("edited");
+    let output = ok(&["resume", text(&source), "--out", text(&edited)]);
+    assert_run_stop(&edited, &output, "max-iterations", 22);
+    let edited_config: toml::Value = std::fs::read_to_string(edited.join("run.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        edited_config["solver"]["stop"]["max_iterations"].as_integer(),
+        Some(22)
+    );
+
+    let resumed = temp.path().join("resumed");
+    let output = ok(&[
+        "resume",
+        text(&source),
+        "--out",
+        text(&resumed),
+        "--max-iterations",
+        "23",
+    ]);
+    assert_run_stop(&resumed, &output, "max-iterations", 23);
+    let fresh = temp.path().join("fresh");
+    std::fs::write(
+        &path,
+        raw.replace("max_iterations = 16", "max_iterations = 23"),
+    )
+    .unwrap();
+    ok(&["solve", text(&path), "--out", text(&fresh)]);
+    assert_eq!(normalized_solution(&resumed), normalized_solution(&fresh));
+    let after = hu_postflop::checkpoint::read_checkpoint(&resumed.join("checkpoint.ckpt")).unwrap();
+    let straight =
+        hu_postflop::checkpoint::read_checkpoint(&fresh.join("checkpoint.ckpt")).unwrap();
+    assert_eq!(after.state, straight.state);
+
+    std::fs::write(
+        &run_config,
+        embedded.replace(
+            "max_iterations = 16",
+            "max_iterations = 16\ntarget = '0.000001bb'",
+        ),
+    )
+    .unwrap();
+    let target = temp.path().join("target");
+    let output = ok(&[
+        "resume",
+        text(&source),
+        "--out",
+        text(&target),
+        "--stop-target",
+        "100bb",
+    ]);
+    assert_run_stop(&target, &output, "target-reached", 16);
+    let target_config: toml::Value = std::fs::read_to_string(target.join("run.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        target_config["solver"]["stop"]["target"].as_str(),
+        Some("100bb")
+    );
+
+    let output = ok(&[
+        "resume",
+        text(&resumed),
+        "--max-iterations",
+        "24",
+        "--max-time",
+        "0.000001s",
+    ]);
+    assert_run_stop(&resumed, &output, "time-limit", 23);
+
+    let output = cli(&["resume", text(&source), "--max-iterations", "15"]);
+    assert_eq!(output.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains("NLH003: --max-iterations is below the checkpoint iteration (16)"),
+        "{message}"
+    );
+    std::fs::write(
+        &run_config,
+        embedded.replace("max_iterations = 16", "max_iterations = 15"),
+    )
+    .unwrap();
+    let output = cli(&["resume", text(&source)]);
+    assert_eq!(output.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message
+            .contains("NLH003: solver.stop.max_iterations is below the checkpoint iteration (16)"),
+        "{message}"
+    );
+}
+
+#[test]
+fn postflop_resume_rejects_limits_that_can_change_learning() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("spot.toml");
+    for (raw, reason) in [
+        (
+            RIVER.replace(
+                "[solver.stop]",
+                "[solver.algorithm]\nschedule = 'hs-dcfr'\n[solver.stop]",
+            ),
+            "hs-dcfr uses the planned iteration limit",
+        ),
+        (
+            format!(
+                "{RIVER}\n[[profile.frequency]]\nnode = 'root'\naction = 'check'\ntarget = 0.5\n"
+            ),
+            "frequency targets update training",
+        ),
+    ] {
+        let run = tempfile::tempdir_in(temp.path()).unwrap();
+        std::fs::write(&path, raw).unwrap();
+        ok(&["solve", text(&path), "--out", text(run.path())]);
+        let output = cli(&["resume", text(run.path()), "--max-iterations", "19"]);
+        assert_eq!(output.status.code(), Some(2));
+        let message = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            message.contains("NLH003: --max-iterations") && message.contains(reason),
+            "{message}"
+        );
+        let output = ok(&["resume", text(run.path()), "--stop-target", "100bb"]);
+        assert_run_stop(run.path(), &output, "target-reached", 16);
+    }
+}
+
+#[test]
+fn postflop_resume_keeps_the_target_that_chose_the_frozen_scope() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("spot.toml");
+    let base_run = temp.path().join("base");
+    std::fs::write(&path, RIVER).unwrap();
+    ok(&["solve", text(&path), "--out", text(&base_run)]);
+    let base = base_run.join("solution.sol");
+    let raw = format!(
+        "{RIVER}\n[profile]\nfreeze_upstream = {{ solution = '{}' }}\n[[profile.lock]]\nnode = 'x'\nstrategy = {{ check = 1.0 }}\n",
+        text(&base).replace('\\', "/"),
+    );
+    std::fs::write(&path, &raw).unwrap();
+    let run = temp.path().join("run");
+    ok(&["solve", text(&path), "--out", text(&run)]);
+    let config = run.join("run.toml");
+    let original = std::fs::read_to_string(&config).unwrap();
+
+    let fork = temp.path().join("rejected");
+    let output = cli(&[
+        "resume",
+        text(&run),
+        "--out",
+        text(&fork),
+        "--stop-target",
+        "100bb",
+    ]);
+    let reason = "the stop target chose the solve scope of this freeze_upstream run and cannot change on resume";
+    assert_eq!(output.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains(&format!("NLH003: --stop-target: {reason}")),
+        "{message}"
+    );
+    assert!(!fork.exists());
+
+    std::fs::write(
+        &config,
+        original.replace("[solver.stop]", "[solver.stop]\ntarget = '100bb'"),
+    )
+    .unwrap();
+    let output = cli(&["resume", text(&run), "--out", text(&fork)]);
+    assert_eq!(output.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains(&format!("NLH003: solver.stop.target: {reason}")),
+        "{message}"
+    );
+    assert!(!fork.exists());
+
+    std::fs::write(&config, original).unwrap();
+    let output = ok(&["resume", text(&run), "--max-iterations", "19"]);
+    assert_run_stop(&run, &output, "max-iterations", 19);
+}
+
 fn progress_rows(directory: &Path) -> Vec<runfiles::MetricsRow> {
     std::fs::read_to_string(directory.join(runfiles::RUN_PROGRESS_FILE))
         .unwrap()
@@ -108,8 +352,15 @@ fn busy_resume_preserves_run_files_and_active_source_can_be_forked() {
         .iter()
         .map(|name| std::fs::read(source.join(name)).unwrap())
         .collect();
+    // A busy run must be refused before attempting to parse even a bad run.toml.
+    std::fs::write(source.join(runfiles::RUN_CONFIG_FILE), "schema = 'retired'").unwrap();
     let rejected = cli(&["resume", text(&source)]);
     assert_eq!(rejected.status.code(), Some(1));
+    assert_eq!(
+        std::fs::read_to_string(source.join(runfiles::RUN_CONFIG_FILE)).unwrap(),
+        "schema = 'retired'"
+    );
+    std::fs::write(source.join(runfiles::RUN_CONFIG_FILE), &before[0]).unwrap();
     let diagnostic = String::from_utf8_lossy(&rejected.stderr);
     assert!(diagnostic.contains(text(&source)), "{diagnostic}");
     assert!(
@@ -129,6 +380,70 @@ fn busy_resume_preserves_run_files_and_active_source_can_be_forked() {
 }
 
 #[test]
+fn queued_auto_storage_adopts_the_validated_effective_identity() {
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("river.toml");
+    let raw = RIVER.replace("[solver.stop]", "[solver]\nstorage = 'auto'\n[solver.stop]");
+    std::fs::write(&input, raw).unwrap();
+    let run = temp.path().join("queued");
+    std::fs::create_dir(&run).unwrap();
+    let config = run.join(runfiles::RUN_CONFIG_FILE);
+    let validated = ok(&[
+        "validate",
+        text(&input),
+        "--format",
+        "json",
+        "--write-effective",
+        text(&config),
+    ]);
+    let summary: serde_json::Value = serde_json::from_slice(&validated.stdout).unwrap();
+    let accepted = std::fs::read_to_string(&config).unwrap();
+    let requested: toml::Value = accepted.parse().unwrap();
+    assert_eq!(requested["solver"]["storage"].as_str(), Some("auto"));
+    let hash = summary["configHash"].as_str().unwrap();
+    let mut queued = runfiles::RunManifest::new(
+        "queued",
+        "hu-postflop",
+        Some("solvers.nlh/v1".into()),
+        hash,
+        vec!["solve".into()],
+    );
+    queued.state = runfiles::RunState::Queued;
+    queued.relocked_from = Some("base".into());
+    queued.display = Some(runfiles::RunDisplay {
+        name: Some("submitted job".into()),
+        ..Default::default()
+    });
+    queued.write_atomic(&run).unwrap();
+
+    let config_changed = accepted.replace("max_iterations = 16", "max_iterations = 17");
+    std::fs::write(&config, &config_changed).unwrap();
+    let rejected = cli(&["solve", text(&config), "--out", text(&run)]);
+    let diagnostic = String::from_utf8_lossy(&rejected.stderr);
+    assert_eq!(rejected.status.code(), Some(3), "{diagnostic}");
+    assert!(diagnostic.contains("configHash"), "{diagnostic}");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), config_changed);
+    assert_eq!(
+        runfiles::RunManifest::read(&run).unwrap().state,
+        runfiles::RunState::Queued
+    );
+    assert!(!run.join(runfiles::RUN_EVENTS_FILE).exists());
+
+    std::fs::write(&config, accepted).unwrap();
+    ok(&["solve", text(&config), "--out", text(&run)]);
+    let recorded = runfiles::RunManifest::read(&run).unwrap();
+    let actual = std::fs::read(&config).unwrap();
+    assert_eq!(recorded.config_hash, hash);
+    assert_eq!(
+        recorded.config_hash,
+        runfiles::config_hash_hex(&runfiles::config_hash(&actual))
+    );
+    assert_eq!(recorded.display, queued.display);
+    assert_eq!(recorded.relocked_from, queued.relocked_from);
+    assert_eq!(recorded.created_unix_ms, queued.created_unix_ms);
+}
+
+#[test]
 fn resume_result_write_failure_closes_manifest_as_failed() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("river.toml");
@@ -138,7 +453,7 @@ fn resume_result_write_failure_closes_manifest_as_failed() {
     std::fs::remove_file(run.join(runfiles::RUN_RESULT_FILE)).unwrap();
     std::fs::create_dir(run.join(runfiles::RUN_RESULT_FILE)).unwrap();
     let failed = cli(&["resume", text(&run)]);
-    assert!(!failed.status.success());
+    assert_eq!(failed.status.code(), Some(1));
     let manifest = runfiles::RunManifest::read(&run).unwrap();
     assert_eq!(manifest.state, runfiles::RunState::Failed);
     assert!(!manifest.failure.unwrap().is_empty());
@@ -265,7 +580,7 @@ fn auto_target_resume_preserves_evaluation_schedule_and_state() {
         )
         .unwrap();
         assert_eq!(summary.iterations, interrupted_at);
-        assert!(summary.canceled);
+        assert_eq!(summary.stop_reason, Some(spot::stop::StopReason::Cancelled));
         assert_eq!(saved.last(), Some(&interrupted_at));
         if interrupted_at == 75 {
             assert_eq!(saved, [25, 50, 75]);
@@ -434,13 +749,7 @@ fn progress_history_uses_last_row_and_falls_back_when_unavailable() {
     let history = run::read_evaluation_history(&path, 75);
     assert!(history.is_empty());
     assert_eq!(
-        run::next_evaluation(
-            &history,
-            Some(0.1),
-            75,
-            500,
-            hu_postflop::input::CheckEvery::Auto
-        ),
+        run::next_evaluation(&history, Some(0.1), 75, 500, spot::stop::CheckEvery::Auto),
         100
     );
 }
@@ -874,7 +1183,7 @@ fn solve_resume_fork_effective_hashes_units_and_monitoring() {
     assert_eq!(checkpoint.config_toml.as_deref(), Some(effective.as_str()));
     assert_eq!(
         checkpoint.config_hash,
-        cli::nlh_v1::compatibility_hash(&effective).unwrap()
+        hu_postflop::prepare::compatibility_hash(&effective).unwrap()
     );
     assert!((solution.meta.ev.iter().sum::<f64>() - 5.5).abs() < 1e-6);
     let result: serde_json::Value =
@@ -908,7 +1217,7 @@ fn solve_resume_fork_effective_hashes_units_and_monitoring() {
     );
     let fork_raw = std::fs::read_to_string(fork.join("run.toml")).unwrap();
     assert_eq!(
-        cli::nlh_v1::compatibility_hash(&fork_raw).unwrap(),
+        hu_postflop::prepare::compatibility_hash(&fork_raw).unwrap(),
         checkpoint.config_hash
     );
     let fork_config: toml::Value = toml::from_str(&fork_raw).unwrap();
@@ -923,10 +1232,10 @@ fn solve_resume_fork_effective_hashes_units_and_monitoring() {
     assert!(status["elapsedSecs"].as_f64().unwrap() > 0.0);
     ok(&["runs", "ls", text(temp.path()), "--format", "json"]);
     ok(&["watch", text(&fork), "--format", "json"]);
-    // A non-run edit must fail before a fork directory is created.
+    // A learning-setting edit must fail before a fork directory is created.
     std::fs::write(
         fork.join("run.toml"),
-        fork_raw.replace("max_iterations = 16", "max_iterations = 17"),
+        fork_raw.replace("check_every = 4", "check_every = 5"),
     )
     .unwrap();
     let rejected = temp.path().join("rejected");
@@ -991,7 +1300,10 @@ fn explicit_legacy_dcfr_saved_config_resumes_and_omitted_original_is_rejected() 
         let rejected = temp.path().join("rejected-reset");
         let result = cli(&["resume", text(&run), "--out", text(&rejected)]);
         assert_eq!(result.status.code(), Some(3));
-        assert!(String::from_utf8_lossy(&result.stderr).contains("config hash does not match"));
+        assert!(
+            String::from_utf8_lossy(&result.stderr)
+                .contains("checkpoint config does not match run.toml")
+        );
         assert!(!rejected.exists());
     }
 }
@@ -1134,18 +1446,8 @@ fn rejects_memory_p2_sol_streets_and_empty_menus_before_creating_a_run() {
         "schema = \"solvers.nlh/v1\"\n[table]\nplayers = 2\nstack = 5\n",
     )
     .unwrap();
-    #[cfg(feature = "p2")]
-    {
-        let result = ok(&["validate", text(&config)]);
-        assert!(String::from_utf8_lossy(&result.stdout).contains("P2 (Multiway Preflop)"));
-    }
-    #[cfg(not(feature = "p2"))]
-    {
-        let result = cli(&["validate", text(&config)]);
-        assert_eq!(result.status.code(), Some(2));
-        let error = String::from_utf8_lossy(&result.stderr);
-        assert!(error.contains("NLH005") && error.contains("this build excludes P2"));
-    }
+    let result = ok(&["validate", text(&config)]);
+    assert!(String::from_utf8_lossy(&result.stdout).contains("P2 (Multiway Preflop)"));
     std::fs::write(&config, RIVER.replace("replace bet [1bb]", "remove check")).unwrap();
     for args in [
         vec!["validate", text(&config)],
@@ -1176,7 +1478,7 @@ stack = 100
 [run]
 threads = 1
 "#;
-    let hash = |text: &str| cli::nlh_v1::compatibility_hash(text).unwrap();
+    let hash = |text: &str| hu_postflop::prepare::compatibility_hash(text).unwrap();
     assert_eq!(
         hash(base),
         hash(&base.replace("name = \"a\"", "name = \"b\""))

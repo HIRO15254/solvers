@@ -1,0 +1,56 @@
+{
+  "issue": "SOL-32",
+  "date": "2026-11-22",
+  "source_revision": "ae15da1613fb7c99191861bad8ae573e9a00cfd7",
+  "source_state": "initial worktree clean; this experiment adds seat_probe.rs as the sole temporary Cargo example, removed before execution; no product edits",
+  "host": {
+    "os": "Microsoft Windows 11 Home, 10.0.26300, x86_64-pc-windows-msvc",
+    "cpu": "Intel Core i7-10700KF @ 3.80 GHz; 8 physical / 16 logical",
+    "ram_bytes": 34275098624,
+    "rustc": "1.97.0 (2d8144b78 2026-07-07); 2d8144b7880597b6e6d3dfd63a9a9efae3f533d3; LLVM 22.1.6",
+    "cargo": "1.97.0 (c980f4866 2026-06-30)",
+    "python": "3.13.7"
+  },
+  "build": "CARGO_BUILD_JOBS=2 cargo build --locked --release -p hu-postflop --example p1_seat_portfolio_1122",
+  "build_profile": "Cargo release thin LTO, codegen-units=1; .cargo/config.toml target-cpu=native, no RUSTFLAGS override",
+  "binary": "target/release/examples/p1_seat_portfolio_1122.exe (local Cargo output, not retained as durable evidence)",
+  "binary_bytes": 3350016,
+  "binary_sha256": "68c4d018bcfa4db5915abb19459c2f1ad551890a3c37d6d4d4f9fd8bbc7cbb72",
+  "commands": [
+    "target/release/examples/p1_seat_portfolio_1122.exe experiments/p1-improve-2026-11/certified-seat-portfolio-20261122/river.toml 10 > runs/p1-seat-1122/river-fixed.jsonl",
+    "target/release/examples/p1_seat_portfolio_1122.exe experiments/p1-improve-2026-11/certified-seat-portfolio-20261122/turn.toml 5 > runs/p1-seat-1122/turn-fixed.jsonl",
+    "target/release/examples/p1_seat_portfolio_1122.exe experiments/p1-improve-2026-11/certified-seat-portfolio-20261122/flop.toml 10 > runs/p1-seat-1122/flop-fixed.jsonl",
+    "target/release/examples/p1_seat_portfolio_1122.exe experiments/p1-improve-2026-11/certified-seat-portfolio-20261122/turn.toml auto > runs/p1-seat-1122/turn-auto.jsonl"
+  ],
+  "run": {
+    "threads": 2,
+    "seed": null,
+    "storage": "f32",
+    "training": "DCFR f32, alpha=1.25, beta=0.5, gamma=4, pow4_reset=false",
+    "economy": "zero-rake cash, no locks/incentives, no suit quotienting",
+    "stops": "iteration cap for all four runs; retrospective first observed target crossings use shared cadence",
+    "timings": "Instant per phase, first execution per case, sequential in a shared local workstation; no acceptance timing",
+    "profile": "two incumbents in-process, no profile file or artifact",
+    "raw_bytes": {
+      "flop-fixed": 15508,
+      "river-fixed": 119225,
+      "turn-auto": 17457,
+      "turn-fixed": 128884
+    }
+  },
+  "sha256": {
+    "Cargo.toml": "1b9077c3fa7c6e13b18409fdaeb85e78399a2ff1d8a8fcf8166bd5e170f1d956",
+    "Cargo.lock": "e229ebcdea29e472a52237e876e3e728862d3a20a3da55aa01b8b7cde3bac3d8",
+    ".cargo/config.toml": "144d563007668a15d8bacbadd5b026b3ce346a0e57fa7e73ea8235346090cd21",
+    "seat_probe.rs": "9df349cefb2572eab4d0022150d59073d5547a5af7ae636621d102ae0f139f71",
+    "flop.toml": "9ae4dbdc5eb71320a50734a625fa823c3d830fee6e07286fa4fd1623cb5c2316",
+    "river.toml": "8c29cf099a57d9371a046d52303df57d5df1a30c1c04fd937462d6ea6385c376",
+    "turn.toml": "186e1d859932e88d5c6b4528373f8d2c7c91a69ec7a0ec34ccfc7766ffb22ef7",
+    "run.sh": "a11739367fc6e1f976512599211653c77834950e61afc7ef81e45ac8f6e62c3a",
+    "verify.py": "7499e6d403d3be4f7ed9ece48d4c1f268d80cf430054c6a780c4f0b7af26618b",
+    "raw/flop-fixed.jsonl": "a2f498023e9b972e15152ade9085e38b63fdf8f0f3b462d57317e1d2a77819d5",
+    "raw/river-fixed.jsonl": "6ec7ddc90281e1f42624c468d90ad4d33264f172fa1a75aaafbff4cd2108ca36",
+    "raw/turn-auto.jsonl": "768ac8c22fa1365fb45b26bbbaacf11fb976c9fecad00ca9acfdd5b87d83b7b3",
+    "raw/turn-fixed.jsonl": "f0d97e41c88e69d1c7b96e5860bc15d4288e24e7fbae7c867a970b0cecd7cc18"
+  }
+}

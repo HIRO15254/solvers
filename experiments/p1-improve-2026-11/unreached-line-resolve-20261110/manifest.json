@@ -1,0 +1,52 @@
+{
+  "reproduction": "verified locally; measured with the experiment-only probe through the engine's public subtree API and checked with the product CLI on turn_srp; product crates unchanged; flop_srp not run",
+  "sourceCommit": "1331075cca4b46a8d50fb628b9a3c273483a2c57",
+  "sourceNote": "product code unchanged unless a patch is listed; the probe is built from tools/p1_probe.rs by tools/build_probe.sh, which copies it into crates/hu-postflop/examples/ only for the build",
+  "toolchain": "rustc 1.97.0 (2d8144b78 2026-07-07); cargo 1.97.0 (c980f4866 2026-06-30); RUSTFLAGS from .cargo/config.toml (-C target-cpu=native)",
+  "machine": "local Windows 11 PC, Intel Core i7-10700KF (8 cores / 16 threads), 32 GB RAM; timings are local-only and not acceptance evidence",
+  "tools": {
+    "tools/build_probe.sh": "fdcfc253c5f8a4d29da245a41a1e7e35bc9cf5ff84388a0cb7bc58753d0ba3a0",
+    "tools/manifest.py": "ff881f490bf5a8e67e8afb1e25409bd39485da09bfc3500b0beadb641714ed28",
+    "tools/p1_probe.rs": "4493354baf5cff96f4301a77936e72860907279b861d7451d67285c1fb49d475",
+    "tools/summarize.py": "d3c5c88a939603e9c6d9fba32c1a08454bafa787e9313f058aedde765621e7d6"
+  },
+  "patches": {},
+  "binariesNotInGit": {
+    "p1_probe_n4.exe": "f2486b87cc4a2e2a70ab0be042b5cbe5796fb11ca8ab799ae2da4a1f8a8fc9fc",
+    "solvers.exe": "8de03199d3072ed16cfaed6925781cfae425bd7c6695a69d82b5e9bd7fbd9a1f",
+    "p1_probe.exe": "6b177db11b31f25c48d56338e6f1229b67a29e638a56c08ac37aa638be46fb5d"
+  },
+  "configs": {
+    "experiments/p1-improve-2026-11/configs/turn_srp.toml": "fca3a99afc5f271cf01e960eea3cb4a199e666218aafcc9a1d57cf885e140fe2",
+    "examples/hu-postflop/flop_4bp.toml": "b6d937d45d28e3e1f210265612ed1c0346f0e11e9e188d13eb2b5f282e048861",
+    "examples/hu-postflop/flop_3bp.toml": "67a15059519f80769a45b45d4b6a254a37f7509ee53ad61565e754c2120cf5db"
+  },
+  "results": {
+    "results/cli/base.log.txt": "2c55af6be3813d87735b36332498f611c0c4c1fcdb5b449d23dd28c12e4e3506",
+    "results/cli/base.run.json": "f4f3072e8b1ae8747dabb787adc3df041e65b948724c2a4fa9c67a67826fba81",
+    "results/cli/r2.75r8.25.log.txt": "98a34d775b39deceff100eddec4b526182e7f6b926884f2afe15d5ccb57c75ba",
+    "results/cli/r2.75r8.25.run.json": "f8f87c9896fa8750185efada296078753ff61fed25d6f1b57151c2a30436292c",
+    "results/cli/r4.125.log.txt": "54a013a55ac004003e63b57d8b2abccba4e0da903e3cf3c116b49394b9d38959",
+    "results/cli/r4.125.run.json": "cd1b803bc8d5bb53c018a1e6627bc78798a648369d16b40ce3d9b6d01e9659cc",
+    "results/cli/r4.125r11.log.txt": "9cff6649ed55ea469932f65477bf9c62bd97b86b12454023cc69e9540356e1ee",
+    "results/cli/r4.125r11.run.json": "5cc34f6094171127a8da61bf2c291954e6d9e36c4ba8b6e5821f063d4ec82a85",
+    "results/cli/xr4.125.log.txt": "d2ebaab9757c4f57b4c6473d7fa9949ce55ac380fa1ead3ccfef3531b917fd86",
+    "results/cli/xr4.125.run.json": "0e0e54a958c74103aeb8f04222bee3ccb0cfd2e06fac528deb4ffc361b4681b9",
+    "results/flop_3bp.json": "b7807b046e8b7513b3b4c396a82c1f65856af1778673214e419881329bbf1eba",
+    "results/flop_3bp.log.txt": "6ba9439127295c17bcf9fe30ccb013399f689d1cd1f5158de84f855d7edb5eef",
+    "results/flop_4bp.json": "4e12ec9319b5a4251f000a5bb32734bf3732da0c1e63fa7f997dc5762f30462f",
+    "results/flop_4bp.log.txt": "fe564ca37847b9781500d44d8f4af10c9deedde09ea5da91b37bdf365adef237",
+    "results/flop_4bp.parent.json": "1fd9118e55348455f3c5644a20372c86cba9a0141eb4ea5c54b38a265621d79f",
+    "results/flop_4bp.parent.log.txt": "fc5ec657ed009a3e9221a7d71ec10eaf799e34824005e693349d14767d547fbd",
+    "results/turn_srp.json": "737f08284957ef2723bdd8ae0dbbbd61a7177a3636faee68559974a095886830",
+    "results/turn_srp.log.txt": "50629a858cda2e6cdbc06adbb71126bd3dd63b52db44bed55bcf5375a120ad21",
+    "results/turn_srp.parent.json": "6435139406f3bf29a5b0d4438572d613c1b42a02e6bf1ab29dfd3e0312173a1e",
+    "results/turn_srp.parent.log.txt": "8db3424b57ce81047e0bc91c927e93716a75e9232b62a8db153889b824276635"
+  },
+  "commands": [
+    "p1_probe_n4 resolve CONFIG --threads N [--every 20] --nodes 99 [--second 2 | --parent] [--max-sub-secs 150] --json RESULTS/<tree>[.parent].json (see README)",
+    "cargo build --release -p cli && sh experiments/p1-improve-2026-11/unreached-line-resolve-20261110/scripts/cli_check.sh",
+    "python experiments/p1-improve-2026-11/tools/summarize.py resolve experiments/p1-improve-2026-11/unreached-line-resolve-20261110/results"
+  ],
+  "note": "the probe source hashed under tools/ is the one committed with this record (sourceCommit is its parent); timings and storage sizes are local values; scripts/cli_check.sh writes its runs to target/n4-cli (not kept) and copies run.json and logs to results/cli"
+}

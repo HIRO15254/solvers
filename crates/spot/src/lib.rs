@@ -10,6 +10,7 @@ mod parse;
 mod profile;
 mod relock;
 mod replay;
+pub mod stop;
 mod summary;
 
 pub use cursor::{LineCursor, LineNext, LineOption, LineOptionKind, LineSeat, line_cursor};
@@ -20,6 +21,32 @@ pub use ir::*;
 pub use nlh::ChipScale;
 pub use relock::{RelockEdits, relock_config};
 use std::path::Path;
+
+/// Schema failures in a saved artifact are not user input errors.
+#[derive(Debug, thiserror::Error)]
+pub enum ArtifactConfigError {
+    #[error("invalid artifact configuration TOML: {0}")]
+    Invalid(#[from] toml::de::Error),
+    #[error(
+        "removed config family {0}: re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"
+    )]
+    Removed(String),
+}
+
+/// Check the embedded family before attempting product-specific deserialization.
+pub fn require_artifact_config(raw: &str) -> Result<(), ArtifactConfigError> {
+    #[derive(serde::Deserialize)]
+    struct Header {
+        schema: Option<String>,
+    }
+    let header: Header = toml::from_str(raw)?;
+    match header.schema {
+        Some(schema) if schema == "solvers.nlh/v1" => Ok(()),
+        other => Err(ArtifactConfigError::Removed(
+            other.unwrap_or_else(|| "missing schema".into()),
+        )),
+    }
+}
 
 /// Parsed common IR plus uninterpreted product-owned tables.
 pub struct Document {
@@ -80,4 +107,44 @@ impl Document {
     pub fn summary(&self) -> ValidateSummary {
         summary::document(self)
     }
+}
+
+/// Calculator mode exposed by both products' validation summaries.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IcmSummary {
+    pub field_players: usize,
+    pub paid_places: usize,
+    pub mode: &'static str,
+    pub quadrature_nodes: Option<usize>,
+}
+pub fn icm_summary(spot: &Spot) -> Option<IcmSummary> {
+    let economics::UtilityConfig::TournamentIcm {
+        outside_field,
+        payouts,
+    } = &spot.economics.utility
+    else {
+        return None;
+    };
+    let field_players = spot.table.positions.len() + outside_field.len();
+    let total = spot
+        .table
+        .stacks
+        .iter()
+        .map(|v| u128::from(v.raw()))
+        .sum::<u128>()
+        + outside_field
+            .iter()
+            .map(|v| u128::from(v.stack_chips))
+            .sum::<u128>();
+    let (mode, quadrature_nodes) = match economics::icm_mode(field_players, total) {
+        economics::IcmMode::Exact => ("exact", None),
+        economics::IcmMode::Quadrature { nodes } => ("quadrature", Some(nodes)),
+    };
+    Some(IcmSummary {
+        field_players,
+        paid_places: payouts.iter().filter(|p| **p > 0.0).count(),
+        mode,
+        quadrature_nodes,
+    })
 }

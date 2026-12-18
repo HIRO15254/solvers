@@ -1,0 +1,13 @@
+{
+  "source": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "question": "For one solved spot, what is the measured end-to-end time and artifact space for saving all river decisions versus recomputing selected missing rivers when inspected? Are the returned policies or EVs the same?",
+  "cases": {"turn": "experiments/p1-improve-2026-11/configs/turn_srp.toml", "flop": "examples/hu-postflop/flop_4bp.toml"},
+  "output": ["full", "no-rivers"],
+  "threads": [16,32], "pairs": 3, "warmup_pairs": 1, "target_percent_pot": 0.1,
+  "final_checkpoint": false, "river_iterations": 500,
+  "river_roots_per_read": [1,4,12],
+  "selection": "Always check-check through the earlier street(s). On the flop choose the middle legal turn child in stock order. At the river chance node select child indices floor(j*n/12), j=0..11, in this order, using prefixes for the smaller counts. No outcome-based reselection.",
+  "measurement": "Exclusive VM, Linux native release. Independent solves with both modes in alternating order, 1 warmup pair not in medians. Each prefix uses one fresh `export decision` process with repeated --node, warmed OS page cache; identical resolver iterations on every request. Time includes reading/printing the JSON bytes, excludes Python decoding, node discovery and verification. Scenario total is the same-trial CLI solve including artifact save plus one such query. Working run has no periodic checkpoint. Not a timing forecast for different query contents or an application cache.",
+  "checks": ["full and no-rivers root pot-normalized BR gains and both EVs/iterations agree exactly, target actually reached", "same exported trunk decision", "strictly distinguish original stored river rows from new river solutions: matched combo counts, per-action mixture differences, same-key combo EV and policy variation; do not call local variation full-game exploitability", "Only claim a measured crossover between sampled values; if no crossing report that"],
+  "cost": "Reuse the dedicated P1 Spot profile with the campaign's existing $20 total cap. No automatic purchases or repeat fleet after termination."
+}

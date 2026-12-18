@@ -1,0 +1,135 @@
+{
+ "note": "solvers validate --resources on the K1/K6 product configs (runs/abs2/p4/K*.toml, 32 threads, memory auto) with only the postflop bet/raise rules replaced: cond = the condition tree; 50 = bet [50%, a] raise [50%, 100%, a]; b33 / b75 = bet [33% or 75%, a] with the same raises; r100 = bet [50%, a] raise [100%, a]. Every menu keeps the condition trees' cap of two aggressions per street. Configs are local-only (E:/solvers-tmp/sizecmp).",
+ "menus": {
+  "50": "flop, turn, river { replace bet [50%, a] replace raise [50%, 100%, a] }",
+  "b33": "flop, turn, river { replace bet [33%, a] replace raise [50%, 100%, a] }",
+  "b75": "flop, turn, river { replace bet [75%, a] replace raise [50%, 100%, a] }",
+  "r100": "flop, turn, river { replace bet [50%, a] replace raise [100%, a] }"
+ },
+ "resources": {
+  "K1": {
+   "cond": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 28837177892,
+    "slots": 413164864,
+    "strategyBytes": 6610637824,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 1837633280,
+    "treeBytes": 8404992,
+    "treeNodes": 2052,
+    "withinLimit": false,
+    "workspaceBytes": 20764988928
+   },
+   "50": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 29562572324,
+    "slots": 324673216,
+    "strategyBytes": 5194771456,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 2051759360,
+    "treeBytes": 8404992,
+    "treeNodes": 2052,
+    "withinLimit": false,
+    "workspaceBytes": 22906249728
+   },
+   "b33": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 34951851044,
+    "slots": 415209536,
+    "strategyBytes": 6643352576,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 2445829120,
+    "treeBytes": 8404992,
+    "treeNodes": 2052,
+    "withinLimit": false,
+    "workspaceBytes": 26846947328
+   },
+   "b75": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 23652592164,
+    "slots": 245222656,
+    "strategyBytes": 3923562496,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 1587882240,
+    "treeBytes": 8404992,
+    "treeNodes": 2052,
+    "withinLimit": true,
+    "workspaceBytes": 18267478528
+   },
+   "r100": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 20331216932,
+    "slots": 222072704,
+    "strategyBytes": 3553163264,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 1292784640,
+    "treeBytes": 8404992,
+    "treeNodes": 2052,
+    "withinLimit": true,
+    "workspaceBytes": 15316502528
+   }
+  },
+  "K6": {
+   "cond": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 17113719588,
+    "slots": 184575552,
+    "strategyBytes": 2953208832,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 1035350400,
+    "treeBytes": 9244672,
+    "treeNodes": 2257,
+    "withinLimit": true,
+    "workspaceBytes": 12698119936
+   },
+   "50": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 10516459940,
+    "slots": 83798624,
+    "strategyBytes": 1340777984,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 536867520,
+    "treeBytes": 9244672,
+    "treeNodes": 2257,
+    "withinLimit": true,
+    "workspaceBytes": 7713291136
+   },
+   "b33": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 12774637092,
+    "slots": 112420896,
+    "strategyBytes": 1798734336,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 716889600,
+    "treeBytes": 9244672,
+    "treeNodes": 2257,
+    "withinLimit": true,
+    "workspaceBytes": 9513511936
+   },
+   "b75": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 9065137956,
+    "slots": 59897600,
+    "strategyBytes": 958361600,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 429976960,
+    "treeBytes": 9244672,
+    "treeNodes": 2257,
+    "withinLimit": true,
+    "workspaceBytes": 6644385536
+   },
+   "r100": {
+    "limitBytes": 27420078899,
+    "requiredBytes": 9388171044,
+    "slots": 73658368,
+    "strategyBytes": 1178533888,
+    "tableBytes": 1453146148,
+    "trainingBufferSlots": 440263040,
+    "treeBytes": 9244672,
+    "treeNodes": 2257,
+    "withinLimit": true,
+    "workspaceBytes": 6747246336
+   }
+  }
+ }
+}

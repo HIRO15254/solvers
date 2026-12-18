@@ -189,7 +189,7 @@ fn subtree_checkpoint_resume_and_legacy_mode_rejection() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(partial.canceled);
+    assert_eq!(partial.stop_reason, Some(spot::stop::StopReason::Cancelled));
     // Progress uses the subtree decomposition; the final summary performs an
     // independent full-tree evaluation of this same checkpoint state.
     assert!((history.last().unwrap().1 * 2.0 - partial.nash_conv).abs() < 1e-6);
@@ -282,7 +282,7 @@ fn frequency_freeze_subtree_matches_whole_tree_and_resume() {
         &mut |_| {},
     )
     .unwrap();
-    assert!(partial.canceled);
+    assert_eq!(partial.stop_reason, Some(spot::stop::StopReason::Cancelled));
     assert!((history.last().unwrap().1 * 2.0 - partial.nash_conv).abs() < 1e-6);
     let state = checkpoint::CheckpointReader::open(&ckpt).unwrap();
     assert_eq!(state.mode, checkpoint::CheckpointMode::Subtree);

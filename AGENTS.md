@@ -94,6 +94,18 @@ names. Use what users see instead, for example "heads-up postflop solver",
 "Preflop solver", or a GUI screen name. Scan for these IDs before pushing a
 wiki change.
 
+## Presenting ranges
+
+When the user asks to see actual ranges or strategies (for example
+「実レンジを提示して」), answer with an interactive page, not static images or
+tables: one self-contained HTML file, shown inline with `<iframe>` (user
+decision, 2026-12-09). For Preflop class profiles (`p2-class-profile`), build
+it with
+`experiments/p2-verify-2026-11/fold-cards-m6-20261129/scripts/strategy_viewer.py`
+(tree walk, side-by-side grids, differences, optional external reference).
+A page that holds external solution values (GTO Wizard) stays under the
+ignored `.cache/` and is never committed.
+
 ## Workspace hygiene
 
 - `target/` is reserved for Cargo build output. Do not place research reports,

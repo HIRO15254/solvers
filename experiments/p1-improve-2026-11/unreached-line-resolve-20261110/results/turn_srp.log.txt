@@ -1,0 +1,62 @@
+base iter    10  avg  46.4035%
+base iter    20  avg  17.5627%
+base iter    30  avg  17.0497%
+base iter    40  avg  11.3453%
+base iter    50  avg   7.9052%
+base iter    60  avg   5.7489%
+base iter    70  avg   4.1278%
+base iter    80  avg   3.1275%
+base iter    90  avg   2.5169%
+base iter   100  avg   2.0014%
+base iter   110  avg   1.5769%
+base iter   120  avg   1.2355%
+base iter   130  avg   0.9985%
+base iter   140  avg   0.8258%
+base iter   150  avg   0.6853%
+base iter   160  avg   0.5940%
+base iter   170  avg   0.5139%
+base iter   180  avg   0.4641%
+base iter   190  avg   0.4112%
+base iter   200  avg   0.3665%
+base iter   210  avg   0.3305%
+base iter   220  avg   0.3054%
+base iter   230  avg   0.2744%
+base iter   240  avg   0.2554%
+base iter   250  avg   0.2360%
+base iter   260  avg   0.2159%
+base iter   270  avg   0.1981%
+base iter   280  avg   0.1852%
+base iter   290  avg   0.1714%
+base iter   300  avg   0.1597%
+base iter   310  avg   0.1507%
+base iter   320  avg   0.1403%
+base iter   330  avg   0.1312%
+base iter   340  avg   0.1231%
+base iter   350  avg   0.1159%
+base iter   360  avg   0.1098%
+base iter   370  avg   0.1036%
+base iter   380  avg   0.0972%
+check: root joint mass / normalizer = 1.000000, root EV P0 probe -0.669437 engine -0.669437, root pot 5.500 BB (config 5.500)
+candidate    r4.125r11 (depth 2): range share 6.880e-4 / 1.441e-1, line reach 9.916e-5
+candidate       r4.125 (depth 1): range share 6.880e-4 / 1.000e0, line reach 6.880e-4
+candidate   r2.75r8.25 (depth 2): range share 4.772e-3 / 1.568e-1, line reach 7.482e-4
+candidate        r2.75 (depth 1): range share 4.772e-3 / 1.000e0, line reach 4.772e-3
+candidate      xr4.125 (depth 2): range share 9.945e-1 / 1.177e-1, line reach 1.170e-1
+candidate       xr2.75 (depth 2): range share 9.945e-1 / 3.546e-1, line reach 3.527e-1
+candidate            x (depth 1): range share 9.945e-1 / 1.000e0, line reach 9.945e-1
+second iter   760  avg   0.0289%
+node    r4.125r11: stored   23.6856% of node pot, re-solved 0.0957% in 170 iterations (0.16s, 3.5 MB), L1 node 0.932 subtree 0.774
+  second: before {"evDiff":[{"maxBb":2.4687086838942314,"maxInRangeBb":2.4687086838942314,"meanBb":0.41716716560701766},{"maxBb":0.8664148684928676,"maxInRangeBb":0.8664148684928676,"meanBb":0.16250060332152386}],"l1AtNode":0.035318975026193515,"l1Subtree":0.03530104732356171,"ownRangeEvDiff":[{"maxBb":0.3268145240852647,"maxInRangeBb":0.3268145240852647,"meanBb":0.05532826970147734},{"maxBb":0.8664148684928676,"maxInRangeBb":0.8664148684928676,"meanBb":0.16250060332152386}]} | after {"evDiff":[{"maxBb":0.6425257178501309,"maxInRangeBb":0.6425257178501309,"meanBb":0.056813857764751445},{"maxBb":3.112161828161316,"maxInRangeBb":3.112161828161316,"meanBb":0.3258462846913275}],"l1AtNode":0.15539907576506845,"l1Subtree":0.11863861091548668}
+node       r4.125: stored   27.7560% of node pot, re-solved 0.0980% in 275 iterations (0.43s, 6.9 MB), L1 node 1.053 subtree 0.732
+  second: before {"evDiff":[{"maxBb":0.155883546859499,"maxInRangeBb":0.155883546859499,"meanBb":0.011201617970910972},{"maxBb":0.272483284467965,"maxInRangeBb":0.272483284467965,"meanBb":0.036850127436996324}],"l1AtNode":0.02788094849664765,"l1Subtree":0.027388212501548,"ownRangeEvDiff":[{"maxBb":0.155883546859499,"maxInRangeBb":0.155883546859499,"meanBb":0.011201617970910972},{"maxBb":0.6731368668094753,"maxInRangeBb":0.6731368668094753,"meanBb":0.09382376688246913}]} | after {"evDiff":[{"maxBb":0.0,"maxInRangeBb":0.0,"meanBb":0.0},{"maxBb":0.0,"maxInRangeBb":0.0,"meanBb":0.0}],"l1AtNode":0.0,"l1Subtree":0.0}
+node   r2.75r8.25: stored   25.4267% of node pot, re-solved 0.0925% in 220 iterations (0.20s, 3.5 MB), L1 node 0.347 subtree 0.639
+  second: before {"evDiff":[{"maxBb":1.0797495104602932,"maxInRangeBb":1.0797495104602932,"meanBb":0.1773593600667523},{"maxBb":0.7095886492565211,"maxInRangeBb":0.7095886492565211,"meanBb":0.08869327717653809}],"l1AtNode":0.010897290731489073,"l1Subtree":0.035045330595944654,"ownRangeEvDiff":[{"maxBb":0.3530948900209996,"maxInRangeBb":0.3530948900209996,"meanBb":0.06551025197259093},{"maxBb":0.7095886492565211,"maxInRangeBb":0.7095886492565211,"meanBb":0.08869327717653809}]} | after {"evDiff":[{"maxBb":0.42356977513227445,"maxInRangeBb":0.42356977513227445,"meanBb":0.03719926436048445},{"maxBb":1.0685361894030452,"maxInRangeBb":1.0685361894030452,"meanBb":0.1301139262253825}],"l1AtNode":0.06849633680635862,"l1Subtree":0.07320309706825036}
+node        r2.75: stored   20.9582% of node pot, re-solved 0.0989% in 300 iterations (0.46s, 6.9 MB), L1 node 0.950 subtree 0.657
+  second: before {"evDiff":[{"maxBb":0.12000624258306969,"maxInRangeBb":0.12000624258306969,"meanBb":0.00857119424574325},{"maxBb":0.2855312748042416,"maxInRangeBb":0.2855312748042416,"meanBb":0.043378476713996056}],"l1AtNode":0.038656453713404974,"l1Subtree":0.03540927314726523,"ownRangeEvDiff":[{"maxBb":0.12000624258306969,"maxInRangeBb":0.12000624258306969,"meanBb":0.00857119424574325},{"maxBb":0.6264015095681559,"maxInRangeBb":0.6264015095681559,"meanBb":0.053406458197743076}]} | after {"evDiff":[{"maxBb":0.0,"maxInRangeBb":0.0,"meanBb":0.0},{"maxBb":0.0,"maxInRangeBb":0.0,"meanBb":0.0}],"l1AtNode":0.0,"l1Subtree":0.0}
+node      xr4.125: stored   14.5253% of node pot, re-solved 0.0995% in 190 iterations (0.29s, 6.9 MB), L1 node 0.493 subtree 0.393
+  second: before {"evDiff":[{"maxBb":0.3216809082031258,"maxInRangeBb":0.3216809082031258,"meanBb":0.046252131180587415},{"maxBb":0.09995912712295069,"maxInRangeBb":0.09995912712295069,"meanBb":0.007318310923916834}],"l1AtNode":0.017052229464486035,"l1Subtree":0.03376543528065259,"ownRangeEvDiff":[{"maxBb":0.30049867807661435,"maxInRangeBb":0.30049867807661435,"meanBb":0.02088987530516819},{"maxBb":0.09995912712295069,"maxInRangeBb":0.09995912712295069,"meanBb":0.007318310923916834}]} | after {"evDiff":[{"maxBb":0.024541721573795305,"maxInRangeBb":0.024541721573795305,"meanBb":0.0030809487272880627},{"maxBb":0.05644264453044201,"maxInRangeBb":0.05644264453044201,"meanBb":0.013818007143624791}],"l1AtNode":0.011903307331250609,"l1Subtree":0.023662348057440528}
+node       xr2.75: stored   10.2501% of node pot, re-solved 0.0982% in 220 iterations (0.34s, 6.9 MB), L1 node 0.457 subtree 0.355
+  second: before {"evDiff":[{"maxBb":0.22196221409073802,"maxInRangeBb":0.22196221409073802,"meanBb":0.017704561934721735},{"maxBb":0.09209417540596032,"maxInRangeBb":0.09209417540596032,"meanBb":0.008786869732953924}],"l1AtNode":0.027248362611629565,"l1Subtree":0.04762165317711357,"ownRangeEvDiff":[{"maxBb":0.1113445453194366,"maxInRangeBb":0.1113445453194366,"meanBb":0.02307555446291131},{"maxBb":0.09209417540596032,"maxInRangeBb":0.09209417540596032,"meanBb":0.008786869732953924}]} | after {"evDiff":[{"maxBb":0.014795338387877388,"maxInRangeBb":0.014795338387877388,"meanBb":0.0027181482632816635},{"maxBb":0.041137528313143434,"maxInRangeBb":0.041137528313143434,"meanBb":0.011909859091644178}],"l1AtNode":0.012384485134174478,"l1Subtree":0.023730268581514148}
+node            x: stored    0.1197% of node pot, re-solved 0.0980% in 355 iterations (1.25s, 17.3 MB), L1 node 0.049 subtree 0.051
+  second: before {"evDiff":[{"maxBb":0.0851592640817902,"maxInRangeBb":0.0851592640817902,"meanBb":0.007436164834287965},{"maxBb":0.10797230113636402,"maxInRangeBb":0.10797230113636402,"meanBb":0.007621240667974119}],"l1AtNode":0.10069393425126565,"l1Subtree":0.08523255356172556,"ownRangeEvDiff":[{"maxBb":0.0851592640817902,"maxInRangeBb":0.0851592640817902,"meanBb":0.007436164834287965},{"maxBb":0.08709624338793809,"maxInRangeBb":0.08709624338793809,"meanBb":0.007508122553458799}]} | after {"evDiff":[{"maxBb":0.0,"maxInRangeBb":0.0,"meanBb":0.0},{"maxBb":0.0,"maxInRangeBb":0.0,"meanBb":0.0}],"l1AtNode":0.0,"l1Subtree":0.0}
+{"config":"experiments/p1-improve-2026-11/configs/turn_srp.toml","nodes":7,"wallSecs":11.5183835}

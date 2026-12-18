@@ -9,7 +9,6 @@ use super::{
     eval::{solver_reaches, update_reach},
     leaves::{K4Plan, leaf_values},
 };
-use crate::ExternalSamplingGame;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct SolveOptions {
@@ -423,6 +422,12 @@ pub fn solve(
     for t in 1..=options.iterations {
         let discount = Discounts::new(t, options)?;
         let plan = options.k4_plan(model, t);
+        if model.options.fold_cards {
+            // Once per iteration: the seats updated below see factors of its start.
+            let phase = Instant::now();
+            super::fold_cards::refresh(tree, model, &mut reach);
+            timings.reaches += phase.elapsed().as_secs_f64();
+        }
         for p in 0..tree.seats {
             let mut leaves = leaf_values(tree, model, &reach, &[p], plan)?;
             timings.t2 += leaves.t2;

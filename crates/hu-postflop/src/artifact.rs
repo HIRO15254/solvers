@@ -464,14 +464,16 @@ impl LoadedSol {
 }
 
 fn missing(sref: u32) -> anyhow::Error {
-    anyhow!("artifact does not match its stored tree: no stored block for sref {sref}")
+    anyhow!(crate::sol::SolError::Malformed("missing stored block")).context(format!(
+        "artifact does not match its stored tree: no stored block for sref {sref}"
+    ))
 }
 
 fn mismatch(sref: u32, error: crate::sol::SolError) -> anyhow::Error {
     match error {
-        crate::sol::SolError::Truncated { .. } => {
-            anyhow!("artifact block for sref {sref} does not match its node's shape")
-        }
+        error @ crate::sol::SolError::Truncated { .. } => anyhow!(error).context(format!(
+            "artifact block for sref {sref} does not match its node's shape"
+        )),
         other => other.into(),
     }
 }
@@ -488,32 +490,44 @@ pub fn load_sol(
     river_iterations: u64,
     river_target: Option<f64>,
 ) -> Result<LoadedSol> {
-    load(path, river_iterations, river_target, None)
+    load(
+        path,
+        SolReader::open(path),
+        river_iterations,
+        river_target,
+        None,
+    )
+}
+
+pub(crate) fn load_verified_base(path: &Path, file: std::fs::File) -> Result<LoadedSol> {
+    load(path, SolReader::from_file(file), 0, None, None)
 }
 
 /// [`load_sol`] without river re-solves that reuses `other`'s tree and index
 /// when stored index checksums and config-derived supports, root ranges and
 /// starting street match. The right index frame is still verified.
 pub fn load_sol_sharing(path: &Path, other: &LoadedSol) -> Result<LoadedSol> {
-    load(path, 0, None, Some(other))
+    load(path, SolReader::open(path), 0, None, Some(other))
 }
 
 fn load(
     path: &Path,
+    reader: Result<SolReader, crate::sol::SolError>,
     river_iterations: u64,
     river_target: Option<f64>,
     share: Option<&LoadedSol>,
 ) -> Result<LoadedSol> {
     let context = || format!("reading {}", path.display());
-    let mut reader = SolReader::open(path).with_context(context)?;
+    let mut reader = reader.with_context(context)?;
     let metadata = reader.metadata().clone();
 
-    crate::prepare::require_artifact_config(&metadata.config_toml)?;
+    spot::require_artifact_config(&metadata.config_toml)?;
     let p = crate::prepare::prepare_artifact(
         &metadata.config_toml,
         Path::new("embedded.toml"),
         &metadata.meta.storage,
-    )?;
+    )
+    .map_err(crate::sol::SolError::Config)?;
     let pf_config = p.config;
     let nlh = (p.spot, p.settings);
     let profile_toml = if nlh.0.profile.is_some() {
@@ -568,15 +582,20 @@ fn load(
         })
         .count();
     if metadata.tree_nodes != tree.nodes.len() as u64 || metadata.stored_nodes != expected as u64 {
-        bail!(
-            "artifact does not match its stored tree: {} node(s) with {} stored vs {} \
-             stored-tree node(s) with {} expected action node(s) for mode {:?}",
-            metadata.tree_nodes,
-            metadata.stored_nodes,
-            tree.nodes.len(),
-            expected,
-            metadata.mode,
-        );
+        return Err(crate::sol::SolError::Malformed(
+            "stored tree metadata mismatch",
+        ))
+        .with_context(|| {
+            format!(
+                "artifact does not match its stored tree: {} node(s) with {} stored vs {} \
+                 stored-tree node(s) with {} expected action node(s) for mode {:?}",
+                metadata.tree_nodes,
+                metadata.stored_nodes,
+                tree.nodes.len(),
+                expected,
+                metadata.mode,
+            )
+        });
     }
 
     Ok(LoadedSol {
@@ -712,7 +731,7 @@ impl<'a> SolProvider<'a> {
     /// -- for a river-start artifact, forced to `Full` mode so this path is
     /// never actually taken -- the tree root). If `node` itself has no
     /// river-street parent, it IS the entry.
-    fn river_entry_for(&self, node: NodeId) -> NodeId {
+    pub(crate) fn river_entry_for(&self, node: NodeId) -> NodeId {
         let streets = &self.loaded.game.index.streets;
         let parents = &self.loaded.game.index.parents;
         let mut cur = node;
@@ -737,6 +756,18 @@ impl<'a> SolProvider<'a> {
         if entry == 0 {
             bail!("the river-entry node is the root, which a river-start artifact stores");
         }
+        if loaded.river_iterations == 0
+            || loaded
+                .river_target
+                .is_some_and(|target| !target.is_finite() || target < 0.0)
+        {
+            return Err(spot::SpotError::new(
+                spot::Code::NLH003,
+                "river re-solve",
+                "river iterations must be positive and river target finite and non-negative",
+            )
+            .into());
+        }
         let history = loaded.view().history(entry);
 
         let root_ranges = &loaded.game.index.root_ranges;
@@ -756,13 +787,8 @@ impl<'a> SolProvider<'a> {
                 sref.num_hands as usize,
             ) {
                 Ok(Some(probs)) => out.copy_from_slice(&probs),
-                Ok(None) => {
-                    failure = Some(anyhow!(
-                        "missing stored block for ancestor sref {} while computing river reach",
-                        sref.index
-                    ))
-                }
-                Err(error) => failure = Some(anyhow!(error)),
+                Ok(None) => failure = Some(missing(sref.index)),
+                Err(error) => failure = Some(mismatch(sref.index, error)),
             }
         });
         if let Some(error) = failure {
@@ -869,52 +895,78 @@ impl<'a> SolProvider<'a> {
         if let Some(values) = loaded.stored_values(node)? {
             return Ok(values);
         }
+        Ok(self
+            .river_values(&[node])?
+            .remove(&node)
+            .expect("requested river values"))
+    }
+
+    /// Evaluate one river subtree from its entry, recording only requested
+    /// nodes. Starting at the entry preserves the original reach of each node.
+    pub(crate) fn river_values(&mut self, nodes: &[NodeId]) -> Result<HashMap<NodeId, Vec<f32>>> {
+        let Some(&first) = nodes.first() else {
+            return Ok(HashMap::new());
+        };
+        let loaded = self.loaded;
         // The re-solve's payoff keeps the trunk's baseline, so its values
         // differ from the trunk's only by the trunk's offset to the start.
         let offset = crate::input::NlhPayoff::new(&loaded.nlh.0)?.ev_offset();
-        let (rs, sub_node) = self.river_subgame(node)?;
+        let entry = self.river_entry_for(first);
+        let (rs, _) = self.river_subgame(first)?;
+        let mut requested = HashMap::with_capacity(nodes.len());
+        for &node in nodes {
+            let sub_node = *rs.map.get(&node).ok_or_else(|| {
+                anyhow!("node {node} not found in the re-solved river subtree for entry {entry}")
+            })?;
+            requested.insert(sub_node, node);
+        }
+
         let sub_hands = &rs.solver.game().evaluator.hands;
-        let found = parking_lot::Mutex::new(None);
+        let trunk_hands = &loaded.game.index.hands;
+        let trunk_dim = trunk_hands.len(Player::P0) + trunk_hands.len(Player::P1);
+        let trunk_indices = |player, base| {
+            sub_hands
+                .combos(player)
+                .iter()
+                .map(|&global| {
+                    let local = trunk_hands
+                        .local(player, global as usize)
+                        .ok_or_else(|| anyhow!("river support is outside parent range"))?;
+                    Ok(base + local)
+                })
+                .collect::<Result<Vec<_>>>()
+        };
+        let indices = PerPlayer::new(
+            trunk_indices(Player::P0, 0)?,
+            trunk_indices(Player::P1, trunk_hands.len(Player::P0))?,
+        );
+        let found = parking_lot::Mutex::new(HashMap::with_capacity(requested.len()));
         rs.solver
             .visit_expected_values(|id, reach, per_hand, _avg| {
-                if id != sub_node {
+                let Some(&node) = requested.get(&id) else {
                     return;
-                }
-                let values = PerPlayer::new(Player::P0, Player::P1).map(|player| {
+                };
+                let mut values = vec![0.0; trunk_dim];
+                for player in Player::BOTH {
                     let facing = compatible_reach(sub_hands, player, reach[player.opponent()]);
-                    per_hand[player]
-                        .iter()
-                        .zip(&facing)
-                        .zip(reach[player])
-                        .map(|((&value, &facing), &here)| {
-                            if here > 0.0 && facing > 0.0 {
-                                value / facing + offset[player] as f32
-                            } else {
-                                0.0
-                            }
-                        })
-                        .collect::<Vec<f32>>()
-                });
-                *found.lock() = Some(values);
+                    for (hand, &index) in indices[player].iter().enumerate() {
+                        if reach[player][hand] > 0.0 && facing[hand] > 0.0 {
+                            values[index] =
+                                per_hand[player][hand] / facing[hand] + offset[player] as f32;
+                        }
+                    }
+                }
+                found.lock().insert(node, values);
             });
-        let sub_values = found
-            .into_inner()
-            .ok_or_else(|| anyhow!("the river re-solve produced no values for node {node}"))?;
-        let trunk_hands = &loaded.game.index.hands;
-        let mut values = vec![0.0; trunk_hands.len(Player::P0) + trunk_hands.len(Player::P1)];
-        for player in Player::BOTH {
-            let base = match player {
-                Player::P0 => 0,
-                Player::P1 => trunk_hands.len(Player::P0),
-            };
-            for (&global, &value) in sub_hands.combos(player).iter().zip(&sub_values[player]) {
-                let local = trunk_hands
-                    .local(player, global as usize)
-                    .ok_or_else(|| anyhow!("river support is outside parent range"))?;
-                values[base + local] = value;
-            }
+        let found = found.into_inner();
+        if found.len() != requested.len() {
+            let node = nodes
+                .iter()
+                .find(|node| !found.contains_key(node))
+                .expect("unrecorded node");
+            bail!("the river re-solve produced no values for node {node}");
         }
-        Ok(values)
+        Ok(found)
     }
 }
 
@@ -924,9 +976,9 @@ fn build_river_game(
     history: &str,
 ) -> Result<crate::PostflopGame> {
     crate::try_build_postflop_game(config, pipeline).map_err(|error| match error {
-        crate::TreeBuildError::NoCompatibleMass => anyhow!(
+        crate::TreeBuildError::NoCompatibleMass => anyhow!(error).context(format!(
             "cannot re-solve river at {history:?}: reaching ranges have no compatible hand-pair mass at numeric precision"
-        ),
+        )),
         error => anyhow!(error).context(format!("building river re-solve at {history:?}")),
     })
 }
@@ -941,7 +993,7 @@ fn resolve_river<S: Storage>(
     diagnostics: &mut dyn FnMut(Diagnostic),
 ) -> Result<RiverSolve> {
     let map: HashMap<NodeId, NodeId> = pair_subtrees(&loaded.game.tree, entry, &game.tree, 0)
-        .map_err(|e| anyhow!("river re-solve produced a structurally different subtree: {e}"))?
+        .context("river re-solve produced a structurally different subtree")?
         .into_iter()
         .collect();
     let mut profile = None;
@@ -1009,7 +1061,7 @@ fn resolve_river<S: Storage>(
     if let Some(profile) = profile {
         solver
             .set_profile(profile)
-            .map_err(|e| anyhow!("invalid river constraint: {e}"))?;
+            .context("invalid river constraint")?;
     }
     solver.set_cfr_precision(settings.solver.cfr_precision);
     solver.set_par(hu_engine::ParConfig {
@@ -1405,7 +1457,7 @@ memory='1GiB'
         let offset = p.payoff.ev_offset();
         let expl = solver.exploitability();
         let summary = RunSummary {
-            canceled: false,
+            stop_reason: None,
             iterations: 8,
             wall: std::time::Duration::ZERO,
             ev: crate::run::subgame_ev(crate::run::solver_ev(&solver), offset),
@@ -1415,6 +1467,7 @@ memory='1GiB'
             frequencies: Vec::new(),
             profile: None,
             solve_scope: None,
+            lines: Vec::new(),
         };
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("test.sol");
@@ -1596,7 +1649,7 @@ memory = "1GiB"
         let expl = solver.exploitability();
         let nash_conv = expl[Player::P0] + expl[Player::P1];
         let summary = RunSummary {
-            canceled: false,
+            stop_reason: None,
             iterations: solver.iteration(),
             wall: elapsed,
             ev: crate::run::subgame_ev(crate::run::solver_ev(&solver), ev_offset),
@@ -1606,6 +1659,7 @@ memory = "1GiB"
             frequencies: Vec::new(),
             profile: None,
             solve_scope: None,
+            lines: Vec::new(),
         };
         (solver, index, start_street, summary)
     }
@@ -1788,6 +1842,24 @@ memory = "1GiB"
         assert!(checked_any, "expected at least one non-river action node");
         let river_node = river_node.expect("fixture must have a river action node");
 
+        let lock_error = crate::views::export_lock(&path, "all", None)
+            .err()
+            .expect("export lock requires one action node");
+        assert!(lock_error.is::<crate::views::NodeSelectionError>());
+
+        let full_path = temp_path("roundtrip-full.sol");
+        let full_spec = SolExportSpec {
+            path: full_path.clone(),
+            mode: SolStreets::Full,
+            ..spec
+        };
+        export_sol(&full_spec, &solver, &index, start_street, &summary).expect("full export");
+        let comparison_error = crate::views::compare(&path, &full_path, true)
+            .err()
+            .expect("full and no-rivers artifacts cannot be compared");
+        assert!(comparison_error.is::<crate::views::ComparisonMismatch>());
+        let _ = std::fs::remove_file(full_path);
+
         // --- 2. SolProvider: non-river direct, river lazy-resolve+cache ---
         let mut provider = SolProvider::new(&loaded, Box::new(|_| {}));
 
@@ -1824,6 +1896,75 @@ memory = "1GiB"
             "second query to the same entry must not re-solve"
         );
 
+        let entry = provider.river_entry_for(river_node);
+        let child = tree
+            .children(entry)
+            .find(|&id| tree.node(id).kind == NodeKind::Action)
+            .expect("river entry has an action child");
+        let grouped = provider.river_values(&[child, entry]).unwrap();
+        assert_eq!(grouped[&entry], provider.values(entry).unwrap());
+        assert_eq!(grouped[&child], provider.values(child).unwrap());
+        let histories = [loaded.view().history(child), loaded.view().history(entry)];
+        let rows = crate::views::export(
+            &path,
+            crate::views::ExportView::Decision,
+            &histories,
+            false,
+            Some(crate::views::RiverResolve {
+                iterations: 64,
+                target: None,
+            }),
+        )
+        .unwrap();
+        let crate::views::ExportData::Decision(rows) = rows else {
+            panic!("expected decision rows");
+        };
+        assert_eq!(rows.ev.first().unwrap().history, histories[0]);
+        assert_eq!(rows.ev.last().unwrap().history, histories[1]);
+
+        let payload = crate::sol::read_sol(&path).unwrap();
+        let report = crate::views::compare(&path, &path, false).unwrap();
+        assert_eq!(report.nodes, payload.blocks.len());
+        assert_eq!(report.mean_strategy_l1, Some(0.0));
+        assert_eq!(report.max_ev_delta, Some(0.0));
+
+        // Rewrite valid frames with invalid node coverage or dimensions.
+        // Matching tree checksums must not mask malformed strategy/value blocks.
+        let invalid_path = temp_path("invalid-block.sol");
+        for malformed in ["missing", "strategy shape", "value shape"] {
+            let mut invalid = payload.clone();
+            match malformed {
+                "missing" => {
+                    invalid.blocks.last_mut().unwrap().sref += 1;
+                    invalid.values.last_mut().unwrap().sref += 1;
+                }
+                "strategy shape" => invalid.blocks.last_mut().unwrap().probs.extend([0, 0]),
+                "value shape" => invalid.values.last_mut().unwrap().values.extend([0, 0]),
+                _ => unreachable!(),
+            }
+            crate::sol::write_sol(&invalid_path, &invalid).unwrap();
+            let error = crate::views::compare(&path, &invalid_path, false)
+                .err()
+                .expect("malformed blocks must fail comparison");
+            if malformed == "missing" {
+                assert!(
+                    matches!(
+                        error.downcast_ref::<crate::sol::SolError>(),
+                        Some(crate::sol::SolError::Malformed("missing strategy block"))
+                    ),
+                    "{error:#}"
+                );
+            } else {
+                assert!(
+                    matches!(
+                        error.downcast_ref::<crate::sol::SolError>(),
+                        Some(crate::sol::SolError::Truncated { .. })
+                    ),
+                    "{malformed}: {error:#}"
+                );
+            }
+        }
+        let _ = std::fs::remove_file(&invalid_path);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -2172,6 +2313,7 @@ memory = "1GiB"
         };
         export_sol(&spec, &solver, &index, start_street, &summary).expect("export");
         let payload = read_sol(&path).expect("read");
+        let report = crate::views::compare(&path, &path, false).unwrap();
         let _ = std::fs::remove_file(&path);
 
         let tree = &solver.game().tree;
@@ -2208,6 +2350,9 @@ memory = "1GiB"
             zero_slots > 0,
             "the fixture must exercise unreachable support slots"
         );
+        assert!(report.excluded_ev_hands >= zero_slots);
+        assert!(report.excluded_strategy_hands > 0);
+        assert_eq!(report.max_ev_delta, Some(0.0));
     }
 
     /// The per-hand values a `.sol` stores must aggregate back to the root

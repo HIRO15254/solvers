@@ -27,5 +27,14 @@ experiments/multiway-2026-09/scripts/summarize_whole_preflop_deviation.py -text
 experiments/multiway-2026-09/whole-preflop-deviation-20260910/result.json -text
 experiments/multiway-2026-09/whole-preflop-fit-calibration-20260910/result.json -text
 
+# Retained P1 November 22 input, driver and output hashes use LF checkouts.
+experiments/p1-improve-2026-11/*-20261122/**/*.json text eol=lf
+experiments/p1-improve-2026-11/*-20261122/**/*.jsonl text eol=lf
+experiments/p1-improve-2026-11/*-20261122/**/*.py text eol=lf
+experiments/p1-improve-2026-11/*-20261122/**/*.rs text eol=lf
+experiments/p1-improve-2026-11/*-20261122/**/*.sh text eol=lf
+experiments/p1-improve-2026-11/*-20261122/**/*.toml text eol=lf
+experiments/p1-improve-2026-11/board-orbits-20261122/*.txt text eol=lf
+
 # Windows batch files must keep CRLF in checkouts and release archives.
 *.cmd text eol=crlf

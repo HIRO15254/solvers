@@ -1,29 +1,95 @@
 use super::{
-    Board, BucketSource, Evaluation, FixedFlops, LeafOverride, LeafStrategy, Sampling, Strategies,
-    WeightedFlopSubset,
-    cards::{boards, boards_into, runouts_into, subset_boards_into},
-    eval::{class_mass, evaluate_with_overrides, override_map},
-    pass::{CHUNK, LEAF_POOL, Mapping, Pass, class_values, discount, inputs, scratch},
+    ActionValues, Board, BucketSource, Evaluation, LeafStrategy, Sampling, Strategies,
+    cards::{boards, boards_into},
+    eval::evaluate_with_action_values,
+    pass::{
+        CHUNK, FoldedSums, Mapping, Pass, class_values, discount, folded_expectations,
+        folded_seat_values, inputs, scratch,
+    },
 };
+#[cfg(any(test, feature = "research"))]
+use super::{
+    FixedFlops,
+    cards::{runouts_into, weighted_runouts_into},
+};
+use crate::input::invalid;
 use crate::trunk::l0::{
     Model, Profile, SolveOptions, SolveTimings, Tree,
     eval::{Reach, solver_reaches, update_reach},
     leaves::leaf_values,
     solve::{Discounts, average_profile, backward_values, update_rows},
 };
-use crate::trunk::scratch::Reused;
-use crate::{ExternalSamplingGame, Street};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use rayon::prelude::*;
 use serde::Serialize;
-use std::{cell::RefCell, path::Path, time::Instant};
+use std::{path::Path, sync::Mutex, time::Instant};
 
-thread_local! {
-    static UPDATES: RefCell<Vec<Vec<f64>>> = const { RefCell::new(Vec::new()) };
+// Chunk results are reduced on the leaf worker, which may differ from the
+// worker that allocated them. Count checked-out and idle buffers together so
+// nested jobs cannot retain a second full set on top of active chunk results.
+struct UpdatePool {
+    state: Mutex<UpdatePoolState>,
+    limit: usize,
 }
 
-fn updates(size: usize) -> Reused<Vec<f64>> {
-    let mut values = Reused::take_bounded(&UPDATES, LEAF_POOL, Vec::new);
+#[derive(Default)]
+struct UpdatePoolState {
+    buffers: Vec<Vec<f64>>,
+    checked_out: usize,
+}
+
+impl Default for UpdatePool {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(UpdatePoolState::default()),
+            limit: 4 * rayon::current_num_threads() + 2,
+        }
+    }
+}
+
+impl UpdatePool {
+    fn put(&self, values: Vec<f64>) {
+        let mut state = self.state.lock().unwrap();
+        state.checked_out -= 1;
+        if state.buffers.len() + state.checked_out < self.limit {
+            state.buffers.push(values);
+        } else if let Some((i, smallest)) = state
+            .buffers
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, buffer)| buffer.capacity())
+            && values.capacity() > smallest.capacity()
+        {
+            state.buffers[i] = values;
+        }
+    }
+}
+
+fn trace_phases() -> bool {
+    static ENABLED: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var_os("MW_PREFLOP_L1_TIMINGS").is_some());
+    *ENABLED
+}
+
+fn updates(pool: &UpdatePool, size: usize) -> Vec<f64> {
+    let mut state = pool.state.lock().unwrap();
+    state.checked_out += 1;
+    let index = state
+        .buffers
+        .iter()
+        .enumerate()
+        .filter(|(_, values)| values.capacity() >= size)
+        .min_by_key(|(_, values)| values.capacity())
+        .or_else(|| {
+            state
+                .buffers
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, values)| values.capacity())
+        })
+        .map(|(i, _)| i);
+    let mut values = index.map_or_else(Vec::new, |i| state.buffers.swap_remove(i));
+    drop(state);
     values.resize(size, 0.0);
     values.fill(0.0);
     values
@@ -42,93 +108,141 @@ pub(super) struct Moments {
     pub(super) sums: [[f64; 169]; 4],
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug)]
 pub struct Options<'a> {
     /// Total solve wall time, including saved elapsed time; checked after each iteration.
     pub max_seconds: Option<f64>,
     /// Stop after a finished iteration when this file exists.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg(any(test, feature = "research"))]
     pub stop_file: Option<&'a Path>,
-    #[serde(flatten)]
+    /// Cooperative cancellation, checked at finished iteration boundaries.
+    pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
+    /// Collect Preflop per-class action values from the final checkpoint.
+    pub action_values: bool,
+    /// Product phase is part of the resume identity.
+    pub state_phase: u8,
     pub trunk: SolveOptions,
     pub l1_boards: u32,
     pub l1_seed: u64,
-    /// Restrict training to a weighted representative-flop game. Evaluation
-    /// still uses the full board distribution.
-    #[serde(skip)]
-    pub l1_flop_subset: Option<&'a WeightedFlopSubset>,
-    /// Apply the representative flops only to leaves with flop SPR <= this limit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub l1_flop_subset_max_spr: Option<f64>,
     pub l1_eval_boards: u32,
     pub l1_eval_seed: u64,
     /// Train on the exact L0 checkdown value plus the sampled boards' mean
     /// L1-minus-checkdown difference (an unbiased control variate).
+    #[cfg(any(test, feature = "research"))]
     pub l1_train_control: bool,
     /// Scale the training control variate by a regression coefficient per
     /// leaf, seat and class fitted on earlier iterations (requires
     /// `l1_train_control`).
+    #[cfg(any(test, feature = "research"))]
     pub l1_train_regression: bool,
-    /// Fix selected L1 leaf class values during trunk training and checkpoints.
-    #[serde(skip)]
-    pub l1_train_overrides: &'a [LeafOverride],
     /// The same control variate for the evaluator's leaf estimates.
+    #[cfg(any(test, feature = "research"))]
     pub l1_eval_control: bool,
     /// Scale the evaluator's control variate by each half's fitted regression
     /// coefficient per leaf and class (requires `l1_eval_control`).
+    #[cfg(any(test, feature = "research"))]
     pub l1_eval_regression: bool,
     pub l1_sampling: Sampling,
     pub l1_eval_sampling: Sampling,
     /// DCFR's nonpositive-regret exponent for the postflop strategies; the
     /// trunk's `alpha` and `gamma` apply to both.
     pub l1_postflop_beta: f64,
-    /// Replace the uniform relative prior with a logit-shaped L1 training reach.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub qre: Option<super::Qre>,
-    /// Weight the postflop regret updates by each combo's own reach within
-    /// its bucket (see `Pass::own_reach_regret`). Experimental; off by default.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub l1_own_reach_regret: bool,
-    /// From iteration `from` on, train on `boards` boards per iteration
-    /// instead of `l1_boards`. Experimental; off by default.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub l1_boards_late: Option<LateBoards>,
 }
 
-/// The late part of a two-step training board schedule (`Options::l1_boards_late`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct LateBoards {
-    pub boards: u32,
-    pub from: u64,
-}
+impl<'a> Options<'a> {
+    /// Effective (checkdown control variate, regression) switches for training.
+    pub const fn training_variates(&self) -> (bool, bool) {
+        #[cfg(any(test, feature = "research"))]
+        {
+            (self.l1_train_control, self.l1_train_regression)
+        }
+        #[cfg(not(any(test, feature = "research")))]
+        {
+            (true, true)
+        }
+    }
 
-impl LateBoards {
-    /// Parses `BOARDS:FROM` (both positive).
-    pub fn parse(spec: &str) -> Result<Self> {
-        let (boards, from) = spec
-            .split_once(':')
-            .context("late training boards are BOARDS:FROM")?;
-        let late = Self {
-            boards: boards.parse().context("late training boards")?,
-            from: from
-                .parse()
-                .context("first iteration of the late training boards")?,
-        };
-        ensure!(
-            late.boards > 0 && late.from > 0,
-            "late training boards and their first iteration must be positive"
-        );
-        Ok(late)
+    /// Effective (checkdown control variate, regression) switches for evaluation.
+    pub const fn evaluation_variates(&self) -> (bool, bool) {
+        #[cfg(any(test, feature = "research"))]
+        {
+            (self.l1_eval_control, self.l1_eval_regression)
+        }
+        #[cfg(not(any(test, feature = "research")))]
+        {
+            (true, true)
+        }
+    }
+
+    fn stop_file(&self) -> Option<&'a Path> {
+        #[cfg(any(test, feature = "research"))]
+        {
+            self.stop_file
+        }
+        #[cfg(not(any(test, feature = "research")))]
+        {
+            None
+        }
+    }
+
+    fn stop_file_requested(&self) -> bool {
+        #[cfg(any(test, feature = "research"))]
+        {
+            self.stop_file.is_some_and(Path::exists)
+        }
+        #[cfg(not(any(test, feature = "research")))]
+        {
+            false
+        }
     }
 }
 
-impl Options<'_> {
-    /// Training boards of iteration `t` (1-based).
-    pub(super) fn training_boards(&self, t: u64) -> u32 {
-        match self.l1_boards_late {
-            Some(late) if t >= late.from => late.boards,
-            _ => self.l1_boards,
+impl Serialize for Options<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        // State identity hashes these JSON bytes. Keep the original keys and
+        // order, including the effective switches in every build.
+        #[derive(Serialize)]
+        #[serde(rename = "Options")]
+        struct Effective<'a> {
+            max_seconds: Option<f64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            stop_file: Option<&'a Path>,
+            state_phase: u8,
+            #[serde(flatten)]
+            trunk: &'a SolveOptions,
+            l1_boards: u32,
+            l1_seed: u64,
+            l1_eval_boards: u32,
+            l1_eval_seed: u64,
+            l1_train_control: bool,
+            l1_train_regression: bool,
+            l1_eval_control: bool,
+            l1_eval_regression: bool,
+            l1_sampling: Sampling,
+            l1_eval_sampling: Sampling,
+            l1_postflop_beta: f64,
         }
+
+        let (l1_train_control, l1_train_regression) = self.training_variates();
+        let (l1_eval_control, l1_eval_regression) = self.evaluation_variates();
+        Effective {
+            max_seconds: self.max_seconds,
+            stop_file: self.stop_file(),
+            state_phase: self.state_phase,
+            trunk: &self.trunk,
+            l1_boards: self.l1_boards,
+            l1_seed: self.l1_seed,
+            l1_eval_boards: self.l1_eval_boards,
+            l1_eval_seed: self.l1_eval_seed,
+            l1_train_control,
+            l1_train_regression,
+            l1_eval_control,
+            l1_eval_regression,
+            l1_sampling: self.l1_sampling,
+            l1_eval_sampling: self.l1_eval_sampling,
+            l1_postflop_beta: self.l1_postflop_beta,
+        }
+        .serialize(serializer)
     }
 }
 
@@ -142,28 +256,30 @@ impl Default for Options<'_> {
     fn default() -> Self {
         Self {
             max_seconds: None,
+            #[cfg(any(test, feature = "research"))]
             stop_file: None,
+            cancel: None,
+            action_values: false,
+            state_phase: 0,
             trunk: SolveOptions {
                 beta: 1.0,
                 ..SolveOptions::default()
             },
             l1_boards: 32,
             l1_seed: 0,
-            l1_flop_subset: None,
-            l1_flop_subset_max_spr: None,
             l1_eval_boards: 1024,
             l1_eval_seed: 0,
+            #[cfg(any(test, feature = "research"))]
             l1_train_control: true,
+            #[cfg(any(test, feature = "research"))]
             l1_train_regression: true,
-            l1_train_overrides: &[],
+            #[cfg(any(test, feature = "research"))]
             l1_eval_control: true,
+            #[cfg(any(test, feature = "research"))]
             l1_eval_regression: true,
             l1_sampling: Sampling::Stratified,
             l1_eval_sampling: Sampling::Random,
             l1_postflop_beta: 0.0,
-            qre: None,
-            l1_own_reach_regret: false,
-            l1_boards_late: None,
         }
     }
 }
@@ -209,10 +325,13 @@ pub struct Solution {
     pub seconds: f64,
     pub iterations: u64,
     pub reached_target: bool,
+    #[cfg(any(test, feature = "research"))]
     pub stopped_by_stop_file: bool,
+    pub stopped_by_cancel: bool,
     pub average: Profile,
     pub postflop: Strategies,
     pub checkpoints: Vec<Checkpoint>,
+    pub action_values: Option<ActionValues>,
     pub timings: Timings,
 }
 
@@ -267,86 +386,108 @@ pub fn solve_with_state(
     state: Option<super::State>,
     mut observer: impl FnMut(&Progress<'_>) -> Result<()>,
 ) -> Result<Solution> {
+    solve_observed(tree, model, source, options, state, |event| match event {
+        Observation::Progress(p) | Observation::BeforeCancelEvaluation(p) => observer(p),
+        Observation::Refresh(r) => {
+            eprintln!(
+                "leaf3 refresh iteration={} solved={} fallbacks={} seconds={:.3}{}",
+                r.iteration,
+                r.solved_leaves,
+                r.fallback_leaves,
+                r.seconds,
+                if r.interrupted { " (interrupted)" } else { "" }
+            );
+            Ok(())
+        }
+    })
+}
+
+pub(crate) enum Observation<'a> {
+    Progress(&'a Progress<'a>),
+    BeforeCancelEvaluation(&'a Progress<'a>),
+    Refresh(crate::trunk::l0::values::ValueRefresh),
+}
+
+pub(crate) fn solve_observed(
+    tree: &Tree,
+    model: &Model<'_>,
+    source: &dyn BucketSource,
+    options: Options,
+    state: Option<super::State>,
+    mut observe: impl FnMut(Observation<'_>) -> Result<()>,
+) -> Result<Solution> {
     let o = options.trunk;
     ensure!(
-        options.max_seconds.is_none_or(|x| x.is_finite() && x > 0.0),
-        "max_seconds must be finite and positive"
+        options
+            .max_seconds
+            .is_none_or(|x| x.is_finite() && x >= 0.0),
+        invalid(
+            "run.max_time",
+            "max_seconds must be finite and non-negative"
+        )
     );
-    ensure!(o.iterations >= 1, "iterations must be positive");
+    ensure!(
+        o.iterations >= 1,
+        invalid("solver.stop.max_iterations", "iterations must be positive")
+    );
     ensure!(
         o.alpha.is_finite() && o.beta.is_finite() && o.gamma.is_finite() && o.gamma >= 0.0,
-        "invalid DCFR exponents"
+        invalid("solver", "invalid DCFR exponents")
     );
     ensure!(
         o.target_nash_conv.is_none_or(|x| x.is_finite() && x >= 0.0),
-        "invalid target NashConv"
+        invalid("solver.stop.target", "invalid target NashConv")
     );
     ensure!(
         o.k4_samples != Some(0)
             && o.k4_min_samples
                 .is_none_or(|min| min >= 1 && o.k4_samples.is_some_and(|n| min <= n)),
-        "invalid solver K4 budget"
+        invalid("solver", "invalid solver K4 budget")
     );
     ensure!(
         tree.game_fingerprint == model.game().game_fingerprint(),
-        "model/tree mismatch"
+        invalid("solver", "model/tree mismatch")
     );
     ensure!(
         tree.nodes.iter().all(|n| n.children.len() <= 254),
-        "trunk nodes may have at most 254 actions"
+        invalid("tree.script", "preflop nodes may have at most 254 actions")
     );
     ensure!(
         options.l1_postflop_beta.is_finite(),
-        "invalid postflop DCFR beta"
+        invalid("solver", "invalid postflop DCFR beta")
     );
-    ensure!(options.l1_boards > 0, "l1_boards must be positive");
     ensure!(
-        options
-            .l1_boards_late
-            .is_none_or(|l| l.boards > 0 && l.from > 0),
-        "late training boards and their first iteration must be positive"
+        options.l1_boards > 0,
+        invalid("solver.leaves.boards", "l1_boards must be positive")
     );
-    validate_subset_routing(options, None)?;
     ensure!(
         source.relative_prior().is_finite() && source.relative_prior() >= 0.0,
-        "relative prior must be finite and nonnegative"
+        invalid(
+            "solver.leaves.prior",
+            "relative prior must be finite and nonnegative"
+        )
     );
-    let replacements = override_map(tree, options.l1_train_overrides)?;
-    ensure!(
-        replacements.is_empty() || options.qre.is_none(),
-        "--l1-train-override cannot be combined with --l1-qre-prior"
-    );
-    let override_ones = (!replacements.is_empty()).then(|| vec![vec![1.0; tree.seats]]);
-    let mut override_mass = (!replacements.is_empty()).then(|| vec![0.0; nlh::NUM_COMBOS]);
-    if let Some(qre) = options.qre {
-        qre.validate()?;
+    let (train_control, train_regression) = options.training_variates();
+    let (eval_control, eval_regression) = options.evaluation_variates();
+    #[cfg(any(test, feature = "research"))]
+    {
         ensure!(
-            source.relative() && source.relative_prior() > 0.0 && !source.relative_average(),
-            "QRE needs current relative buckets and a positive prior"
+            !train_regression || train_control,
+            "l1_train_regression needs l1_train_control"
         );
         ensure!(
-            options.l1_train_control && !options.l1_train_regression,
-            "QRE needs training control and disables training regression"
+            !eval_regression || eval_control,
+            "l1_eval_regression needs l1_eval_control"
         );
     }
     ensure!(
-        !options.l1_train_regression || options.l1_train_control,
-        "l1_train_regression needs l1_train_control"
-    );
-    ensure!(
-        !options.l1_eval_regression || options.l1_eval_control,
-        "l1_eval_regression needs l1_eval_control"
-    );
-    ensure!(
         options.l1_eval_boards >= 2 && options.l1_eval_boards.is_multiple_of(2),
-        "l1_eval_boards must be even and >= 2"
+        invalid(
+            "solver.leaves.eval_boards",
+            "l1_eval_boards must be even and >= 2"
+        )
     );
-    ensure!(
-        [Street::Flop, Street::Turn, Street::River]
-            .iter()
-            .all(|&s| (1..=u16::MAX as usize).contains(&source.count(s))),
-        "invalid bucket counts"
-    );
+    super::spec::validate_counts(source)?;
     let start = Instant::now();
     let mut timings = Timings::default();
     let phase = Instant::now();
@@ -361,23 +502,28 @@ pub fn solve_with_state(
         mut regrets,
         mut sums,
         mut postflop,
-        mut logit,
         mut reach,
         mut regression,
         mut checkpoints,
+        mut action_values,
         mut iterations,
         elapsed,
         identity,
-    ) = if let Some(state) = state {
+    ) = if let Some(mut state) = state {
         let identity = super::state::identity(tree, model, source, options, &state.postflop)?;
         ensure!(
             state.identity == identity,
-            "L1 state options/source/layout identity mismatch"
+            crate::checkpoint::CheckpointError::InvalidSnapshot(
+                "L1 state options/source/layout identity mismatch"
+            )
         );
         ensure!(
             state.iteration <= o.iterations,
-            "L1 state iteration exceeds iterations upper bound"
+            crate::checkpoint::CheckpointError::InvalidSnapshot(
+                "L1 state iteration exceeds iterations upper bound"
+            )
         );
+        state.restore_flop_tables(tree)?;
         let preparation = timings.evaluation_board_preparation;
         timings = state.timings;
         timings.evaluation_board_preparation += preparation;
@@ -386,16 +532,19 @@ pub fn solve_with_state(
             state.regrets,
             state.sums,
             state.postflop,
-            state.logit,
             state.reach,
             state.regression,
             state.checkpoints,
+            state.action_values.filter(|_| options.action_values),
             state.iteration,
             state.elapsed,
             identity,
         )
     } else {
-        let postflop = Strategies::new(tree, source);
+        if let Some(solve) = tree.solve_values() {
+            solve.reset();
+        }
+        let postflop = Strategies::try_new_for(tree, source, None)?;
         let identity = super::state::identity(tree, model, source, options, &postflop)?;
         let profile = Profile::uniform(tree);
         let mut regrets = profile.clone();
@@ -423,10 +572,10 @@ pub fn solve_with_state(
             regrets,
             sums,
             postflop,
-            options.qre.map(|_| Profile::uniform(tree)),
             reach,
             regression,
             Vec::new(),
+            None,
             0,
             0.0,
             identity,
@@ -439,22 +588,27 @@ pub fn solve_with_state(
     } else {
         average_profile(tree, &sums, model)
     };
+    let mut average_iteration = iterations;
     let checkpoint = |iteration,
                       average: &Profile,
                       postflop: &Strategies,
-                      timings: &mut Timings|
+                      timings: &mut Timings,
+                      action_values: &mut Option<ActionValues>|
      -> Result<Checkpoint> {
-        let e = evaluate_with_overrides(
+        // Only the last evaluation's values are kept; free the earlier ones first.
+        *action_values = None;
+        let (e, values) = evaluate_with_action_values::<false>(
             tree,
             average,
             model,
             postflop,
             &eval_boards,
-            options.l1_eval_control,
-            options.l1_eval_regression,
-            options.l1_train_overrides,
+            eval_control,
+            eval_regression,
+            options.action_values,
         )?;
         timings.trunk.evaluation += e.seconds;
+        *action_values = values;
         Ok(Checkpoint {
             iteration,
             evaluation: e,
@@ -465,82 +619,93 @@ pub fn solve_with_state(
         o.target_nash_conv
             .is_some_and(|x| c.evaluation.nash_conv <= x)
     };
-    let mut reached_target = checkpoints.last().is_some_and(target_met);
-    if iterations == 0 && checkpoints.is_empty() && o.eval_every > 0 {
-        checkpoints.push(checkpoint(0, &profile, &postflop, &mut timings)?);
-        reached_target = target_met(checkpoints.last().unwrap());
-        let seconds = elapsed + start.elapsed().as_secs_f64();
-        observer(&Progress {
-            iteration: 0,
-            timings: &timings,
-            checkpoint: checkpoints.last(),
-            average: Some(&average),
-            postflop: &postflop,
-            seconds,
-            finished: reached_target,
-            state: super::state::StateRef {
-                iteration: 0,
-                elapsed: seconds,
-                identity: &identity,
-                tree,
-                profile: &profile,
-                regrets: &regrets,
-                sums: &sums,
-                logit: logit.as_ref(),
-                reach: &reach,
-                postflop: &postflop,
-                regression: &regression,
+    // A periodic v1 save can be newer than the last evaluation. A target
+    // changed at resume applies only to the average at the saved iteration.
+    let restored = checkpoints.last().filter(|c| c.iteration == iterations);
+    let mut reached_target = restored.is_some_and(target_met);
+    let restored_iteration = restored.map(|c| c.iteration);
+    let cancel_requested = || {
+        options
+            .cancel
+            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+    };
+    let mut finished = false;
+    macro_rules! observe_boundary {
+        ($event:ident, $take:expr, $average:expr, $finished:expr) => {{
+            let seconds = elapsed + start.elapsed().as_secs_f64();
+            observe(Observation::$event(&Progress {
+                iteration: iterations,
                 timings: &timings,
-                checkpoints: &checkpoints,
-            },
-        })?;
+                checkpoint: if $take { checkpoints.last() } else { None },
+                average: $average,
+                postflop: &postflop,
+                seconds,
+                finished: $finished,
+                state: super::state::StateRef {
+                    iteration: iterations,
+                    elapsed: seconds,
+                    identity: &identity,
+                    tree,
+                    profile: &profile,
+                    regrets: &regrets,
+                    sums: &sums,
+                    reach: &reach,
+                    postflop: &postflop,
+                    regression: &regression,
+                    timings: &timings,
+                    checkpoints: &checkpoints,
+                    action_values: if $finished {
+                        action_values.as_ref()
+                    } else {
+                        None
+                    },
+                },
+            }))?;
+        }};
     }
-    let mut stopped_by_stop_file = options.stop_file.is_some_and(Path::exists);
-    let already_finished = reached_target
+    if iterations == 0 && checkpoints.is_empty() && o.eval_every > 0 && !cancel_requested() {
+        let evaluation = checkpoint(0, &profile, &postflop, &mut timings, &mut action_values)?;
+        reached_target = target_met(&evaluation);
+        checkpoints.push(evaluation);
+        finished = reached_target || cancel_requested();
+        observe_boundary!(Progress, true, Some(&average), finished);
+    }
+    let mut stopped_by_stop_file = options.stop_file_requested();
+    let mut stopped_by_cancel = cancel_requested();
+    let stopped_before_iteration = reached_target
         || iterations == o.iterations
         || options.max_seconds.is_some_and(|limit| elapsed >= limit)
-        || stopped_by_stop_file;
-    if already_finished {
-        let take = o.eval_every > 0 && checkpoints.last().is_none_or(|c| c.iteration != iterations);
-        if take {
-            checkpoints.push(checkpoint(iterations, &average, &postflop, &mut timings)?);
-        }
-        let seconds = elapsed + start.elapsed().as_secs_f64();
-        observer(&Progress {
-            iteration: iterations,
-            timings: &timings,
-            checkpoint: if take { checkpoints.last() } else { None },
-            average: Some(&average),
-            postflop: &postflop,
-            seconds,
-            finished: true,
-            state: super::state::StateRef {
-                iteration: iterations,
-                elapsed: seconds,
-                identity: &identity,
-                tree,
-                profile: &profile,
-                regrets: &regrets,
-                sums: &sums,
-                logit: logit.as_ref(),
-                reach: &reach,
-                postflop: &postflop,
-                regression: &regression,
-                timings: &timings,
-                checkpoints: &checkpoints,
-            },
-        })?;
-    }
-    let mut training_boards = TrainingBoards::new(
-        options,
-        postflop.leaves.iter().map(|s| leaf_spr(tree, s.terminal)),
-    );
-    let average_mapping = source.relative() && source.relative_average();
-    let mut qre_paths = Vec::new();
-    let mut qre_mass = Vec::new();
+        || stopped_by_stop_file
+        || stopped_by_cancel;
+    let stop_during_refresh = || {
+        cancel_requested()
+            || options
+                .max_seconds
+                .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
+            || options.stop_file_requested()
+    };
+    let mut training_boards = Vec::new();
+    let average_mapping =
+        source.relative() && source.relative_reach() == super::RelativeReach::Average;
+    let update_pool = UpdatePool::default();
+    let solve_values = tree.solve_values();
     for t in iterations.saturating_add(1)..=o.iterations {
-        if already_finished {
+        if stopped_before_iteration {
             break;
+        }
+        if let Some(solve) = solve_values
+            && let Some(refresh) =
+                solve.refresh_if_due(tree, model, &sums, &reach, t, stop_during_refresh)?
+        {
+            observe(Observation::Refresh(refresh))?;
+            if refresh.interrupted {
+                stopped_by_cancel = cancel_requested();
+                #[cfg(any(test, feature = "research"))]
+                {
+                    stopped_by_stop_file = options.stop_file_requested();
+                }
+                break;
+            }
         }
         let dcfr = Discounts::new(t, o)?;
         let postflop_dcfr = Discounts::new(
@@ -551,21 +716,19 @@ pub fn solve_with_state(
             },
         )?;
         let phase = Instant::now();
-        training_boards.prepare(source, options, None, t);
-        if options.qre.is_some() {
-            // The smoothed root ranges already include the entire prior.
-            for board in training_boards
-                .standard
-                .iter_mut()
-                .chain(&mut training_boards.restricted)
-            {
-                for strength in board.relative.as_mut().unwrap() {
-                    strength.prior = 0.0;
-                    strength.prior_fraction = 0.0;
-                }
-            }
+        if !postflop.leaves.is_empty() {
+            prepare_boards(source, options, t, &mut training_boards);
         }
         timings.board_preparation += phase.elapsed().as_secs_f64();
+        // Folded-seat expectations depend only on the two active reaches and
+        // strategies. Reuse them until either active player is updated.
+        let mut folded_cache = vec![None; postflop.leaves.len()];
+        if model.evaluation_options().fold_cards {
+            // Once per iteration: the seats updated below see factors of its start.
+            let phase = Instant::now();
+            crate::trunk::l0::fold_cards::refresh(tree, model, &mut reach);
+            timings.trunk.reaches += phase.elapsed().as_secs_f64();
+        }
         for p in 0..tree.seats {
             let mut leaves = leaf_values(tree, model, &reach, &[p], o.k4_plan(model, t))?;
             timings.trunk.t2 += leaves.t2;
@@ -576,37 +739,65 @@ pub fn solve_with_state(
             // Sums include earlier players' updates in this iteration.
             let average_reach = average_mapping
                 .then(|| solver_reaches(tree, &average_profile(tree, &sums, model), model));
-            if let Some(logit) = &logit {
-                super::qre::paths(tree, model, logit, &mut qre_paths);
-            }
             let outputs: Vec<_> = postflop
                 .leaves
                 .par_iter_mut()
+                .zip(folded_cache.par_iter_mut())
                 .enumerate()
-                .map(|(i, storage)| {
+                .map(|(i, (storage, cached))| {
                     let z = storage.terminal;
+                    let subtree = tree.nodes[z].terminal.as_ref().unwrap().joint().unwrap();
+                    if !subtree.active.contains(&p) {
+                        if model.game().is_chip_ev() {
+                            return None;
+                        }
+                        let sums = cached.get_or_insert_with(|| {
+                            let rows = storage.profile(subtree, true);
+                            let boards = &training_boards;
+                            let chunks: Vec<_> = boards
+                                .par_chunks(CHUNK)
+                                .map_init(scratch, |scratch, chunk| {
+                                    let mut sums = FoldedSums::default();
+                                    for board in chunk {
+                                        let v = folded_expectations(
+                                            tree, model, &reach[z], storage, &rows, board, scratch,
+                                        );
+                                        sums.add(&v, boards.len() as f64);
+                                    }
+                                    sums
+                                })
+                                .collect();
+                            let mut sums = FoldedSums::default();
+                            for chunk in chunks {
+                                sums.add(&chunk, 1.0);
+                            }
+                            sums
+                        });
+                        let values = folded_seat_values(tree, model, &reach[z], z, p, sums);
+                        return Some((i, z, values.to_vec(), None));
+                    }
+                    *cached = None;
                     let (values, moments) = train_leaf(
                         tree,
                         model,
                         storage,
                         &reach,
                         average_reach.as_deref(),
-                        options
-                            .qre
-                            .map(|_| (&qre_paths[..], source.relative_prior())),
                         p,
-                        training_boards.for_spr(leaf_spr(tree, z)),
-                        options.l1_train_control,
-                        options.l1_train_regression,
+                        &training_boards,
+                        train_control,
+                        train_regression,
                         &postflop_dcfr,
-                        options.l1_own_reach_regret,
+                        &update_pool,
                     )?;
                     Some((i, z, values, moments))
                 })
                 .collect();
-            let n = f64::from(options.training_boards(t));
+            let n = f64::from(options.l1_boards);
             for (i, z, v, moments) in outputs.into_iter().flatten() {
-                if options.l1_train_control {
+                if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
+                    leaves.values[p][z].copy_from_slice(&v);
+                } else if train_control {
                     // leaf_values left the exact checkdown value (T2) here.
                     let past = &mut regression[i * tree.seats + p];
                     for (c, (value, mut correction)) in
@@ -630,7 +821,7 @@ pub fn solve_with_state(
                         *value = t2 + correction;
                     }
                     if let Some(m) = moments
-                        && options.l1_train_regression
+                        && train_regression
                     {
                         past.weight = REGRESSION_DECAY * past.weight + n;
                         for (x, y) in past.sums.iter_mut().flatten().zip(m.iter().flatten()) {
@@ -641,49 +832,13 @@ pub fn solve_with_state(
                     leaves.values[p][z].copy_from_slice(&v);
                 }
             }
-            for (&(z, seat), replacement) in &replacements {
-                if seat != p {
-                    continue;
-                }
-                let (opponent, _, scale) = inputs(tree, model, &reach[z], z, p);
-                let boards = training_boards.for_spr(leaf_spr(tree, z));
-                let mut mass = [0.0; 169];
-                for board in boards {
-                    let board_mass = class_mass(
-                        board,
-                        opponent.as_slice(),
-                        override_ones.as_ref().unwrap(),
-                        p,
-                        &scale,
-                        override_mass.as_mut().unwrap(),
-                    );
-                    for (total, value) in mass.iter_mut().zip(board_mass) {
-                        *total += value / boards.len() as f64;
-                    }
-                }
-                for (c, value) in replacement.iter().enumerate() {
-                    if let Some(value) = value {
-                        leaves.values[p][z][c] = value * mass[c];
-                    }
-                }
-            }
             timings.postflop += phase.elapsed().as_secs_f64();
             let phase = Instant::now();
+            if let Some(solve) = solve_values {
+                solve.apply(tree, model, &reach, p, [&mut leaves.values[p]]);
+            }
             let values = &mut leaves.values[p];
             backward_values(tree, &profile, &model.support[p], p, values);
-            if let (Some(qre), Some(logit)) = (options.qre, &mut logit) {
-                super::qre::update(
-                    tree,
-                    model,
-                    &profile,
-                    &reach,
-                    p,
-                    values,
-                    qre,
-                    logit,
-                    &mut qre_mass,
-                );
-            }
             update_rows(
                 tree,
                 model,
@@ -698,68 +853,98 @@ pub fn solve_with_state(
             update_reach(tree, &profile, model, &mut reach, p);
             timings.trunk.reaches += phase.elapsed().as_secs_f64();
         }
-        // L1's zero interval explicitly disables evaluation (B7 timing runs).
-        stopped_by_stop_file = options.stop_file.is_some_and(Path::exists);
-        let mut last = t == o.iterations
-            || options
+        iterations = t;
+        stopped_by_stop_file = options.stop_file_requested();
+        stopped_by_cancel = cancel_requested();
+        if stopped_by_cancel {
+            break;
+        }
+        let time_limit = || {
+            options
                 .max_seconds
                 .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
-            || stopped_by_stop_file;
+        };
+        let mut last = t == o.iterations || time_limit() || stopped_by_stop_file;
+        // L1's zero interval explicitly disables evaluation (B7 timing runs).
         let take = o.eval_every > 0 && (last || t.is_multiple_of(o.eval_every));
         if take || last {
             average = average_profile(tree, &sums, model);
+            average_iteration = iterations;
         }
         if take {
-            checkpoints.push(checkpoint(t, &average, &postflop, &mut timings)?);
-            reached_target = target_met(checkpoints.last().unwrap());
+            if cancel_requested() {
+                stopped_by_cancel = true;
+                break;
+            }
+            // A cancel during an evaluation uses that evaluation, not a second one.
+            let evaluation = checkpoint(t, &average, &postflop, &mut timings, &mut action_values)?;
+            reached_target = target_met(&evaluation);
+            checkpoints.push(evaluation);
+            stopped_by_stop_file |= options.stop_file_requested();
+            last |= time_limit() || stopped_by_stop_file;
         }
-        // Evaluation is part of solve wall time, too. A checkpoint that
-        // consumed the remaining budget already supplies the final average.
-        if take {
-            stopped_by_stop_file |= options.stop_file.is_some_and(Path::exists);
-            last |= options
-                .max_seconds
-                .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
-                || stopped_by_stop_file;
-        }
-        iterations = t;
-        let seconds = elapsed + start.elapsed().as_secs_f64();
-        observer(&Progress {
-            iteration: t,
-            timings: &timings,
-            checkpoint: if take { checkpoints.last() } else { None },
-            average: (take || last).then_some(&average),
-            postflop: &postflop,
-            seconds,
-            finished: last || reached_target,
-            state: super::state::StateRef {
-                iteration: t,
-                elapsed: seconds,
-                identity: &identity,
-                tree,
-                profile: &profile,
-                regrets: &regrets,
-                sums: &sums,
-                logit: logit.as_ref(),
-                reach: &reach,
-                postflop: &postflop,
-                regression: &regression,
-                timings: &timings,
-                checkpoints: &checkpoints,
-            },
-        })?;
-        if reached_target || last {
+        stopped_by_cancel |= cancel_requested();
+        finished = last || reached_target || (take && stopped_by_cancel);
+        observe_boundary!(Progress, take, (take || last).then_some(&average), finished);
+        stopped_by_cancel |= cancel_requested();
+        if finished || stopped_by_cancel {
             break;
         }
     }
+    if !finished {
+        stopped_by_cancel |= cancel_requested();
+        let evaluated_here = checkpoints
+            .last()
+            .is_some_and(|c| c.iteration == iterations);
+        let take = o.eval_every > 0 && !evaluated_here;
+        if take && stopped_by_cancel {
+            observe_boundary!(BeforeCancelEvaluation, false, None, false);
+        }
+        if average_iteration != iterations {
+            average = average_profile(tree, &sums, model);
+        }
+        if take {
+            let evaluation = checkpoint(
+                iterations,
+                &average,
+                &postflop,
+                &mut timings,
+                &mut action_values,
+            )?;
+            reached_target = target_met(&evaluation);
+            checkpoints.push(evaluation);
+        } else if options.action_values
+            && action_values.is_none()
+            && restored_iteration == Some(iterations)
+        {
+            // Legacy checkpoints stored the evaluation but not its action values.
+            checkpoint(
+                iterations,
+                &average,
+                &postflop,
+                &mut timings,
+                &mut action_values,
+            )?;
+        }
+        observe_boundary!(Progress, take, Some(&average), true);
+        stopped_by_cancel |= cancel_requested();
+    }
+    let action_values = action_values.filter(|_| {
+        checkpoints
+            .last()
+            .is_some_and(|c| c.iteration == iterations)
+    });
     Ok(Solution {
         seconds: elapsed + start.elapsed().as_secs_f64(),
         iterations,
         reached_target,
+        #[cfg(any(test, feature = "research"))]
         stopped_by_stop_file,
+        stopped_by_cancel,
         average,
         postflop,
         checkpoints,
+        action_values,
         timings,
     })
 }
@@ -780,44 +965,40 @@ fn train_leaf(
     storage: &mut LeafStrategy,
     reach: &[Reach],
     mapping: Option<&[Reach]>,
-    qre: Option<(&[Vec<[f64; 169]>], f64)>,
     p: usize,
     boards: &[Board],
     control: bool,
     regression: bool,
     dcfr: &Discounts,
-    own_reach_regret: bool,
+    update_pool: &UpdatePool,
 ) -> Option<LeafTraining> {
     let z = storage.terminal;
     let terminal = tree.nodes[z].terminal.as_ref().unwrap();
-    let subtree = terminal.l1.as_ref().unwrap();
+    let subtree = terminal.joint().unwrap();
     if !subtree.active.contains(&p) {
         return None;
     }
-    let (mut opponent, mut own, scale) = inputs(tree, model, &reach[z], z, p);
-    let factors = if let Some((paths, prior)) = qre {
-        let other = subtree.active[usize::from(subtree.active[0] == p)];
-        super::qre::add_prior(model, other, &paths[other][z], prior, &mut opponent);
-        super::qre::add_prior(model, p, &paths[p][z], prior, &mut own);
-        Some(super::qre::residual_factors(
-            model, other, &reach[z], &opponent,
-        ))
-    } else {
-        if opponent.iter().all(|&r| r == 0.0) {
-            return Some((vec![0.0; 169], None));
-        }
-        None
-    };
+    let (opponent, own, scale) = inputs(tree, model, &reach[z], z, p);
+    if opponent.iter().all(|&r| r == 0.0) {
+        return Some((vec![0.0; 169], None));
+    }
+    let phase = Instant::now();
     let rows = storage.profile(subtree, false);
-    let mapping_inputs = mapping.map(|reach| inputs(tree, model, &reach[z], z, p));
-    let mapping_rows = mapping.is_some().then(|| storage.profile(subtree, true));
+    let mapping = mapping.map(|reach| {
+        (
+            inputs(tree, model, &reach[z], z, p),
+            storage.profile(subtree, true),
+        )
+    });
+    let profile_seconds = phase.elapsed().as_secs_f64();
+    let phase = Instant::now();
     let weight = 1.0 / boards.len() as f64;
     let shared = &*storage;
     let mut chunks = boards
         .par_chunks(CHUNK)
         .map_init(scratch, |scratch, chunk| {
-            let mut increments = updates(rows.len());
-            let mut additions = updates(rows.len());
+            let mut increments = updates(update_pool, rows.len());
+            let mut additions = updates(update_pool, rows.len());
             // On the heap like inputs().
             let mut values = vec![0.0; 169];
             let mut moments = vec![[0.0; 169]; 4];
@@ -833,12 +1014,11 @@ fn train_leaf(
                         own: &own,
                         scale: &scale,
                         auxiliary: false,
-                        mapping: mapping_inputs.as_ref().map(|(opponent, own, _)| Mapping {
+                        mapping: mapping.as_ref().map(|((opponent, own, _), rows)| Mapping {
                             opponent,
                             own,
-                            rows: mapping_rows.as_ref().unwrap(),
+                            rows,
                         }),
-                        own_reach_regret,
                     },
                     Some((&mut increments, &mut additions, weight)),
                 );
@@ -865,146 +1045,95 @@ fn train_leaf(
         })
         .collect::<Vec<_>>()
         .into_iter();
+    let pass_seconds = phase.elapsed().as_secs_f64();
+    let phase = Instant::now();
     let (mut increments, mut additions, mut values, mut moments) = chunks.next().unwrap();
-    for (inc, a, v, m) in chunks {
+    let chunks: Vec<_> = chunks.collect();
+    // Each slot is independent, but its chunk additions must retain board
+    // order. Partition slots rather than chunks to preserve that order.
+    increments
+        .par_chunks_mut(4096)
+        .zip(additions.par_chunks_mut(4096))
+        .enumerate()
+        .for_each(|(block, (inc, add))| {
+            let start = block * 4096;
+            for (other_inc, other_add, _, _) in &chunks {
+                let end = start + inc.len();
+                for (x, y) in inc.iter_mut().zip(&other_inc[start..end]) {
+                    *x += y;
+                }
+                for (x, y) in add.iter_mut().zip(&other_add[start..end]) {
+                    *x += y;
+                }
+            }
+        });
+    for (inc, add, v, m) in chunks {
         for (x, y) in moments.iter_mut().flatten().zip(m.iter().flatten()) {
-            *x += y;
-        }
-        for (x, y) in increments.iter_mut().zip(inc.iter().copied()) {
-            *x += y;
-        }
-        for (x, y) in additions.iter_mut().zip(a.iter().copied()) {
             *x += y;
         }
         for (x, y) in values.iter_mut().zip(v) {
             *x += y;
         }
+        update_pool.put(inc);
+        update_pool.put(add);
     }
+    let reduce_seconds = phase.elapsed().as_secs_f64();
+    let phase = Instant::now();
     discount(storage, subtree, p, &increments, &additions, dcfr);
-    if let Some(factors) = factors {
-        for (value, factor) in values.iter_mut().zip(factors) {
-            *value *= factor;
-        }
+    update_pool.put(increments);
+    update_pool.put(additions);
+    if trace_phases() {
+        eprintln!(
+            "l1_phase terminal={z} player={p} profile={profile_seconds:.6} pass={pass_seconds:.6} reduce={reduce_seconds:.6} update={:.6}",
+            phase.elapsed().as_secs_f64()
+        );
     }
     Some((values, Some(moments)))
 }
 
-fn leaf_spr(tree: &Tree, terminal: usize) -> f64 {
-    tree.nodes[terminal]
-        .terminal
-        .as_ref()
-        .unwrap()
-        .l1
-        .as_ref()
-        .unwrap()
-        .flop_spr
+fn prepare_boards(
+    source: &dyn BucketSource,
+    options: Options,
+    iteration: u64,
+    output: &mut Vec<Board>,
+) {
+    boards_into(
+        source,
+        b"solvers.p2.trunk.l1.board.v1",
+        options.l1_seed,
+        Some(iteration),
+        options.l1_boards,
+        options.l1_sampling,
+        output,
+    );
 }
 
-fn validate_subset_routing(options: Options, flops: Option<&FixedFlops>) -> Result<()> {
-    if let Some(max_spr) = options.l1_flop_subset_max_spr {
-        ensure!(
-            max_spr.is_finite() && max_spr >= 0.0,
-            "subset MAX_SPR must be finite and nonnegative"
-        );
-        ensure!(
-            options.l1_flop_subset.is_some() || matches!(flops, Some(FixedFlops::Weighted(_))),
-            "l1_flop_subset_max_spr requires l1_flop_subset or weighted fixed flops"
-        );
-    }
-    Ok(())
-}
-
-/// Prepare only the distributions actually used by the selected leaves.
-pub(super) struct TrainingBoards {
-    standard: Vec<Board>,
-    restricted: Vec<Board>,
-    max_spr: Option<f64>,
-    need_standard: bool,
-    need_restricted: bool,
-}
-
-impl TrainingBoards {
-    pub(super) fn new(options: Options, sprs: impl Iterator<Item = f64>) -> Self {
-        let mut result = Self {
-            standard: Vec::new(),
-            restricted: Vec::new(),
-            max_spr: options.l1_flop_subset_max_spr,
-            need_standard: false,
-            need_restricted: false,
-        };
-        for spr in sprs {
-            if result.max_spr.is_none_or(|max| spr <= max) {
-                result.need_restricted = true;
-            } else {
-                result.need_standard = true;
-            }
-        }
-        result
-    }
-
-    pub(super) fn for_spr(&self, spr: f64) -> &[Board] {
-        if self.max_spr.is_none_or(|max| spr <= max) {
-            &self.restricted
-        } else {
-            &self.standard
-        }
-    }
-
-    pub(super) fn prepare(
-        &mut self,
-        source: &dyn BucketSource,
-        options: Options,
-        flops: Option<&FixedFlops>,
-        iteration: u64,
-    ) {
-        let standard_into = |output: &mut Vec<Board>| {
-            boards_into(
-                source,
-                b"solvers.p2.trunk.l1.board.v1",
-                options.l1_seed,
-                Some(iteration),
-                options.training_boards(iteration),
-                options.l1_sampling,
-                output,
-            );
-        };
-        if self.need_standard {
-            standard_into(&mut self.standard);
-        }
-        if self.need_restricted {
-            match flops {
-                Some(FixedFlops::RoundRobin(flops)) => runouts_into(
-                    source,
-                    flops,
-                    options.l1_seed,
-                    iteration,
-                    options.training_boards(iteration),
-                    &mut self.restricted,
-                ),
-                Some(FixedFlops::Weighted(subset)) => subset_boards_into(
-                    source,
-                    subset,
-                    options.l1_seed,
-                    iteration,
-                    options.training_boards(iteration),
-                    &mut self.restricted,
-                ),
-                None => {
-                    if let Some(subset) = options.l1_flop_subset {
-                        subset_boards_into(
-                            source,
-                            subset,
-                            options.l1_seed,
-                            iteration,
-                            options.training_boards(iteration),
-                            &mut self.restricted,
-                        );
-                    } else {
-                        standard_into(&mut self.restricted);
-                    }
-                }
-            }
-        }
+#[cfg(any(test, feature = "research"))]
+fn prepare_fixed_boards(
+    source: &dyn BucketSource,
+    options: Options,
+    flops: Option<&FixedFlops>,
+    iteration: u64,
+    output: &mut Vec<Board>,
+) {
+    match flops {
+        Some(FixedFlops::RoundRobin(flops)) => runouts_into(
+            source,
+            flops,
+            options.l1_seed,
+            iteration,
+            options.l1_boards,
+            output,
+        ),
+        Some(FixedFlops::Weighted(flops)) => weighted_runouts_into(
+            source,
+            flops,
+            options.l1_seed,
+            iteration,
+            options.l1_boards,
+            output,
+        ),
+        None => prepare_boards(source, options, iteration, output),
     }
 }
 
@@ -1018,6 +1147,7 @@ impl TrainingBoards {
 /// and runouts. `observer` runs after each iteration; `options.max_seconds`
 /// and `options.stop_file` stop after a finished iteration.
 #[allow(clippy::too_many_arguments)]
+#[cfg(any(test, feature = "research"))]
 pub fn solve_postflop_fixed(
     tree: &Tree,
     model: &Model<'_>,
@@ -1037,6 +1167,7 @@ pub fn solve_postflop_fixed(
 /// Existing state must match all training inputs; the iteration/time bounds
 /// may be extended. Board streams are seeded independently by iteration.
 #[allow(clippy::too_many_arguments)]
+#[cfg(any(test, feature = "research"))]
 pub fn solve_postflop_fixed_with_state(
     tree: &Tree,
     model: &Model<'_>,
@@ -1048,6 +1179,10 @@ pub fn solve_postflop_fixed_with_state(
     state: Option<super::state::FixedState<'_>>,
     mut observer: impl FnMut(u64, &Strategies) -> Result<()>,
 ) -> Result<Strategies> {
+    ensure!(
+        tree.solve_values().is_none(),
+        "flop Solve provider excludes fixed-profile solving"
+    );
     let o = options.trunk;
     ensure!(o.iterations >= 1, "iterations must be positive");
     ensure!(
@@ -1060,27 +1195,16 @@ pub fn solve_postflop_fixed_with_state(
     );
     ensure!(options.l1_boards > 0, "l1_boards must be positive");
     ensure!(
-        options
-            .l1_boards_late
-            .is_none_or(|l| l.boards > 0 && l.from > 0),
-        "late training boards and their first iteration must be positive"
-    );
-    ensure!(
         !matches!(flops, Some(FixedFlops::RoundRobin(f)) if f.is_empty()),
         "no flops"
     );
-    ensure!(
-        flops.is_none() || options.l1_flop_subset.is_none(),
-        "fixed flops and l1_flop_subset cannot be combined"
-    );
-    validate_subset_routing(options, flops)?;
     ensure!(
         tree.game_fingerprint == model.game().game_fingerprint(),
         "model/tree mismatch"
     );
     profile.validate(tree)?;
     // Only the trained leaves get accumulators: the others are never touched.
-    let mut postflop = Strategies::new_for(tree, source, leaves);
+    let mut postflop = Strategies::try_new_for(tree, source, leaves)?;
     if let Some(leaves) = leaves {
         for z in leaves {
             ensure!(
@@ -1110,17 +1234,13 @@ pub fn solve_postflop_fixed_with_state(
         (0, 0.0)
     };
     let reach = solver_reaches(tree, profile, model);
-    let mapping = (source.relative() && source.relative_average()).then_some(&reach[..]);
     let start = Instant::now();
+    let mapping = (source.relative_reach() == super::RelativeReach::Average).then_some(&reach[..]);
     let mut last_save = Instant::now();
-    let mut boards = TrainingBoards::new(
-        options,
-        postflop
-            .leaves
-            .iter()
-            .filter(|s| leaves.is_none_or(|l| l.contains(&s.terminal)))
-            .map(|s| leaf_spr(tree, s.terminal)),
-    );
+    let train_leaves =
+        !postflop.leaves.is_empty() && leaves.is_none_or(|leaves| !leaves.is_empty());
+    let mut boards = Vec::new();
+    let update_pool = UpdatePool::default();
     for t in iteration.saturating_add(1)..=o.iterations {
         let dcfr = Discounts::new(
             t,
@@ -1129,27 +1249,34 @@ pub fn solve_postflop_fixed_with_state(
                 ..o
             },
         )?;
-        boards.prepare(source, options, flops, t);
+        let phase = Instant::now();
+        if train_leaves {
+            prepare_fixed_boards(source, options, flops, t, &mut boards);
+        }
+        if trace_phases() {
+            eprintln!(
+                "l1_board_prepare iteration={t} seconds={:.6}",
+                phase.elapsed().as_secs_f64()
+            );
+        }
         for p in 0..tree.seats {
             postflop
                 .leaves
                 .par_iter_mut()
                 .filter(|s| leaves.is_none_or(|l| l.contains(&s.terminal)))
                 .for_each(|storage| {
-                    let leaf_boards = boards.for_spr(leaf_spr(tree, storage.terminal));
                     train_leaf(
                         tree,
                         model,
                         storage,
                         &reach,
                         mapping,
-                        None,
                         p,
-                        leaf_boards,
+                        &boards,
                         false,
                         false,
                         &dcfr,
-                        options.l1_own_reach_regret,
+                        &update_pool,
                     );
                 });
         }
@@ -1159,7 +1286,7 @@ pub fn solve_postflop_fixed_with_state(
             || options
                 .max_seconds
                 .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
-            || options.stop_file.is_some_and(Path::exists);
+            || options.stop_file_requested();
         if let Some(state) = state
             && !finished
             && last_save.elapsed().as_secs_f64() >= state.every_seconds

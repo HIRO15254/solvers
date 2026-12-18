@@ -20,19 +20,21 @@ pub enum Sampling {
     Stratified,
 }
 
-/// Experimental training game: one real flop per suit-isomorphism class,
+/// Fixed-profile board list: one real flop per suit-isomorphism class,
 /// sampled in proportion to its positive weight.
 #[derive(Clone, Debug)]
-pub struct WeightedFlopSubset {
+#[cfg(any(test, feature = "research"))]
+pub struct WeightedFixedFlops {
     flops: Vec<[Card; 3]>,
     ends: Vec<f64>,
     identity: [u8; 32],
 }
 
-impl WeightedFlopSubset {
+#[cfg(any(test, feature = "research"))]
+impl WeightedFixedFlops {
     /// Parses nonempty `card card card weight` lines. Card order and weight
     /// spelling are normalized; row order is retained for stratified sampling.
-    pub fn parse(text: &str) -> anyhow::Result<Self> {
+    fn parse(text: &str) -> anyhow::Result<Self> {
         let mut flops = Vec::new();
         let mut ends = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
@@ -112,11 +114,13 @@ impl WeightedFlopSubset {
 /// Fixed-profile training boards. Unweighted inputs retain the historical
 /// round-robin flop order and seeded random runouts.
 #[derive(Clone, Debug)]
+#[cfg(any(test, feature = "research"))]
 pub enum FixedFlops {
     RoundRobin(Vec<[Card; 3]>),
-    Weighted(WeightedFlopSubset),
+    Weighted(WeightedFixedFlops),
 }
 
+#[cfg(any(test, feature = "research"))]
 impl FixedFlops {
     /// Parses either three cards per line or three cards and a positive weight
     /// per line. Mixing the two formats is rejected.
@@ -141,13 +145,14 @@ impl FixedFlops {
         }
         anyhow::ensure!(weighted.is_some(), "no fixed flops");
         if weighted == Some(true) {
-            Ok(Self::Weighted(WeightedFlopSubset::parse(text)?))
+            Ok(Self::Weighted(WeightedFixedFlops::parse(text)?))
         } else {
             Ok(Self::RoundRobin(flops))
         }
     }
 }
 
+#[cfg(any(test, feature = "research"))]
 fn parse_flop(parts: &[&str], line: &str) -> anyhow::Result<[Card; 3]> {
     let mut flop = [Card::from_index(0); 3];
     for (card, text) in flop.iter_mut().zip(parts) {
@@ -169,13 +174,7 @@ pub trait BucketSource: Sync {
         *blake3::hash(std::any::type_name::<Self>().as_bytes()).as_bytes()
     }
 
-    /// Experimental finer relative mapping, used only at leaves at or below
-    /// this flop effective-stack-to-pot ratio.
-    fn low_spr(&self) -> Option<(f64, &dyn BucketSource)> {
-        None
-    }
-
-    /// Experimental per-leaf mappings ([`super::LeafCards`]): the variant of
+    /// Per-leaf mappings ([`super::LeafCards`]): the variant of
     /// the leaf at tree node `terminal`, 0 for this mapping and `v` for
     /// `variants()[v - 1]`.
     fn leaf_variant(&self, _terminal: usize) -> usize {
@@ -191,7 +190,7 @@ pub trait BucketSource: Sync {
     }
 
     fn count(&self, street: Street) -> usize;
-    fn row(&self, board: &[Card]) -> [u16; NUM_COMBOS];
+    fn row(&self, board: &[Card]) -> [u32; NUM_COMBOS];
     /// Relative buckets: `row` is then a strength table, and a pass buckets
     /// each combo by its percentile in the actor's reach at the node (ordered
     /// by showdown rank on the river) crossed with its `class`.
@@ -202,20 +201,16 @@ pub trait BucketSource: Sync {
     fn relative_prior(&self) -> f64 {
         0.0
     }
-    /// Relative buckets only: extra prior mass as a fraction of the reach total.
-    fn relative_prior_fraction(&self) -> f64 {
-        0.0
-    }
-    /// Relative buckets only: train with the average strategies' mapping reaches.
-    fn relative_average(&self) -> bool {
-        false
+    /// Reach source for relative bucket mapping.
+    fn relative_reach(&self) -> super::RelativeReach {
+        super::RelativeReach::Current
     }
     /// Relative buckets only: the strength levels in the least significant
-    /// part of `class` (before the hand and recall splits).
+    /// part of `class` (before the hand and flop draw splits).
     fn levels(&self) -> usize {
         1
     }
-    /// Relative buckets only (experimental): on this street a pass replaces
+    /// Relative buckets only: on this street a pass replaces
     /// each combo's `levels` part with equal ranges of its showdown equity on
     /// the board so far (ties half) against the opponent's reach at the node.
     fn opponent_levels(&self, _street: Street) -> bool {
@@ -227,7 +222,7 @@ pub trait BucketSource: Sync {
     }
     /// Relative buckets only: a live combo's class from the board and its
     /// strength bucket, among `classes / hand_classes`.
-    fn class(&self, _board: &[Card], _strength: u16) -> u16 {
+    fn class(&self, _board: &[Card], _strength: u32) -> u32 {
         0
     }
     /// Relative buckets only: splits of each `class` by the combo's own hand
@@ -236,25 +231,29 @@ pub trait BucketSource: Sync {
         1
     }
     /// Relative buckets only: a live combo's split from its `HandFeatures`.
-    fn hand_class(&self, _street: Street, _features: &HandFeatures) -> u16 {
+    fn hand_class(&self, _street: Street, _features: &HandFeatures) -> u32 {
         0
     }
     /// Relative buckets only: whether `hand_class` uses the potential, the
     /// percentile among the combos live on the board so far (ties count half)
     /// of the variance of the combo's `row` bucket over the next card.
+    #[cfg(any(test, feature = "research"))]
     fn hand_potential(&self, _street: Street) -> bool {
         false
     }
     /// Relative buckets only: whether `hand_class` uses the category and the
     /// percentile within it.
+    #[cfg(any(test, feature = "research"))]
     fn hand_category(&self) -> bool {
         false
     }
-    /// Persistent flop information appended to turn and river classes.
-    fn flop_recall_classes(&self, _street: Street) -> usize {
+    /// Persistent flop draw class appended to turn and river classes.
+    #[cfg(any(test, feature = "research"))]
+    fn flop_draw_classes(&self, _street: Street) -> usize {
         1
     }
-    fn flop_recall_class(&self, _flop: &[Card], _hole: [Card; 2], _strength: u16) -> u16 {
+    #[cfg(any(test, feature = "research"))]
+    fn flop_draw_class(&self, _flop: &[Card], _hole: [Card; 2]) -> u32 {
         0
     }
 }
@@ -263,25 +262,32 @@ pub trait BucketSource: Sync {
 pub struct HandFeatures {
     /// The made-hand percentile among the combos live on the board so far
     /// (ties count half).
+    #[cfg(any(test, feature = "research"))]
     pub made: f64,
     /// `draws`.
     pub draws: u8,
     /// `weak_draws`: bit 0 a backdoor flush draw, bit 1 a gutshot.
+    #[cfg(any(test, feature = "research"))]
     pub weak_draws: u8,
     /// The potential percentile (0 unless `hand_potential`).
+    #[cfg(any(test, feature = "research"))]
     pub potential: f64,
     /// `category` and the percentile of the `row` bucket (on the river, the
     /// showdown rank) among the live combos of that category (0 unless
     /// `hand_category`).
+    #[cfg(any(test, feature = "research"))]
     pub category: usize,
+    #[cfg(any(test, feature = "research"))]
     pub within: f64,
     /// The two hole cards have the same rank.
     pub pocket_pair: bool,
 }
 
 /// Made-hand categories of `category`.
+#[cfg(any(test, feature = "research"))]
 pub const MADE_CATEGORIES: usize = 10;
 /// Draw categories of `category` on the flop and turn.
+#[cfg(any(test, feature = "research"))]
 pub const DRAW_CATEGORIES: usize = 6;
 
 /// Rank masks with the ace also below the deuce: bit r + 1 for rank r.
@@ -334,6 +340,7 @@ fn draw_parts(board: &[Card], hole: [Card; 2]) -> (bool, usize) {
 /// Draws: 0 none, 1 backdoor flush draw (flop only: three cards of a suit, at
 /// least one a hole card), 2 gutshot (one straight out), 3 open-ended or
 /// double gutshot (two or more), 4 flush draw, 5 flush draw with straight outs.
+#[cfg(any(test, feature = "research"))]
 pub fn category(board: &[Card], hole: [Card; 2]) -> usize {
     let mut on_board = [0_u8; 13];
     let mut all = [0_u8; 13];
@@ -402,6 +409,7 @@ pub fn category(board: &[Card], hole: [Card; 2]) -> usize {
 
 /// Calls `f(item, percentile)` with each item's percentile by key among
 /// `items`, ties counting half.
+#[cfg(any(test, feature = "research"))]
 fn percentiles<K: Ord>(mut items: Vec<(K, usize)>, mut f: impl FnMut(usize, f64)) {
     items.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     let n = items.len() as f64;
@@ -433,6 +441,7 @@ pub fn draws(board: &[Card], hole: [Card; 2]) -> u8 {
 /// 1 a gutshot (exactly one rank completes a straight that the board and that
 /// rank alone do not make, and no straight). The same definitions as the
 /// draw categories of `category`.
+#[cfg(any(test, feature = "research"))]
 pub fn weak_draws(board: &[Card], hole: [Card; 2]) -> u8 {
     let (flush_draw, outs) = draw_parts(board, hole);
     let mut suits = [0_u8; 4];
@@ -452,8 +461,14 @@ impl BucketSource for Ehs2Abstraction {
     fn count(&self, street: Street) -> usize {
         self.num_buckets(street) as usize
     }
-    fn row(&self, board: &[Card]) -> [u16; NUM_COMBOS] {
-        self.bucket_row(board)
+    fn row(&self, board: &[Card]) -> [u32; NUM_COMBOS] {
+        self.bucket_row(board).map(|bucket| {
+            if bucket == u16::MAX {
+                u32::MAX
+            } else {
+                u32::from(bucket)
+            }
+        })
     }
 }
 
@@ -461,7 +476,7 @@ pub const Q: f64 = 1_712_304.0 / 2_598_960.0;
 
 pub struct Board {
     pub cards: [Card; 5],
-    pub buckets: [[u16; NUM_COMBOS]; 3],
+    pub buckets: [[u32; NUM_COMBOS]; 3],
     pub ranks: [u16; NUM_COMBOS],
     /// Live combos ordered by (rank, combo), independent of thread scheduling.
     pub sorted: Vec<usize>,
@@ -469,6 +484,9 @@ pub struct Board {
     /// Relative buckets only: per street, the bucket count and the live combos
     /// in ascending strength with the ranges of equal strength.
     pub(crate) relative: Option<[Strength; 3]>,
+    /// Relative buckets only: the combos live on the flop and on
+    /// the turn, ascending.
+    pub(crate) public: Option<[Vec<usize>; 2]>,
 }
 
 pub(crate) struct Strength {
@@ -476,17 +494,15 @@ pub(crate) struct Strength {
     pub count: usize,
     pub classes: usize,
     pub prior: f64,
-    pub prior_fraction: f64,
     /// The live combo's `BucketSource::class`, `[combo]`.
-    pub class: Vec<u16>,
+    pub class: Vec<u32>,
     pub order: Vec<usize>,
     pub groups: Vec<(usize, usize)>,
-    pub low_spr: Option<LowSprStrength>,
     /// Per-leaf variants 1.. (`BucketSource::variants`): the percentile
     /// buckets, the classes per bucket and the shift of every live combo's
     /// `class`.
     pub variants: Vec<(usize, usize, isize)>,
-    /// Experimental `BucketSource::opponent_levels` on this street.
+    /// `BucketSource::opponent_levels` on this street.
     pub opponent: Option<OpponentLevels>,
 }
 
@@ -506,14 +522,22 @@ pub(crate) struct OpponentLevels {
 /// `Strength::order` and `Strength::groups`.
 pub(crate) type Ranked = (Vec<usize>, Vec<(usize, usize)>);
 
-pub(crate) struct LowSprStrength {
-    pub max_spr: f64,
-    pub count: usize,
-    pub classes: usize,
-    pub class: Vec<u16>,
-}
-
 impl Board {
+    /// Product boards are shared across leaves. Budget the inline array, live
+    /// lists, class rows and rank runs (including Vec growth), plus one
+    /// relative mapping and opponent-level override per possible leaf variant.
+    pub(crate) fn estimated_bytes(variants: usize, opponent: [bool; 3]) -> u64 {
+        let list = NUM_COMBOS.next_power_of_two() * size_of::<usize>();
+        let ranked = list + 2 * list;
+        let showdown = usize::from(opponent[0]) + usize::from(opponent[1]);
+        let fixed = size_of::<Self>()
+            + 2 * list
+            + (4 + showdown) * ranked
+            + 3 * NUM_COMBOS * size_of::<u32>();
+        let variant = 3 * (size_of::<(usize, usize, isize)>() + size_of::<usize>());
+        (fixed as u64).saturating_add((variants as u64).saturating_mul(variant as u64))
+    }
+
     pub fn new(cards: [Card; 5], source: &dyn BucketSource) -> Self {
         let catalog = Classes::get();
         let dead = cards.iter().fold(0_u64, |b, c| b | (1 << c.index()));
@@ -528,137 +552,143 @@ impl Board {
         }
         sorted.sort_unstable_by_key(|&h| (ranks[h], h));
         let groups = equal_runs(&sorted, |h| ranks[h]);
-        let buckets: [[u16; NUM_COMBOS]; 3] = std::array::from_fn(|i| source.row(&cards[..i + 3]));
+        let buckets: [[u32; NUM_COMBOS]; 3] = std::array::from_fn(|i| source.row(&cards[..i + 3]));
+        let public = source.relative().then(|| {
+            [3, 4].map(|n| {
+                let seen = cards[..n].iter().fold(0_u64, |b, c| b | (1 << c.index()));
+                (0..NUM_COMBOS)
+                    .filter(|&h| catalog.combo_mask(h) & seen == 0)
+                    .collect::<Vec<_>>()
+            })
+        });
+        // The combos a street's nodes bucket.
+        let members: [&[usize]; 3] = std::array::from_fn(|s| match &public {
+            Some(live) if s < 2 => live[s].as_slice(),
+            _ => sorted.as_slice(),
+        });
         let relative = source.relative().then(|| {
             let prior = source.relative_prior();
             assert!(prior.is_finite() && prior >= 0.0, "invalid relative prior");
-            let prior_fraction = source.relative_prior_fraction();
-            assert!(
-                prior_fraction.is_finite() && prior_fraction >= 0.0,
-                "invalid relative prior fraction"
-            );
-            // Compute the recalled flop class once, before either later street.
-            // Default specifications do not allocate or classify recalled hands.
-            let recall = (source.flop_recall_classes(Street::Turn) > 1).then(|| {
-                let mut recalled = [0; NUM_COMBOS];
-                for &h in &sorted {
-                    recalled[h] =
-                        source.flop_recall_class(&cards[..3], catalog.cards(h), buckets[0][h]);
+            // Classify flop draws once for both later streets.
+            #[cfg(any(test, feature = "research"))]
+            let flop_draws = (source.flop_draw_classes(Street::Turn) > 1).then(|| {
+                let mut draw_classes = [0; NUM_COMBOS];
+                for &h in members[0] {
+                    draw_classes[h] = source.flop_draw_class(&cards[..3], catalog.cards(h));
                 }
-                recalled
+                draw_classes
             });
             std::array::from_fn(|s| {
                 let key = |h: usize| {
                     if s == 2 {
                         u32::from(ranks[h])
                     } else {
-                        u32::from(buckets[s][h])
+                        buckets[s][h]
                     }
                 };
-                let mut order = sorted.clone();
+                let members = members[s];
+                let mut order = members.to_vec();
                 order.sort_unstable_by_key(|&h| (key(h), h));
                 let groups = equal_runs(&order, key);
                 let street = [Street::Flop, Street::Turn, Street::River][s];
                 let mut class = vec![0; NUM_COMBOS];
-                for &h in &sorted {
+                for &h in members {
                     class[h] = source.class(&cards[..s + 3], buckets[s][h]);
                 }
                 let hand = source.hand_classes(street);
                 if hand > 1 {
                     let board = &cards[..s + 3];
-                    let seen = board.iter().fold(0_u64, |b, c| b | (1 << c.index()));
-                    let live: Vec<usize> = (0..NUM_COMBOS)
-                        .filter(|&h| catalog.combo_mask(h) & seen == 0)
-                        .collect();
-                    let mut potential = vec![0.0; NUM_COMBOS];
-                    if source.hand_potential(street) {
-                        // Sums of the bucket and its square over the next
-                        // cards; every live combo sees the same number of them.
-                        let mut sums = vec![(0_u64, 0_u64); NUM_COMBOS];
-                        let mut next = board.to_vec();
-                        next.push(board[0]);
-                        for x in (0..52_u8).filter(|&x| seen & (1 << x) == 0) {
-                            next[board.len()] = Card::from_index(x);
-                            let row = source.row(&next);
-                            for &h in &live {
-                                if catalog.combo_mask(h) & (1 << x) == 0 {
-                                    let v = u64::from(row[h]);
-                                    sums[h].0 += v;
-                                    sums[h].1 += v * v;
+                    #[cfg(any(test, feature = "research"))]
+                    {
+                        let potential = source.hand_potential(street).then(|| {
+                            // Sums of the bucket and its square over the next
+                            // cards; every live combo sees the same number of them.
+                            let seen = board.iter().fold(0_u64, |b, c| b | (1 << c.index()));
+                            let mut sums = vec![(0_u64, 0_u64); NUM_COMBOS];
+                            let mut next = board.to_vec();
+                            next.push(board[0]);
+                            for x in (0..52_u8).filter(|&x| seen & (1 << x) == 0) {
+                                next[board.len()] = Card::from_index(x);
+                                let row = source.row(&next);
+                                for &h in members {
+                                    if catalog.combo_mask(h) & (1 << x) == 0 {
+                                        let v = u64::from(row[h]);
+                                        sums[h].0 += v;
+                                        sums[h].1 += v * v;
+                                    }
                                 }
                             }
-                        }
-                        let n = 52 - board.len() as u64 - 2;
+                            let n = 52 - board.len() as u64 - 2;
+                            let mut potential = vec![0.0; NUM_COMBOS];
+                            percentiles(
+                                members
+                                    .iter()
+                                    .map(|&h| (n * sums[h].1 - sums[h].0 * sums[h].0, h))
+                                    .collect(),
+                                |h, p| potential[h] = p,
+                            );
+                            potential
+                        });
+                        let categories = source.hand_category().then(|| {
+                            let mut category_of = vec![0; NUM_COMBOS];
+                            let mut within = vec![0.0; NUM_COMBOS];
+                            let mut by_category =
+                                vec![Vec::new(); MADE_CATEGORIES * DRAW_CATEGORIES];
+                            for &h in members {
+                                category_of[h] = category(board, catalog.cards(h));
+                                by_category[category_of[h]].push((key(h), h));
+                            }
+                            for items in by_category {
+                                percentiles(items, |h, p| within[h] = p);
+                            }
+                            (category_of, within)
+                        });
                         percentiles(
-                            live.iter()
-                                .map(|&h| (n * sums[h].1 - sums[h].0 * sums[h].0, h))
+                            members
+                                .iter()
+                                .map(|&h| {
+                                    (rank_of(board.iter().copied().chain(catalog.cards(h))).0, h)
+                                })
                                 .collect(),
-                            |h, p| potential[h] = p,
-                        );
-                    }
-                    let mut category_of = vec![0; NUM_COMBOS];
-                    let mut within = vec![0.0; NUM_COMBOS];
-                    if source.hand_category() {
-                        let mut members = vec![Vec::new(); MADE_CATEGORIES * DRAW_CATEGORIES];
-                        for &h in &live {
-                            category_of[h] = category(board, catalog.cards(h));
-                            members[category_of[h]].push((key(h), h));
-                        }
-                        for items in members {
-                            percentiles(items, |h, p| within[h] = p);
-                        }
-                    }
-                    percentiles(
-                        live.iter()
-                            .map(|&h| (rank_of(board.iter().copied().chain(catalog.cards(h))).0, h))
-                            .collect(),
-                        |h, made| {
-                            if catalog.combo_mask(h) & dead == 0 {
+                            |h, made| {
+                                let hole = catalog.cards(h);
+                                let (category, within) =
+                                    categories.as_ref().map_or((0, 0.0), |(c, w)| (c[h], w[h]));
                                 let features = HandFeatures {
                                     made,
-                                    draws: draws(board, catalog.cards(h)),
-                                    weak_draws: weak_draws(board, catalog.cards(h)),
-                                    potential: potential[h],
-                                    category: category_of[h],
-                                    within: within[h],
-                                    pocket_pair: {
-                                        let [a, b] = catalog.cards(h);
-                                        a.rank() == b.rank()
-                                    },
+                                    draws: draws(board, hole),
+                                    weak_draws: weak_draws(board, hole),
+                                    potential: potential.as_ref().map_or(0.0, |p| p[h]),
+                                    category,
+                                    within,
+                                    pocket_pair: hole[0].rank() == hole[1].rank(),
                                 };
                                 class[h] =
-                                    class[h] * hand as u16 + source.hand_class(street, &features);
-                            }
-                        },
-                    );
-                }
-                let recalled_classes = source.flop_recall_classes(street);
-                if recalled_classes > 1 {
-                    for &h in &sorted {
-                        class[h] = class[h] * recalled_classes as u16 + recall.as_ref().unwrap()[h];
+                                    class[h] * hand as u32 + source.hand_class(street, &features);
+                            },
+                        );
+                    }
+                    #[cfg(not(any(test, feature = "research")))]
+                    for &h in members {
+                        let hole = catalog.cards(h);
+                        let features = HandFeatures {
+                            draws: draws(board, hole),
+                            pocket_pair: hole[0].rank() == hole[1].rank(),
+                        };
+                        class[h] = class[h] * hand as u32 + source.hand_class(street, &features);
                     }
                 }
-                // The finer spec changes only percentiles, levels and flop
-                // groups. Reuse strength order and hand features; neither
-                // showdown ranks nor hand classification are computed twice.
-                let low_spr = source.low_spr().map(|(max_spr, finer)| {
-                    let hand = source.hand_classes(street) * recalled_classes;
-                    assert_eq!(
-                        hand,
-                        finer.hand_classes(street) * finer.flop_recall_classes(street)
-                    );
-                    let mut finer_class = vec![0; NUM_COMBOS];
-                    for &h in &sorted {
-                        finer_class[h] = finer.class(&cards[..s + 3], buckets[s][h]) * hand as u16
-                            + class[h] % hand as u16;
+                #[cfg(any(test, feature = "research"))]
+                let hand = {
+                    let flop_draw_classes = source.flop_draw_classes(street);
+                    if flop_draw_classes > 1 {
+                        for &h in members {
+                            class[h] = class[h] * flop_draw_classes as u32
+                                + flop_draws.as_ref().unwrap()[h];
+                        }
                     }
-                    LowSprStrength {
-                        max_spr,
-                        count: finer.count(street) / finer.classes(street),
-                        classes: finer.classes(street),
-                        class: finer_class,
-                    }
-                });
+                    hand * flop_draw_classes
+                };
                 // A variant changes only the board-wide part of the class (the
                 // same shift moves every live combo's class on this board) and
                 // the number of percentile buckets. A variant with other levels
@@ -668,8 +698,10 @@ impl Board {
                     .variants()
                     .iter()
                     .map(|v| {
-                        let hand = source.hand_classes(street) * recalled_classes;
-                        assert_eq!(hand, v.hand_classes(street) * v.flop_recall_classes(street));
+                        let variant_hand = v.hand_classes(street);
+                        #[cfg(any(test, feature = "research"))]
+                        let variant_hand = variant_hand * v.flop_draw_classes(street);
+                        assert_eq!(hand, variant_hand);
                         assert!(
                             v.levels == source.levels() || source.opponent_levels(street),
                             "a variant with other levels needs opponent levels on {street:?}"
@@ -683,10 +715,6 @@ impl Board {
                     })
                     .collect();
                 let opponent = source.opponent_levels(street).then(|| {
-                    assert!(
-                        source.low_spr().is_none(),
-                        "opponent levels do not support a low-SPR mapping"
-                    );
                     let levels = source.levels();
                     let variants: Vec<usize> = source.variants().iter().map(|v| v.levels).collect();
                     assert!(
@@ -696,17 +724,17 @@ impl Board {
                     let showdown = (s < 2).then(|| {
                         let board = &cards[..s + 3];
                         let mut rank = [0; NUM_COMBOS];
-                        for &h in &sorted {
+                        for &h in members {
                             rank[h] = rank_of(board.iter().copied().chain(catalog.cards(h))).0;
                         }
-                        let mut order = sorted.clone();
+                        let mut order = members.to_vec();
                         order.sort_unstable_by_key(|&h| (rank[h], h));
                         let groups = equal_runs(&order, |h| rank[h]);
                         (order, groups)
                     });
                     OpponentLevels {
                         levels,
-                        stride: source.hand_classes(street) * recalled_classes,
+                        stride: hand,
                         showdown,
                         variants,
                     }
@@ -715,11 +743,9 @@ impl Board {
                     count: source.count(street) / source.classes(street),
                     classes: source.classes(street),
                     prior,
-                    prior_fraction,
                     class,
                     order,
                     groups,
-                    low_spr,
                     variants,
                     opponent,
                 }
@@ -732,6 +758,18 @@ impl Board {
             sorted,
             groups,
             relative,
+            public,
+        }
+    }
+
+    /// The combos whose reach a pass carries through the nodes of a street
+    /// (0 = flop) and whose buckets it computes there: those live on the
+    /// whole board, or with relative buckets on the flop and turn
+    /// those live on the cards dealt so far.
+    pub(crate) fn tracked(&self, street: usize) -> &[usize] {
+        match &self.public {
+            Some(live) if street < 2 => &live[street],
+            _ => &self.sorted,
         }
     }
 }
@@ -881,9 +919,10 @@ fn stratified_offset(domain: &[u8], seed: u64, iteration: Option<u64>) -> f64 {
     (shift + iteration.unwrap_or(0) as f64 * 0.618_033_988_749_894_9).fract()
 }
 
-pub(crate) fn subset_boards_into(
+#[cfg(any(test, feature = "research"))]
+pub(crate) fn weighted_runouts_into(
     source: &dyn BucketSource,
-    subset: &WeightedFlopSubset,
+    subset: &WeightedFixedFlops,
     seed: u64,
     iteration: u64,
     count: u32,
@@ -903,6 +942,7 @@ pub(crate) fn subset_boards_into(
 /// `count` boards for one iteration of a solve restricted to `flops`: board
 /// `k` takes flop `(iteration * count + k) % flops.len()` and a uniform turn
 /// and river seeded by `seed`, the iteration and `k`.
+#[cfg(any(test, feature = "research"))]
 pub(crate) fn runouts_into(
     source: &dyn BucketSource,
     flops: &[[Card; 3]],

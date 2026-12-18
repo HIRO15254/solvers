@@ -44,7 +44,9 @@ export function SpotCard({
   onName,
   onToggle,
   onBoardDialog,
+  preflop = false,
 }: {
+  preflop?: boolean;
   cursor: LineCursor | null;
   /** The board cards the line deals. */
   board: string[];
@@ -94,6 +96,7 @@ export function SpotCard({
             street={cursor.street}
             bbChips={cursor.bbChips}
             roles={roles}
+            preflop={preflop}
             center={
               <>
                 <span className="overline">{street}</span>
@@ -103,7 +106,8 @@ export function SpotCard({
                     eff {displayAmount(effective, cursor.bbChips)} · SPR {cursor.pot > 0 ? (effective / cursor.pot).toFixed(2) : "—"}
                   </span>
                 )}
-                {slots + ignored.length > 0 && (
+                {preflop && cursor.next && <span className="mono meta muted">{cursor.next.position} to act</span>}
+                {!preflop && slots + ignored.length > 0 && (
                   <button type="button" className="table-board" title="Choose the board" onClick={onBoardDialog}>
                     {Array.from({ length: slots }, (_, i) =>
                       board[i] ? (
@@ -194,14 +198,28 @@ function ValidationSummary({ response, storageAuto }: { response: ValidateRespon
         <Badge>{summary.schema}</Badge>
         <Badge>{summary.gameKind}</Badge>
       </div>
+      {summary.gameKind === "mw-preflop" && (
+        <KeyValue label={`${summary.ranges.length} players`}>{summary.table.firstActor} acts first</KeyValue>
+      )}
       {resources && (
         <Section title="Tree and resources">
           <KeyValue label="Nodes">{integer(resources.nodes)}</KeyValue>
-          <KeyValue label="Terminals">{integer(resources.terminals)}</KeyValue>
-          <KeyValue label="Storage">
-            {resources.storage}
-            {storageAuto && " (chosen by auto)"}
-          </KeyValue>
+          {"slots" in resources ? (
+            <>
+              <KeyValue label="Strategy slots">{integer(resources.slots)}</KeyValue>
+              <KeyValue label="Training buffer slots">{integer(resources.trainingBufferSlots)}</KeyValue>
+              <KeyValue label="Strategy">{bytes(resources.strategyBytes)}</KeyValue>
+              <KeyValue label="Tables">{bytes(resources.tableBytes)}</KeyValue>
+              <KeyValue label="Workspace">{bytes(resources.workspaceBytes)}</KeyValue>
+              <KeyValue label="Tree">{bytes(resources.treeBytes)}</KeyValue>
+              <span className="muted meta">Excludes three-way flop solves.</span>
+            </>
+          ) : (
+            <>
+              <KeyValue label="Terminals">{integer(resources.terminals)}</KeyValue>
+              <KeyValue label="Storage">{resources.storage}{storageAuto && " (chosen by auto)"}</KeyValue>
+            </>
+          )}
           <KeyValue label="Memory estimate">
             <span style={{ color: resources.withinLimit ? undefined : "var(--destructive)" }}>
               {bytes(resources.memoryEstimateBytes)} / {bytes(resources.memoryLimitBytes)}

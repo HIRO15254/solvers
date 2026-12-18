@@ -1,0 +1,37 @@
+base iter    10  avg  14.5494%
+base iter    20  avg   4.0307%
+base iter    30  avg   1.6694%
+base iter    40  avg   0.7458%
+base iter    50  avg   0.4773%
+base iter    60  avg   0.3457%
+base iter    70  avg   0.2647%
+base iter    80  avg   0.1904%
+base iter    90  avg   0.1438%
+base iter   100  avg   0.1110%
+base iter   110  avg   0.0877%
+check: root joint mass / normalizer = 1.000000, root EV P0 probe -19.021951 engine -19.021951, root pot 48.500 BB (config 48.500)
+candidate          r76 (depth 1): range share 2.624e-9 / 1.000e0, line reach 2.624e-9
+candidate   r32.495r76 (depth 2): range share 3.684e-6 / 6.947e-1, line reach 2.560e-6
+candidate    r18.43r76 (depth 2): range share 6.180e-6 / 5.752e-1, line reach 3.555e-6
+candidate      r32.495 (depth 1): range share 3.684e-6 / 1.000e0, line reach 3.684e-6
+candidate       r18.43 (depth 1): range share 6.180e-6 / 1.000e0, line reach 6.180e-6
+candidate         xr76 (depth 2): range share 4.357e-1 / 7.132e-5, line reach 3.107e-5
+candidate     xr32.495 (depth 2): range share 4.357e-1 / 1.456e-1, line reach 6.342e-2
+candidate    r6.305r76 (depth 2): range share 5.643e-1 / 2.339e-1, line reach 1.320e-1
+candidate      xr6.305 (depth 2): range share 4.357e-1 / 4.120e-1, line reach 1.795e-1
+candidate      xr18.43 (depth 2): range share 4.357e-1 / 4.387e-1, line reach 1.911e-1
+candidate            x (depth 1): range share 4.357e-1 / 1.000e0, line reach 4.357e-1
+candidate       r6.305 (depth 1): range share 5.643e-1 / 1.000e0, line reach 5.643e-1
+node          r76: stored    1.2282% of node pot, re-solved 0.0161% in 5 iterations (0.13s, 125.6 MB), L1 node 0.107 subtree 0.109
+node   r32.495r76: stored    0.0136% of node pot, re-solved 0.0115% in 5 iterations (0.03s, 16.8 MB), L1 node 0.011 subtree 0.007
+node    r18.43r76: stored    0.0000% of node pot, re-solved 0.0097% in 5 iterations (0.03s, 16.8 MB), L1 node 0.001 subtree 0.001
+node      r32.495: stored   16.1135% of node pot, re-solved 0.0684% in 85 iterations (2.23s, 125.6 MB), L1 node 0.553 subtree 0.445
+node       r18.43: stored   21.8726% of node pot, re-solved 0.0934% in 90 iterations (2.38s, 125.6 MB), L1 node 0.823 subtree 0.524
+node         xr76: stored    0.0147% of node pot, re-solved 0.0055% in 5 iterations (0.08s, 75.3 MB), L1 node 0.006 subtree 0.008
+node     xr32.495: stored    0.0219% of node pot, re-solved 0.0781% in 10 iterations (0.18s, 75.3 MB), L1 node 0.014 subtree 0.042
+node    r6.305r76: stored    0.8975% of node pot, re-solved 0.0056% in 5 iterations (0.03s, 16.8 MB), L1 node 0.318 subtree 0.300
+node      xr6.305: stored    1.4415% of node pot, re-solved 0.0790% in 90 iterations (1.52s, 75.3 MB), L1 node 0.012 subtree 0.030
+node      xr18.43: stored    0.0166% of node pot, re-solved 0.0985% in 15 iterations (0.25s, 75.3 MB), L1 node 0.008 subtree 0.041
+node            x: stored    2.9412% of node pot, re-solved 0.0874% in 80 iterations (2.44s, 125.6 MB), L1 node 0.432 subtree 0.221
+node       r6.305: stored    4.0344% of node pot, re-solved 0.0879% in 95 iterations (2.49s, 125.6 MB), L1 node 0.816 subtree 0.421
+{"config":"examples/hu-postflop/flop_4bp.toml","nodes":12,"wallSecs":15.9660108}

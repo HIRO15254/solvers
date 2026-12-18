@@ -1,0 +1,118 @@
+{
+  "near-cap": {
+    "decision": "excluded",
+    "unit_of_reported_intervals_bb": "1e-15",
+    "lower_bound_interval": [
+      53479129751,
+      53479129752
+    ],
+    "target_interval": [
+      52313244653,
+      52313244654
+    ],
+    "upper_bound_interval": [
+      104626489306,
+      104626489307
+    ],
+    "exact_margin_interval": [
+      1165885098,
+      1165885099
+    ],
+    "selected_seats_ev_br_gain": [
+      [
+        [
+          3249673945621913,
+          3249673945621914
+        ],
+        [
+          3249729759161626,
+          3249729759161627
+        ],
+        [
+          55813539712,
+          55813539713
+        ]
+      ],
+      [
+        [
+          2440863935235010,
+          2440863935235011
+        ],
+        [
+          2440912748184604,
+          2440912748184605
+        ],
+        [
+          48812949593,
+          48812949594
+        ]
+      ]
+    ],
+    "errors_bb": {
+      "f64": 4.981231356213089e-16,
+      "native": 7.766942777820418e-08
+    },
+    "positive_hand_plans": 58,
+    "product_cells_with_multipliers": 228,
+    "verified_seconds": 1.707791199994972,
+    "process_peak_bytes": 26050560
+  },
+  "strong": {
+    "decision": "excluded",
+    "unit_of_reported_intervals_bb": "1e-15",
+    "lower_bound_interval": [
+      57325901972,
+      57325901973
+    ],
+    "target_interval": [
+      49231599799,
+      49231599800
+    ],
+    "upper_bound_interval": [
+      76710606677,
+      76710606678
+    ],
+    "exact_margin_interval": [
+      8094302173,
+      8094302174
+    ],
+    "selected_seats_ev_br_gain": [
+      [
+        [
+          3169994872192533,
+          3169994872192534
+        ],
+        [
+          3170042938213587,
+          3170042938213588
+        ],
+        [
+          48066021053,
+          48066021054
+        ]
+      ],
+      [
+        [
+          2365668022005040,
+          2365668022005041
+        ],
+        [
+          2365696666590664,
+          2365696666590665
+        ],
+        [
+          28644585623,
+          28644585624
+        ]
+      ]
+    ],
+    "errors_bb": {
+      "f64": 4.440892098500626e-16,
+      "native": 4.970619405375774e-08
+    },
+    "positive_hand_plans": 58,
+    "product_cells_with_multipliers": 300,
+    "verified_seconds": 2.0125983000034466,
+    "process_peak_bytes": 27832320
+  }
+}

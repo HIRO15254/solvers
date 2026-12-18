@@ -1,0 +1,10 @@
+tree: nodes=565064 terminals=352520 rank_tables=1176 storage=119.8 MiB (f32) / 61.5 MiB (i16) / 90.7 MiB (i16-f32avg)
+memory estimate: 462.5 MiB (f32) / 417.3 MiB (i16) / 446.4 MiB (i16-f32avg); resident 110.7 MiB (game 47.4 MiB, 16 threads x 1.8 MiB), checkpoint encoder 232.0 MiB
+storage: f32 (auto: f32 needs 484998698 bytes <= limit 27420078899 bytes)
+iter=      25 expl_p0=1.181e0 expl_p1=1.420e0 nash_conv=2.601e0
+iter=      50 expl_p0=1.971e-1 expl_p1=2.659e-1 nash_conv=4.630e-1
+iter=      85 expl_p0=8.262e-2 expl_p1=8.011e-2 nash_conv=1.627e-1
+iter=     106 expl_p0=4.658e-2 expl_p1=4.668e-2 nash_conv=9.327e-2
+done: iterations=106 wall=3.59s ev_p0=4.977917 ev_p1=40.559210 nash_conv=9.327e-2
+sol: wrote runs/e3-line/flop_4bp/base\solution.sol (20.80 MiB, 209736 blocks, mode=Full)
+process_wall_secs=4.35

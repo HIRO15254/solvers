@@ -1,0 +1,862 @@
+{
+  "algorithm": "Dcfr { alpha: 1.5, beta: 0.0, gamma: 3.0, pow4_reset: true }",
+  "beyond": 1.5,
+  "buildSecs": 0.0401069,
+  "cfrPrecision": "f64",
+  "checkpoints": [
+    {
+      "average": {
+        "evBb": [
+          -0.9376108465786777,
+          0.8288990411151259
+        ],
+        "evalSecs": 0.0234789,
+        "exploitabilityBb": 1.2227609058555722,
+        "gainBb": [
+          1.404575781470161,
+          1.0409460302409834
+        ],
+        "pctPot": 22.232016470101314
+      },
+      "iteration": 25
+    },
+    {
+      "average": {
+        "evBb": [
+          -0.7303977870830617,
+          0.6882813541288354
+        ],
+        "evalSecs": 0.0222184,
+        "exploitabilityBb": 0.18589259034588773,
+        "gainBb": [
+          0.21391878378010842,
+          0.15786639691166704
+        ],
+        "pctPot": 3.3798652790161405
+      },
+      "iteration": 100
+    },
+    {
+      "average": {
+        "evBb": [
+          -0.6687485663120385,
+          0.6765415691788597
+        ],
+        "evalSecs": 0.0230046,
+        "exploitabilityBb": 0.07229110547695433,
+        "gainBb": [
+          0.04358139003717221,
+          0.10100082091673646
+        ],
+        "pctPot": 1.3143837359446242
+      },
+      "iteration": 280
+    },
+    {
+      "average": {
+        "evBb": [
+          -0.6691902035837882,
+          0.676674221040956
+        ],
+        "evalSecs": 0.023285,
+        "exploitabilityBb": 0.06956801518015032,
+        "gainBb": [
+          0.03906148955442801,
+          0.10007454080587264
+        ],
+        "pctPot": 1.2648730032754603
+      },
+      "iteration": 290
+    },
+    {
+      "average": {
+        "evBb": [
+          -0.6687890399775394,
+          0.676519442162844
+        ],
+        "evalSecs": 0.0234484,
+        "exploitabilityBb": 0.06209364146563451,
+        "gainBb": [
+          0.0358196800708841,
+          0.08836760286038492
+        ],
+        "pctPot": 1.128975299375173
+      },
+      "iteration": 295
+    },
+    {
+      "average": {
+        "evBb": [
+          -0.6684533488958779,
+          0.676323641499726
+        ],
+        "evalSecs": 0.0243711,
+        "exploitabilityBb": 0.05602520706921721,
+        "gainBb": [
+          0.033988081617599364,
+          0.07806233252083505
+        ],
+        "pctPot": 1.0186401285312219
+      },
+      "iteration": 299
+    },
+    {
+      "average": {
+        "evBb": [
+          -0.6683477067288043,
+          0.6762770188106966
+        ],
+        "evalSecs": 0.0232532,
+        "exploitabilityBb": 0.054737450201847226,
+        "gainBb": [
+          0.03358044152361228,
+          0.07589445888008217
+        ],
+        "pctPot": 0.9952263673063132
+      },
+      "iteration": 300
+    }
+  ],
+  "config": "experiments/p1-improve-2026-11/configs/t11_turn_dcfr1007.toml",
+  "details": [
+    {
+      "averagePctPot": 22.232016470101314,
+      "census": {
+        "bothPasses": {
+          "all": {
+            "costShare": 1.0,
+            "count": 77728,
+            "countShare": 1.0
+          },
+          "lt1e-2": {
+            "costShare": 0.6118515850144092,
+            "count": 47558,
+            "countShare": 0.6118515850144092
+          },
+          "lt1e-3": {
+            "costShare": 0.21586815561959655,
+            "count": 16779,
+            "countShare": 0.21586815561959655
+          },
+          "lt1e-4": {
+            "costShare": 0.07651039522437217,
+            "count": 5947,
+            "countShare": 0.07651039522437217
+          },
+          "lt1e-6": {
+            "costShare": 0.04017857142857143,
+            "count": 3123,
+            "countShare": 0.04017857142857143
+          },
+          "zero": {
+            "costShare": 0.03787566899958831,
+            "count": 2944,
+            "countShare": 0.03787566899958831
+          }
+        },
+        "updatingSeat": [
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.4400988060930424,
+              "count": 17104,
+              "countShare": 0.4400988060930424
+            },
+            "lt1e-3": {
+              "costShare": 0.0626286537669823,
+              "count": 2434,
+              "countShare": 0.0626286537669823
+            },
+            "lt1e-4": {
+              "costShare": 0.01682791272128448,
+              "count": 654,
+              "countShare": 0.01682791272128448
+            },
+            "lt1e-6": {
+              "costShare": 0.009854878550843969,
+              "count": 383,
+              "countShare": 0.009854878550843969
+            },
+            "zero": {
+              "costShare": 0.009288801976121861,
+              "count": 361,
+              "countShare": 0.009288801976121861
+            }
+          },
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.783604363935776,
+              "count": 30454,
+              "countShare": 0.783604363935776
+            },
+            "lt1e-3": {
+              "costShare": 0.3691076574722108,
+              "count": 14345,
+              "countShare": 0.3691076574722108
+            },
+            "lt1e-4": {
+              "costShare": 0.13619287772745986,
+              "count": 5293,
+              "countShare": 0.13619287772745986
+            },
+            "lt1e-6": {
+              "costShare": 0.07050226430629888,
+              "count": 2740,
+              "countShare": 0.07050226430629888
+            },
+            "zero": {
+              "costShare": 0.06646253602305476,
+              "count": 2583,
+              "countShare": 0.06646253602305476
+            }
+          }
+        ]
+      },
+      "iteration": 25
+    },
+    {
+      "averagePctPot": 3.3798652790161405,
+      "census": {
+        "bothPasses": {
+          "all": {
+            "costShare": 1.0,
+            "count": 77728,
+            "countShare": 1.0
+          },
+          "lt1e-2": {
+            "costShare": 0.6404255866611774,
+            "count": 49779,
+            "countShare": 0.6404255866611774
+          },
+          "lt1e-3": {
+            "costShare": 0.330254219843557,
+            "count": 25670,
+            "countShare": 0.330254219843557
+          },
+          "lt1e-4": {
+            "costShare": 0.1939069575957184,
+            "count": 15072,
+            "countShare": 0.1939069575957184
+          },
+          "lt1e-6": {
+            "costShare": 0.06450699876492384,
+            "count": 5014,
+            "countShare": 0.06450699876492384
+          },
+          "zero": {
+            "costShare": 0.05131998764923837,
+            "count": 3989,
+            "countShare": 0.05131998764923837
+          }
+        },
+        "updatingSeat": [
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.48713462330177026,
+              "count": 18932,
+              "countShare": 0.48713462330177026
+            },
+            "lt1e-3": {
+              "costShare": 0.12891107451626183,
+              "count": 5010,
+              "countShare": 0.12891107451626183
+            },
+            "lt1e-4": {
+              "costShare": 0.06296315356113627,
+              "count": 2447,
+              "countShare": 0.06296315356113627
+            },
+            "lt1e-6": {
+              "costShare": 0.016673528200905723,
+              "count": 648,
+              "countShare": 0.016673528200905723
+            },
+            "zero": {
+              "costShare": 0.012916838205022643,
+              "count": 502,
+              "countShare": 0.012916838205022643
+            }
+          },
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.7937165500205846,
+              "count": 30847,
+              "countShare": 0.7937165500205846
+            },
+            "lt1e-3": {
+              "costShare": 0.5315973651708522,
+              "count": 20660,
+              "countShare": 0.5315973651708522
+            },
+            "lt1e-4": {
+              "costShare": 0.3248507616303005,
+              "count": 12625,
+              "countShare": 0.3248507616303005
+            },
+            "lt1e-6": {
+              "costShare": 0.11234046932894196,
+              "count": 4366,
+              "countShare": 0.11234046932894196
+            },
+            "zero": {
+              "costShare": 0.0897231370934541,
+              "count": 3487,
+              "countShare": 0.0897231370934541
+            }
+          }
+        ]
+      },
+      "iteration": 100
+    },
+    {
+      "averagePctPot": 1.3143837359446242,
+      "census": {
+        "bothPasses": {
+          "all": {
+            "costShare": 1.0,
+            "count": 77728,
+            "countShare": 1.0
+          },
+          "lt1e-2": {
+            "costShare": 0.6991688966652944,
+            "count": 54345,
+            "countShare": 0.6991688966652944
+          },
+          "lt1e-3": {
+            "costShare": 0.39939275421984355,
+            "count": 31044,
+            "countShare": 0.39939275421984355
+          },
+          "lt1e-4": {
+            "costShare": 0.24431350349938247,
+            "count": 18990,
+            "countShare": 0.24431350349938247
+          },
+          "lt1e-6": {
+            "costShare": 0.07635601070399341,
+            "count": 5935,
+            "countShare": 0.07635601070399341
+          },
+          "zero": {
+            "costShare": 0.055179600658707285,
+            "count": 4289,
+            "countShare": 0.055179600658707285
+          }
+        },
+        "updatingSeat": [
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.575210992177851,
+              "count": 22355,
+              "countShare": 0.575210992177851
+            },
+            "lt1e-3": {
+              "costShare": 0.19300638122684233,
+              "count": 7501,
+              "countShare": 0.19300638122684233
+            },
+            "lt1e-4": {
+              "costShare": 0.09679909427748044,
+              "count": 3762,
+              "countShare": 0.09679909427748044
+            },
+            "lt1e-6": {
+              "costShare": 0.0260137916838205,
+              "count": 1011,
+              "countShare": 0.0260137916838205
+            },
+            "zero": {
+              "costShare": 0.020919102511321532,
+              "count": 813,
+              "countShare": 0.020919102511321532
+            }
+          },
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.8231268011527377,
+              "count": 31990,
+              "countShare": 0.8231268011527377
+            },
+            "lt1e-3": {
+              "costShare": 0.6057791272128448,
+              "count": 23543,
+              "countShare": 0.6057791272128448
+            },
+            "lt1e-4": {
+              "costShare": 0.3918279127212845,
+              "count": 15228,
+              "countShare": 0.3918279127212845
+            },
+            "lt1e-6": {
+              "costShare": 0.12669822972416633,
+              "count": 4924,
+              "countShare": 0.12669822972416633
+            },
+            "zero": {
+              "costShare": 0.08944009880609305,
+              "count": 3476,
+              "countShare": 0.08944009880609305
+            }
+          }
+        ]
+      },
+      "iteration": 280
+    },
+    {
+      "averagePctPot": 1.2648730032754603,
+      "census": {
+        "bothPasses": {
+          "all": {
+            "costShare": 1.0,
+            "count": 77728,
+            "countShare": 1.0
+          },
+          "lt1e-2": {
+            "costShare": 0.7013045491972005,
+            "count": 54511,
+            "countShare": 0.7013045491972005
+          },
+          "lt1e-3": {
+            "costShare": 0.4092090366405928,
+            "count": 31807,
+            "countShare": 0.4092090366405928
+          },
+          "lt1e-4": {
+            "costShare": 0.26802439275421985,
+            "count": 20833,
+            "countShare": 0.26802439275421985
+          },
+          "lt1e-6": {
+            "costShare": 0.08904127212844792,
+            "count": 6921,
+            "countShare": 0.08904127212844792
+          },
+          "zero": {
+            "costShare": 0.06239707698641416,
+            "count": 4850,
+            "countShare": 0.06239707698641416
+          }
+        },
+        "updatingSeat": [
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.5717888019761218,
+              "count": 22222,
+              "countShare": 0.5717888019761218
+            },
+            "lt1e-3": {
+              "costShare": 0.18881226842321944,
+              "count": 7338,
+              "countShare": 0.18881226842321944
+            },
+            "lt1e-4": {
+              "costShare": 0.08915706051873198,
+              "count": 3465,
+              "countShare": 0.08915706051873198
+            },
+            "lt1e-6": {
+              "costShare": 0.028097982708933718,
+              "count": 1092,
+              "countShare": 0.028097982708933718
+            },
+            "zero": {
+              "costShare": 0.02104775627830383,
+              "count": 818,
+              "countShare": 0.02104775627830383
+            }
+          },
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.8308202964182791,
+              "count": 32289,
+              "countShare": 0.8308202964182791
+            },
+            "lt1e-3": {
+              "costShare": 0.6296058048579662,
+              "count": 24469,
+              "countShare": 0.6296058048579662
+            },
+            "lt1e-4": {
+              "costShare": 0.4468917249897077,
+              "count": 17368,
+              "countShare": 0.4468917249897077
+            },
+            "lt1e-6": {
+              "costShare": 0.14998456154796214,
+              "count": 5829,
+              "countShare": 0.14998456154796214
+            },
+            "zero": {
+              "costShare": 0.1037463976945245,
+              "count": 4032,
+              "countShare": 0.1037463976945245
+            }
+          }
+        ]
+      },
+      "iteration": 290
+    },
+    {
+      "averagePctPot": 1.128975299375173,
+      "census": {
+        "bothPasses": {
+          "all": {
+            "costShare": 1.0,
+            "count": 77728,
+            "countShare": 1.0
+          },
+          "lt1e-2": {
+            "costShare": 0.6981525319061342,
+            "count": 54266,
+            "countShare": 0.6981525319061342
+          },
+          "lt1e-3": {
+            "costShare": 0.4161692054343351,
+            "count": 32348,
+            "countShare": 0.4161692054343351
+          },
+          "lt1e-4": {
+            "costShare": 0.2657086249485385,
+            "count": 20653,
+            "countShare": 0.2657086249485385
+          },
+          "lt1e-6": {
+            "costShare": 0.09098394400988061,
+            "count": 7072,
+            "countShare": 0.09098394400988061
+          },
+          "zero": {
+            "costShare": 0.06525319061342116,
+            "count": 5072,
+            "countShare": 0.06525319061342116
+          }
+        },
+        "updatingSeat": [
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.5697560724578016,
+              "count": 22143,
+              "countShare": 0.5697560724578016
+            },
+            "lt1e-3": {
+              "costShare": 0.19004734458624947,
+              "count": 7386,
+              "countShare": 0.19004734458624947
+            },
+            "lt1e-4": {
+              "costShare": 0.0869956772334294,
+              "count": 3381,
+              "countShare": 0.0869956772334294
+            },
+            "lt1e-6": {
+              "costShare": 0.03025936599423631,
+              "count": 1176,
+              "countShare": 0.03025936599423631
+            },
+            "zero": {
+              "costShare": 0.0234149855907781,
+              "count": 910,
+              "countShare": 0.0234149855907781
+            }
+          },
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.8265489913544669,
+              "count": 32123,
+              "countShare": 0.8265489913544669
+            },
+            "lt1e-3": {
+              "costShare": 0.6422910662824207,
+              "count": 24962,
+              "countShare": 0.6422910662824207
+            },
+            "lt1e-4": {
+              "costShare": 0.44442157266364757,
+              "count": 17272,
+              "countShare": 0.44442157266364757
+            },
+            "lt1e-6": {
+              "costShare": 0.1517085220255249,
+              "count": 5896,
+              "countShare": 0.1517085220255249
+            },
+            "zero": {
+              "costShare": 0.10709139563606422,
+              "count": 4162,
+              "countShare": 0.10709139563606422
+            }
+          }
+        ]
+      },
+      "iteration": 295
+    },
+    {
+      "averagePctPot": 1.0186401285312219,
+      "census": {
+        "bothPasses": {
+          "all": {
+            "costShare": 1.0,
+            "count": 77728,
+            "countShare": 1.0
+          },
+          "lt1e-2": {
+            "costShare": 0.6991946274186909,
+            "count": 54347,
+            "countShare": 0.6991946274186909
+          },
+          "lt1e-3": {
+            "costShare": 0.4177773775216138,
+            "count": 32473,
+            "countShare": 0.4177773775216138
+          },
+          "lt1e-4": {
+            "costShare": 0.28486517085220253,
+            "count": 22142,
+            "countShare": 0.28486517085220253
+          },
+          "lt1e-6": {
+            "costShare": 0.1219251749691231,
+            "count": 9477,
+            "countShare": 0.1219251749691231
+          },
+          "zero": {
+            "costShare": 0.08923425277892137,
+            "count": 6936,
+            "countShare": 0.08923425277892137
+          }
+        },
+        "updatingSeat": [
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.570733841086867,
+              "count": 22181,
+              "countShare": 0.570733841086867
+            },
+            "lt1e-3": {
+              "costShare": 0.18536434746809385,
+              "count": 7204,
+              "countShare": 0.18536434746809385
+            },
+            "lt1e-4": {
+              "costShare": 0.08696994648003294,
+              "count": 3380,
+              "countShare": 0.08696994648003294
+            },
+            "lt1e-6": {
+              "costShare": 0.027866405928365583,
+              "count": 1083,
+              "countShare": 0.027866405928365583
+            },
+            "zero": {
+              "costShare": 0.023389254837381638,
+              "count": 909,
+              "countShare": 0.023389254837381638
+            }
+          },
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.8276554137505147,
+              "count": 32166,
+              "countShare": 0.8276554137505147
+            },
+            "lt1e-3": {
+              "costShare": 0.6501904075751338,
+              "count": 25269,
+              "countShare": 0.6501904075751338
+            },
+            "lt1e-4": {
+              "costShare": 0.4827603952243722,
+              "count": 18762,
+              "countShare": 0.4827603952243722
+            },
+            "lt1e-6": {
+              "costShare": 0.2159839440098806,
+              "count": 8394,
+              "countShare": 0.2159839440098806
+            },
+            "zero": {
+              "costShare": 0.15507925072046108,
+              "count": 6027,
+              "countShare": 0.15507925072046108
+            }
+          }
+        ]
+      },
+      "iteration": 299
+    },
+    {
+      "averagePctPot": 0.9952263673063132,
+      "census": {
+        "bothPasses": {
+          "all": {
+            "costShare": 1.0,
+            "count": 77728,
+            "countShare": 1.0
+          },
+          "lt1e-2": {
+            "costShare": 0.6984613009468917,
+            "count": 54290,
+            "countShare": 0.6984613009468917
+          },
+          "lt1e-3": {
+            "costShare": 0.41708264717990945,
+            "count": 32419,
+            "countShare": 0.41708264717990945
+          },
+          "lt1e-4": {
+            "costShare": 0.2854055166735282,
+            "count": 22184,
+            "countShare": 0.2854055166735282
+          },
+          "lt1e-6": {
+            "costShare": 0.11486208316179498,
+            "count": 8928,
+            "countShare": 0.11486208316179498
+          },
+          "zero": {
+            "costShare": 0.0874716961712639,
+            "count": 6799,
+            "countShare": 0.0874716961712639
+          }
+        },
+        "updatingSeat": [
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.5704250720461095,
+              "count": 22169,
+              "countShare": 0.5704250720461095
+            },
+            "lt1e-3": {
+              "costShare": 0.18472107863318238,
+              "count": 7179,
+              "countShare": 0.18472107863318238
+            },
+            "lt1e-4": {
+              "costShare": 0.08563194730341704,
+              "count": 3328,
+              "countShare": 0.08563194730341704
+            },
+            "lt1e-6": {
+              "costShare": 0.026296829971181556,
+              "count": 1022,
+              "countShare": 0.026296829971181556
+            },
+            "zero": {
+              "costShare": 0.02248867846850556,
+              "count": 874,
+              "countShare": 0.02248867846850556
+            }
+          },
+          {
+            "all": {
+              "costShare": 1.0,
+              "count": 38864,
+              "countShare": 1.0
+            },
+            "lt1e-2": {
+              "costShare": 0.826497529847674,
+              "count": 32121,
+              "countShare": 0.826497529847674
+            },
+            "lt1e-3": {
+              "costShare": 0.6494442157266365,
+              "count": 25240,
+              "countShare": 0.6494442157266365
+            },
+            "lt1e-4": {
+              "costShare": 0.48517908604363935,
+              "count": 18856,
+              "countShare": 0.48517908604363935
+            },
+            "lt1e-6": {
+              "costShare": 0.2034273363524084,
+              "count": 7906,
+              "countShare": 0.2034273363524084
+            },
+            "zero": {
+              "costShare": 0.15245471387402224,
+              "count": 5925,
+              "countShare": 0.15245471387402224
+            }
+          }
+        ]
+      },
+      "iteration": 300
+    }
+  ],
+  "every": 1000,
+  "iterations": 300,
+  "potBb": 5.5,
+  "reached01": null,
+  "reached03": null,
+  "riverElements": 25963200,
+  "stepSecs": 9.246440400000006,
+  "storage": "f32",
+  "storageElements": 26007300,
+  "threads": 16,
+  "wallSecs": 9.5346275
+}

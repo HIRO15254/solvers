@@ -8,6 +8,7 @@
 # addresses. Windows: run in Git Bash (its SSH uses chmod permissions).
 # REGIONS="sa-east-1 us-east-2 us-east-1" lists the candidate regions (those with a 256-vCPU Spot quota; others have 5).
 # INSTANCE_TYPES defaults to "c7a.8xlarge c6a.8xlarge c7i.8xlarge c6i.8xlarge" (32 vCPU/64 GiB).
+# ZONES="us-east-2a us-east-2b" (optional) keeps the request to those availability zones (Spot prices differ by zone).
 # Launch: get-spot-placement-scores ranks the unblocked regions for INSTANCE_TYPES (ties: the lower current Spot price
 # of the cheapest type). In the best region, a launch template of this run (AMI, key, security group, 60 GB gp3 root,
 # shutdown = terminate) and one instant EC2 Fleet (price-capacity-optimized) over every type x default subnet start one
@@ -25,6 +26,9 @@
 # The reusable ~/.ssh/p2-aws.pem key and p2-solver-runner SG are retained; SG SSH ingress
 # is restricted to the current checkip.amazonaws.com /32. Every instance (tag RunId) and launch template this
 # invocation creates is terminated/deleted on exit, including errors and signals.
+# ATTACH_INSTANCE=i-... ATTACH_RUN_ID=p2-... (its region first in REGIONS; same name, out dir, job and files) takes over a
+# run whose runner died: no new instance and no upload, then the usual results download, relaunch on interruption and
+# cleanup of that instance and its launch template (named after the run id).
 set -Eeuo pipefail
 export AWS_PAGER=""
 export MSYS_NO_PATHCONV=1
@@ -33,10 +37,20 @@ source "$(dirname "${BASH_SOURCE[0]}")/../cloud_progress.sh"
 name=$1; hours=$2; out=$3; job=$4; shift 4
 [[ $name =~ ^[a-zA-Z0-9_-]+$ && $hours =~ ^[1-9][0-9]*$ ]] || { echo 'name must be alphanumeric/-/_; deadline must be positive integer hours' >&2; exit 2; }
 [[ -f $job ]] || { echo "missing job: $job" >&2; exit 2; }
+if [[ -n ${CKPT_S3:-} ]]; then
+  [[ $CKPT_S3 =~ ^s3://[a-zA-Z0-9.-]+/[a-zA-Z0-9._/-]+$ && -n ${INSTANCE_PROFILE:-} && $INSTANCE_PROFILE =~ ^[a-zA-Z0-9+=,.@_-]+$ ]] || { echo 'CKPT_S3 requires an s3://bucket/prefix and a valid INSTANCE_PROFILE' >&2; exit 2; }
+  [[ ${CKPT_SYNC_SECONDS:-300} =~ ^[1-9][0-9]*$ ]] || { echo 'CKPT_SYNC_SECONDS must be a positive integer' >&2; exit 2; }
+fi
+[[ -z ${INSTANCE_PROFILE:-} || $INSTANCE_PROFILE =~ ^[a-zA-Z0-9+=,.@_-]+$ ]] || { echo 'invalid INSTANCE_PROFILE' >&2; exit 2; }
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 mkdir -p "$out"; out=$(cd "$out" && pwd)
 tmp=$(mktemp -d)
-run_id="p2-$(date +%s)-$$-$RANDOM"
+if [[ -n ${ATTACH_INSTANCE:-} ]]; then
+  [[ $ATTACH_INSTANCE =~ ^i-[0-9a-f]+$ && ${ATTACH_RUN_ID:-} =~ ^p2-[0-9]+-[0-9]+-[0-9]+$ ]] || { echo 'ATTACH_INSTANCE needs an instance id and ATTACH_RUN_ID the run id' >&2; exit 2; }
+  run_id=$ATTACH_RUN_ID
+else
+  run_id="p2-$(date +%s)-$$-$RANDOM"
+fi
 instance=; ip=; last_state=; uploaded=0; launched=0; running_since=; period_ok=0
 reclaim_log=${SPOT_RECLAIM_LOG:-$HOME/.cache/p2-aws/spot-reclaims.log}
 quick_seconds=${SPOT_QUICK_SECONDS:-1800}
@@ -102,7 +116,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 trap 'log "ERROR line=$LINENO exit=$?"' ERR
-for cmd in aws curl tar gzip ssh scp ssh-keygen awk sort; do command -v "$cmd" >/dev/null; done
+for cmd in aws curl tar gzip ssh scp ssh-keygen awk sort timeout; do command -v "$cmd" >/dev/null; done
 # Use Git Bash's SSH, not Windows OpenSSH's different private-key ACL rules.
 ssh_bin=$(command -v ssh); scp_bin=$(command -v scp)
 if [[ -x /usr/bin/ssh && -x /usr/bin/scp ]]; then ssh_bin=/usr/bin/ssh; scp_bin=/usr/bin/scp; fi
@@ -173,6 +187,10 @@ refresh_ssh_ingress() {
 tar -cf "$tmp/src.tar" -C "$repo" Cargo.toml Cargo.lock crates examples .cargo third_party
 cp "$job" "$tmp/job.sh"
 uploads=("$tmp/src.tar" "$tmp/job.sh")
+if [[ -n ${CKPT_S3:-} ]]; then
+  cp "$(dirname "${BASH_SOURCE[0]}")/ckpt_remote.sh" "$tmp/ckpt_remote.sh"
+  uploads+=("$tmp/ckpt_remote.sh")
+fi
 for file in "$@"; do
   base=$(basename "$file")
   [[ -f $file && ! -e $tmp/$base ]] || { echo "missing or duplicate/reserved upload name: $file" >&2; exit 2; }
@@ -211,6 +229,7 @@ while IFS= read -r ranked; do log "$ranked"; done < "$tmp/ranked"
 while read -r score cheapest region; do
   prepare_region
   subnets=$(aws_ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" Name=default-for-az,Values=true \
+    ${ZONES:+"Name=availability-zone,Values=${ZONES// /,}"} \
     --query 'Subnets[?MapPublicIpOnLaunch].SubnetId' --output text)
   overrides=
   for type in "${types[@]}"; do
@@ -224,6 +243,13 @@ while read -r score cheapest region; do
     templates[$region]=1  # set first: cleanup deletes the template even if a signal cuts the call
     printf '{"ImageId":"%s","KeyName":"%s","SecurityGroupIds":["%s"],"InstanceInitiatedShutdownBehavior":"terminate","BlockDeviceMappings":[{"DeviceName":"%s","Ebs":{"VolumeSize":60,"VolumeType":"gp3","DeleteOnTermination":true}}]}' \
       "$ami" "$key_name" "$sg" "$root_device" > "$tmp/template.json"
+    if [[ -n ${INSTANCE_PROFILE:-} ]]; then
+      printf ',"IamInstanceProfile":{"Name":"%s"}}' "$INSTANCE_PROFILE" > "$tmp/profile.json"
+      # Replace only the final brace; leave the no-profile template byte-for-byte unchanged.
+      printf '%s' "$(cat "$tmp/template.json")" > "$tmp/template-base.json"
+      truncate -s -1 "$tmp/template-base.json"
+      cat "$tmp/template-base.json" "$tmp/profile.json" > "$tmp/template.json"
+    fi
     aws_ec2 create-launch-template --launch-template-name "$template" --launch-template-data "file://$tmp/template.json" >> "$out/create.log"
     log "created launch template=$template region=$region ami=$ami"
   fi
@@ -266,7 +292,15 @@ relaunch() {
   instance=; instance_region=; ip=; last_state=; uploaded=0; launched=0; price_at=0; running_since=
   launch_spot
 }
-launch_spot
+if [[ -n ${ATTACH_INSTANCE:-} ]]; then
+  prepare_region; templates[$region]=1
+  instance=$ATTACH_INSTANCE; instance_region=$region; uploaded=1; launched=1
+  read -r type az <<< "$(aws_ec2 describe-instances --instance-ids "$instance" --query 'Reservations[0].Instances[0].[InstanceType,Placement.AvailabilityZone]' --output text)"
+  [[ $az == "$region"* ]] || { log "instance=$instance is not in region=$region"; exit 1; }
+  log "attached to region=$region instance=$instance az=$az type=$type run=$run_id"
+else
+  launch_spot
+fi
 ssh_opts=(-i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=3)
 remote() { "$ssh_bin" "${ssh_opts[@]}" "ubuntu@$ip" "$@"; }
 price_at=0; next_download=0; describe_failures=0
@@ -305,7 +339,12 @@ while (( $(date +%s) < deadline )); do
       fi
       uploaded=1; log 'uploaded source, job and flat extra files'
     fi
-    if ! remote 'mkdir -p ~/results; nohup bash ~/job.sh >> ~/results/job.log 2>&1 < /dev/null &' >> "$out/ssh-wait.log" 2>&1; then
+    if [[ -n ${CKPT_S3:-} ]]; then
+      start_cmd="nohup bash ~/ckpt_remote.sh '$CKPT_S3' '${CKPT_SYNC_SECONDS:-300}' > ~/ckpt-bootstrap.log 2>&1 < /dev/null &"
+    else
+      start_cmd='mkdir -p ~/results; nohup bash ~/job.sh >> ~/results/job.log 2>&1 < /dev/null &'
+    fi
+    if ! remote "$start_cmd" >> "$out/ssh-wait.log" 2>&1; then
       log 'job start failed (see ssh-wait.log); retrying'; sleep 15; continue
     fi
     launched=1; next_download=$(date +%s); log "launched instance=$instance"
@@ -319,11 +358,15 @@ while (( $(date +%s) < deadline )); do
   fi
   if (( now >= next_download )); then
     # A bad local copy (e.g. a full local disk truncating the stream) is retried; it never deletes the VM.
-    if remote 'tar -czf - -C "$HOME" results' > "$out/res.tgz.tmp" 2> "$out/ssh.log" &&
+    # Solver states (*.state) stay remote: with CKPT_S3 they live in results/ and reach S3 instead. A state being
+    # restored from S3 is a temporary *.state.<suffix> file (2026-11-29: picked up, it held the download for about
+    # 100 minutes), so those are left out too, and one download is cut after 15 minutes.
+    if timeout 900 "$ssh_bin" "${ssh_opts[@]}" "ubuntu@$ip" \
+         'tar -czf - -C "$HOME" --exclude="*.state" --exclude="*.state.*" results' > "$out/res.tgz.tmp" 2> "$out/ssh.log" &&
        gzip -t "$out/res.tgz.tmp" 2>> "$out/ssh.log" && tar --force-local -xzf "$out/res.tgz.tmp" -C "$out" 2>> "$out/ssh.log"; then
       mv "$out/res.tgz.tmp" "$out/res.tgz"
       log 'downloaded results'
-      if job_terminal "$out/results/progress.txt"; then
+      if job_terminal "$out/results/progress.txt" && { [[ -z ${CKPT_S3:-} ]] || remote 'test -f ~/ckpt-finished'; }; then
         if job_failed "$out/results/progress.txt"; then
           log 'JOB_FAILED downloaded results; deleting instance'; exit 1
         fi

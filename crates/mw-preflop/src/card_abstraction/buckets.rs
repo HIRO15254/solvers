@@ -40,6 +40,15 @@ pub struct Ehs2Params {
     pub river_buckets: u32,
 }
 
+impl Ehs2Params {
+    /// Dimensions of the standard preflop strength table.
+    pub const STANDARD: Self = Self {
+        flop_buckets: 128,
+        turn_buckets: 128,
+        river_buckets: 128,
+    };
+}
+
 /// Errors from the bucket-table disk cache codec.
 #[derive(Debug, thiserror::Error)]
 pub enum BucketCacheError {
@@ -60,10 +69,7 @@ const CACHE_MAGIC: &[u8; 8] = b"SLVRBKTS";
 /// boards to the unordered 5-set quotient, changing river table keys —
 /// version-1 caches would silently miss every river lookup.
 const CACHE_VERSION: u16 = 2;
-/// Public alias for [`CACHE_VERSION`] so downstream content fingerprints
-/// (e.g. `mw-preflop`'s ehs2-table abstraction backend) can fold in the
-/// table format/scoring-semantics version and change whenever it bumps,
-/// without duplicating the constant.
+/// Current table format, also used in cache file names.
 pub const CACHE_FORMAT_VERSION: u16 = CACHE_VERSION;
 const CACHE_HEADER_LEN: usize = 8 + 2;
 

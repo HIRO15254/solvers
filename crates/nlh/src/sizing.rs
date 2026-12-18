@@ -26,7 +26,7 @@ pub enum SizeSpec {
     PreviousBetMultiple {
         factor: f64,
     },
-    /// Always resolves to the minimum legal full raise/bet target for the
+    /// Resolves to the smaller of the all-in and minimum full raise/bet target for the
     /// current node (`BettingState::minimum_full_target`). Appended after the
     /// original three variants: both TOML (`kind` tag) and the JSON game
     /// fingerprint identify variants by name, so this ordering is purely
@@ -59,14 +59,6 @@ pub enum SizeSpec {
     GeometricAllInRemaining,
 }
 
-/// Historical caller unit, retained in the API; both absolute units are
-/// accepted regardless of the caller.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SizeUnit {
-    Bb,
-    Chips,
-}
-
 /// A bet-size literal that does not match the grammar, or whose number is
 /// out of range for its suffix (non-finite, non-positive, or a raise
 /// multiple that is not strictly greater than one).
@@ -84,7 +76,7 @@ impl std::error::Error for ParseSizeError {}
 impl SizeSpec {
     /// Parses a size literal. Bare decimals and `bb` are BB, `c` is chips,
     /// and `%` is a percentage of the pot.
-    pub fn parse(source: &str, _unit: SizeUnit) -> Result<SizeSpec, ParseSizeError> {
+    pub fn parse(source: &str) -> Result<SizeSpec, ParseSizeError> {
         let source = source.trim();
         if source == "min" {
             return Ok(SizeSpec::MinRaise);
@@ -182,7 +174,7 @@ impl SizeSpec {
     }
 
     /// Renders a size in the literal grammar.
-    pub fn render(self, _unit: SizeUnit) -> String {
+    pub fn render(self) -> String {
         match self {
             SizeSpec::ToBb { value } => {
                 format!("{value}bb")
@@ -288,10 +280,11 @@ pub fn merge_targets(targets: &mut Vec<u64>, width: u64) {
 ///
 /// Amounts are table chips; `big_blind` is the table's chips per BB.
 /// Engines supply their own effective-stack and minimum-full-raise policy.
-/// Resolution retains each product's bounds: P1 saturates pot-size addition
-/// on `u32`; P2 checks addition on `u64`. Both snap the increment to a whole
-/// chip with `rounding` before adding the called wager, then bump the minimum
-/// and clamp the stack.
+/// Snap the increment to a whole chip before adding the called wager.
+/// A proposal beyond the chip range saturates before the stack cap; a jam
+/// threshold must not wrap back into the range of legal wagers.
+/// Resolution and `min` thresholds always use `minimum.min(maximum)`, including
+/// when the stack cannot reach a full wager.
 #[derive(Clone, Copy, Debug)]
 pub struct SizeContext {
     pub big_blind: u64,
@@ -299,105 +292,63 @@ pub struct SizeContext {
     pub pot_after_call: u64,
     pub previous_bet: u64,
     pub minimum: u64,
+    /// The actor's street all-in target.
     pub maximum: u64,
+    /// The street target the opponents can match: `maximum`, or below it
+    /// when every opponent left has less. `%effective` scales it, and `e`/`Ne`
+    /// aim at it.
     pub effective_stack: u64,
     pub streets_remaining: u8,
     pub rounding: Rounding,
 }
 impl SizeContext {
-    /// Resolve within P1's `u32` chip range.
-    pub fn resolve_u32(self, size: SizeSpec) -> u32 {
-        self.bound(self.propose(size, u32::MAX as u64)) as u32
-    }
-
-    /// Resolve within P2's `u64` chip range.
+    /// Resolve a legal target, bounded by the minimum wager and stack.
     pub fn resolve_u64(self, size: SizeSpec) -> u64 {
-        self.bound(self.propose(size, u64::MAX))
+        self.threshold_u64(size)
+            .clamp(self.minimum.min(self.maximum), self.maximum)
     }
 
-    /// A `jam` threshold within P1's `u32` range: the literal's street target,
-    /// neither bumped to the minimum nor capped at the stack.
-    pub fn threshold_u32(self, size: SizeSpec) -> u32 {
-        self.propose(size, u32::MAX as u64) as u32
-    }
-
-    /// A `jam` threshold within P2's `u64` range; see [`Self::threshold_u32`].
-    pub fn threshold_u64(self, size: SizeSpec) -> u64 {
-        self.propose(size, u64::MAX)
-    }
-
-    /// A `merge` width within P1's `u32` range: the literal read as an amount
-    /// rather than a target. Panics unless [`SizeSpec::is_merge_width`].
-    pub fn merge_width_u32(self, size: SizeSpec) -> u32 {
-        self.width(size, u32::MAX as u64) as u32
-    }
-
-    /// A `merge` width within P2's `u64` range; see [`Self::merge_width_u32`].
+    /// A `merge` width reads the literal as an amount rather than a target.
+    /// Panics unless [`SizeSpec::is_merge_width`].
     pub fn merge_width_u64(self, size: SizeSpec) -> u64 {
-        self.width(size, u64::MAX)
-    }
-
-    fn width(self, size: SizeSpec, limit: u64) -> u64 {
         match size {
             SizeSpec::PotAfterCall { fraction } => {
-                self.scale_percent(limit, self.pot_after_call, fraction)
+                self.scale_percent(self.pot_after_call, fraction)
             }
             SizeSpec::ToBb { .. }
             | SizeSpec::ToChips { .. }
             | SizeSpec::StackFraction { .. }
-            | SizeSpec::EffectiveStackFraction { .. } => self.propose(size, limit),
+            | SizeSpec::EffectiveStackFraction { .. } => self.threshold_u64(size),
             _ => panic!("{size:?} is not a merge width"),
         }
     }
 
-    fn bound(self, proposed: u64) -> u64 {
-        if proposed < self.minimum && self.maximum >= self.minimum {
-            self.minimum
-        } else {
-            proposed.min(self.maximum)
-        }
+    /// Snap a scaled chip amount to a whole chip, saturating at `u64::MAX`.
+    fn scale(self, amount: u64, factor: f64) -> u64 {
+        crate::decimal::rounded_product(amount, factor, 1, self.rounding).unwrap_or(u64::MAX)
     }
 
-    /// Snap a scaled chip amount to a whole chip, capped at `limit`: P1's
-    /// `u32` range (`limit == u32::MAX`) or P2's `u64` range.
-    fn scale(self, limit: u64, amount: u64, factor: f64) -> u64 {
-        crate::decimal::rounded_product(amount, factor, 1, self.rounding)
-            .unwrap_or(u64::MAX)
-            .min(limit)
-    }
-
-    fn scale_percent(self, limit: u64, amount: u64, fraction: f64) -> u64 {
+    fn scale_percent(self, amount: u64, fraction: f64) -> u64 {
         let percent = render_percent(fraction)
             .parse::<f64>()
             .unwrap_or(f64::INFINITY);
-        crate::decimal::rounded_product(amount, percent, 100, self.rounding)
-            .unwrap_or(u64::MAX)
-            .min(limit)
+        crate::decimal::rounded_product(amount, percent, 100, self.rounding).unwrap_or(u64::MAX)
     }
 
-    fn propose(self, size: SizeSpec, limit: u64) -> u64 {
-        let scale = |amount: u64, factor| self.scale(limit, amount, factor);
+    /// A `jam` threshold is the literal's street target without the wager bounds.
+    pub fn threshold_u64(self, size: SizeSpec) -> u64 {
         match size {
-            SizeSpec::ToBb { value } => scale(self.big_blind, value),
-            SizeSpec::ToChips { value } => value.min(limit),
-            SizeSpec::PotAfterCall { fraction } => {
-                let increment = self.scale_percent(limit, self.pot_after_call, fraction);
-                if limit == u32::MAX as u64 {
-                    self.called_to.saturating_add(increment).min(limit)
-                } else {
-                    self.called_to
-                        .checked_add(increment)
-                        .expect("multiway chip addition overflow")
-                }
-            }
-            SizeSpec::PreviousBetMultiple { factor } => scale(self.previous_bet, factor),
-            SizeSpec::MinRaise => self.minimum,
+            SizeSpec::ToBb { value } => self.scale(self.big_blind, value),
+            SizeSpec::ToChips { value } => value,
+            SizeSpec::PotAfterCall { fraction } => self
+                .called_to
+                .saturating_add(self.scale_percent(self.pot_after_call, fraction)),
+            SizeSpec::PreviousBetMultiple { factor } => self.scale(self.previous_bet, factor),
+            SizeSpec::MinRaise => self.minimum.min(self.maximum),
             SizeSpec::AllIn => self.maximum,
-            SizeSpec::StackFraction { fraction } => {
-                self.scale_percent(limit, self.maximum, fraction)
-            }
+            SizeSpec::StackFraction { fraction } => self.scale_percent(self.maximum, fraction),
             SizeSpec::EffectiveStackFraction { fraction } => {
-                self.scale_percent(limit, self.effective_stack, fraction)
+                self.scale_percent(self.effective_stack, fraction)
             }
             SizeSpec::GeometricAllIn { .. } | SizeSpec::GeometricAllInRemaining => {
                 let streets = match size {
@@ -407,12 +358,14 @@ impl SizeContext {
                 let target = geometric_allin_target(
                     self.called_to,
                     self.pot_after_call,
-                    self.maximum,
+                    self.effective_stack,
                     streets,
                     self.rounding,
                 );
-                if limit == u32::MAX as u64 {
-                    u64::from(target as u32)
+                // Reaching the matched stack is the actor's all-in, so `e` on
+                // the river and `a` stay one action.
+                if target >= self.effective_stack {
+                    self.maximum
                 } else {
                     target
                 }
@@ -438,7 +391,7 @@ mod tests {
             streets_remaining: 1,
             rounding: Rounding::Nearest,
         };
-        let parse = |text| SizeSpec::parse(text, SizeUnit::Bb).unwrap();
+        let parse = |text| SizeSpec::parse(text).unwrap();
         assert_eq!(context.threshold_u64(parse("35%")), 1838);
         assert_eq!(context.threshold_u64(parse("35%stack")), 1838);
         assert_eq!(context.threshold_u64(parse("35%effective")), 1838);
@@ -480,9 +433,9 @@ mod tests {
                 },
             ),
         ] {
-            let size = SizeSpec::parse(literal, SizeUnit::Bb).unwrap();
+            let size = SizeSpec::parse(literal).unwrap();
             assert_eq!(size, expected);
-            assert_eq!(size.render(SizeUnit::Bb), literal);
+            assert_eq!(size.render(), literal);
         }
     }
 
@@ -492,6 +445,38 @@ mod tests {
             geometric_allin_target(0, 30_000, 20_000, 1, Rounding::Down),
             20_000
         );
+    }
+
+    #[test]
+    fn geometric_sizes_aim_at_the_matched_stack() {
+        // A 25.5 BB flop pot where the actor has 7 BB behind and the opponent 3 BB.
+        let covering = SizeContext {
+            big_blind: 1_000,
+            called_to: 0,
+            pot_after_call: 25_500,
+            previous_bet: 0,
+            minimum: 1_000,
+            maximum: 7_000,
+            effective_stack: 3_000,
+            streets_remaining: 3,
+            rounding: Rounding::Nearest,
+        };
+        let covered = SizeContext {
+            maximum: 3_000,
+            ..covering
+        };
+        let e = SizeSpec::GeometricAllInRemaining;
+        // `e` grows the pot to the 3 BB both can put in: 930 chips, bumped to the minimum bet.
+        assert_eq!(covering.resolve_u64(e), 1_000);
+        assert_eq!(covering.resolve_u64(e), covered.resolve_u64(e));
+        let two = SizeSpec::GeometricAllIn { streets: 2 };
+        assert_eq!(covering.resolve_u64(two), 1_421);
+        assert_eq!(covering.resolve_u64(two), covered.resolve_u64(two));
+        // Reaching the matched stack is each actor's own all-in.
+        let one = SizeSpec::GeometricAllIn { streets: 1 };
+        assert_eq!(covering.resolve_u64(one), 7_000);
+        assert_eq!(covering.threshold_u64(one), 7_000);
+        assert_eq!(covered.resolve_u64(one), 3_000);
     }
 
     #[test]
@@ -508,10 +493,8 @@ mod tests {
             rounding: Rounding::Nearest,
         };
         let half = SizeSpec::StackFraction { fraction: 0.5 };
-        assert_eq!(context(3).resolve_u32(half), 2);
         assert_eq!(context(3).resolve_u64(half), 2);
         let double = SizeSpec::StackFraction { fraction: 2.0 };
-        assert_eq!(context(u32::MAX as u64).threshold_u32(double), u32::MAX);
         assert_eq!(context(u64::MAX).threshold_u64(double), u64::MAX);
     }
 
@@ -591,18 +574,15 @@ mod tests {
             rounding: Rounding::Nearest,
         };
         let pot = SizeSpec::PotAfterCall { fraction: 0.5 };
-        assert_eq!(context.resolve_u32(pot), 3);
         assert_eq!(context.resolve_u64(pot), 3);
         let effective = SizeSpec::EffectiveStackFraction { fraction: 0.5 };
-        assert_eq!(context.resolve_u32(effective), 3);
         assert_eq!(context.resolve_u64(effective), 3);
         let saturated = SizeContext {
-            called_to: u32::MAX as u64 - 1,
-            pot_after_call: u32::MAX as u64,
-            maximum: u32::MAX as u64,
+            called_to: u64::MAX - 1,
+            maximum: u64::MAX,
             ..context
         };
-        assert_eq!(saturated.resolve_u32(pot), u32::MAX);
+        assert_eq!(saturated.threshold_u64(pot), u64::MAX);
         let minimum = SizeContext {
             minimum: 4,
             ..context
@@ -612,24 +592,25 @@ mod tests {
             maximum: 2,
             ..minimum
         };
-        assert_eq!(capped.resolve_u32(pot), 2);
+        assert_eq!(capped.resolve_u64(pot), 2);
     }
 
     #[test]
-    #[should_panic(expected = "multiway chip addition overflow")]
-    fn multiway_pot_increment_remains_checked() {
-        SizeContext {
-            big_blind: 1,
-            called_to: u64::MAX,
-            pot_after_call: 2,
-            previous_bet: 1,
-            minimum: 1,
-            maximum: u64::MAX,
-            effective_stack: u64::MAX,
-            streets_remaining: 1,
+    fn oversized_pot_increment_caps_wagers_but_not_jam_thresholds() {
+        let context = SizeContext {
+            big_blind: 1000,
+            called_to: 1000,
+            pot_after_call: 2500,
+            previous_bet: 1000,
+            minimum: 2000,
+            maximum: 20_000,
+            effective_stack: 20_000,
+            streets_remaining: 4,
             rounding: Rounding::Nearest,
-        }
-        .resolve_u64(SizeSpec::PotAfterCall { fraction: 1.0 });
+        };
+        let huge = SizeSpec::parse("100000000000000000000%").unwrap();
+        assert_eq!(context.resolve_u64(huge), 20_000);
+        assert_eq!(context.threshold_u64(huge), u64::MAX);
     }
 
     /// Size variants retain their tagged serde representation.
@@ -673,22 +654,10 @@ mod tests {
         );
     }
 
-    fn bb_specs() -> Vec<SizeSpec> {
-        vec![
+    #[test]
+    fn round_trips_every_size_variant() {
+        for spec in [
             SizeSpec::ToBb { value: 2.5 },
-            SizeSpec::PotAfterCall { fraction: 0.5 },
-            SizeSpec::PreviousBetMultiple { factor: 3.0 },
-            SizeSpec::MinRaise,
-            SizeSpec::StackFraction { fraction: 0.6 },
-            SizeSpec::AllIn,
-            SizeSpec::EffectiveStackFraction { fraction: 0.8 },
-            SizeSpec::GeometricAllIn { streets: 2 },
-            SizeSpec::GeometricAllInRemaining,
-        ]
-    }
-
-    fn chips_specs() -> Vec<SizeSpec> {
-        vec![
             SizeSpec::ToChips { value: 40 },
             SizeSpec::PotAfterCall { fraction: 0.5 },
             SizeSpec::PreviousBetMultiple { factor: 3.0 },
@@ -698,14 +667,9 @@ mod tests {
             SizeSpec::EffectiveStackFraction { fraction: 0.8 },
             SizeSpec::GeometricAllIn { streets: 2 },
             SizeSpec::GeometricAllInRemaining,
-        ]
-    }
-
-    #[test]
-    fn round_trips_every_variant_in_bb_unit() {
-        for spec in bb_specs() {
-            let rendered = spec.render(SizeUnit::Bb);
-            assert_eq!(SizeSpec::parse(&rendered, SizeUnit::Bb), Ok(spec));
+        ] {
+            let rendered = spec.render();
+            assert_eq!(SizeSpec::parse(&rendered), Ok(spec));
         }
     }
 
@@ -720,17 +684,9 @@ mod tests {
             (0.6666, "66.66%"),
         ] {
             let spec = SizeSpec::PotAfterCall { fraction };
-            let rendered = spec.render(SizeUnit::Chips);
+            let rendered = spec.render();
             assert_eq!(rendered, expected);
-            assert_eq!(SizeSpec::parse(&rendered, SizeUnit::Chips), Ok(spec));
-        }
-    }
-
-    #[test]
-    fn round_trips_every_variant_in_chips_unit() {
-        for spec in chips_specs() {
-            let rendered = spec.render(SizeUnit::Chips);
-            assert_eq!(SizeSpec::parse(&rendered, SizeUnit::Chips), Ok(spec));
+            assert_eq!(SizeSpec::parse(&rendered), Ok(spec));
         }
     }
 
@@ -753,7 +709,7 @@ mod tests {
             "not-a-size",
         ] {
             assert!(
-                SizeSpec::parse(source, SizeUnit::Bb).is_err(),
+                SizeSpec::parse(source).is_err(),
                 "expected {source:?} to be rejected"
             );
         }
@@ -774,25 +730,21 @@ mod tests {
             ("3e", SizeSpec::GeometricAllIn { streets: 3 }),
             ("1e", SizeSpec::GeometricAllIn { streets: 1 }),
         ] {
-            assert_eq!(
-                SizeSpec::parse(source, SizeUnit::Chips),
-                Ok(expected),
-                "{source:?}"
-            );
+            assert_eq!(SizeSpec::parse(source), Ok(expected), "{source:?}");
         }
     }
 
     #[test]
     fn chip_literals_preserve_full_u64_precision() {
-        let size = SizeSpec::parse("9007199254740993c", SizeUnit::Bb).unwrap();
+        let size = SizeSpec::parse("9007199254740993c").unwrap();
         assert_eq!(
             size,
             SizeSpec::ToChips {
                 value: 9_007_199_254_740_993
             }
         );
-        assert_eq!(size.render(SizeUnit::Chips), "9007199254740993c");
-        assert!(SizeSpec::parse("18446744073709551616c", SizeUnit::Bb).is_err());
+        assert_eq!(size.render(), "9007199254740993c");
+        assert!(SizeSpec::parse("18446744073709551616c").is_err());
     }
 
     #[test]

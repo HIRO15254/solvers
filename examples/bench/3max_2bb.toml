@@ -1,5 +1,5 @@
 # Three-max 2-BB throughput baseline with one aggressive action per street.
-# Fixed solver settings are retained for structural and performance regression checks.
+# The game is retained for structural regression checks.
 schema = "solvers.nlh/v1"
 
 [table]
@@ -35,34 +35,6 @@ river when !unopened { replace raise [75%, a] }
 preflop when unopened { remove call }
 preflop when aggressions >= 1 { remove raise }
 '''
-
-[solver]
-kind = "range-vector"
-seed = 0
-opponent_exploration = 0.0
-batch_sweeps = 1
-
-[solver.discount]
-kind = "none"
-
-[solver.pruning]
-kind = "none"
-
-[solver.abstraction]
-kind = "ehs2-percentile"
-
-[solver.abstraction.buckets]
-flop = 2
-turn = 2
-river = 2
-
-[solver.stop]
-target = 1000000000000.0
-check_every_sweeps = 4097
-confirmations = 1
-evaluation_samples = 256
-deviator_traversals = 2000
-max_sweeps = 4096
 
 [run]
 threads = 1

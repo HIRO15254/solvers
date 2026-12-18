@@ -1,0 +1,221 @@
+{
+ "base": "own-sbn",
+ "rows": [
+  {
+   "band": "srp",
+   "diag": 1,
+   "leaf": "L01",
+   "line": "fold/fold/raise/fold/fold/call",
+   "pot": 5.1,
+   "spr": 19.156862745098042,
+   "variants": {
+    "own-sbn": {
+     "A": 1.9391521889530812
+    },
+    "own-sbn-b128": {
+     "A": 1.8986315778127079,
+     "d": -0.04052061114037331,
+     "d_se": 0.1282915386989191
+    }
+   }
+  },
+  {
+   "band": "srp",
+   "diag": 2,
+   "leaf": "L02",
+   "line": "fold/raise/fold/fold/fold/call",
+   "pot": 4.5,
+   "spr": 12.88888888888889,
+   "variants": {
+    "own-sbn": {
+     "A": 1.6282342912636312
+    },
+    "own-sbn-b128": {
+     "A": 1.4065157034816325,
+     "d": -0.2217185877819987,
+     "d_se": 0.1284965296599498
+    }
+   }
+  },
+  {
+   "band": "srp",
+   "diag": 3,
+   "leaf": "L03",
+   "line": "fold/fold/fold/fold/raise/call",
+   "pot": 6.0,
+   "spr": 16.166666666666668,
+   "variants": {
+    "own-sbn": {
+     "A": 1.1676524389121683
+    },
+    "own-sbn-b128": {
+     "A": 1.0883162247803484,
+     "d": -0.0793362141318199,
+     "d_se": 0.08195339441215169
+    }
+   }
+  },
+  {
+   "band": "srp",
+   "diag": 4,
+   "leaf": "L04",
+   "line": "raise/fold/fold/fold/fold/call",
+   "pot": 4.5,
+   "spr": 21.77777777777778,
+   "variants": {
+    "own-sbn": {
+     "A": 2.1032135848875098
+    },
+    "own-sbn-b128": {
+     "A": 2.0836217803570936,
+     "d": -0.0195918045304162,
+     "d_se": 0.14368571592505297
+    }
+   }
+  },
+  {
+   "band": "3bet",
+   "diag": 1,
+   "leaf": "L06",
+   "line": "fold/fold/fold/fold/raise/raise/call",
+   "pot": 19.8,
+   "spr": 4.55050505050505,
+   "variants": {
+    "own-sbn": {
+     "A": 2.055350231705547
+    },
+    "own-sbn-b128": {
+     "A": 1.5843588897125649,
+     "d": -0.4709913419929821,
+     "d_se": 0.09030574146685685
+    }
+   }
+  },
+  {
+   "band": "3bet",
+   "diag": 4,
+   "leaf": "L09",
+   "line": "fold/raise/fold/fold/fold/raise/call",
+   "pot": 18.5,
+   "spr": 2.7567567567567566,
+   "variants": {
+    "own-sbn": {
+     "A": 2.6641971035857543
+    },
+    "own-sbn-b128": {
+     "A": 2.2939086852928137,
+     "d": -0.3702884182929407,
+     "d_se": 0.12969850247621195
+    }
+   }
+  },
+  {
+   "band": "3bet",
+   "diag": 8,
+   "leaf": "L13",
+   "line": "fold/raise/raise/fold/fold/fold/call",
+   "pot": 14.5,
+   "spr": 3.689655172413793,
+   "variants": {
+    "own-sbn": {
+     "A": 4.021569700363646
+    },
+    "own-sbn-b128": {
+     "A": 3.1408245483331285,
+     "d": -0.8807451520305172,
+     "d_se": 0.16903395291071657
+    }
+   }
+  },
+  {
+   "band": "3bet",
+   "diag": 12,
+   "leaf": "L17",
+   "line": "fold/raise/fold/raise/fold/fold/call",
+   "pot": 14.5,
+   "spr": 2.310344827586207,
+   "variants": {
+    "own-sbn": {
+     "A": 2.3097265043215125
+    },
+    "own-sbn-b128": {
+     "A": 2.821721880473062,
+     "d": 0.5119953761515497,
+     "d_se": 0.18378701324055588
+    }
+   }
+  },
+  {
+   "band": "4bet",
+   "diag": 1,
+   "leaf": "L21",
+   "line": "raise/fold/raise/fold/fold/fold/raise/call",
+   "pot": 34.0,
+   "spr": 2.463235294117647,
+   "variants": {
+    "own-sbn": {
+     "A": 1.7349393385553986
+    },
+    "own-sbn-b128": {
+     "A": 1.6379911941740004,
+     "d": -0.0969481443813982,
+     "d_se": 0.07500853591410425
+    }
+   }
+  },
+  {
+   "band": "4bet",
+   "diag": 5,
+   "leaf": "L25",
+   "line": "raise/raise/fold/fold/fold/fold/raise/call",
+   "pot": 34.0,
+   "spr": 1.286764705882353,
+   "variants": {
+    "own-sbn": {
+     "A": 2.688015244970244
+    },
+    "own-sbn-b128": {
+     "A": 2.487946769739651,
+     "d": -0.200068475230593,
+     "d_se": 0.07006427008638151
+    }
+   }
+  },
+  {
+   "band": "4bet",
+   "diag": 9,
+   "leaf": "L29",
+   "line": "fold/fold/raise/raise/raise/fold/fold/call",
+   "pot": 40.676,
+   "spr": 0.5239453240239945,
+   "variants": {
+    "own-sbn": {
+     "A": 1.8378238591331457
+    },
+    "own-sbn-b128": {
+     "A": 1.4091157588144878,
+     "d": -0.4287081003186579,
+     "d_se": 0.11996749773790776
+    }
+   }
+  },
+  {
+   "band": "4bet",
+   "diag": 13,
+   "leaf": "L33",
+   "line": "fold/fold/fold/raise/raise/fold/raise/call",
+   "pot": 57.25,
+   "spr": 0.2074235807860262,
+   "variants": {
+    "own-sbn": {
+     "A": 0.3882974792079528
+    },
+    "own-sbn-b128": {
+     "A": 0.29200809575546904,
+     "d": -0.09628938345248378,
+     "d_se": 0.031999720070974444
+    }
+   }
+  }
+ ]
+}

@@ -212,3 +212,7 @@ __pycache__/
 /experiments/p2-method-2026-10/l1-6max/results/buckets/b4s-b128.toml
 /experiments/p2-method-2026-10/b4s-8h/postflop_variants.py
 /experiments/p2-method-2026-10/gtow-fixed/gtow_menus.py
+
+# GTO Wizard-derived sizing survey, captures and condition trees of the 2026-11 abstraction campaign: local only.
+/experiments/p2-abstraction-2026-11/sizing/
+/experiments/p2-abstraction-2026-11/trees/

@@ -1,10 +1,9 @@
-//! M6 CLI acceptance. Production solves are explicit release acceptance because
-//! a cold EHS² table build exceeds the ordinary workspace-test time budget.
-#![cfg(feature = "p2")]
+//! Preflop CLI validation and the saved run lifecycle.
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::time::Instant;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -32,19 +31,124 @@ fn json(args: &[&str]) -> serde_json::Value {
 }
 
 #[test]
-fn tree_depth_spot_error_is_an_input_exit() {
+fn wrapped_spot_error_is_an_input_exit() {
     let error = anyhow::Error::new(spot::SpotError::new(
         spot::Code::NLH003,
-        "tree",
-        "exceeds the P2 traversal depth limit",
+        "solver",
+        "invalid setting",
     ))
-    .context("preparing multiway tree");
+    .context("validating input");
     assert_eq!(cli::error_exit_code(&error), 2);
+}
+
+fn rejects_flag(args: &[&str], flag: &str) {
+    let output = cli(args);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
+    assert!(stderr.contains(flag), "{args:?}: {stderr}");
+}
+
+#[test]
+fn inspect_rejects_postflop_flags_on_either_preflop_artifact_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let solution = dir.path().join(runfiles::RUN_SOLUTION_FILE);
+    common::write_uniform_trunk_solution(&solution, common::PREFLOP);
+    for input in [text(dir.path()), text(&solution)] {
+        rejects_flag(
+            &[
+                "inspect",
+                input,
+                "--iterations",
+                "5",
+                "--target-nash-conv",
+                "0.1",
+            ],
+            "--iterations",
+        );
+        for (flag, value) in [
+            ("--target-nash-conv", "0.1"),
+            ("--river-iterations", "500"),
+            ("--river-target", "0.1"),
+        ] {
+            rejects_flag(&["inspect", input, flag, value], flag);
+        }
+        assert_eq!(json(&["inspect", input])["node"]["actor"], "BTN");
+    }
+}
+
+#[test]
+fn inspect_evaluation_overrides_require_the_root_ev_view_of_a_run_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let solution = dir.path().join(runfiles::RUN_SOLUTION_FILE);
+    common::write_uniform_trunk_solution(&solution, common::PREFLOP);
+    for (input, view, node, flag, value) in [
+        (dir.path(), "strategy", "root", "--seed", "7"),
+        (dir.path(), "strategy", "root", "--eval-boards", "2"),
+        (dir.path(), "ev", "f", "--seed", "7"),
+        (&solution, "ev", "root", "--eval-boards", "2"),
+        (&solution, "ev", "root", "--actor", "BTN"),
+        (&solution, "range", "root", "--actor", "BTN"),
+        (&solution, "summary", "root", "--node", "root"),
+    ] {
+        let mut args = vec!["inspect", text(input), "--view", view];
+        if flag != "--node" {
+            args.extend(["--node", node]);
+        }
+        args.extend([flag, value]);
+        rejects_flag(&args, flag);
+    }
+    assert!(json(&["inspect", text(&solution), "--view", "summary"])["nodes"].is_number());
+}
+
+#[test]
+fn preflop_export_and_evaluate_reject_inapplicable_flags_before_opening_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.mwsol");
+    let path = text(&missing);
+    for (flag, args) in [
+        ("--resolve-rivers", &["--resolve-rivers"][..]),
+        ("--rest-of-street", &["--rest-of-street"][..]),
+        (
+            "--river-iterations",
+            &["--resolve-rivers", "--river-iterations", "500"][..],
+        ),
+        (
+            "--river-target",
+            &["--resolve-rivers", "--river-target", "0.1"][..],
+        ),
+    ] {
+        let mut command = vec!["export", path, "strategy"];
+        command.extend_from_slice(args);
+        rejects_flag(&command, flag);
+    }
+    rejects_flag(&["export", path, "lock"], "lock");
+    rejects_flag(
+        &["export", path, "decision", "--format", "csv"],
+        "--format must be json",
+    );
+    for (flag, value) in [("--seed", "0"), ("--eval-boards", "2")] {
+        rejects_flag(&["evaluate", path, flag, value], flag);
+    }
+    common::write_uniform_trunk_solution(&missing, common::PREFLOP);
+    assert!(json(&["evaluate", path])["stored_evaluation"].is_object());
+}
+
+#[test]
+fn evaluate_directory_uses_the_checkpoint_even_with_an_unreadable_solution() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(runfiles::RUN_SOLUTION_FILE), b"unreadable").unwrap();
+
+    let output = cli(&["evaluate", text(dir.path())]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let missing_checkpoint = std::fs::File::open(dir.path().join(runfiles::RUN_CHECKPOINT_FILE))
+        .unwrap_err()
+        .to_string();
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains(&missing_checkpoint), "{stderr}");
 }
 
 #[test]
 fn p2_validation_effective_resources_types_and_preflight_before_directory() {
-    let started = Instant::now();
     let dir = tempfile::tempdir().unwrap();
     let config =
         root().join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_production_smoke.toml");
@@ -64,10 +168,18 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
     assert_eq!(value["table"]["firstActor"], "BTN");
     assert_eq!(value["ranges"][0]["combos"], 1326);
     assert_eq!(value["schema"], "solvers.nlh/v1");
+    let effective_hash = runfiles::config_hash(&std::fs::read(&effective).unwrap());
+    assert_eq!(
+        value["configHash"],
+        runfiles::config_hash_hex(&effective_hash)
+    );
     assert_eq!(value["resources"]["withinLimit"], true);
-    assert_eq!(value["ruleHitStatus"], "complete");
-    assert!(value["resources"]["solverStateBytes"].as_u64().unwrap() > 0);
-    assert_eq!(value["effectiveConfig"]["solver"]["stop"]["max_sweeps"], 1);
+    assert_eq!(value["ruleHitStatus"], "not-checked");
+    assert!(value["resources"]["memoryEstimateBytes"].as_u64().unwrap() > 0);
+    assert_eq!(
+        value["effectiveConfig"]["solver"]["stop"]["max_iterations"],
+        1
+    );
     let effective2 = dir.path().join("effective2.toml");
     let human = ok(&[
         "validate",
@@ -78,37 +190,53 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
     ]);
     assert!(String::from_utf8_lossy(&human.stdout).contains("P2 (Multiway Preflop)"));
     assert!(String::from_utf8_lossy(&human.stdout).contains("rule hits: not-checked"));
-    assert!(String::from_utf8_lossy(&human.stdout).contains("use validate --resources"));
+    assert!(
+        String::from_utf8_lossy(&human.stdout)
+            .contains("unused tree rules are not checked for preflop configs")
+    );
     assert_eq!(
         std::fs::read(&effective).unwrap(),
         std::fs::read(effective2).unwrap()
     );
     let out = dir.path().join("refused");
     let failed = cli(&["solve", text(&config), "--out", text(&out), "--memory", "1"]);
-    assert!(!failed.status.success());
+    assert_eq!(
+        failed.status.code(),
+        Some(75),
+        "{}",
+        String::from_utf8_lossy(&failed.stderr)
+    );
     assert!(!out.exists());
-    assert!(String::from_utf8_lossy(&failed.stderr).contains("NLH003"));
     let input = dir.path().join("input.toml");
     for (extra, code, key) in [
         ("solver = 2", "NLH002", "solver"),
         ("output = 2", "NLH002", "output"),
-        ("[solver]\nseed = '19'", "NLH002", "solver.seed"),
+        ("[solver]\nkind = 19", "NLH002", "solver.kind"),
         (
             "[solver.stop]\ntarget = '0.05'",
-            "NLH002",
+            "NLH003",
             "solver.stop.target",
         ),
         (
-            "[solver.abstraction.buckets]\nflop = '2'",
+            "[solver.leaves]\nboards = '2'",
             "NLH002",
-            "solver.abstraction.buckets.flop",
+            "solver.leaves.boards",
         ),
         (
             "[output]\nprobability_encoding = []",
             "NLH002",
             "output.probability_encoding",
         ),
-        ("[solver]\nseed = -1", "NLH003", "solver.seed"),
+        (
+            "[output]\naction_ev = 'false'",
+            "NLH002",
+            "output.action_ev",
+        ),
+        (
+            "[solver.stop]\nmax_iterations = 0",
+            "NLH003",
+            "solver.stop.max_iterations",
+        ),
         (
             "[solver]\nstorage = 'f32'",
             "NLH002",
@@ -126,39 +254,6 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
         assert!(!error.status.success());
         assert!(stderr.contains(code) && stderr.contains(key), "{stderr}");
     }
-    std::fs::write(&input, "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2\n[tree]\nscript = 'preflop when players == 9 { add raise [a] }'\n").unwrap();
-    let plain = json(&["validate", text(&input), "--format", "json"]);
-    assert_eq!(plain["ruleHitStatus"], "not-checked");
-    assert_eq!(
-        plain["warnings"],
-        serde_json::json!([
-            "unused tree rules not checked; use validate --resources to check them"
-        ])
-    );
-    let checked = json(&["validate", text(&input), "--format", "json", "--resources"]);
-    assert_eq!(checked["ruleHitStatus"], "complete");
-    assert_eq!(
-        checked["warnings"],
-        serde_json::json!(["unmatched Preflop tree rule 1"])
-    );
-    let human = ok(&["validate", text(&input), "--resources"]);
-    assert!(
-        String::from_utf8_lossy(&human.stdout).contains("warning: unmatched Preflop tree rule 1")
-    );
-    let limited = std::fs::read_to_string(&input).unwrap() + "[run]\nmemory = 1\n";
-    std::fs::write(&input, limited).unwrap();
-    let incomplete = json(&["validate", text(&input), "--format", "json", "--resources"]);
-    assert_eq!(incomplete["ruleHitStatus"], "incomplete");
-    assert_eq!(incomplete["resources"]["complete"], false);
-    assert_eq!(incomplete["warnings"], serde_json::json!([]));
-    let human = ok(&["validate", text(&input), "--resources"]);
-    let text = String::from_utf8_lossy(&human.stdout);
-    assert!(text.contains("rule hits: incomplete"));
-    assert!(!text.contains("unmatched"));
-    eprintln!(
-        "M6 validate wall time: {:.3}s",
-        started.elapsed().as_secs_f64()
-    );
 }
 
 #[test]
@@ -193,11 +288,7 @@ fn p2_rounding_warning_reaches_both_validation_formats_once() {
             "{}",
             rounded[0]
         );
-        let expected = if resources {
-            "unmatched Preflop tree rule 1"
-        } else {
-            "unused tree rules not checked"
-        };
+        let expected = "unused tree rules are not checked for preflop configs";
         assert!(
             warnings
                 .iter()
@@ -228,12 +319,91 @@ fn p2_rounding_warning_reaches_both_validation_formats_once() {
     );
 }
 
+#[cfg(unix)]
 #[test]
-#[ignore = "production EHS² cache build and repeated artifact evaluation; run explicitly with --release --ignored"]
+#[ignore = "spawns and signals a solve; requires prebuilt trunk tables and release acceptance"]
+fn a_cancelled_preflop_solve_publishes_the_final_evaluation() {
+    use std::io::BufRead;
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    let raw = std::fs::read_to_string(
+        root().join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_production_smoke.toml"),
+    )
+    .unwrap()
+    .replace("max_iterations = 1", "max_iterations = 1000000");
+    std::fs::write(&config, raw).unwrap();
+    let run = dir.path().join("run");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_solvers"))
+        .args(["solve", text(&config), "--out", text(&run)])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (send, recv) = mpsc::channel();
+    let progress = std::thread::spawn(move || {
+        for line in std::io::BufReader::new(stdout)
+            .lines()
+            .map_while(Result::ok)
+        {
+            if line.starts_with("iter=1 ") {
+                let _ = send.send(());
+            }
+        }
+    });
+    if let Err(error) = recv.recv_timeout(Duration::from_secs(120)) {
+        let _ = child.kill();
+        let status = child.wait().unwrap();
+        panic!("solve did not report iteration 1: {error}; {status}");
+    }
+    assert_eq!(
+        unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) },
+        0
+    );
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("solve did not exit after SIGINT");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(status.code(), Some(130));
+    progress.join().unwrap();
+
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(run.join(runfiles::RUN_RESULT_FILE)).unwrap())
+            .unwrap();
+    assert_eq!(result["status"], "cancelled");
+    assert!(result["evaluation"]["nash_conv"].is_number());
+    let last_progress: serde_json::Value = serde_json::from_str(
+        std::fs::read_to_string(run.join(runfiles::RUN_PROGRESS_FILE))
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(last_progress["iteration"], result["iterations"]);
+    let solution = run.join(runfiles::RUN_SOLUTION_FILE);
+    let summary = json(&["export", text(&solution), "summary"]);
+    assert_eq!(summary["action_ev"], true);
+    assert!(run.join(runfiles::RUN_CHECKPOINT_FILE).is_file());
+}
+
+#[test]
+#[ignore = "requires prebuilt trunk tables; run explicitly with --release --ignored"]
 fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     let dir = tempfile::tempdir().unwrap();
     let config =
-        root().join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_3max_smoke.toml");
+        root().join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_production_smoke.toml");
     let run = dir.path().join("partial");
     ok(&[
         "solve",
@@ -244,23 +414,39 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
         "1",
     ]);
     let resumed = dir.path().join("resumed");
+    let rejected = cli(&[
+        "resume",
+        text(&run),
+        "--out",
+        text(&resumed),
+        "--stop-target",
+        "0.05",
+    ]);
+    let reason = String::from_utf8_lossy(&rejected.stderr);
+    assert_eq!(rejected.status.code(), Some(2), "{reason}");
+    assert!(
+        reason.contains("solver.stop.target: expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes"),
+        "{reason}"
+    );
+    assert!(!resumed.exists());
+
     ok(&[
         "resume",
         text(&run),
         "--out",
         text(&resumed),
-        "--max-sweeps",
+        "--max-iterations",
         "3",
         "--threads",
         "1",
     ]);
-    // `solve` takes the sweep ceiling from the config; only `resume` overrides it.
+    // `solve` takes the iteration ceiling from the config; only `resume` overrides it.
     let direct_config = dir.path().join("direct.toml");
     let fixture = std::fs::read_to_string(&config).unwrap();
-    assert!(fixture.contains("max_sweeps = 2"));
+    assert!(fixture.contains("max_iterations = 1"));
     std::fs::write(
         &direct_config,
-        fixture.replace("max_sweeps = 2", "max_sweeps = 3"),
+        fixture.replace("max_iterations = 1", "max_iterations = 3"),
     )
     .unwrap();
     let direct = dir.path().join("direct");
@@ -274,7 +460,7 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     ]);
     let sol = resumed.join("solution.mwsol");
     let direct_sol = direct.join("solution.mwsol");
-    for view in ["summary", "strategy", "range", "ev", "tree", "actions"] {
+    for view in ["strategy", "range", "ev", "tree", "actions"] {
         assert_eq!(
             ok(&["export", text(&sol), view]).stdout,
             ok(&["export", text(&direct_sol), view]).stdout,
@@ -283,30 +469,30 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     }
     let compare = json(&["compare", text(&sol), text(&sol)]);
     assert!(compare.is_object());
+    let summary = |path: &Path| {
+        let mut value = json(&["export", text(path), "summary"]);
+        assert!(value.as_object_mut().unwrap().remove("wall_secs").is_some());
+        assert!(
+            value["trunk"]["evaluation"]
+                .as_object_mut()
+                .unwrap()
+                .remove("seconds")
+                .is_some()
+        );
+        value
+    };
+    assert_eq!(summary(&sol), summary(&direct_sol));
     let evaluated = json(&[
         "evaluate",
-        text(&sol),
-        "--samples",
-        "8",
+        text(&resumed),
+        "--eval-boards",
+        "2",
         "--seed",
         "7",
-        "--br-traversals",
-        "1",
     ]);
-    assert_eq!(evaluated["samples"], 8);
-    let ev = json(&[
-        "inspect",
-        text(&sol),
-        "--node",
-        "1",
-        "--view",
-        "ev",
-        "--samples",
-        "8",
-        "--seed",
-        "9",
-    ]);
-    assert!(ev["evaluation"].is_object());
+    assert!(evaluated["nash_conv"].is_number());
+    let inspected = json(&["inspect", text(&sol), "--node", "root", "--view", "ev"]);
+    assert!(inspected["stored_evaluation"].is_object());
     let manifest = json(&["status", text(&resumed), "--format", "json"]);
     assert!(manifest.to_string().contains("mw-preflop"));
     ok(&["runs", "ls", text(dir.path()), "--format", "json"]);
@@ -322,9 +508,229 @@ fn fixed_seed_smoke_resume_and_inspect_lifecycle() {
     let effective = std::fs::read_to_string(resumed.join("run.toml")).unwrap();
     let artifact = mw_preflop::mwsol::MwSolReader::open(&sol).unwrap();
     assert_eq!(artifact.metadata().config_toml, effective);
-    let checkpoint = mw_preflop::checkpoint::MultiwayCheckpoint::load_unchecked(
-        &resumed.join("checkpoint.mwckpt"),
+    let (checkpoint, _) =
+        mw_preflop::checkpoint::TrunkCheckpoint::open(&resumed.join("checkpoint.mwckpt")).unwrap();
+    assert_eq!(checkpoint.config_toml, effective);
+}
+
+#[test]
+fn resume_rejects_an_edited_bb_chip_scale_before_forking() {
+    use mw_preflop::checkpoint::{TrunkCheckpoint, TrunkCheckpointMetadata, TrunkCheckpointPhase};
+
+    let temp = tempfile::tempdir().unwrap();
+    let run = temp.path().join("source");
+    std::fs::create_dir(&run).unwrap();
+    let raw =
+        "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nbb_chips = 3\nsb = '1c'\nstack = '60c'\n";
+    let config = run.join(runfiles::RUN_CONFIG_FILE);
+    let edited = raw.replace("bb_chips = 3", "bb_chips = 6");
+    std::fs::write(&config, &edited).unwrap();
+    let checkpoint = run.join(runfiles::RUN_CHECKPOINT_FILE);
+    TrunkCheckpoint::write_atomic(
+        &checkpoint,
+        &TrunkCheckpointMetadata {
+            method: "trunk-dcfr".into(),
+            config_toml: raw.into(),
+            phase: TrunkCheckpointPhase::FinalPass,
+            pass1_iterations: 0,
+            pass1_profile_hash: None,
+            pass1_profile_json: None,
+            t2_hash: [0; 32],
+            t3_hash: [0; 32],
+            elapsed_secs: 0.0,
+        },
+        |_| Ok(()),
     )
     .unwrap();
-    assert_eq!(checkpoint.config_toml.as_deref(), Some(effective.as_str()));
+
+    let fork = temp.path().join("fork");
+    let rejected = cli(&["resume", text(&run), "--out", text(&fork)]);
+    let diagnostic = String::from_utf8_lossy(&rejected.stderr);
+    assert_eq!(rejected.status.code(), Some(3), "{diagnostic}");
+    assert!(diagnostic.contains("table.bb_chips"), "{diagnostic}");
+    assert!(!fork.exists());
+    assert_eq!(std::fs::read_to_string(config).unwrap(), edited);
+}
+
+#[test]
+fn removed_and_unknown_solver_kinds_explain_the_replacement() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("input.toml");
+    let removed = "range-vector and single-hand were removed; omit solver.kind or set it to trunk, and re-solve";
+    for (kind, message) in [
+        ("range-vector", removed),
+        ("single-hand", removed),
+        ("unknown", "expected trunk"),
+    ] {
+        std::fs::write(&input, format!("schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2\n[solver]\nkind = '{kind}'\n")).unwrap();
+        let failed = cli(&["validate", text(&input)]);
+        let stderr = String::from_utf8_lossy(&failed.stderr);
+        assert_eq!(failed.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains(&format!("NLH003: solver.kind: {message}")),
+            "{kind}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn removed_method_flags_are_unknown_arguments() {
+    for (command, flag) in [
+        ("resume", "--max-sweeps"),
+        ("resume", "--evaluation-samples"),
+        ("resume", "--evaluation-cadence"),
+        ("inspect", "--samples"),
+        ("inspect", "--br-traversals"),
+        ("evaluate", "--samples"),
+        ("evaluate", "--br-traversals"),
+    ] {
+        let failed = cli(&[command, "nonexistent", flag, "2"]);
+        let stderr = String::from_utf8_lossy(&failed.stderr);
+        assert_eq!(failed.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains(&format!("unexpected argument '{flag}'")),
+            "{command}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn public_tree_input_errors_are_typed_for_every_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("input.toml");
+    let out = dir.path().join("run");
+    for (players, stack, script, expected) in [
+        (
+            2,
+            100,
+            "preflop { force raise [] }",
+            "tree rules leave an empty action menu on Preflop for BTN",
+        ),
+        (
+            3,
+            100,
+            "preflop { force raise [] }",
+            "tree rules leave an empty action menu on Preflop for BTN",
+        ),
+        (
+            2,
+            3000,
+            "preflop { replace raise [min] }",
+            "exceeds the maximum tree depth of 512",
+        ),
+        (
+            2,
+            3000,
+            "preflop { replace raise [a] } flop { replace bet [min] replace raise [min] }",
+            "on Flop exceeds the maximum tree depth of 512",
+        ),
+        (
+            2,
+            100,
+            "preflop { replace raise [min] } flop { force bet [] }",
+            "tree rules leave an empty action menu on Flop for BB",
+        ),
+    ] {
+        std::fs::write(&input, format!("schema = 'solvers.nlh/v1'\n[table]\nplayers = {players}\nstack = {stack}\n[tree]\nscript = '{script} turn, river {{ checkdown }}'\n[solver.values]\nthree_way = 'checkdown'\n")).unwrap();
+        for args in [
+            vec!["validate", text(&input)],
+            vec!["validate", text(&input), "--resources"],
+            vec!["solve", text(&input), "--out", text(&out)],
+        ] {
+            let result = cli(&args);
+            let err = String::from_utf8_lossy(&result.stderr);
+            assert_eq!(result.status.code(), Some(2), "{script}: {args:?}: {err}");
+            assert!(err.contains("NLH003: tree:"), "{err}");
+            assert!(err.contains(expected), "{err}");
+            assert!(!out.exists());
+        }
+    }
+}
+
+#[test]
+fn shared_stop_diagnostics_and_common_icm_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("input.toml");
+    let base = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 2\nstack = 3\n[tree]\nscript = 'preflop { replace raise [a] } flop, turn, river { checkdown }'\n";
+    for (setting, expected) in [
+        (
+            "check_every = 'foo'",
+            "NLH002: solver.stop.check_every: expected a positive integer or the string \"auto\"",
+        ),
+        (
+            "check_every = -5",
+            "NLH003: solver.stop.check_every: must be positive",
+        ),
+        (
+            "target = 0.05",
+            "NLH002: solver.stop.target: wrong TOML type",
+        ),
+        (
+            "target = '1e-2bb'",
+            "NLH003: solver.stop.target: expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes",
+        ),
+        (
+            "target = '+0.05bb'",
+            "NLH003: solver.stop.target: expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes",
+        ),
+        (
+            "max_iterations = 'foo'",
+            "NLH002: solver.stop.max_iterations: wrong TOML type",
+        ),
+    ] {
+        std::fs::write(&input, format!("{base}[solver.stop]\n{setting}\n")).unwrap();
+        let result = cli(&["validate", text(&input)]);
+        assert_eq!(result.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&result.stderr).contains(expected));
+    }
+    std::fs::write(&input, base).unwrap();
+    let value = json(&["validate", text(&input), "--format", "json"]);
+    assert_eq!(value["icm"], serde_json::Value::Null);
+    assert!(
+        value["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "no stop target: runs until max_iterations or max_time")
+    );
+}
+
+#[test]
+fn icm_metadata_matches_calculator_for_both_products() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("icm.toml");
+    for product in ["hu-postflop", "mw-preflop"] {
+        let raw =
+            std::fs::read_to_string(root().join(format!("examples/{product}/tournament_icm.toml")))
+                .unwrap();
+        for field in [3, 16] {
+            let mut doc: toml::Value = raw.parse().unwrap();
+            let players = doc["table"]["players"].as_integer().unwrap() as usize;
+            doc["economics"].as_table_mut().unwrap().insert(
+                "outside_field".into(),
+                toml::Value::Array(vec![toml::Value::Integer(10); field - players]),
+            );
+            let mut payouts = vec![toml::Value::Integer(0); field];
+            payouts[0] = toml::Value::Integer(100);
+            payouts[1] = toml::Value::Integer(60);
+            doc["economics"]["payouts"] = toml::Value::Array(payouts);
+            std::fs::write(&input, toml::to_string(&doc).unwrap()).unwrap();
+            let value = json(&["validate", text(&input), "--format", "json"]);
+            assert_eq!(value["icm"]["fieldPlayers"], field);
+            assert_eq!(value["icm"]["paidPlaces"], 2);
+            assert_eq!(
+                value["icm"]["mode"],
+                if field == 3 { "exact" } else { "quadrature" }
+            );
+            if field == 3 {
+                assert!(value["icm"]["quadratureNodes"].is_null());
+            } else {
+                assert!(value["icm"]["quadratureNodes"].as_u64().unwrap() > 0);
+            }
+            let human = ok(&["validate", text(&input)]);
+            assert!(String::from_utf8_lossy(&human.stdout).contains(&format!(
+                "economics: tournament ICM table players={players} field players={field}"
+            )));
+        }
+    }
 }

@@ -1,0 +1,13 @@
+tree: nodes=565064 terminals=352520 rank_tables=1176 storage=119.8 MiB (f32) / 61.5 MiB (i16) / 90.7 MiB (i16-f32avg)
+memory estimate: 847.7 MiB (f32) / 812.7 MiB (i16) / 830.2 MiB (i16-f32avg); resident 268.1 MiB (game 47.4 MiB, 16 threads x 1.8 MiB), checkpoint encoder 232.0 MiB
+storage: f32
+warning: freeze_upstream subtree memory estimate: 830299117 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=2.761e-2 expl_p1=6.031e-2 nash_conv=8.792e-2
+iter=      25 line={"parent":"x","action":"bet 18.43","node":"xr18.43","pot_bb":66.93,"reach":0.5022559620505831,"exploitability":0.030084521942042277,"target":0.06693}
+done: iterations=25 wall=0.14s ev_p0=4.992316 ev_p1=40.546738 nash_conv=8.792e-2
+freeze_upstream scope=subtree roots=1 fallback=none
+line: parent="x" action="bet 18.43" node="xr18.43" pot=66.93bb reach=5.023e-1 exploitability=3.008e-2 target=6.693e-2
+note: conditional result: below "xr18.43" this solution assumes that every hand arriving at "x" takes "bet 18.43"
+sol: wrote runs/e3-line/flop_4bp/xr18.43\solution.sol (12.26 MiB, 209736 blocks, mode=Full)
+process_wall_secs=1.33

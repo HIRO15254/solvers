@@ -33,7 +33,7 @@ function foldMarker(open: boolean): HTMLElement {
   return icon;
 }
 
-function extensions(language: EditorLanguage, label: string, id: string | undefined, onChange: (text: string) => void): Extension {
+function extensions(language: EditorLanguage, label: string, id: string | undefined, isPreflop: () => boolean, onChange: (text: string) => void): Extension {
   const embedded = language === "toml";
   return [
     lineNumbers(),
@@ -47,7 +47,7 @@ function extensions(language: EditorLanguage, label: string, id: string | undefi
     indentOnInput(),
     bracketMatching(),
     closeBrackets(),
-    autocompletion({ override: [scriptCompletionSource(embedded)], icons: false }),
+    autocompletion({ override: [scriptCompletionSource(embedded, isPreflop)], icons: false }),
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
@@ -99,8 +99,10 @@ export function CodeEditor({
   language,
   diagnostics,
   className,
+  preflop,
 }: {
   id?: string;
+  preflop: boolean;
   /** The accessible name of the editing area. */
   label: string;
   value: string;
@@ -112,6 +114,9 @@ export function CodeEditor({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  // Editing the TOML can switch product without resetting the editor or its undo history.
+  const product = useRef(preflop);
+  product.current = preflop;
   const changed = useRef(onChange);
   changed.current = onChange;
 
@@ -120,7 +125,7 @@ export function CodeEditor({
       parent: host.current!,
       state: EditorState.create({
         doc: value,
-        extensions: extensions(language, label, id, (text) => changed.current(text)),
+        extensions: extensions(language, label, id, () => product.current, (text) => changed.current(text)),
       }),
     });
     view.current = editor;

@@ -1,0 +1,70 @@
+diff --git a/crates/hu-engine/src/solver.rs b/crates/hu-engine/src/solver.rs
+index f4c31510..a4e3206e 100644
+--- a/crates/hu-engine/src/solver.rs
++++ b/crates/hu-engine/src/solver.rs
+@@ -219,6 +219,16 @@ fn all_zero(v: &[f32]) -> bool {
+     remainder.iter().all(|&x| x == 0.0)
+ }
+ 
++/// PROTOTYPE, not for merge (experiments/p1-improve-2026-11/instant-update-20261110):
++/// with `SOLVERS_P1_INSTANT=1` the updating player's node returns to its parent
++/// the value under the strategy of the regrets it has just updated (instant
++/// update, Li et al. 2019) instead of the strategy it used to reach its children.
++pub(crate) fn proto_instant() -> bool {
++    static ON: std::sync::LazyLock<bool> =
++        std::sync::LazyLock::new(|| std::env::var_os("SOLVERS_P1_INSTANT").is_some_and(|v| v == "1"));
++    *ON
++}
++
+ fn chance_len(tree: &PublicTree, node: NodeId, p: Player, dim: usize) -> usize {
+     let n = tree.node(node);
+     (0..n.num_children as usize)
+@@ -1495,6 +1505,23 @@ fn cfr_pass<E: TerminalEvaluator, V: StorageView, const PRUNE: bool>(
+                     .own()
+                     .update_regrets(sref, sref.index, &cfvs, ctx.discounts);
+             }
++            if proto_instant() && lock.is_none() {
++                // `cfvs` holds the instantaneous regrets r = v - node_cfv, so
++                // the value under the fresh strategy is node_cfv + sum(fresh * r).
++                let mut fresh = scratch.take_overwrite(sref.len());
++                views
++                    .own()
++                    .regret_matching_cfr(sref, sref.index, &mut fresh, ctx.cfr_precision);
++                for (row, regrets) in fresh
++                    .chunks_exact(num_hands.max(1))
++                    .zip(cfvs.chunks_exact(num_hands.max(1)))
++                {
++                    for ((cfv, &s), &r) in node_cfv.iter_mut().zip(row).zip(regrets) {
++                        *cfv += s * r;
++                    }
++                }
++                scratch.put(fresh);
++            }
+ 
+             // Overwrite `cfvs` again as the reach-weighted strategy buffer.
+             for (weighted, row) in cfvs.chunks_exact_mut(num_hands.max(1)).zip(
+diff --git a/crates/hu-engine/src/solver/batch.rs b/crates/hu-engine/src/solver/batch.rs
+index c4d90736..6b173af9 100644
+--- a/crates/hu-engine/src/solver/batch.rs
++++ b/crates/hu-engine/src/solver/batch.rs
+@@ -239,6 +239,20 @@ pub(super) fn run<E: TerminalEvaluator, V: StorageView, const PRUNE: bool>(
+                 }
+             }
+             storage.update_regrets(sref, sref.index, tmp, ctx.discounts);
++            if super::proto_instant() {
++                // PROTOTYPE (instant update): `tmp` holds the instantaneous
++                // regrets, and this node's `sigma` rows are no longer needed.
++                let fresh = &mut sigma[offset..offset + sref.len()];
++                storage.regret_matching_cfr(sref, sref.index, fresh, CfrPrecision::F32);
++                for (row, regrets) in fresh
++                    .chunks_exact(own_len.max(1))
++                    .zip(tmp.chunks_exact(own_len.max(1)))
++                {
++                    for ((dst, &s), &r) in value.iter_mut().zip(row).zip(regrets) {
++                        *dst += s * r;
++                    }
++                }
++            }
+             // Phase 1 already wrote my_reach * sigma for every action.
+             // Reuse those exact rows for the average update, after regrets.
+             storage.accumulate_strategy(

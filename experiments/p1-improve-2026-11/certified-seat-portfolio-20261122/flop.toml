@@ -1,0 +1,38 @@
+# Synthetic compact range spot, 49 x 48 unmerged public runouts before blockers.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 2
+stack = 8
+
+[economics]
+kind = "cash"
+
+[spot]
+line = "BTN r2.5, BB c"
+board = "As 9s 6d"
+
+[ranges]
+BTN = "AhAd,9h9d,AcKh,AdJd,AhTh,KsQs,JsTs,8s7s,QhJd:0.5,5h5d:0.8"
+BB = "9h9d,6c6h,Ac9c,Ah6h,AdTd,9c8c,QsJs,Ts8s,7s5s,8h7h:0.6,KcQc:0.5"
+
+[tree]
+script = '''
+flop, turn, river { replace bet [55%] remove raise }
+'''
+
+[solver]
+storage = "f32"
+cfr_precision = "f32"
+iso_merging = false
+
+[solver.algorithm]
+schedule = "dcfr"
+
+[solver.stop]
+target = "0.02%pot"
+max_iterations = 150
+
+[run]
+threads = 2
+memory = "512MiB"

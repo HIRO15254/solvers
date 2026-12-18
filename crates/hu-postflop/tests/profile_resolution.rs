@@ -186,6 +186,7 @@ fn ancestor_freeze_and_selector_errors_are_explicit() {
     profile.freeze_upstream = Some(spot::FreezeIr {
         solution: "base.sol".into(),
         sha256: None,
+        line: false,
     });
     let base = |id| Ok((id == 0).then(|| vec![1.0 / actions as f32; size]));
     let resolved = resolve_profile(&mut game, &p.config, &profile, Some(&base)).unwrap();
@@ -249,6 +250,7 @@ fn explicit_ancestor_is_not_frozen() {
     profile.freeze_upstream = Some(spot::FreezeIr {
         solution: "base.sol".into(),
         sha256: None,
+        line: false,
     });
     let resolved = resolve_profile(&mut game, &p.config, &profile, Some(&|_| Ok(None))).unwrap();
     assert!(resolved.frozen_nodes.is_empty());

@@ -1,0 +1,20 @@
+{
+  "algorithm": "Dcfr { alpha: 1.25, beta: 0.5, gamma: 4.0, pow4_reset: false }",
+  "beyond": 1.5,
+  "buildSecs": 1.2457037,
+  "cfrPrecision": "f32",
+  "checkpoints": [],
+  "config": "examples/hu-postflop/flop_3bp.toml",
+  "details": [],
+  "every": 100000,
+  "iterations": 100,
+  "potBb": 22.5,
+  "reached01": null,
+  "reached03": null,
+  "riverElements": 269680320,
+  "stepSecs": 28.304450800000012,
+  "storage": "f32",
+  "storageElements": 271340550,
+  "threads": 16,
+  "wallSecs": 29.6592587
+}

@@ -95,8 +95,9 @@ P0はOOP、P1はIPである。ハンド別EVも元のspot開始基準であり�
 到達nodeのpotや投入額を足し戻さない。exploitabilityはbaselineの定数移動で変わらない。
 
 `compare`は木の接続・手番・chance branch、保存node集合・seat別comboリスト・utility単位の一致を常に要求する。
-通常はboard・pot・effective stack、node別action label（size込み）も一致を要求する。
-rangeの重みだけの違いは許す。`--cross-game`は通常のidentity条件を外すが、木・combo・単位の一致は外せない。
+通常はboard・`bb_chips`・pot・effective stack、node別action label（size込み）、実効`[economics]`も一致を要求する。
+rangeの重みの違いは許す。賞金・rake・卓外のstackなどが異なる解を比較するには`--cross-game`を指定する。
+`--cross-game`でも木・combo・単位の一致は外せない。
 両側で自分と互換な相手の到達weightが正のhandだけを比較し、除外したhand-node数を`excluded_strategy_hands`と`excluded_ev_hands`に出す。比較可能なhandがないnodeは平均から外し、全nodeで無い指標はnullである。
 `export ev`と`decision`のEV行は、自分または互換な相手の到達weightがゼロのhandを省く。
 
@@ -107,7 +108,8 @@ HU vector CFRが平均戦略を作り、同じ木の厳密best responseで評価
 `nashConv = explP0 + explP1`、通常のHU exploitabilityは`NashConv / 2`である。
 単位はcashでBB、ICMで賞金単位である。
 `solver.stop.target`指定時は評価境界で`NashConv / 2 <= target`なら停止する。
-`%pot`は開始potの百分率、`bb`はBB額、`%prizes`は賞金総額の百分率である。
+cashの`%pot`は開始potの百分率、`bb`はBB額である。
+tournamentの`%prizes`は賞金総額の百分率、`prizes`は賞金と同じ単位での額である。
 targetの既定は無い。max_iterations / max_timeは安全予算であり、到達自体は収束を意味しない。
 `solver.stop.check_every`は`"auto"`が既定で、target有りなら初回25 iteration、以降は直前2回の評価から
 到達を予測した3〜50 iterationの適応間隔でexploitabilityを測る。方式と定数は[入力規範第10節](nlh-input-v1.jp.md#10-solver)に従い、時間・thread数に依存しない。
@@ -132,6 +134,8 @@ lockはnodeとhandごとに適用する。固定確率を`f`、その和を`S`�
 incentiveは対象actionの利得にnode potの指定割合または指定BB額を加える。vector CFRでは
 加点に対象handと両立する相手reachの質量を掛け、対象playerのaction価値へ加える。
 加点を含む値を親へ返すため、上流の判断にも影響する。incentiveと頻度目標はchip EVに限る。
+加点はBB額で、pot比で指定した加点と頻度目標の加点は、そのnodeのpotで換算する。
+`tournament_icm`の利得は賞金単位であり、BBの加点を足せないため、併用は`NLH003`（`profile`、exit 2）で拒否する。
 表示・保存するEVとnode別の値は加点を除く真のEVである。
 
 各席の逸脱利得`g_i`（`explP0` / `explP1`）は、その席の利得で測った制約付きbest responseと
@@ -175,6 +179,36 @@ checkpointの再開では計算modeと部分木のidentityも照合し、新mode
 回帰検証の小規模turn開始例ではfullと再solveを各5000反復し、fullのNashConvを0.0001未満、再solveのNashConvを0.005未満とした上で、到達handの各action確率を絶対差0.02未満で照合する。同例の再solveではfrequency対象handの平均check頻度と目標1.0の差も0.02未満とする。これは当該有限反復fixtureの許容差であり、任意のspotの収束保証ではない。frequencyの元runの達成頻度はprofile reportに記録する。
 profileを変更したcheckpointのresumeは互換性hashの不一致として拒否する。
 profileの無いrunは追加演算を行わず、f32/f64と全storage backendで従来の結果・成果物をbit一致させる。
+
+### 線の解き直し（`freeze_upstream.line`）
+
+`freeze_upstream.line = true`は、到達の小さい線を「親nodeに着いた全rangeがその行動を取る」という仮定で解き直す（決定NL8）。
+既定はfalseで、指定しないrunの計算・進捗・成果物は変わらない。入力の条件は[共通Input規範](nlh-input-v1.jp.md)に従う。
+
+- 線は、全handに同じ1つのaction `a`を確率1で与えるlockを持つnode `P`（親）と、`P`で`a`を取った先のaction node `N`の組である。
+  `P`はrootでもよい。wildcardのselectorが複数のnodeに一致した場合は、nodeごとに1本の線になる。
+- 反復する範囲は各線の`N`を根とする部分木だけである。`P`がrootでも木全体は反復しない（`root-target`のfallbackは無い）。
+  `P`、`P`の他の子の部分木、その他の外側は基準解の平均戦略のままにし、`P`にはlockを適用する。
+  `N`への到達は、両席とも基準解で`P`に着くrangeである。
+- 外側の戦略が基準解に保存されていない場合は、木全体へfallbackせず`NLH003`で拒否する。
+  部分木外の残差によるfallback（`outside-residual`）も行わない。
+- 線のexploitabilityは、`N`に到達した条件のもとでの`N`の部分木の`(g_0 + g_1) / 2`である。
+  部分木の値（全ゲーム単位）を、`N`に到達するdealの割合`w`で割って求める。
+  `w`は`N`までのchance weight、OOPのreachと両立する相手reachの質量の積の和、rootの正規化定数から求める。`w`が0の線は`NLH003`。
+- targetがあるとき、全ての線で線のexploitabilityが閾値以下になった評価境界で`target-reached`として止まる。
+  `N%pot`の基準はその線のnodeのpotである。`Nbb`、`N%prizes`、`Nprizes`は線ごとのpotで換算しない。
+  木全体のNashConvは停止に使わない。`check_every = "auto"`の予測には、線ごとの「exploitability ÷ 閾値」の最大値を使う。
+- `progress.jsonl`の行と、`run.json`の`explP0`・`explP1`・`nashConv`・EVは従来どおり木全体の値である。
+  線ごとの値は評価境界ごとにstdoutへ出し、最終値を`run.json`の`profile.lines`に記録する（第6節）。
+- `N`以下の戦略と値は仮定のrangeに対するものであり、基準解自身のrange（`P`で`a`を取るhandだけ）に対するものではない。
+  solveの表示、`run.json`の`profile.conditional`、`.sol`のsummaryの`conditional_lines`（第8節）でこの仮定を示す。
+- 同じ反復数なら、`N`以下の戦略は、同じlockを`line`無しで木全体に反復した結果と一致する（回帰testの小さい木ではbit一致）。
+  `P`の他の子の部分木は到達しないので、`line`無しではCFRの副産物、`line`有りでは基準解の戦略が保存される。
+  停止iterationは停止条件が違うため一致しない。
+- `line`のrunは再開できない。停止判定に使った値が`progress.jsonl`に無く、評価iterationを再現できないためで、`NLH003`で拒否する。
+  live query（configを直接開く`inspect`、`report`）も`line`を拒否する。
+- memoryの事前検査は従来の上流固定と同じ見積りを使う（`P`を根とする部分木。証明できない場合と`P`がrootの場合は木全体）。
+  実際に確保する反復stateは`N`の部分木だけなので、見積りは実際以上になる。
 
 ### hand category
 
@@ -312,7 +346,9 @@ runningのpidが存在しないinterruptedは読み手が同一hostで導出す�
 Windowsはprocess creation timeがrun開始時刻より1秒超遅ければpid再利用としてinterruptedを導出する（access deniedはalive扱い）。
 eventsのcheckpointの`sweeps`はP1ではiteration数である。
 stop reasonは`max-iterations` / `target-reached` / `time-limit` / `cancelled`である。
-manifestの`completion`にも同じ停止理由を記録する。目標または反復上限に達した同じbatchでキャンセルが要求された場合は、到達した停止理由を優先する。
+`run.json`の`status`、`done:`行の`status=`、manifestの`completion`に同じ停止理由を記録する。
+目標または反復上限に達した同じbatchでキャンセルが要求された場合は、到達した停止理由を優先する。
+時間上限とキャンセルは、batch前は時間上限、batch後はキャンセルを先に判定する。
 eventの追記に失敗した場合は警告を一度表示し、その実行中は同じlogへの追記を停止する。
 JSONLの不完全な末尾（最後の改行以降）だけを読み飛ばし、そのbytesはstatus/watchの読取りoffsetに含めない。再開writerはそのsuffixだけをtruncateして完全な行の続きへ追記する。評価履歴も不完全な最終行だけを無視し、改行済みの不正JSONは従来どおり履歴無しへ戻る。
 solve/resumeは出力directoryの`run.lock`を排他取得する。使用中directoryへのin-place resumeはdirectoryとmanifest pidを示しexit 1で拒否してrunfileを変更しない。`--out`は実行中sourceからもforkでき、sourceを書き換えない。process終了・crashでOS lockは解放され、file残存は再開を妨げない。
@@ -332,6 +368,7 @@ progressが無い・読めない場合は履歴無しとしてcheckpoint iterati
 | `configSchema` | `solvers.nlh/v1` |
 | `configHash` | 実効config全文のblake3（hex） |
 | `utilityUnit` | cashは`BB`、ICMは`prizes` |
+| `status` | 停止理由 |
 | `iterations` | 完了した累積iteration数 |
 | `wallSecs` | 累積solve経過秒。木の準備を除く。最後の成果物出力前に計測する |
 | `evP0` / `evP1` | OOP / IPの第3節のEV |
@@ -346,7 +383,12 @@ progressが無い・読めない場合は履歴無しとしてcheckpoint iterati
 `freeze_upstream`を使う`run.json`の`profile`には計算範囲`solve_scope`（`subtree` / `whole-tree`）、部分木根の数`subtree_roots`、
 `fallback_reason`（適用時以外はnull）も記録する。fallback理由は`no-targets`、`root-target`、
 `missing-base-strategy`、`outside-residual`である。これらはrun summaryのfieldであり、`.sol`のprofileには追加しない。
-`profile.frozen_nodes`は固定したnode IDの配列、`general_sum`は一般和評価を示すbool、
+`freeze_upstream.line`のrunは`solve_scope = "subtree"`、`subtree_roots`が線の数、`fallback_reason`がnullになり、
+`profile.conditional = true`と配列`profile.lines`を加える。各要素は親nodeのhistory `parent`（rootは空文字列）、
+固定したactionのlabel `action`、線のnodeのhistory `node`、そのnodeのpot `pot_bb`（BB）、
+仮定のもとで線に到達するdealの割合`reach`、線のexploitability `exploitability`（runの利得単位）、
+その閾値`target`（targetが無ければnull）である。`line`を使わないrunには`conditional`も`lines`も出さない。
+`profile.frozen_nodes`は固定したnode IDの配列、`general_sum`はrake・卓外の選手を含むICM・加点などによる一般和評価を示すbool、
 `frequencies`は目標nodeごとの配列である。各要素の`entry`は入力目標のindex、
 `node`はnode ID、`target`は目標、`achieved`は平均戦略の達成頻度、
 `error`は絶対差、`lambda`は最終加点である。到達weightが0なら`achieved`と`error`はnull。
@@ -355,12 +397,19 @@ checkpoint eventは実際にatomic置換したときだけ記録する。終了�
 checkpointの置換失敗は約10秒間backoffして再試行する。定期保存が失敗した場合は警告し、前のfileを保持して次の間隔で再試行する。最終保存が失敗した場合も`.sol`を出力するが、診断を表示してrunは失敗となる。checkpoint metadataは16 MiB以下でなければならず、実効configとfrequency stateを含むサイズを反復開始前に検査する。
 そのcheckpointのelapsed_secsは直前の保存境界の累積時間を保持し、run.jsonのwallSecsとの差には保存所要時間等が含まれる。
 停止summaryは最終評価境界のEV・Exploitabilityを再利用する。評価前に停止した場合はそのprofileを一度評価する。
+部分木で反復した場合は終了時に全木を評価する。加点が残る場合は報告用のEVだけを加点なしで計算し直す。
 solve/resumeの区間終了時は、最後のcheckpointを新たに書き、`S + W + C + E + M`（第7節）がmemory上限以下ならregretを保持してcheckpointと`.sol`を並行生成する。その他は最後のcheckpoint（`final_checkpoint = true`の場合）→ regret配列とそのscale配列の解放（容量0）→ `.sol`生成の順で処理する。cancel・max_time・max_iterations・target到達の全停止理由に適用し、checkpointを省く直列経路でも解放する。反復途中のcheckpointでは解放しない。再開は保存済みcheckpointを新しいsolverへ復元する。engineの`release_regrets`後は平均戦略・評価・EV passを利用できるが、反復・current strategy・checkpoint書出し・state復元はpanicする。current strategyを提供するlive queryは解放しない。
 
 checkpointは第7節のversion 5、6または8で保存し、backend種別と配列長をmetadataへ記録する。
 checkpointのelapsed_secsはsolveの累積時間である。run.jsonの時刻値をprocess全体の壁時計と同一視しない。
 
 ## 7. `.sol`とcheckpoint
+
+`resume`では停止目標と反復上限を変えられる。埋込み設定、`run.toml`、flagの順に後の指定を優先する。
+`run.toml`では`[run]`、`[meta]`、`solver.cfr_precision`も変えられる。ほかの変更はexit 3で断る。
+保存済みの反復数より低い上限は`NLH003`で断る。
+`hs-dcfr`、頻度目標、`freeze_upstream`を使うrunには、学習や計算範囲を変えないための[再開時の制限](cli-reference.jp.md#solvers-resume)がある。
+既定の`dcfr`では、頻度目標がなければ上限は反復ごとの学習に影響しない。停止設定を変えると、最初から解いた場合とは評価や停止の反復数が異なることがある。
 
 `[run] final_checkpoint`はP1のみのbool、既定true（PF9、2026-10-08）。falseでは停止理由によらず終了時のcheckpointとそのeventを省くが、定期checkpointと`.sol`は保存する。再開できるのは最後の定期checkpointの状態までで、途中の保存が無ければ再solveが必要。run directoryの`run.toml`を編集して切り替えられ、互換性hashには影響しない。keyの無い旧runはtrueになる。再開時のprogressはcrash再開と同じ追記方式で、checkpointより後の既存行も残す。
 
@@ -463,7 +512,7 @@ process領域・G/16・Xはflop・turn・riverの木で測ったRSSから較正�
 NoRiversもfull出力の保守的な見積りを使う。Mは測定から較正した見積りであり、RSSの上限保証ではない。
 
 P1のresume互換性hashは正規化configから`[run]`・`[meta]`・`solver.cfr_precision`を除いたTOMLのblake3である。
-hash計算時のprofileはv0.2.0と同じkey順に直列化する。実効configのprofile出力順が変わっても、v0.2.0のrunとcheckpointの互換性hashは変わらない。profileが無い場合のhash入力も変わらない。
+互換性hashは実効configのprofileの順序をそのまま使う。旧版のkey順で計算したhashと一致しないcheckpointは再開できない。現行configから解き直す。
 運用thread・memory・時間・checkpoint間隔と名前・説明は変えられるが、`solver.cfr_precision`以外のsolver/outputを変えるとhashは変わる。
 CFR精度はgame定義にもstate形式にも影響しないため互換性hashから除外し、keyの無い旧runは新既定f32で再開する。
 実効config全文のmanifest/solution hashとは別である。
@@ -474,7 +523,7 @@ resumeは外部configとcheckpoint埋込みconfigの互換性を照合する。
 
 | export view | 内容 |
 |---|---|
-| `summary` | board、pot、effective_stack、min_bet、iterations、ev_oop/ip、expl_oop/ip、nash_conv、storage、wall_secs、streets_stored、nodes、stored_nodes |
+| `summary` | board、pot、effective_stack、min_bet、iterations、ev_oop/ip、expl_oop/ip、nash_conv、storage、wall_secs、streets_stored、nodes、stored_nodes、utility_unit（`BB`または`prizes`、CSVでは最終列） |
 | `tree` | history、kind、street、actor、pot、stored、actions、children、child_kinds |
 | `actions` | node × actionのfrequency |
 | `strategy` | node × comboのweightとprobabilities |
@@ -484,6 +533,11 @@ resumeは外部configとcheckpoint埋込みconfigの互換性を照合する。
 
 profile付きsolutionの`summary`は第6節の`profile`に加え、埋込み実効configの正規化済み
 `[profile]`をobjectとして`profile_config`に含む。profile無しでは両fieldを省く。
+`freeze_upstream.line`で解いたsolutionの`summary`は配列`conditional_lines`も含む。各要素は親nodeのhistory `parent`と
+固定したactionの`action`（lockに書かれたlabel。`combos`で書いたlockではnull）で、その線以下の戦略と値が
+「`parent`に着いた全handが`action`を取る」という仮定のものであることを示す。それ以外のsolutionでは省く。
+`.sol`の形式は変えず、埋込み実効configの`freeze_upstream.line`と保存済みのprofile解決結果から求める。
+`inspect --sol`は読込み時に同じ内容を`note: conditional result`として表示する。
 `compare`は正規化profile条件が異なる場合だけ`profile_changed: true`を含む。
 どちらか一方にprofileがある場合は`profile_conditions`を含み、左・右の順に
 正規化された`[profile]`のTOML文字列またはprofile無しを表すnullを置く。

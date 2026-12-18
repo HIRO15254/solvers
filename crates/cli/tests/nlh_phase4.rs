@@ -1,6 +1,6 @@
 //! Phase 4 query acceptance, with exact BB amounts and self-contained artifacts.
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 const RIVER: &str = r#"schema = "solvers.nlh/v1"
@@ -61,6 +61,44 @@ fn inspect_resolves_scaled_action_labels() {
     let run = temp.path().join("run");
     ok(&["solve", path(&config), "--out", path(&run)], "");
     let sol = run.join("solution.sol");
+    let rejected = |args: &[&str], flag: &str| {
+        let result = cli(args, "");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{args:?}: {stderr}");
+        assert!(stderr.contains(flag), "{args:?}: {stderr}");
+    };
+    for (flag, value) in [("--river-iterations", "5"), ("--river-target", "0.1")] {
+        rejected(&["inspect", path(&config), flag, value], flag);
+    }
+    for (flag, value) in [("--iterations", "5"), ("--target-nash-conv", "0.1")] {
+        rejected(&["inspect", "--sol", path(&sol), flag, value], flag);
+    }
+    {
+        rejected(
+            &[
+                "inspect",
+                "--sol",
+                path(&sol),
+                "--view",
+                "ev",
+                "--node",
+                "r1",
+                "--actor",
+                "oop",
+            ],
+            "--node",
+        );
+        for (flag, value) in [
+            ("--view", "node"),
+            ("--node", "root"),
+            ("--actor", "oop"),
+            ("--seed", "0"),
+            ("--eval-boards", "2"),
+        ] {
+            rejected(&["inspect", "--sol", path(&sol), flag, value], flag);
+            rejected(&["inspect", path(&config), flag, value], flag);
+        }
+    }
     let commands =
         "grid bet 3300c\ngrid bet 3.3bb\ngo bet 3300c\nshow\nroot\ngo bet 3.3bb\nshow\nquit\n";
     for args in [
@@ -78,16 +116,111 @@ fn inspect_resolves_scaled_action_labels() {
     }
 }
 
+fn solve_for_comparison(dir: &Path, name: &str, config: &str) -> PathBuf {
+    let input = dir.join(format!("{name}.toml"));
+    let run = dir.join(name);
+    std::fs::write(&input, config).unwrap();
+    ok(&["solve", path(&input), "--out", path(&run)], "");
+    run.join("solution.sol")
+}
+
+#[test]
+fn comparison_checks_chip_scale_unless_cross_game() {
+    let temp = tempfile::tempdir().unwrap();
+    let raw = RIVER
+        .replace(
+            "players = 6\nstack = 12.75",
+            "players = 2\nbb_chips = 3\nsb = '1c'\nstack = '75c'",
+        )
+        .replace("BTN r2.5", "BTN r15c")
+        .replace(
+            "river { replace bet [3.3bb] replace raise [a] }",
+            "river { checkdown }",
+        );
+    let left = solve_for_comparison(temp.path(), "scale3", &raw);
+    let right = solve_for_comparison(
+        temp.path(),
+        "scale6",
+        &raw.replace("bb_chips = 3", "bb_chips = 6"),
+    );
+
+    let result = cli(&["compare", path(left.parent().unwrap()), path(&right)], "");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("bb_chips"), "{stderr}");
+
+    let report: serde_json::Value = serde_json::from_str(&ok(
+        &[
+            "compare",
+            path(&left),
+            path(right.parent().unwrap()),
+            "--cross-game",
+        ],
+        "",
+    ))
+    .unwrap();
+    assert_eq!(report["max_strategy_l1"], 0.0);
+}
+
+#[test]
+fn comparison_checks_economics_unless_cross_game() {
+    let temp = tempfile::tempdir().unwrap();
+    let solve = |name: &str, economics: &str| {
+        solve_for_comparison(temp.path(), name, &format!("{RIVER}{economics}"))
+    };
+    let cash = solve("cash", "");
+    let raked = solve("raked", "[economics.rake]\nrate = 0.05\n");
+    let more_rake = solve("more-rake", "[economics.rake]\nrate = 0.1\ncap = 3\n");
+
+    let tournament_config = |payouts: &str, outside: u32| {
+        format!(
+            "[economics]\nkind = 'tournament'\npayouts = {payouts}\noutside_field = [{outside}]\n"
+        )
+    };
+    let tournament = solve("tournament", &tournament_config("[100, 50]", 20));
+    let equivalent = solve(
+        "equivalent",
+        &tournament_config("[100, 50, 0, 0, 0, 0, 0]", 20),
+    );
+    let payouts = solve("payouts", &tournament_config("[100, 40]", 20));
+    let outside = solve("outside", &tournament_config("[100, 50]", 21));
+
+    assert_eq!(
+        ok(&["compare", path(&tournament), path(&equivalent)], ""),
+        ok(&["compare", path(&tournament), path(&tournament)], "")
+    );
+    for (left, right, key) in [
+        (&cash, &raked, "economics.rake"),
+        (&raked, &more_rake, "economics.rake.rate"),
+        (&tournament, &payouts, "economics.payouts"),
+        (&tournament, &outside, "economics.outside_field"),
+    ] {
+        let result = cli(&["compare", path(left), path(right)], "");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains(&format!("different {key}; pass --cross-game")),
+            "{stderr}"
+        );
+        assert!(result.stdout.is_empty());
+        let crossed = ok(&["compare", path(left), path(right), "--cross-game"], "");
+        let report: serde_json::Value = serde_json::from_str(&crossed).unwrap();
+        assert!(report["max_ev_delta"].as_f64().unwrap() > 0.0, "{crossed}");
+    }
+
+    let result = cli(
+        &["compare", path(&cash), path(&tournament), "--cross-game"],
+        "",
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("different utility units"), "{stderr}");
+}
+
 #[test]
 fn comparison_requires_hand_identity_even_cross_game() {
     let temp = tempfile::tempdir().unwrap();
-    let solve = |name: &str, config: &str| {
-        let input = temp.path().join(format!("{name}.toml"));
-        let run = temp.path().join(name);
-        std::fs::write(&input, config).unwrap();
-        ok(&["solve", path(&input), "--out", path(&run)], "");
-        run.join("solution.sol")
-    };
+    let solve = |name: &str, config: &str| solve_for_comparison(temp.path(), name, config);
     let original = solve("original", RIVER);
     let sizes = solve("sizes", &RIVER.replace("3.3bb", "3.4bb"));
     let support = solve("support", &RIVER.replace("JhJd", "JcJs"));
@@ -348,13 +481,16 @@ fn exports_inspection_report_and_comparison_use_bb() {
     let mut artifact = hu_postflop::sol::read_sol(&sol).unwrap();
     artifact.config_toml = "schema = 'solvers.postflop/v1'\n".into();
     hu_postflop::sol::write_sol(&old_sol, &artifact).unwrap();
+    let old_run = temp.path().join("old");
+    std::fs::create_dir(&old_run).unwrap();
+    std::fs::copy(&old_sol, old_run.join(runfiles::RUN_HU_SOLUTION_FILE)).unwrap();
     for args in [
+        vec!["export", path(&old_run), "summary"],
+        vec!["inspect", path(&old_run)],
         vec!["compare", path(&sol), path(&old_sol), "--cross-game"],
         vec!["export", path(&old_sol), "summary"],
-        #[cfg(feature = "p2")]
-        vec!["inspect", path(&old_sol), "--view", "summary"],
+        vec!["inspect", path(&old_sol)],
         vec!["inspect", "--sol", path(&old_sol)],
-        #[cfg(feature = "p2")]
         vec!["evaluate", path(&old_sol)],
     ] {
         let refused = cli(&args, "");

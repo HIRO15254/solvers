@@ -89,6 +89,19 @@ pub trait UtilityModel: Send + Sync {
         self.utility(&t.stacks_before.map(|c| c.as_f64()))
     }
 
+    /// Allow integer chip models to take the difference before conversion.
+    fn relative_utility(
+        &self,
+        stacks_after: &PerPlayer<f64>,
+        baseline: PerPlayer<f64>,
+    ) -> PerPlayer<f64> {
+        let u = self.utility(stacks_after);
+        PerPlayer::new(
+            u[Player::P0] - baseline[Player::P0],
+            u[Player::P1] - baseline[Player::P1],
+        )
+    }
+
     /// True when utility is an affine function of chip counts with equal
     /// slopes (chip EV, and pure two-player ICM). Enables the zero-sum fast
     /// path and its invariant tests.
@@ -176,11 +189,7 @@ impl PayoffPipeline<'_> {
                 t.stacks_before[Player::P1].as_f64() - t.contrib[Player::P1].as_f64()
                     + won[Player::P1],
             );
-            let u = self.utility.utility(&stacks_after);
-            PerPlayer::new(
-                u[Player::P0] - baseline[Player::P0],
-                u[Player::P1] - baseline[Player::P1],
-            )
+            self.utility.relative_utility(&stacks_after, baseline)
         };
         let p0_wins = PerPlayer::new(net_pot, 0.0);
         let p1_wins = PerPlayer::new(0.0, net_pot);

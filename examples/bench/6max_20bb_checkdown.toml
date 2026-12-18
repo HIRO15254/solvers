@@ -1,5 +1,5 @@
 # Six-max 20-BB benchmark with preflop betting and postflop checkdown.
-# Fixed solver settings are retained for structural and performance regression checks.
+# The game is retained for structural regression checks.
 schema = "solvers.nlh/v1"
 
 [table]
@@ -44,34 +44,6 @@ preflop when aggressions >= 1 { replace raise [3x, a] }
 preflop when aggressions >= 3 { remove raise }
 flop, turn, river when players >= 2 { checkdown }
 '''
-
-[solver]
-kind = "range-vector"
-seed = 0
-opponent_exploration = 0.0
-batch_sweeps = 1
-
-[solver.discount]
-kind = "none"
-
-[solver.pruning]
-kind = "none"
-
-[solver.abstraction]
-kind = "ehs2-percentile"
-
-[solver.abstraction.buckets]
-flop = 32
-turn = 32
-river = 32
-
-[solver.stop]
-target = 1000000.0
-check_every_sweeps = 15000
-confirmations = 1000000
-evaluation_samples = 4096
-deviator_traversals = 20000
-max_sweeps = 30000
 
 [run]
 threads = 8

@@ -1,0 +1,45 @@
+iter    10  avg  14.5494%
+iter    20  avg   4.0307%
+iter    30  avg   1.6694%
+iter    40  avg   0.7458%
+iter    50  avg   0.4773%
+iter    60  avg   0.3457%
+iter    70  avg   0.2647%
+iter    80  avg   0.1904%
+iter    90  avg   0.1438%
+  census: 705040 terminal evaluations, exactly 0: 32.06% (cost-weighted 32.06%) (0.0s)
+iter    95  avg   0.1245%
+  census: 705040 terminal evaluations, exactly 0: 36.64% (cost-weighted 36.64%) (0.0s)
+iter   100  avg   0.1110%
+  census: 705040 terminal evaluations, exactly 0: 40.21% (cost-weighted 40.21%) (0.0s)
+iter   105  avg   0.0979%
+  census: 705040 terminal evaluations, exactly 0: 34.68% (cost-weighted 34.68%) (0.0s)
+iter   110  avg   0.0877%
+  census: 705040 terminal evaluations, exactly 0: 45.01% (cost-weighted 45.01%) (0.0s)
+iter   120  avg   0.0726%
+iter   130  avg   0.0635%
+iter   140  avg   0.0546%
+iter   150  avg   0.0482%
+iter   160  avg   0.0418%
+iter   170  avg   0.0370%
+iter   180  avg   0.0328%
+iter   190  avg   0.0291%
+iter   200  avg   0.0266%
+iter   210  avg   0.0243%
+iter   220  avg   0.0225%
+iter   230  avg   0.0206%
+iter   240  avg   0.0196%
+iter   250  avg   0.0178%
+iter   260  avg   0.0165%
+iter   270  avg   0.0152%
+iter   280  avg   0.0142%
+iter   290  avg   0.0132%
+  census: 705040 terminal evaluations, exactly 0: 48.49% (cost-weighted 48.49%) (0.0s)
+iter   295  avg   0.0128%
+  census: 705040 terminal evaluations, exactly 0: 48.45% (cost-weighted 48.45%) (0.0s)
+iter   300  avg   0.0124%
+  census: 705040 terminal evaluations, exactly 0: 42.93% (cost-weighted 42.93%) (0.0s)
+iter   305  avg   0.0118%
+  census: 705040 terminal evaluations, exactly 0: 48.13% (cost-weighted 48.13%) (0.0s)
+iter   310  avg   0.0116%
+  census: 705040 terminal evaluations, exactly 0: 48.09% (cost-weighted 48.09%) (0.0s)

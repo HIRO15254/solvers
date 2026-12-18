@@ -197,6 +197,7 @@ pub(crate) fn parse(t: &Table, config_path: &Path, embedded: bool) -> Result<Pro
     if let Some(freeze) = t.get("freeze_upstream") {
         let freeze = freeze.as_table().unwrap();
         let solution = string(freeze, "solution", "profile.freeze_upstream")?;
+        let line = freeze.get("line").and_then(Value::as_bool).unwrap_or(false);
         if embedded {
             profile.freeze_upstream = Some(FreezeIr {
                 solution,
@@ -204,6 +205,7 @@ pub(crate) fn parse(t: &Table, config_path: &Path, embedded: bool) -> Result<Pro
                     .get("sha256")
                     .and_then(Value::as_str)
                     .map(str::to_ascii_lowercase),
+                line,
             });
             return Ok(profile);
         }
@@ -251,6 +253,7 @@ pub(crate) fn parse(t: &Table, config_path: &Path, embedded: bool) -> Result<Pro
         profile.freeze_upstream = Some(FreezeIr {
             solution: path.to_string_lossy().into_owned(),
             sha256: Some(hash),
+            line,
         });
     }
     Ok(profile)
@@ -337,6 +340,10 @@ pub(crate) fn normalize(p: &ProfileIr) -> String {
         t.insert("solution", toml_edit::value(freeze.solution.as_str()));
         if let Some(hash) = &freeze.sha256 {
             t.insert("sha256", toml_edit::value(hash.as_str()));
+        }
+        // Emitted only when set: every effective config without it is unchanged.
+        if freeze.line {
+            t.insert("line", toml_edit::value(true));
         }
         root.insert("freeze_upstream", Item::Table(t));
     }

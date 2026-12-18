@@ -1,0 +1,30 @@
+iter    20  avg  15.1241%  river-current  30.6316%  all-current  39.4679%
+iter    40  avg   5.0515%  river-current  16.9861%  all-current  17.3625%
+iter    60  avg   2.7980%  river-current  14.7453%  all-current  19.2713%
+iter    80  avg   1.4321%  river-current   8.9776%  all-current  10.9559%
+iter   100  avg   0.8475%  river-current   7.0040%  all-current   7.0148%
+iter   120  avg   0.8173%  river-current  15.2616%  all-current  26.2408%
+iter   140  avg   1.2104%  river-current  12.9525%  all-current  18.8724%
+iter   160  avg   1.0107%  river-current   9.7859%  all-current  10.5196%
+iter   180  avg   0.7322%  river-current   7.5541%  all-current   8.2719%
+iter   200  avg   0.5154%  river-current   6.3688%  all-current   5.4910%
+iter   220  avg   0.3975%  river-current   5.2814%  all-current   4.0273%
+iter   240  avg   0.3135%  river-current   4.2328%  all-current   3.2199%
+iter   260  avg   0.2564%  river-current   3.3649%  all-current   2.6110%
+iter   280  avg   0.2098%  river-current   2.7528%  all-current   2.2219%
+iter   300  avg   0.1736%  river-current   2.3196%  all-current   1.9451%
+iter   320  avg   0.1447%  river-current   1.9700%  all-current   1.6894%
+iter   340  avg   0.1214%  river-current   1.7315%  all-current   1.5404%
+iter   360  avg   0.1040%  river-current   1.5194%  all-current   1.3711%
+iter   380  avg   0.0897%  river-current   1.3687%  all-current   1.2606%
+iter   400  avg   0.0783%  river-current   1.2276%  all-current   1.1385%
+iter   420  avg   0.0691%  river-current   1.1279%  all-current   1.0595%
+iter   440  avg   0.0613%  river-current   1.0283%  all-current   0.9754%
+iter   460  avg   0.0545%  river-current   0.9486%  all-current   0.9079%
+iter   480  avg   0.0489%  river-current   0.8825%  all-current   0.8514%
+iter   500  avg   0.0442%  river-current   0.8209%  all-current   0.7969%
+{"config":"examples/hu-postflop/flop_3bp.toml","iterations":500,"reached01":380,"reached03":260,"stepSecs":145.5304642999998,"wallSecs":183.5689452}
+
+real	3m3.915s
+user	0m0.000s
+sys	0m0.031s

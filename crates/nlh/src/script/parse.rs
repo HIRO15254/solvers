@@ -1028,7 +1028,7 @@ fn parse_size<V: Vars>(
     *pos += 1;
     match dialect.size_parser {
         Some(parse) => parse(&text),
-        None => SizeSpec::parse(&text, dialect.unit),
+        None => SizeSpec::parse(&text),
     }
     .map_err(|error| ScriptError {
         line: token_line,
@@ -1038,18 +1038,19 @@ fn parse_size<V: Vars>(
 
 #[cfg(test)]
 mod tests {
-    use super::super::cond::{PostflopVar, PreviousAggressor, RuleContext, TEST_DIALECT};
+    use super::super::cond::TEST_DIALECT;
+    use super::super::{CmpOp, Condition, Literal, RuleContext, TreeVar};
     use super::*;
     use crate::BoardFacts;
 
-    fn compile(source: &str) -> Result<Script<PostflopVar>, ScriptError> {
+    fn compile(source: &str) -> Result<Script<TreeVar>, ScriptError> {
         Script::compile(source, &BTreeMap::new(), &TEST_DIALECT)
     }
 
     fn compile_with(
         source: &str,
         overrides: &[(&str, &str)],
-    ) -> Result<Script<PostflopVar>, ScriptError> {
+    ) -> Result<Script<TreeVar>, ScriptError> {
         let overrides = overrides
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -1186,17 +1187,12 @@ mod tests {
 
     fn base_ctx() -> RuleContext {
         RuleContext {
-            aggressions: 0,
-            in_position: true,
-            spr: 5.0,
-            pot: 100.0,
-            to_call: 0.0,
-            previous_aggressor: PreviousAggressor::None,
             board: BoardFacts::new(&[
                 "2h".parse().unwrap(),
                 "7d".parse().unwrap(),
                 "Kc".parse().unwrap(),
             ]),
+            ..RuleContext::fixture()
         }
     }
 
@@ -1406,7 +1402,16 @@ turn, river when monotone {
 
     #[test]
     fn reserved_name_param_is_rejected() {
-        for reserved in ["paired", "a", "min", "true", "when", "flop", "bet"] {
+        for reserved in [
+            "paired",
+            "flop_players",
+            "a",
+            "min",
+            "true",
+            "when",
+            "flop",
+            "bet",
+        ] {
             let source = format!("param {reserved} = 1\nflop {{ checkdown }}");
             let error = compile(&source).unwrap_err();
             assert!(
@@ -1422,6 +1427,49 @@ turn, river when monotone {
     fn reserved_name_define_is_rejected() {
         let error = compile("define paired = true\nflop { checkdown }").unwrap_err();
         assert!(error.message.contains("paired"));
+    }
+
+    #[test]
+    fn reserved_name_rules_apply_to_unavailable_variables() {
+        let dialect = Dialect {
+            vars: TreeVar::BOARD_INDEPENDENT,
+            ..TEST_DIALECT
+        };
+        for (source, expected) in [
+            (
+                "param paired = true\nflop { checkdown }",
+                "\"paired\" is a reserved name and cannot be used as a param or define",
+            ),
+            (
+                "define paired = unopened\nflop when paired { checkdown }",
+                "\"paired\" is a reserved name and cannot be used as a param or define",
+            ),
+            (
+                "flop when position == paired { checkdown }",
+                "right side must be a literal, not variable \"paired\"",
+            ),
+            (
+                "flop when paired { checkdown }",
+                "unknown identifier \"paired\"",
+            ),
+        ] {
+            let error = Script::compile(source, &BTreeMap::new(), &dialect).unwrap_err();
+            assert_eq!(error.message, expected, "{source}");
+        }
+        let script = Script::compile(
+            "flop when position == \"paired\" { checkdown }",
+            &BTreeMap::new(),
+            &dialect,
+        )
+        .unwrap();
+        assert_eq!(
+            script.rules[0].condition,
+            Condition::Compare {
+                var: TreeVar::Position,
+                op: CmpOp::Eq,
+                value: Literal::Text("paired".into()),
+            }
+        );
     }
 
     #[test]

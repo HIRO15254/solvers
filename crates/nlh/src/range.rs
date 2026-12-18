@@ -55,6 +55,35 @@ pub fn class_index(hi: Rank, lo: Rank, suited: bool) -> usize {
     }
 }
 
+/// Row-major grid class of a physical combo (higher-ranked card first).
+pub fn class_of_combo(combo: usize) -> usize {
+    let (hi, lo) = combo_cards(combo);
+    class_index(hi.rank(), lo.rank(), hi.suit() == lo.suit())
+}
+
+/// Number of physical combinations in a matrix class.
+pub fn class_combos(class: usize) -> usize {
+    match (class / 13).cmp(&(class % 13)) {
+        std::cmp::Ordering::Equal => 6,
+        std::cmp::Ordering::Less => 4,
+        std::cmp::Ordering::Greater => 12,
+    }
+}
+
+pub fn class_label(class: usize) -> String {
+    let row = class / 13;
+    let col = class % 13;
+    let rank = |i: usize| char::from(b"AKQJT98765432"[i]);
+    let suffix = if row == col {
+        ""
+    } else if row < col {
+        "s"
+    } else {
+        "o"
+    };
+    format!("{}{}{suffix}", rank(row.min(col)), rank(row.max(col)))
+}
+
 /// A weighted preflop range over all 1,326 two-card combos.
 #[derive(Clone, PartialEq)]
 pub struct Range {
@@ -283,6 +312,20 @@ fn parse_class(class: &str) -> Option<(Rank, Rank, Option<bool>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_class_label_selects_its_physical_combos() {
+        for class in 0..NUM_CLASSES {
+            let range: Range = class_label(class).parse().unwrap();
+            let mut count = 0;
+            for combo in 0..NUM_COMBOS {
+                let selected = range.weight(combo) > 0.0;
+                assert_eq!(selected, class_of_combo(combo) == class);
+                count += usize::from(selected);
+            }
+            assert_eq!(count, class_combos(class));
+        }
+    }
 
     fn combos(s: &str) -> usize {
         s.parse::<Range>().unwrap().num_combos()

@@ -1,0 +1,1205 @@
+{
+  "algorithm": "Dcfr { alpha: 1.25, beta: 0.5, gamma: 4.0, pow4_reset: false }",
+  "base": {
+    "average": {
+      "evBb": [
+        -19.02195081373796,
+        16.55894811970912
+      ],
+      "evalSecs": 0.0300725,
+      "exploitabilityBb": 0.04251469354347215,
+      "gainBb": [
+        0.04310146284422345,
+        0.04192792424272085
+      ],
+      "pctPot": 0.0876591619453034
+    },
+    "iterations": 110,
+    "stepSecs": 2.910450499999999
+  },
+  "candidates": [
+    {
+      "action": "bet 76",
+      "actorOfAction": 0,
+      "depth": 1,
+      "history": "r76",
+      "lineReach": 2.623826487888668e-9,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 124.5,
+      "rangeShare": [
+        2.623826487888668e-9,
+        1.0
+      ],
+      "subtreeElements": 64,
+      "toAct": 1
+    },
+    {
+      "action": "raise to 76",
+      "actorOfAction": 1,
+      "depth": 2,
+      "history": "r32.495r76",
+      "lineReach": 2.559692196424419e-6,
+      "parentHistory": "r32.495",
+      "parentSubtreeElements": 2096300,
+      "potBb": 156.995,
+      "rangeShare": [
+        3.6844909821516877e-6,
+        0.6947207114426419
+      ],
+      "subtreeElements": 82,
+      "toAct": 0
+    },
+    {
+      "action": "raise to 76",
+      "actorOfAction": 1,
+      "depth": 2,
+      "history": "r18.43r76",
+      "lineReach": 3.5549553563360435e-6,
+      "parentHistory": "r18.43",
+      "parentSubtreeElements": 2096300,
+      "potBb": 142.93,
+      "rangeShare": [
+        6.180223523664964e-6,
+        0.5752146896829231
+      ],
+      "subtreeElements": 82,
+      "toAct": 0
+    },
+    {
+      "action": "bet 32.495",
+      "actorOfAction": 0,
+      "depth": 1,
+      "history": "r32.495",
+      "lineReach": 3.6844909821516877e-6,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 80.995,
+      "rangeShare": [
+        3.6844909821516877e-6,
+        1.0
+      ],
+      "subtreeElements": 2096300,
+      "toAct": 1
+    },
+    {
+      "action": "bet 18.43",
+      "actorOfAction": 0,
+      "depth": 1,
+      "history": "r18.43",
+      "lineReach": 6.180223523664964e-6,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 66.93,
+      "rangeShare": [
+        6.180223523664964e-6,
+        1.0
+      ],
+      "subtreeElements": 2096300,
+      "toAct": 1
+    },
+    {
+      "action": "bet 76",
+      "actorOfAction": 1,
+      "depth": 2,
+      "history": "xr76",
+      "lineReach": 0.000031073543624590526,
+      "parentHistory": "x",
+      "parentSubtreeElements": 9415467,
+      "potBb": 124.5,
+      "rangeShare": [
+        0.4356945653150721,
+        0.000071319557548577
+      ],
+      "subtreeElements": 82,
+      "toAct": 0
+    },
+    {
+      "action": "bet 32.495",
+      "actorOfAction": 1,
+      "depth": 2,
+      "history": "xr32.495",
+      "lineReach": 0.06341686762333924,
+      "parentHistory": "x",
+      "parentSubtreeElements": 9415467,
+      "potBb": 80.995,
+      "rangeShare": [
+        0.4356945653150721,
+        0.145553497040936
+      ],
+      "subtreeElements": 2096309,
+      "toAct": 0
+    },
+    {
+      "action": "raise to 76",
+      "actorOfAction": 1,
+      "depth": 2,
+      "history": "r6.305r76",
+      "lineReach": 0.13200629749228884,
+      "parentHistory": "r6.305",
+      "parentSubtreeElements": 2096300,
+      "potBb": 130.805,
+      "rangeShare": [
+        0.5642955649082956,
+        0.23393112705704389
+      ],
+      "subtreeElements": 82,
+      "toAct": 0
+    },
+    {
+      "action": "bet 6.305",
+      "actorOfAction": 1,
+      "depth": 2,
+      "history": "xr6.305",
+      "lineReach": 0.17949824343709708,
+      "parentHistory": "x",
+      "parentSubtreeElements": 9415467,
+      "potBb": 54.805,
+      "rangeShare": [
+        0.4356945653150721,
+        0.41198182792868465
+      ],
+      "subtreeElements": 2096309,
+      "toAct": 0
+    },
+    {
+      "action": "bet 18.43",
+      "actorOfAction": 1,
+      "depth": 2,
+      "history": "xr18.43",
+      "lineReach": 0.1911263108196708,
+      "parentHistory": "x",
+      "parentSubtreeElements": 9415467,
+      "potBb": 66.93,
+      "rangeShare": [
+        0.4356945653150721,
+        0.4386704036151059
+      ],
+      "subtreeElements": 2096309,
+      "toAct": 0
+    },
+    {
+      "action": "check",
+      "actorOfAction": 0,
+      "depth": 1,
+      "history": "x",
+      "lineReach": 0.4356945653150721,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 48.5,
+      "rangeShare": [
+        0.4356945653150721,
+        1.0
+      ],
+      "subtreeElements": 9415467,
+      "toAct": 1
+    },
+    {
+      "action": "bet 6.305",
+      "actorOfAction": 0,
+      "depth": 1,
+      "history": "r6.305",
+      "lineReach": 0.5642955649082956,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 54.805,
+      "rangeShare": [
+        0.5642955649082956,
+        1.0
+      ],
+      "subtreeElements": 2096300,
+      "toAct": 1
+    }
+  ],
+  "cfrPrecision": "f32",
+  "config": "examples/hu-postflop/flop_4bp.toml",
+  "every": 10,
+  "nodes": [
+    {
+      "action": "bet 76",
+      "actorOfAction": 0,
+      "depth": 1,
+      "evDiff": [
+        {
+          "maxBb": 6.910649617513023,
+          "maxInRangeBb": 6.910649617513023,
+          "meanBb": 4.331448166053867
+        },
+        {
+          "maxBb": 56.32340621948242,
+          "maxInRangeBb": 56.32340621948242,
+          "meanBb": 3.092707039178157
+        }
+      ],
+      "history": "r76",
+      "jointMassShare": 1.0,
+      "l1AtNode": 0.10650551223599485,
+      "l1Subtree": 0.10887478255244787,
+      "lineReach": 2.623826487888668e-9,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 124.5,
+      "rangeShare": [
+        2.623826487888668e-9,
+        1.0
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            0.01608783454166399
+          ]
+        ],
+        "f32Bytes": 125637088,
+        "iterations": 5,
+        "pctPotAtNode": 0.01608783454166399,
+        "reached01": 5,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 0.1205534,
+        "storageElements": 15704636,
+        "wallSecs": 0.1291712
+      },
+      "storedGainBbFullGame": [
+        0.0,
+        3.058152571334766
+      ],
+      "storedOwnRangePctPotAtNode": 0.021540124838321007,
+      "storedPctPotAtNode": 1.2281737234276167,
+      "subtreeElements": 64,
+      "toAct": 1
+    },
+    {
+      "action": "raise to 76",
+      "actorOfAction": 1,
+      "depth": 2,
+      "evDiff": [
+        {
+          "maxBb": 8.973765497622288,
+          "maxInRangeBb": 8.973765497622288,
+          "meanBb": 0.07830144853522085
+        },
+        {
+          "maxBb": 4.0790088109115885,
+          "maxInRangeBb": 4.0790088109115885,
+          "meanBb": 0.25434085845694304
+        }
+      ],
+      "history": "r32.495r76",
+      "jointMassShare": 2.6046232795870437e-6,
+      "l1AtNode": 0.011304074300088693,
+      "l1Subtree": 0.0072085255756204536,
+      "lineReach": 2.559692196424419e-6,
+      "parentHistory": "r32.495",
+      "parentSubtreeElements": 2096300,
+      "potBb": 156.995,
+      "rangeShare": [
+        3.6844909821516877e-6,
+        0.6947207114426419
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            0.011503060120108457
+          ]
+        ],
+        "f32Bytes": 16770400,
+        "iterations": 5,
+        "pctPotAtNode": 0.011503060120108457,
+        "reached01": 5,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 0.0201875,
+        "storageElements": 2096300,
+        "wallSecs": 0.0271578
+      },
+      "storedGainBbFullGame": [
+        1.1094900700251619e-7,
+        0.0
+      ],
+      "storedOwnRangePctPotAtNode": 0.0005573565605879354,
+      "storedPctPotAtNode": 0.013566339618139248,
+      "subtreeElements": 82,
+      "toAct": 0
+    },
+    {
+      "action": "raise to 76",
+      "actorOfAction": 1,
+      "depth": 2,
+      "evDiff": [
+        {
+          "maxBb": 0.031094021267360716,
+          "maxInRangeBb": 0.031094021267360716,
+          "meanBb": 0.027515660964094853
+        },
+        {
+          "maxBb": 0.06319215564106173,
+          "maxInRangeBb": 0.06319215564106173,
+          "meanBb": 0.03708529068554038
+        }
+      ],
+      "history": "r18.43r76",
+      "jointMassShare": 4.470589851487958e-6,
+      "l1AtNode": 0.001007883024570693,
+      "l1Subtree": 0.0010116385870499404,
+      "lineReach": 3.5549553563360435e-6,
+      "parentHistory": "r18.43",
+      "parentSubtreeElements": 2096300,
+      "potBb": 142.93,
+      "rangeShare": [
+        6.180223523664964e-6,
+        0.5752146896829231
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            0.00967186355389947
+          ]
+        ],
+        "f32Bytes": 16770400,
+        "iterations": 5,
+        "pctPotAtNode": 0.00967186355389947,
+        "reached01": 5,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 0.020755799999999998,
+        "storageElements": 2096300,
+        "wallSecs": 0.0275412
+      },
+      "storedGainBbFullGame": [
+        5.915850681301551e-10,
+        0.0
+      ],
+      "storedOwnRangePctPotAtNode": 0.48534735673861906,
+      "storedPctPotAtNode": 0.00004629125833798156,
+      "subtreeElements": 82,
+      "toAct": 0
+    },
+    {
+      "action": "bet 32.495",
+      "actorOfAction": 0,
+      "depth": 1,
+      "evDiff": [
+        {
+          "maxBb": 23.45227813720703,
+          "maxInRangeBb": 23.45227813720703,
+          "meanBb": 15.044164152974272
+        },
+        {
+          "maxBb": 32.067723751068115,
+          "maxInRangeBb": 32.067723751068115,
+          "meanBb": 6.928409171992524
+        }
+      ],
+      "history": "r32.495",
+      "jointMassShare": 1.0,
+      "l1AtNode": 0.5526842920960244,
+      "l1Subtree": 0.4448163862608196,
+      "lineReach": 3.6844909821516877e-6,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 80.995,
+      "rangeShare": [
+        3.6844909821516877e-6,
+        1.0
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            11.158484351906722
+          ],
+          [
+            10,
+            6.281060805980083
+          ],
+          [
+            15,
+            2.8866637871575986
+          ],
+          [
+            20,
+            1.20646918430953
+          ],
+          [
+            25,
+            1.066997155482695
+          ],
+          [
+            30,
+            0.8349982864235546
+          ],
+          [
+            35,
+            1.5965385755003791
+          ],
+          [
+            40,
+            0.933114657430315
+          ],
+          [
+            45,
+            0.7790043384188526
+          ],
+          [
+            50,
+            0.3799608607619756
+          ],
+          [
+            55,
+            0.284581289144974
+          ],
+          [
+            60,
+            0.4560133920447686
+          ],
+          [
+            65,
+            0.3857507489419737
+          ],
+          [
+            70,
+            0.24625979097363396
+          ],
+          [
+            75,
+            0.21668512160942277
+          ],
+          [
+            80,
+            0.11514530200296018
+          ],
+          [
+            85,
+            0.06835150155674358
+          ]
+        ],
+        "f32Bytes": 125637088,
+        "iterations": 85,
+        "pctPotAtNode": 0.06835150155674358,
+        "reached01": 85,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 2.1404354999999997,
+        "storageElements": 15704636,
+        "wallSecs": 2.2285923
+      },
+      "storedGainBbFullGame": [
+        2.4621507267555742,
+        23.640085005373077
+      ],
+      "storedOwnRangePctPotAtNode": 3.1788792469228158,
+      "storedPctPotAtNode": 16.11348585229252,
+      "subtreeElements": 2096300,
+      "toAct": 1
+    },
+    {
+      "action": "bet 18.43",
+      "actorOfAction": 0,
+      "depth": 1,
+      "evDiff": [
+        {
+          "maxBb": 19.03590138753255,
+          "maxInRangeBb": 19.03590138753255,
+          "meanBb": 13.535070541367261
+        },
+        {
+          "maxBb": 23.471374723646377,
+          "maxInRangeBb": 23.471374723646377,
+          "meanBb": 9.660074957234585
+        }
+      ],
+      "history": "r18.43",
+      "jointMassShare": 1.0,
+      "l1AtNode": 0.8228989022889206,
+      "l1Subtree": 0.5240135577207118,
+      "lineReach": 6.180223523664964e-6,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 66.93,
+      "rangeShare": [
+        6.180223523664964e-6,
+        1.0
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            22.987106404259382
+          ],
+          [
+            10,
+            7.837813302658652
+          ],
+          [
+            15,
+            3.9371026409712515
+          ],
+          [
+            20,
+            1.6811404384310005
+          ],
+          [
+            25,
+            1.154652522015237
+          ],
+          [
+            30,
+            0.6943056383125098
+          ],
+          [
+            35,
+            0.5261093976263634
+          ],
+          [
+            40,
+            0.4682124790919547
+          ],
+          [
+            45,
+            0.44045104176241456
+          ],
+          [
+            50,
+            0.33319498226145594
+          ],
+          [
+            55,
+            0.2746895004732373
+          ],
+          [
+            60,
+            0.22605387422486592
+          ],
+          [
+            65,
+            0.19607107939222967
+          ],
+          [
+            70,
+            0.17700141997099939
+          ],
+          [
+            75,
+            0.15007235258308943
+          ],
+          [
+            80,
+            0.12550884441509
+          ],
+          [
+            85,
+            0.11184400780127901
+          ],
+          [
+            90,
+            0.09340214347410766
+          ]
+        ],
+        "f32Bytes": 125637088,
+        "iterations": 90,
+        "pctPotAtNode": 0.09340214347410766,
+        "reached01": 90,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 2.2869482,
+        "storageElements": 15704636,
+        "wallSecs": 2.3791852000000002
+      },
+      "storedGainBbFullGame": [
+        4.226809803143841,
+        25.051816865616793
+      ],
+      "storedOwnRangePctPotAtNode": 5.108125573991984,
+      "storedPctPotAtNode": 21.872573336889758,
+      "subtreeElements": 2096300,
+      "toAct": 1
+    },
+    {
+      "action": "bet 76",
+      "actorOfAction": 1,
+      "depth": 2,
+      "evDiff": [
+        {
+          "maxBb": 11.31898922390408,
+          "maxInRangeBb": 11.31898922390408,
+          "meanBb": 0.050276882451847436
+        },
+        {
+          "maxBb": 0.3846392504875489,
+          "maxInRangeBb": 0.3846392504875489,
+          "meanBb": 0.17397472221751006
+        }
+      ],
+      "history": "xr76",
+      "jointMassShare": 0.5007464327060448,
+      "l1AtNode": 0.00633505398507796,
+      "l1Subtree": 0.007880544674800637,
+      "lineReach": 0.000031073543624590526,
+      "parentHistory": "x",
+      "parentSubtreeElements": 9415467,
+      "potBb": 124.5,
+      "rangeShare": [
+        0.4356945653150721,
+        0.000071319557548577
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            0.005511354843588303
+          ]
+        ],
+        "f32Bytes": 75323736,
+        "iterations": 5,
+        "pctPotAtNode": 0.005511354843588303,
+        "reached01": 5,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 0.0743466,
+        "storageElements": 9415467,
+        "wallSecs": 0.0811238
+      },
+      "storedGainBbFullGame": [
+        0.018374690072841204,
+        0.0
+      ],
+      "storedOwnRangePctPotAtNode": 0.0018018018997345742,
+      "storedPctPotAtNode": 0.014736787167254052,
+      "subtreeElements": 82,
+      "toAct": 0
+    },
+    {
+      "action": "bet 32.495",
+      "actorOfAction": 1,
+      "depth": 2,
+      "evDiff": [
+        {
+          "maxBb": 6.487725151909721,
+          "maxInRangeBb": 6.487725151909721,
+          "meanBb": 0.09894658401787029
+        },
+        {
+          "maxBb": 0.2812008941978448,
+          "maxInRangeBb": 0.2812008941978448,
+          "meanBb": 0.16914365943728624
+        }
+      ],
+      "history": "xr32.495",
+      "jointMassShare": 0.5007464327060448,
+      "l1AtNode": 0.01399853524505707,
+      "l1Subtree": 0.04164342164181807,
+      "lineReach": 0.06341686762333924,
+      "parentHistory": "x",
+      "parentSubtreeElements": 9415467,
+      "potBb": 80.995,
+      "rangeShare": [
+        0.4356945653150721,
+        0.145553497040936
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            1.1054937364839716
+          ],
+          [
+            10,
+            0.07805304316925797
+          ]
+        ],
+        "f32Bytes": 75323736,
+        "iterations": 10,
+        "pctPotAtNode": 0.07805304316925797,
+        "reached01": 10,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 0.15917879999999998,
+        "storageElements": 9415467,
+        "wallSecs": 0.176051
+      },
+      "storedGainBbFullGame": [
+        0.012033316722801501,
+        0.005721273486001266
+      ],
+      "storedOwnRangePctPotAtNode": 0.004430683944814544,
+      "storedPctPotAtNode": 0.02188792456930449,
+      "subtreeElements": 2096309,
+      "toAct": 0
+    },
+    {
+      "action": "raise to 76",
+      "actorOfAction": 1,
+      "depth": 2,
+      "evDiff": [
+        {
+          "maxBb": 12.959088134765626,
+          "maxInRangeBb": 12.959088134765626,
+          "meanBb": 2.3450766115108617
+        },
+        {
+          "maxBb": 17.318148390561,
+          "maxInRangeBb": 17.318148390561,
+          "meanBb": 8.65432396423223
+        }
+      ],
+      "history": "r6.305r76",
+      "jointMassShare": 0.49924648801732835,
+      "l1AtNode": 0.31809186606219,
+      "l1Subtree": 0.2996420367415073,
+      "lineReach": 0.13200629749228884,
+      "parentHistory": "r6.305",
+      "parentSubtreeElements": 2096300,
+      "potBb": 130.805,
+      "rangeShare": [
+        0.5642955649082956,
+        0.23393112705704389
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            0.005614714649490042
+          ]
+        ],
+        "f32Bytes": 16770400,
+        "iterations": 5,
+        "pctPotAtNode": 0.005614714649490042,
+        "reached01": 5,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 0.0206193,
+        "storageElements": 2096300,
+        "wallSecs": 0.0276126
+      },
+      "storedGainBbFullGame": [
+        1.1721677143336118,
+        0.0
+      ],
+      "storedOwnRangePctPotAtNode": 0.0015637385732858251,
+      "storedPctPotAtNode": 0.8974709417250519,
+      "subtreeElements": 82,
+      "toAct": 0
+    },
+    {
+      "action": "bet 6.305",
+      "actorOfAction": 1,
+      "depth": 2,
+      "evDiff": [
+        {
+          "maxBb": 1.422765943739149,
+          "maxInRangeBb": 1.422765943739149,
+          "meanBb": 0.01951670191508264
+        },
+        {
+          "maxBb": 0.050891588023855405,
+          "maxInRangeBb": 0.050891588023855405,
+          "meanBb": 0.013304282161021686
+        }
+      ],
+      "history": "xr6.305",
+      "jointMassShare": 0.5007464327060448,
+      "l1AtNode": 0.012015922473706786,
+      "l1Subtree": 0.029860697584810414,
+      "lineReach": 0.17949824343709708,
+      "parentHistory": "x",
+      "parentSubtreeElements": 9415467,
+      "potBb": 54.805,
+      "rangeShare": [
+        0.4356945653150721,
+        0.41198182792868465
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            2.0651745421229566
+          ],
+          [
+            10,
+            2.502796372715859
+          ],
+          [
+            15,
+            1.6763184388178956
+          ],
+          [
+            20,
+            0.5701286974786888
+          ],
+          [
+            25,
+            1.4556814591128528
+          ],
+          [
+            30,
+            1.283209990836739
+          ],
+          [
+            35,
+            0.6643898929854398
+          ],
+          [
+            40,
+            0.4881071086333902
+          ],
+          [
+            45,
+            0.7701426264195059
+          ],
+          [
+            50,
+            0.743719145504413
+          ],
+          [
+            55,
+            0.5470386408913759
+          ],
+          [
+            60,
+            0.3563195092638078
+          ],
+          [
+            65,
+            0.36992885049891666
+          ],
+          [
+            70,
+            0.15248554861733252
+          ],
+          [
+            75,
+            0.2188690527059288
+          ],
+          [
+            80,
+            0.21143373662256285
+          ],
+          [
+            85,
+            0.1840832712943633
+          ],
+          [
+            90,
+            0.07901990064647339
+          ]
+        ],
+        "f32Bytes": 75323736,
+        "iterations": 90,
+        "pctPotAtNode": 0.07901990064647339,
+        "reached01": 90,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 1.4253528,
+        "storageElements": 9415467,
+        "wallSecs": 1.5195543
+      },
+      "storedGainBbFullGame": [
+        0.7887071413593603,
+        0.0024797936906786333
+      ],
+      "storedOwnRangePctPotAtNode": 0.02637238691871958,
+      "storedPctPotAtNode": 1.4414881125596093,
+      "subtreeElements": 2096309,
+      "toAct": 0
+    },
+    {
+      "action": "bet 18.43",
+      "actorOfAction": 1,
+      "depth": 2,
+      "evDiff": [
+        {
+          "maxBb": 7.027586195203993,
+          "maxInRangeBb": 7.027586195203993,
+          "meanBb": 0.07564586955945944
+        },
+        {
+          "maxBb": 0.35138455332356955,
+          "maxInRangeBb": 0.35138455332356955,
+          "meanBb": 0.04530515447181828
+        }
+      ],
+      "history": "xr18.43",
+      "jointMassShare": 0.5007464327060448,
+      "l1AtNode": 0.008375857722367375,
+      "l1Subtree": 0.04083591448219533,
+      "lineReach": 0.1911263108196708,
+      "parentHistory": "x",
+      "parentSubtreeElements": 9415467,
+      "potBb": 66.93,
+      "rangeShare": [
+        0.4356945653150721,
+        0.4386704036151059
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            1.3122094332787053
+          ],
+          [
+            10,
+            0.17546017087016985
+          ],
+          [
+            15,
+            0.09853485748328195
+          ]
+        ],
+        "f32Bytes": 75323736,
+        "iterations": 15,
+        "pctPotAtNode": 0.09853485748328195,
+        "reached01": 15,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 0.22639499999999999,
+        "storageElements": 9415467,
+        "wallSecs": 0.2472199
+      },
+      "storedGainBbFullGame": [
+        0.009561399153167116,
+        0.0015887795114011283
+      ],
+      "storedOwnRangePctPotAtNode": 0.004461798362655018,
+      "storedPctPotAtNode": 0.01663462985398616,
+      "subtreeElements": 2096309,
+      "toAct": 0
+    },
+    {
+      "action": "check",
+      "actorOfAction": 0,
+      "depth": 1,
+      "evDiff": [
+        {
+          "maxBb": 0.7498020595974393,
+          "maxInRangeBb": 0.7498020595974393,
+          "meanBb": 0.12887288847762057
+        },
+        {
+          "maxBb": 1.640449770035282,
+          "maxInRangeBb": 1.640449770035282,
+          "meanBb": 0.7462077309317895
+        }
+      ],
+      "history": "x",
+      "jointMassShare": 1.0,
+      "l1AtNode": 0.43171589754542883,
+      "l1Subtree": 0.22126203432565503,
+      "lineReach": 0.4356945653150721,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 48.5,
+      "rangeShare": [
+        0.4356945653150721,
+        1.0
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            29.783335048416475
+          ],
+          [
+            10,
+            9.596700026692504
+          ],
+          [
+            15,
+            5.113322518925191
+          ],
+          [
+            20,
+            3.5434737427258414
+          ],
+          [
+            25,
+            1.9355154315429897
+          ],
+          [
+            30,
+            1.399278266306955
+          ],
+          [
+            35,
+            0.9800734422028892
+          ],
+          [
+            40,
+            0.5803573990660752
+          ],
+          [
+            45,
+            0.40018491126452505
+          ],
+          [
+            50,
+            0.31428139899867463
+          ],
+          [
+            55,
+            0.2563615412875449
+          ],
+          [
+            60,
+            0.19667942567456873
+          ],
+          [
+            65,
+            0.1616332068477247
+          ],
+          [
+            70,
+            0.13352730428694723
+          ],
+          [
+            75,
+            0.10631590652304505
+          ],
+          [
+            80,
+            0.08740106824029577
+          ]
+        ],
+        "f32Bytes": 125637088,
+        "iterations": 80,
+        "pctPotAtNode": 0.08740106824029577,
+        "reached01": 80,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 2.1459619,
+        "storageElements": 15704636,
+        "wallSecs": 2.4417652
+      },
+      "storedGainBbFullGame": [
+        0.10972543659956813,
+        2.7432673034376513
+      ],
+      "storedOwnRangePctPotAtNode": 0.02979636456744314,
+      "storedPctPotAtNode": 2.94122962890435,
+      "subtreeElements": 9415467,
+      "toAct": 1
+    },
+    {
+      "action": "bet 6.305",
+      "actorOfAction": 0,
+      "depth": 1,
+      "evDiff": [
+        {
+          "maxBb": 12.293786790635851,
+          "maxInRangeBb": 12.293786790635851,
+          "meanBb": 6.346414855694703
+        },
+        {
+          "maxBb": 3.890118069118923,
+          "maxInRangeBb": 3.890118069118923,
+          "meanBb": 2.1057524293974224
+        }
+      ],
+      "history": "r6.305",
+      "jointMassShare": 1.0,
+      "l1AtNode": 0.8163653371379654,
+      "l1Subtree": 0.4212903816893711,
+      "lineReach": 0.5642955649082956,
+      "parentHistory": "",
+      "parentSubtreeElements": 15704636,
+      "potBb": 54.805,
+      "rangeShare": [
+        0.5642955649082956,
+        1.0
+      ],
+      "resolve": {
+        "curve": [
+          [
+            5,
+            21.30234091573474
+          ],
+          [
+            10,
+            22.298715333406687
+          ],
+          [
+            15,
+            10.010012586821826
+          ],
+          [
+            20,
+            4.503129631943575
+          ],
+          [
+            25,
+            2.802709718027923
+          ],
+          [
+            30,
+            1.927168249572304
+          ],
+          [
+            35,
+            1.294937702255779
+          ],
+          [
+            40,
+            0.8430918972705624
+          ],
+          [
+            45,
+            0.6133523120770545
+          ],
+          [
+            50,
+            0.4632536114815924
+          ],
+          [
+            55,
+            0.3498573622092254
+          ],
+          [
+            60,
+            0.2898332229736744
+          ],
+          [
+            65,
+            0.23675923071344354
+          ],
+          [
+            70,
+            0.19211081679449804
+          ],
+          [
+            75,
+            0.16457039969327142
+          ],
+          [
+            80,
+            0.13803438747214572
+          ],
+          [
+            85,
+            0.11548447644350537
+          ],
+          [
+            90,
+            0.10016334477989573
+          ],
+          [
+            95,
+            0.08789869980813667
+          ]
+        ],
+        "f32Bytes": 125637088,
+        "iterations": 95,
+        "pctPotAtNode": 0.08789869980813667,
+        "reached01": 95,
+        "scope": "parent subtree with the parent locked",
+        "stepSecs": 2.380747500000001,
+        "storageElements": 15704636,
+        "wallSecs": 2.4870808
+      },
+      "storedGainBbFullGame": [
+        0.0771620020825381,
+        4.34493899049367
+      ],
+      "storedOwnRangePctPotAtNode": 0.09567180924854876,
+      "storedPctPotAtNode": 4.03439557757158,
+      "subtreeElements": 2096300,
+      "toAct": 1
+    }
+  ],
+  "potBb": 48.5,
+  "second": null,
+  "storageElements": 15704636,
+  "subEvery": 5,
+  "threads": 16,
+  "wallSecs": 15.9660108
+}

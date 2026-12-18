@@ -1,0 +1,30 @@
+tree: nodes=9303 terminals=5820 rank_tables=48 storage=29.8 MiB (f32) / 14.9 MiB (i16) / 22.4 MiB (i16-f32avg)
+memory estimate: 316.4 MiB (f32) / 309.0 MiB (i16) / 316.4 MiB (i16-f32avg); resident 114.7 MiB (game 2.0 MiB, 8 threads x 8.2 MiB), checkpoint encoder 128.0 MiB
+storage: f32
+warning: unmatched Turn tree rule 1
+warning: freeze_upstream subtree memory estimate: 457306446 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=7.358e-1 expl_p1=1.330e0 nash_conv=2.065e0
+iter=      25 line={"parent":"","action":"bet 4.125","node":"r4.125","pot_bb":9.625,"reach":1.0,"exploitability":1.0326994562563723,"target":0.009625000000000002}
+iter=      50 expl_p0=2.173e-1 expl_p1=4.867e-1 nash_conv=7.040e-1
+iter=      50 line={"parent":"","action":"bet 4.125","node":"r4.125","pot_bb":9.625,"reach":1.0,"exploitability":0.35200042805396825,"target":0.009625000000000002}
+iter=     100 expl_p0=5.425e-2 expl_p1=8.653e-2 nash_conv=1.408e-1
+iter=     100 line={"parent":"","action":"bet 4.125","node":"r4.125","pot_bb":9.625,"reach":1.0,"exploitability":0.07038980576877663,"target":0.009625000000000002}
+iter=     150 expl_p0=2.346e-2 expl_p1=3.623e-2 nash_conv=5.970e-2
+iter=     150 line={"parent":"","action":"bet 4.125","node":"r4.125","pot_bb":9.625,"reach":1.0,"exploitability":0.029847677559946884,"target":0.009625000000000002}
+iter=     200 expl_p0=1.365e-2 expl_p1=2.036e-2 nash_conv=3.402e-2
+iter=     200 line={"parent":"","action":"bet 4.125","node":"r4.125","pot_bb":9.625,"reach":1.0,"exploitability":0.017008206097609224,"target":0.009625000000000002}
+iter=     250 expl_p0=9.528e-3 expl_p1=1.306e-2 nash_conv=2.259e-2
+iter=     250 line={"parent":"","action":"bet 4.125","node":"r4.125","pot_bb":9.625,"reach":1.0,"exploitability":0.011292730156989172,"target":0.009625000000000002}
+iter=     269 expl_p0=8.237e-3 expl_p1=1.127e-2 nash_conv=1.951e-2
+iter=     269 line={"parent":"","action":"bet 4.125","node":"r4.125","pot_bb":9.625,"reach":1.0,"exploitability":0.009754851014393773,"target":0.009625000000000002}
+iter=     272 expl_p0=8.241e-3 expl_p1=1.111e-2 nash_conv=1.935e-2
+iter=     272 line={"parent":"","action":"bet 4.125","node":"r4.125","pot_bb":9.625,"reach":1.0,"exploitability":0.009676862314026535,"target":0.009625000000000002}
+iter=     275 expl_p0=8.013e-3 expl_p1=1.086e-2 nash_conv=1.887e-2
+iter=     275 line={"parent":"","action":"bet 4.125","node":"r4.125","pot_bb":9.625,"reach":1.0,"exploitability":0.00943658117040913,"target":0.009625000000000002}
+done: iterations=275 wall=0.30s ev_p0=0.481356 ev_p1=4.015212 nash_conv=1.887e-2
+freeze_upstream scope=subtree roots=1 fallback=none
+line: parent="root" action="bet 4.125" node="r4.125" pot=9.625bb reach=1.000e0 exploitability=9.437e-3 target=9.625e-3
+note: conditional result: below "r4.125" this solution assumes that every hand arriving at "root" takes "bet 4.125"
+sol: wrote runs/e3-line/turn_srp/r4.125\solution.sol (4.97 MiB, 3470 blocks, mode=Full)
+process_wall_secs=0.59

@@ -1,12 +1,12 @@
 //! Serializable common validation evidence, independent of product algorithms.
 use crate::*;
 use nlh::script::{Condition, Effect, ParamKind};
-use nlh::{ChipScale, MwChips, SizeSpec, SizeUnit};
+use nlh::{ChipScale, MwChips, SizeSpec};
 
 fn size_text(size: SizeSpec, scale: ChipScale) -> String {
     match size {
         SizeSpec::ToChips { value } => scale.amount_text(MwChips(value)),
-        _ => size.render(SizeUnit::Bb),
+        _ => size.render(),
     }
 }
 

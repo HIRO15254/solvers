@@ -22,10 +22,6 @@ pub enum CheckpointError {
         "unsupported checkpoint format version {found} (expected {expected}, 6, or 8); re-solve from solvers.nlh/v1 to create a streaming checkpoint (docs/hu-postflop.jp.md)"
     )]
     BadVersion { found: u16, expected: u16 },
-    #[error(
-        "legacy subtree checkpoint format version 7 is not supported; re-solve to create a compact subtree checkpoint"
-    )]
-    LegacySubtree,
     #[error("checkpoint file truncated: expected at least {expected} bytes, got {actual}")]
     Truncated { expected: usize, actual: usize },
     #[error("invalid checkpoint: {0}")]
@@ -79,9 +75,6 @@ fn parse_header(buf: &[u8; HEADER_LEN]) -> Result<CheckpointHeader, CheckpointEr
         return Err(CheckpointError::BadMagic);
     }
     let version = u16::from_le_bytes(buf[8..10].try_into().unwrap());
-    if version == 7 {
-        return Err(CheckpointError::LegacySubtree);
-    }
     if version != FORMAT_VERSION && version != 6 && version != 8 {
         return Err(CheckpointError::BadVersion {
             found: version,
@@ -155,6 +148,23 @@ pub struct CheckpointReader {
     decoder: zstd::stream::read::Decoder<'static, BufReader<File>>,
     hasher: blake3::Hasher,
 }
+// zstd reports malformed frames as synthetic I/O errors. Preserve errors
+// from the underlying File so callers can distinguish storage failures.
+fn decode_error(error: std::io::Error) -> CheckpointError {
+    if error.raw_os_error().is_none()
+        && matches!(
+            error.kind(),
+            std::io::ErrorKind::Other
+                | std::io::ErrorKind::InvalidData
+                | std::io::ErrorKind::UnexpectedEof
+        )
+    {
+        CheckpointError::Invalid("invalid or truncated compressed payload")
+    } else {
+        CheckpointError::Io(error)
+    }
+}
+
 impl CheckpointReader {
     pub fn open(path: &Path) -> Result<Self, CheckpointError> {
         let mut file = File::open(path)?;
@@ -171,13 +181,13 @@ impl CheckpointReader {
         let mut decoder = zstd::stream::read::Decoder::new(file)?;
         decoder.window_log_max(20)?;
         let mut length = [0; 4];
-        decoder.read_exact(&mut length)?;
+        decoder.read_exact(&mut length).map_err(decode_error)?;
         let len = u32::from_le_bytes(length) as usize;
         if len > MAX_METADATA {
             return Err(CheckpointError::Invalid("metadata too large"));
         }
         let mut bytes = vec![0; len];
-        decoder.read_exact(&mut bytes)?;
+        decoder.read_exact(&mut bytes).map_err(decode_error)?;
         let (metadata, frequency_lambdas, mode): (Metadata, Vec<f64>, CheckpointMode) =
             match parsed.version {
                 8 => postcard::from_bytes(&bytes)?,
@@ -276,12 +286,12 @@ impl CheckpointReader {
             }
         }
         let mut digest = [0; 32];
-        self.decoder.read_exact(&mut digest)?;
+        self.decoder.read_exact(&mut digest).map_err(decode_error)?;
         if self.hasher.finalize().as_bytes() != &digest {
             return Err(CheckpointError::Invalid("checksum mismatch"));
         }
         let mut tail = [0];
-        if self.decoder.read(&mut tail)? != 0 {
+        if self.decoder.read(&mut tail).map_err(decode_error)? != 0 {
             return Err(CheckpointError::Invalid("trailing payload bytes"));
         }
         Ok(())
@@ -290,7 +300,7 @@ impl CheckpointReader {
         let mut buf = [0; IO_CHUNK];
         for chunk in out.chunks_mut(IO_CHUNK / T::SIZE) {
             let bytes = &mut buf[..chunk.len() * T::SIZE];
-            self.decoder.read_exact(bytes)?;
+            self.decoder.read_exact(bytes).map_err(decode_error)?;
             self.hasher.update(bytes);
             for (dst, src) in chunk.iter_mut().zip(bytes.chunks_exact(T::SIZE)) {
                 *dst = T::decode(src);
@@ -405,7 +415,7 @@ pub fn write_checkpoint_with_config(
         CheckpointMode::WholeTree,
     )
 }
-/// Production writer: borrowed arenas, bounded conversion buffer, threaded zstd.
+/// Writes a whole-tree checkpoint without frequency-controller state.
 pub fn write_storage_with_config(
     path: &Path,
     hash: [u8; 32],
@@ -415,43 +425,16 @@ pub fn write_storage_with_config(
     elapsed: f64,
     threads: usize,
 ) -> Result<(), CheckpointError> {
-    write_arrays(
+    write_storage_with_mode(
         path,
         hash,
         iteration,
-        storage.arrays(),
-        Some(config),
-        Some(elapsed),
+        storage,
+        config,
+        elapsed,
         threads,
-        1,
+        CheckpointMode::WholeTree,
         None,
-        CheckpointMode::WholeTree,
-    )
-}
-
-/// Writes a checkpoint containing the frequency controller's durable state.
-#[allow(clippy::too_many_arguments)]
-pub fn write_storage_with_frequency(
-    path: &Path,
-    hash: [u8; 32],
-    iteration: u64,
-    storage: &impl Storage,
-    config: &str,
-    elapsed: f64,
-    threads: usize,
-    lambdas: &[f64],
-) -> Result<(), CheckpointError> {
-    write_arrays(
-        path,
-        hash,
-        iteration,
-        storage.arrays(),
-        Some(config),
-        Some(elapsed),
-        threads,
-        1,
-        Some(lambdas),
-        CheckpointMode::WholeTree,
     )
 }
 
@@ -628,31 +611,10 @@ fn write_arrays(
         encoder.finish()?;
     }
     tmp.as_file().sync_all()?;
-    persist_with_retry(tmp, path)?;
+    runfiles::persist_with_retry(tmp, path)?;
     #[cfg(unix)]
     File::open(dir)?.sync_all()?;
     Ok(())
-}
-fn persist_with_retry(
-    mut file: tempfile::NamedTempFile,
-    path: &Path,
-) -> Result<(), CheckpointError> {
-    let start = std::time::Instant::now();
-    let deadline = std::time::Duration::from_secs(10);
-    let mut delay = std::time::Duration::from_millis(50);
-    loop {
-        match file.persist(path) {
-            Ok(_) => return Ok(()),
-            Err(error) => {
-                if start.elapsed() >= deadline {
-                    return Err(CheckpointError::Io(error.error));
-                }
-                file = error.file;
-                std::thread::sleep(delay.min(deadline.saturating_sub(start.elapsed())));
-                delay = (delay * 2).min(std::time::Duration::from_secs(1));
-            }
-        }
-    }
 }
 
 fn write_array<T: Element>(
@@ -835,17 +797,6 @@ mod tests {
                 Err(CheckpointError::Invalid("checksum mismatch"))
             ));
         }
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn legacy_subtree_version_is_rejected_before_payload_decoding() {
-        let path = temp_path("legacy-subtree.ckpt");
-        std::fs::write(&path, build_header([0; 32], 0, 7)).unwrap();
-        assert!(matches!(
-            CheckpointReader::open(&path),
-            Err(CheckpointError::LegacySubtree)
-        ));
         std::fs::remove_file(path).unwrap();
     }
 
@@ -1174,7 +1125,7 @@ mod tests {
 
     #[test]
     fn rejects_pre_compact_versions_before_decoding() {
-        for version in [1u16, 2, 3, 4] {
+        for version in [1u16, 2, 3, 4, 7] {
             let path = temp_path("old-format.checkpoint");
             let mut header = build_header([0; 32], 0, FORMAT_VERSION);
             header[8..10].copy_from_slice(&version.to_le_bytes());

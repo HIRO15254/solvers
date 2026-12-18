@@ -1,0 +1,51 @@
+{
+  "reproduction": "verified locally on the two T11 trees",
+  "sourceCommit": "d0dcdf5345af6c0f2c5a3994f3b3d3b090de77f6",
+  "sourceNote": "product code unchanged unless a patch is listed; the probe is built from tools/p1_probe.rs by tools/build_probe.sh, which copies it into crates/hu-postflop/examples/ only for the build",
+  "toolchain": "rustc 1.97.0 (2d8144b78 2026-07-07); cargo 1.97.0 (c980f4866 2026-06-30); RUSTFLAGS from .cargo/config.toml (-C target-cpu=native)",
+  "machine": "local Windows 11 PC, Intel Core i7-10700KF (8 cores / 16 threads), 32 GB RAM; timings are local-only and not acceptance evidence",
+  "tools": {
+    "tools/build_probe.sh": "fdcfc253c5f8a4d29da245a41a1e7e35bc9cf5ff84388a0cb7bc58753d0ba3a0",
+    "tools/manifest.py": "ff881f490bf5a8e67e8afb1e25409bd39485da09bfc3500b0beadb641714ed28",
+    "tools/p1_probe.rs": "99e54d2d49d643f92dfda08a68c4371cab51a5b42097162eff3ea34973208cb7",
+    "tools/summarize.py": "493d482a63f6d4325335218c56bbef98a947cc66c124ba2d7e680aff6bd90cc2"
+  },
+  "patches": {},
+  "binariesNotInGit": {
+    "p1_probe.exe": "6b177db11b31f25c48d56338e6f1229b67a29e638a56c08ac37aa638be46fb5d"
+  },
+  "configs": {
+    "experiments/p1-improve-2026-11/configs/t11_turn.toml": "fe62f2704d5283441df826df3cb0428b23d7f5c23579ea8e7f1d762b5baa0e5d",
+    "experiments/p1-improve-2026-11/configs/t11_flop2.toml": "56c50a745adc264c949928bcde19ab1a37341bf52190e9fd76811d0f911afcf6"
+  },
+  "results": {
+    "results/t11_flop2.dcfr.json": "34aef727bcb8d55d5f6773c7b9e6f9631f77e612245830673757e03b4f6e9313",
+    "results/t11_flop2.dcfr.log.txt": "798da8780683a43e074bf818027e8385f7c5d1abb0552fa2c9cecb1cf56f08c3",
+    "results/t11_flop2.l0.3333333.json": "3ae41ec87685f05a97252a538c1fc1a8f51ebeb6ee3cb45eb9aa0266199d4776",
+    "results/t11_flop2.l0.3333333.log.txt": "c3dc744023f6a2f581d5102f6bb25bb6341c449d3334a27b77494bd87e3923fb",
+    "results/t11_flop2.l0.5.json": "2221575ace77078d328d8302b90f70ce3061aac709c61d092ca3cf402f682cb9",
+    "results/t11_flop2.l0.5.log.txt": "35648c054b78297ea274ce2fb5d805a0d7db12ca9117690d89f1048c64d2b4f7",
+    "results/t11_flop2.l0.json": "7c19fde512ab59bc051fd8e3769e64a0858fb4309fd8913574b66c03a40c1971",
+    "results/t11_flop2.l0.log.txt": "db0e7816c9c4723215639f68c511e96238cc7ef9126459ceea4220a7a2680a8e",
+    "results/t11_flop2.l1.json": "17f586a13bba549d5d152c5d9027a5cd96a36be9ab6f8ad509a8534138e83901",
+    "results/t11_flop2.l1.log.txt": "14041dbefb4f26c9664060ce3a4a61b334e9b7af280595317d3fd5338db64ae6",
+    "results/t11_turn.dcfr.json": "cc31fc7af60edcdb78103b48002b9c09bbd63c7b6c411ce098e1edc0def396a0",
+    "results/t11_turn.dcfr.log.txt": "a90c2d7d3a87862805f301759eed0ed5ddf77e07d70c872678b0396d406cba35",
+    "results/t11_turn.l0.3333333.json": "eba69f894a9611e928809741d7232f10cb93d3c8bf1764e6a10cc7a639d6ecc3",
+    "results/t11_turn.l0.3333333.log.txt": "261e662fb1c757277f9894aa96519d99ca08e1079b22ec98fcdd7b838057c0c6",
+    "results/t11_turn.l0.5.json": "48e9730f5f8cf0bbbe6bb0bc2ce29d7168693664682a37da6448629fcd648a31",
+    "results/t11_turn.l0.5.log.txt": "9e15a409fb5ea196327b37b34889b400fcbf33e31b9709b92f32398bbe299ba1",
+    "results/t11_turn.l0.json": "0158e728874e25259ad0f7480ea16557e315b56105de56a32e8a53ae7405cb15",
+    "results/t11_turn.l0.log.txt": "d3ebd701dbd9eeb493743cbe0756d1fde659941bd4a8895135dbba201b12dd46",
+    "results/t11_turn.l1.json": "d89e67c329c93bd76673b5d9dfba0b103e78906840606de8dd59a32f89060df5",
+    "results/t11_turn.l1.log.txt": "e58c0aff9f49014d53ecde7d4916e569d3dce0666e2822c35f677b67f7c98b0a"
+  },
+  "commands": [
+    "sh experiments/p1-improve-2026-11/tools/build_probe.sh",
+    "./target/release/p1_probe.exe pdcfr configs/t11_turn.toml --lambda L --threads 16 --every 10 --max-iters 4000 --json results/t11_turn.lL.json (L = 0, 0.3333333, 0.5, 1)",
+    "./target/release/p1_probe.exe pdcfr configs/t11_flop2.toml --lambda L --threads 16 --every 10 --max-iters 1500 --json results/t11_flop2.lL.json (L = 0, 0.3333333, 0.5, 1)",
+    "./target/release/p1_probe.exe run configs/TREE.toml --threads 16 --every 10 --beyond 1 --json results/TREE.dcfr.json",
+    "python tools/summarize.py pdcfr results/*.json"
+  ],
+  "note": "Probe built from tools/p1_probe.rs at d0dcdf53 (unchanged since). Local timings are local-only and are not speed evidence."
+}

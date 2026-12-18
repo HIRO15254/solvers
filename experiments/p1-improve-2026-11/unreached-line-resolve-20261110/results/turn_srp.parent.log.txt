@@ -1,0 +1,54 @@
+base iter    10  avg  46.4035%
+base iter    20  avg  17.5627%
+base iter    30  avg  17.0497%
+base iter    40  avg  11.3453%
+base iter    50  avg   7.9052%
+base iter    60  avg   5.7489%
+base iter    70  avg   4.1278%
+base iter    80  avg   3.1275%
+base iter    90  avg   2.5169%
+base iter   100  avg   2.0014%
+base iter   110  avg   1.5769%
+base iter   120  avg   1.2355%
+base iter   130  avg   0.9985%
+base iter   140  avg   0.8258%
+base iter   150  avg   0.6853%
+base iter   160  avg   0.5940%
+base iter   170  avg   0.5139%
+base iter   180  avg   0.4641%
+base iter   190  avg   0.4112%
+base iter   200  avg   0.3665%
+base iter   210  avg   0.3305%
+base iter   220  avg   0.3054%
+base iter   230  avg   0.2744%
+base iter   240  avg   0.2554%
+base iter   250  avg   0.2360%
+base iter   260  avg   0.2159%
+base iter   270  avg   0.1981%
+base iter   280  avg   0.1852%
+base iter   290  avg   0.1714%
+base iter   300  avg   0.1597%
+base iter   310  avg   0.1507%
+base iter   320  avg   0.1403%
+base iter   330  avg   0.1312%
+base iter   340  avg   0.1231%
+base iter   350  avg   0.1159%
+base iter   360  avg   0.1098%
+base iter   370  avg   0.1036%
+base iter   380  avg   0.0972%
+check: root joint mass / normalizer = 1.000000, root EV P0 probe -0.669437 engine -0.669437, root pot 5.500 BB (config 5.500)
+candidate    r4.125r11 (depth 2): range share 6.880e-4 / 1.441e-1, line reach 9.916e-5
+candidate       r4.125 (depth 1): range share 6.880e-4 / 1.000e0, line reach 6.880e-4
+candidate   r2.75r8.25 (depth 2): range share 4.772e-3 / 1.568e-1, line reach 7.482e-4
+candidate        r2.75 (depth 1): range share 4.772e-3 / 1.000e0, line reach 4.772e-3
+candidate      xr4.125 (depth 2): range share 9.945e-1 / 1.177e-1, line reach 1.170e-1
+candidate       xr2.75 (depth 2): range share 9.945e-1 / 3.546e-1, line reach 3.527e-1
+candidate            x (depth 1): range share 9.945e-1 / 1.000e0, line reach 9.945e-1
+node    r4.125r11: stored   23.6856% of node pot, re-solved 0.0957% in 170 iterations (0.15s, 6.9 MB), L1 node 0.932 subtree 0.774
+node       r4.125: stored   27.7560% of node pot, re-solved 0.0980% in 275 iterations (0.99s, 31.2 MB), L1 node 1.053 subtree 0.732
+node   r2.75r8.25: stored   25.4267% of node pot, re-solved 0.0925% in 220 iterations (0.21s, 6.9 MB), L1 node 0.347 subtree 0.639
+node        r2.75: stored   20.9582% of node pot, re-solved 0.0989% in 300 iterations (1.36s, 31.2 MB), L1 node 0.950 subtree 0.657
+node      xr4.125: stored   14.5253% of node pot, re-solved 0.0995% in 190 iterations (0.53s, 17.3 MB), L1 node 0.493 subtree 0.393
+node       xr2.75: stored   10.2501% of node pot, re-solved 0.0982% in 220 iterations (0.61s, 17.3 MB), L1 node 0.457 subtree 0.355
+node            x: stored    0.1197% of node pot, re-solved 0.0980% in 355 iterations (1.87s, 31.2 MB), L1 node 0.049 subtree 0.051
+{"config":"experiments/p1-improve-2026-11/configs/turn_srp.toml","nodes":7,"wallSecs":7.4260278}

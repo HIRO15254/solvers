@@ -23,6 +23,7 @@
 | 配布 | 親Issue [SOL-35](https://linear.app/sapphire2/issue/SOL-35)（Project「P1: NLH HU Postflop Solver」。GUIの子SOL-38は「GUI」） | 製品定義D7。P1 v0.1.0のGitHub Release |
 | 配布v0.2.0 | 親Issue [SOL-58](https://linear.app/sapphire2/issue/SOL-58)（Project「P1: NLH HU Postflop Solver」） | 製品定義D8・NL5。P1 v0.2.0のGitHub Release |
 | S6 | 親Issue [SOL-50](https://linear.app/sapphire2/issue/SOL-50)（Project「P1: NLH HU Postflop Solver」） | 製品定義D8。P1のNodelock・相手profile |
+| 配布（P2を含む） | 親Issue [SOL-71](https://linear.app/sapphire2/issue/SOL-71)（Project「P2: NLH Multiway Preflop Solver」） | 製品定義D9。P2を含む配布のGitHub Release |
 | 旧R0 | [対象・精度・資源を具体化](https://linear.app/sapphire2/project/r0-対象精度資源を具体化-85e7cbef4a16) | 全Issue完了。旧手順書はtagに残る |
 | 旧R1 | [HU検証と汎用ゲーム境界](https://linear.app/sapphire2/project/r1-hu検証と汎用ゲーム境界-078f73df767b) | SOL-9・SOL-10は対象外の完了記録として残し、SOL-11はCanceled |
 | 旧R2〜R7 | 既存Project | 旧ロードマップとしてCanceled |
@@ -41,6 +42,7 @@
 | 配布 手順1〜11 | SOL-36〜SOL-46（SOL-35の子Issue。手順との対応は計画の表） | [配布計画](plans/release-v0.1.jp.md)第3節 |
 | 配布v0.2.0 手順1〜7 | SOL-59、SOL-49、SOL-48、SOL-60〜SOL-63（SOL-58の子Issue。手順との対応は計画の表） | [v0.2.0の配布計画](plans/release-v0.2.jp.md)第3節 |
 | Nodelock N0〜N6 | SOL-51〜SOL-57（SOL-50の子Issue、N0=SOL-51から番号順） | [P1 Nodelock・相手profile計画](plans/p1-nodelock.jp.md)第5節 |
+| 配布（P2を含む） 手順1〜3、手順6の一部 | SOL-72〜SOL-74、SOL-75（SOL-71の子Issue。手順との対応は計画の第3節。ほかの手順の子Issueは着手が近づいたら作る） | [P2を含む配布の計画](plans/release-preflop.jp.md)第3節 |
 
 設計・受入上の必須前提はGitの計画で定義する。Linearのblocked-byは実行時の待ち関係を表す。
 必須前提が変わった場合は計画を更新し、その影響をLinearの待ち関係へ反映する。

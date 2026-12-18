@@ -11,6 +11,7 @@
 //! exist, what a client must send, and how a client resumes an event stream
 //! it was disconnected from.
 
+pub use runfiles::RunSummary;
 use runfiles::{RunEvent, RunState};
 use serde::{Deserialize, Serialize};
 
@@ -25,8 +26,7 @@ pub const PROTOCOL_VERSION: u16 = 1;
 #[serde(rename_all = "camelCase")]
 pub struct ServerInfo {
     pub protocol_version: u16,
-    /// The `solvers` binary the daemon spawns, so a client can tell two
-    /// hosts apart when their results differ.
+    /// The CLI version bundled with this daemon build.
     pub cli_version: String,
     /// How many runs may execute at once. Beyond this, runs queue.
     pub max_concurrent_runs: usize,
@@ -51,9 +51,8 @@ pub struct ValidateRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ValidateResponse {
-    /// The normalized config with every default made explicit. This is what
-    /// a client submits to `POST /v1/runs`: it is self-contained, so it
-    /// means the same thing on any host.
+    /// Normalized self-contained input for `POST /v1/runs`. If a freeze base
+    /// was requested, resupply its ID; the host-local path is not returned.
     pub effective_config_toml: String,
     /// The `solvers validate --format json` summary, passed through.
     pub summary: serde_json::Value,
@@ -89,8 +88,8 @@ pub struct TreeRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateRunRequest {
-    /// A self-contained config: the common input has no key that names a
-    /// file, so nothing is resolved against the daemon's filesystem (R10).
+    /// Self-contained config text. Use `freezeBaseRunId` instead of a
+    /// client-selected filesystem path (R10).
     pub config_toml: String,
     /// Optional name for the run directory. The daemon assigns one when
     /// absent, and rejects a name that is not a single path component.
@@ -121,40 +120,6 @@ pub struct CreateRunResponse {
     pub state: RunState,
 }
 
-/// One run, as `GET /v1/runs/{id}` and each entry of `GET /v1/runs`.
-///
-/// `state` is the *observed* state: a manifest still claiming `running`
-/// whose process is gone reports `interrupted`. The daemon resolves that,
-/// because it is the process that knows whether the pid is one of its own.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RunSummary {
-    pub run_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub relocked_from: Option<String>,
-    pub state: RunState,
-    pub game_kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub config_schema: Option<String>,
-    pub config_hash: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub completion: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failure: Option<String>,
-    /// Sweeps for the multiway engine, iterations for the heads-up one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub progress: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub elapsed_secs: Option<f64>,
-    /// The last raw product-specific progress row, when one has been written.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_progress: Option<serde_json::Value>,
-    /// Byte offset to resume the event stream from.
-    pub events_offset: u64,
-    /// The run stopped with a checkpoint, so `POST /resume` would continue it.
-    pub resumable: bool,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunListResponse {
@@ -173,6 +138,18 @@ pub struct EventPage {
     pub events: Vec<RunEvent>,
     pub next_offset: u64,
     /// The run has stopped: this page is the end of the stream.
+    pub terminal: bool,
+}
+
+/// `GET /v1/runs/{id}/progress?from=OFFSET` -- complete progress rows.
+/// Product-specific fields are unchanged. Use the cursor to fetch the next
+/// page of at most 1024 rows; a terminal page means the stopped run's last row
+/// has been read. Poll from `nextOffset` even if a nonterminal page is empty.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgressPage {
+    pub rows: Vec<serde_json::Value>,
+    pub next_offset: u64,
     pub terminal: bool,
 }
 
@@ -235,6 +212,42 @@ impl SolutionView {
     }
 }
 
+/// `GET /v1/runs/{id}/inspect/{view}` -- read one stored Preflop artifact view.
+/// `node` defaults to the root and is not applicable to `summary`; `actor`
+/// is accepted by `node` and `strategy` only. Returns the CLI's inspect JSON.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InspectView {
+    Node,
+    Summary,
+    Strategy,
+    Range,
+    Ev,
+}
+
+impl InspectView {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "node" => Self::Node,
+            "summary" => Self::Summary,
+            "strategy" => Self::Strategy,
+            "range" => Self::Range,
+            "ev" => Self::Ev,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Node => "node",
+            Self::Summary => "summary",
+            Self::Strategy => "strategy",
+            Self::Range => "range",
+            Self::Ev => "ev",
+        }
+    }
+}
+
 /// Every failure the daemon reports, with a code a client can branch on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -252,7 +265,7 @@ pub enum ErrorCode {
     NotFound,
     /// The config did not parse, normalize, or validate.
     InvalidConfig,
-    /// A solution view or its node selectors are not valid for the artifact.
+    /// A path component, query parameter, or view option is invalid.
     InvalidRequest,
     /// The config carries a path the daemon refuses to resolve (R10).
     ConfigNotSelfContained,
@@ -307,9 +320,11 @@ mod tests {
             run_id: "run-1".into(),
             relocked_from: Some("source".into()),
             state: RunState::Running,
+            recorded_state: None,
             game_kind: "mw-preflop".into(),
             config_schema: Some("solvers.nlh/v1".into()),
             config_hash: "aa".into(),
+            display: None,
             completion: None,
             failure: None,
             progress: Some(12),
@@ -417,8 +432,6 @@ mod tests {
         );
     }
 
-    /// The event page is the resumable half of the protocol; its two fields
-    /// are what makes a disconnect recoverable.
     /// The view names are the client's vocabulary and must match the CLI's.
     #[test]
     fn solution_views_round_trip_through_their_names() {

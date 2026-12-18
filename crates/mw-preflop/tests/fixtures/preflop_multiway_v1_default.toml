@@ -44,36 +44,6 @@ preflop when aggressions >= 4 { remove raise }
 flop, turn, river when players >= 2 { checkdown }
 '''
 
-[solver]
-kind = "range-vector"
-seed = 0
-opponent_exploration = 0.0
-batch_sweeps = 1
-
-[solver.discount]
-kind = "periodic"
-every_sweeps = 10000
-until_sweeps = 10000000
-
-[solver.pruning]
-kind = "regret-based"
-
-[solver.abstraction]
-kind = "ehs2-percentile"
-
-[solver.abstraction.buckets]
-flop = 128
-turn = 128
-river = 128
-
-[solver.stop]
-target = 0.05
-check_every_sweeps = 10000
-confirmations = 3
-evaluation_samples = 4096
-deviator_traversals = 20000
-max_sweeps = 5000000
-
 [run]
 threads = "auto"
 memory = "auto"

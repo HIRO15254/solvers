@@ -1,5 +1,9 @@
 //! P2 browse CLI contracts, piped REPL and product-owned range queries.
-#![cfg(feature = "p2")]
+
+mod common;
+
+use mw_preflop::trunk::l0::{Profile, Tree, game_from_config};
+use mw_preflop::trunk_solution::{TrunkSolutionIdentity, make_trunk_solution};
 use std::{
     io::Write,
     path::Path,
@@ -10,7 +14,9 @@ fn browse(file: &Path, node: &str, commands: &str) -> Output {
 }
 fn browse_with_config(file: &Path, node: &str, commands: &str, config: Option<&Path>) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_solvers"));
-    command.arg("browse");
+    command
+        .env("SOLVERS_CACHE_DIR", file.with_extension("absent-cache"))
+        .arg("browse");
     if let Some(config) = config {
         command.args(["--config", config.to_str().unwrap()]);
     }
@@ -143,54 +149,14 @@ fn unsupported_inputs_and_invalid_profiles_are_input_errors() {
     assert_eq!(browse(&file, "root", "quit\n").status.code(), Some(2));
 }
 #[test]
+#[ignore = "requires prebuilt trunk showdown tables; run explicitly with --release --ignored"]
 fn mwsol_saved_by_small_real_solve_browses_without_cache() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("p2.toml");
     let run = dir.path().join("run");
-    let cache = dir.path().join("cache");
-    std::fs::create_dir_all(cache.join("ehs2")).unwrap();
-    let empty = serde_json::json!({"thresholds":[],"boards":{}});
-    let table:mw_preflop::card_abstraction::Ehs2Abstraction=serde_json::from_value(serde_json::json!({
-        "params":{"flop_buckets":1,"turn_buckets":1,"river_buckets":1},"flop":empty,"turn":empty,"river":empty})).unwrap();
-    table
-        .save(&cache.join("ehs2").join(format!(
-            "v{}-f1-t1-r1.postcard",
-            mw_preflop::card_abstraction::CACHE_FORMAT_VERSION
-        )))
-        .unwrap();
-    std::fs::write(
-        &config,
-        r#"schema = 'solvers.nlh/v1'
-[table]
-players = 3
-stack = 3
-[ranges]
-BTN = 'AA,KK,QQ'
-SB = 'AA,KK,QQ'
-BB = 'AA,KK,QQ'
-[tree]
-script = 'preflop { replace raise [2x, 2.5x] } flop, turn, river { checkdown } preflop when aggressions >= 1 { remove raise }'
-[solver.abstraction.buckets]
-flop = 1
-turn = 1
-river = 1
-[solver.stop]
-max_sweeps = 8
-check_every_sweeps = 9
-evaluation_samples = 2
-deviator_traversals = 1
-[run]
-threads = 1
-memory = '64MiB'
-[output]
-probability_encoding = 'f32'
-"#,
-    )
-    .unwrap();
+    std::fs::write(&config, common::PREFLOP).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_solvers"))
         .args([
-            "--cache-dir",
-            cache.to_str().unwrap(),
             "solve",
             config.to_str().unwrap(),
             "--out",
@@ -204,14 +170,56 @@ probability_encoding = 'f32'
         String::from_utf8_lossy(&output.stderr)
     );
     let file = run.join("solution.mwsol");
-    let rejected = browse_with_config(&file, "root", "quit\n", Some(&config));
+    assert_mwsol_browses_without_cache(&file, &config, "saved root summary");
+    // Optional retained scratch artifact for a separate manual smoke session.
+    if let Some(destination) = std::env::var_os("SOLVERS_BROWSE_TEST_ARTIFACT") {
+        std::fs::copy(file, destination).unwrap();
+    }
+}
+
+#[test]
+fn trunk_mwsol_browses_without_cache_with_stored_evaluation() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("p2.toml");
+    let file = dir.path().join("solution.mwsol");
+    std::fs::write(&config, common::PREFLOP).unwrap();
+    common::write_uniform_trunk_solution(&file, common::PREFLOP);
+    assert_mwsol_browses_without_cache(&file, &config, "NashConv: 0");
+    let text = success(browse(&file, "f", "ev\nev fold\nev 0\ncombos AA\nquit\n"));
+    assert!(text.contains("per-node EV (BB): seat 1 (SB)"));
+    assert_eq!(text.matches("per-node EV (BB): fold").count(), 2);
+    assert!(text.contains("EV -1.000 BB"));
+    assert_eq!(
+        text.lines()
+            .filter(|line| line.len() > 80 && line.starts_with("  A "))
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn trunk_mwsol_browses_without_evaluation_or_action_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("solution.mwsol");
+    common::write_uniform_trunk_solution_without_evaluation(&file, common::PREFLOP);
+    let text = success(browse(&file, "root", "ev\ngo f\nev fold\nquit\n"));
+    assert!(text.lines().any(|line| line == "EV: not available"));
+    assert!(
+        text.lines()
+            .any(|line| line == "per-node EV: not available")
+    );
+}
+
+fn assert_mwsol_browses_without_cache(file: &Path, config: &Path, ev_output: &str) {
+    let directory = file.parent().unwrap();
+    let rejected = browse_with_config(file, "root", "quit\n", Some(config));
     assert_eq!(rejected.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("--config"));
-    let disguised = dir.path().join("saved.json");
-    std::fs::copy(&file, &disguised).unwrap();
+    let disguised = directory.join("saved.json");
+    std::fs::copy(file, &disguised).unwrap();
     assert!(success(browse(&disguised, "root", "quit\n")).contains("P2 .mwsol"));
     let text = success(browse(
-        &file,
+        file,
         "root",
         "show\nstrat\ngrid 0\nrange\ncombos AA\ngo invalid\n0\npath\nup\nroot\nev\nquit\n",
     ));
@@ -222,11 +230,11 @@ probability_encoding = 'f32'
         "0: fold",
         "selector: f",
         "unknown action",
-        "saved root summary",
+        ev_output,
     ] {
         assert!(text.contains(fragment), "{fragment}: {text}");
     }
-    let solution = mw_preflop::browse::Solution::load(&file).unwrap();
+    let solution = mw_preflop::browse::Solution::load(file).unwrap();
     let root = solution.root;
     assert_eq!(
         solution
@@ -238,31 +246,49 @@ probability_encoding = 'f32'
         18.0
     );
     for selector in ["0", "fold", "f", "00000000000000000000000000000000"] {
-        success(browse(&file, selector, "path\nquit\n"));
+        success(browse(file, selector, "path\nquit\n"));
     }
     // A missing saved class must remain unknown, including its path reach.
-    let mut reader = mw_preflop::mwsol::MwSolReader::open(&file).unwrap();
-    let mut metadata = reader.metadata().clone();
+    let mut reader = mw_preflop::mwsol::MwSolReader::open(file).unwrap();
+    let metadata = reader.metadata().clone();
     let missing_aa = |key: mw_preflop::mwsol::MultiwayStrategyKey| {
         key.history == [0; 16] && key.actor == 0 && key.street == 0 && key.bucket_path[0] == 0
     };
-    let mut blocks = Vec::new();
+    let game = game_from_config(&metadata.config_toml, file).unwrap();
+    let tree = Tree::build_with(&game, metadata.trunk.value_providers.flop).unwrap();
+    let mut profile = Profile::missing(&tree);
     let mut cursor = 0;
-    while cursor < reader.strategy_count() {
-        let page = reader
+    loop {
+        let mut page = reader
             .read_strategy_page(cursor, mw_preflop::mwsol::MWSOL_MAX_PAGE_LIMIT)
             .unwrap();
-        cursor += page.strategies.len();
-        blocks.extend(page.strategies.into_iter().filter(|b| !missing_aa(b.key)));
+        page.strategies.retain(|block| !missing_aa(block.key));
+        profile.apply_blocks(&tree, &page.strategies).unwrap();
+        let Some(next) = page.next_cursor else { break };
+        cursor = next;
     }
-    metadata.strategy_weights.retain(|w| !missing_aa(w.key));
-    let mut value = serde_json::to_value(metadata).unwrap();
-    value["strategies"] = serde_json::to_value(blocks).unwrap();
-    let incomplete: mw_preflop::mwsol::MultiwaySolution = serde_json::from_value(value).unwrap();
-    let missing_file = dir.path().join("missing.mwsol");
-    mw_preflop::mwsol::write_mwsol_with(
+    let incomplete = make_trunk_solution(
+        &metadata.config_toml,
+        &game,
+        &tree,
+        &profile,
+        None,
+        TrunkSolutionIdentity {
+            algorithm_fingerprint: metadata.algorithm_fingerprint,
+            abstraction_fingerprint: metadata.abstraction_fingerprint,
+            configuration_fingerprint: metadata.configuration_fingerprint,
+            stop_status: metadata.stop_status,
+        },
+    )
+    .unwrap();
+    let missing_file = directory.join("missing.mwsol");
+    mw_preflop::mwsol::write_trunk_mwsol_with(
         &missing_file,
         &incomplete,
+        &mw_preflop::mwsol::TrunkSolutionMetadata {
+            action_ev: false,
+            ..metadata.trunk
+        },
         mw_preflop::mwsol::MwsolStorage::F32,
     )
     .unwrap();
@@ -271,14 +297,52 @@ probability_encoding = 'f32'
     let child = missing.select("0").unwrap();
     assert_eq!(missing.range(child, 0).unwrap()[0], None);
     assert_eq!(missing.range(child, 0).unwrap()[1], Some(0.0));
+    let decision = missing
+        .nodes
+        .iter()
+        .enumerate()
+        .find(|(index, node)| {
+            *index != missing.root && node.actor == Some(0) && node.probabilities[0].is_some()
+        })
+        .expect("BTN acts again after a raise")
+        .0;
+    let selector = missing.selector(decision);
+    let export = |view: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_solvers"))
+            .arg("export")
+            .arg(&missing_file)
+            .args([view, "--node", &selector])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Vec<serde_json::Value>>(&output.stdout).unwrap()
+    };
+    let rows = export("strategy");
+    let aa = rows.iter().find(|row| row["class"] == "AA").unwrap();
+    assert_eq!(aa["actor"], "BTN");
+    assert_eq!(aa.get("weight"), Some(&serde_json::Value::Null));
+    assert!(
+        aa["probabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p.as_f64().unwrap() > 0.0)
+    );
+    let actions = export("actions");
+    assert_eq!(actions.len(), missing.nodes[decision].actions.len());
+    assert!(
+        actions
+            .iter()
+            .all(|row| row.get("frequency") == Some(&serde_json::Value::Null))
+    );
     assert!(
         success(browse(&missing_file, "root", "combos AA\nquit\n"))
             .contains("not available (unvisited)")
     );
-    // Optional retained scratch artifact for a separate manual smoke session.
-    if let Some(destination) = std::env::var_os("SOLVERS_BROWSE_TEST_ARTIFACT") {
-        std::fs::copy(file, destination).unwrap();
-    }
 }
 
 #[test]
@@ -349,7 +413,7 @@ fn browse_help_and_auto_color_on_pipe() {
 
 #[test]
 fn configured_class_profile_context_and_tree_validation() {
-    use mw_preflop::trunk::l0::{self, FlopLeaves, Profile, Tree};
+    use mw_preflop::trunk::l0::{self, FlopValues, Profile, Tree};
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("pushfold.toml");
     let raw = include_str!("../../../examples/bench/hu_pushfold_10bb.toml")
@@ -357,7 +421,7 @@ fn configured_class_profile_context_and_tree_validation() {
         .replace("BB = \"random\"", "BB = \"KK\"");
     std::fs::write(&config, &raw).unwrap();
     let game = l0::game_from_config(&raw, &config).unwrap();
-    let tree = Tree::build_with(&game, FlopLeaves::L1).unwrap();
+    let tree = Tree::build_with(&game, FlopValues::JOINT).unwrap();
     let mut document = Profile::uniform(&tree).export(&tree);
     let file = dir.path().join("profile.json");
     std::fs::write(&file, serde_json::to_vec(&document).unwrap()).unwrap();
@@ -371,7 +435,7 @@ fn configured_class_profile_context_and_tree_validation() {
     std::fs::write(&config4, &raw4).unwrap();
     let tree4 = Tree::build_with(
         &l0::game_from_config(&raw4, &config4).unwrap(),
-        FlopLeaves::L1,
+        FlopValues::JOINT,
     )
     .unwrap();
     let file4 = dir.path().join("profile4.json");

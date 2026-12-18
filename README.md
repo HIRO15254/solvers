@@ -2,7 +2,9 @@
 
 English | [日本語](README.jp.md)
 
-A No-Limit Hold'em solver for heads-up postflop spots (flop, turn, river), with a browser GUI.
+No-Limit Hold'em solvers for heads-up postflop (flop, turn, river) and
+2–9 player preflop (cash and tournament ICM). The heads-up postflop solver
+has a browser GUI.
 
 ## Quick start
 
@@ -68,8 +70,10 @@ closing it stops the solver. Your results stay in `runs/` inside the extracted f
 
 - [User guide](docs/user-guide.jp.md) (Japanese): requirements, verifying downloads
   with `SHA256SUMS`, the CLI, and how to read results.
-- Release downloads contain only the HU Postflop solver (P1). The 2–9 player
-  Preflop solver (P2) is available only when you build from source.
+- The v0.2.1 downloads contain only the heads-up postflop solver. This source
+  tree builds both solvers with `cargo build --release -p cli -p daemon`.
+  See the [Preflop walkthrough](docs/user-guide.jp.md#保存した解を見る) to
+  validate a spot, solve it and browse the saved strategy from the CLI.
 - For developers: [docs/README.md](docs/README.md) and the
   [development guide](docs/development.md).
 

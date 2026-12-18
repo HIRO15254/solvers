@@ -3,6 +3,19 @@
 // only has to name what it accepts. `vocabulary.test.ts` checks it against
 // the Rust dialect so a new variable or keyword cannot be missed here.
 
+/** P2 trunk value settings, keyed by their full TOML paths. */
+export const VALUE_SETTING_DOCS: Readonly<Record<string, string>> = {
+  "solver.values.two_way": `"joint" (only choice): learn heads-up postflop with preflop.`,
+  "solver.values.three_way": `"solve" (default): refresh three-player values in the final pass. "checkdown": use the value with no further bets.`,
+  "solver.values.four_plus": `"checkdown" (only choice): use the value with no further bets.`,
+  "solver.values.solve.flops": "Shared flops in the three-player solve. Positive integer; default 128.",
+  "solver.values.solve.training_deals": "Training deals per leaf. Positive integer; default 2000000.",
+  "solver.values.solve.value_deals": "Value samples per hand class and seat. Positive integer; default 4000.",
+  "solver.values.solve.refresh_every": "Refresh at iteration 1 and at multiples of this interval. Positive integer; default 100.",
+  "solver.values.solve.refresh_until": "Last final-pass iteration that can refresh the tables. Positive integer; default 1000.",
+  "solver.values.solve.seed": "Random seed for the three-player solve. Nonnegative integer; default 0.",
+};
+
 export type VariableKind = "bool" | "number" | "text";
 
 export interface Variable {
@@ -47,6 +60,7 @@ export const VARIABLES: readonly Variable[] = [
   v("raises", "number", "Same count as aggressions: bets and raises on the current street."),
   v("unopened", "bool", "aggressions == 0."),
   v("players", "number", "Players not folded, all-in players included. Always 2 in HU Postflop."),
+  v("flop_players", "number", "Players not folded when the flop was dealt, all-in players included. 0 preflop; always 2 in HU Postflop."),
   v("position", "text", "The actor's fixed position name, e.g. BTN."),
   v("in_position", "bool", "Preflop: the BTN. Postflop: the last unfolded seat in postflop order."),
   v("spr", "number", "The smaller of the actor's and the deepest opponent's remaining stack, over the pot."),

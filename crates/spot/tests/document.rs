@@ -356,12 +356,27 @@ invalid!(
     NLH003,
     "economics.kind"
 );
-invalid!(
-    cash_tournament_key,
-    "[economics]\npayouts = [10]",
-    NLH002,
-    "economics.payouts"
-);
+#[test]
+fn economics_keys_report_the_kind_they_apply_to() {
+    for (input, key, kind) in [
+        ("payouts = [10]", "economics.payouts", "tournament"),
+        (
+            "outside_field = [25]",
+            "economics.outside_field",
+            "tournament",
+        ),
+        (
+            "kind = 'tournament'\npayouts = [10]\n[economics.rake]\nrate = 0.1",
+            "economics.rake",
+            "cash",
+        ),
+    ] {
+        let e = error(&format!("{ROOT}[economics]\n{input}"));
+        assert_eq!(e.code, Code::NLH002);
+        assert_eq!(e.key.as_deref(), Some(key));
+        assert_eq!(e.message, format!("key applies only to {kind} economics"));
+    }
+}
 invalid!(
     missing_rake_rate,
     "[economics.rake]\ncap = 1",
@@ -599,25 +614,20 @@ fn bb_amounts_round_and_legacy_keys_are_rejected() {
 #[test]
 fn rounded_inputs_warn_and_effective_config_is_idempotent() {
     let raw = format!(
-        "{ONE_THREE}stack = 100.5\nante = 0.5\nstraddles = [2.5]\n[table.stacks]\nCO = 80.5\n[economics.rake]\nrate = 0.05\ncap = 0.5\nrounding_unit = 0.5\n"
+        "{ONE_THREE}stack = 1_00.5\nante = +0.5\nstraddles = [2.5]\n[table.stacks]\nCO = 8.05e1\n[economics.rake]\nrate = 0.05\ncap = 0.5\nrounding_unit = 0.5\n"
     );
     let doc = parse(&raw);
-    for key in [
-        "table.stack",
-        "table.ante",
-        "table.straddles.0",
-        "table.stacks.CO",
-        "economics.rake.cap",
-        "economics.rake.rounding_unit",
-    ] {
-        assert!(
-            doc.warnings
-                .iter()
-                .any(|warning| warning.contains(key) && warning.contains("nearest")),
-            "{key}: {:?}",
-            doc.warnings
-        );
-    }
+    assert_eq!(
+        doc.warnings,
+        [
+            "table.stack: 1_00.5 BB rounded to 302 chips using nearest",
+            "table.stacks.CO: 8.05e1 BB rounded to 242 chips using nearest",
+            "table.ante: +0.5 BB rounded to 2 chips using nearest",
+            "table.straddles.0: 2.5 BB rounded to 8 chips using nearest",
+            "economics.rake.cap: 0.5 BB rounded to 2 chips using nearest",
+            "economics.rake.rounding_unit: 0.5 BB rounded to 2 chips using nearest",
+        ]
+    );
     let normalized = doc.normalize(&Stub).unwrap();
     let effective = parse(&normalized);
     assert!(effective.warnings.is_empty(), "{:?}", effective.warnings);
@@ -664,12 +674,6 @@ invalid!(
     "[economics.rake]\nrate = 0.05\nrounding = \"floor\"",
     NLH003,
     "economics.rake.rounding"
-);
-invalid!(
-    tournament_rake,
-    "[economics]\nkind = \"tournament\"\npayouts = [1]\n[economics.rake]\nrate = 0.1",
-    NLH003,
-    "economics.rake"
 );
 invalid!(
     tournament_missing_payouts,
@@ -1060,7 +1064,7 @@ fn strict_size_literal_accept_reject_and_variants() {
 
 #[test]
 fn union_variable_names_types_and_p2_board_rejection() {
-    assert_eq!(TreeVar::ALL.len(), 31);
+    assert_eq!(TreeVar::ALL.len(), 32);
     assert_eq!(TreeVar::ALL.iter().filter(|v| v.is_board_var()).count(), 12);
     for &var in TreeVar::ALL {
         let expression = match var.kind() {

@@ -1,0 +1,1550 @@
+{
+  "stock_baseline": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "previous_helper_revision": "62e0cbb4c7252a7f2daf7571f3b75bdfbf1d39b8",
+  "os": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+  "previous_helper_git_blob_sha1": "ecaa5a914a70ef6aa4042bb5389c7ca38ec896a3",
+  "cpu": "x86_64",
+  "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)\nbinary: rustc\ncommit-hash: 2d8144b7880597b6e6d3dfd63a9a9efae3f533d3\ncommit-date: 2026-07-07\nhost: x86_64-unknown-linux-gnu\nrelease: 1.97.0\nLLVM version: 22.1.6\n",
+  "cargo_log_sha256": "dbbc302b568ceaef5eb6c7a223e7202498269c89b73098f257b628c266b6707c",
+  "stock_solver_sha256": "66b806fb7ae8ce9ede2853f969814b57ef1af85376a555279f82981fcc126c3f",
+  "previous_helper_source_sha256": "0da41252b80050bad1618503d9e866b48dcee405f76e0a22c870c1955383d0e5",
+  "current_helper_source_sha256": "e8a0211908eddff31e30c288b925590a0009611b1a65415ae978245e31a4887c",
+  "previous_binary_sha256": "282a260513e47d1df47d1c495c2865022a75046b19d211fd105845c359ea50c6",
+  "current_binary_sha256": "cef14df33b1a22f7f75bcd4628d7a27bc0932abe34a198c4405de0e96e2a78b6",
+  "audit_source_sha256": "b2f2236e950d78618afaca2cdeca8a8175e0f2579c32729f51041e6ef486af98",
+  "driver_sha256": "77ebe39223d3ff738539a96ca6e920e3e1c79aec8ad32bc69f05c8fb09ac06f0",
+  "query_threads": 1,
+  "physical_audits": {
+    "small_monotone": {
+      "inputs": {
+        "source_config": {
+          "path": "/home/ubuntu/r3/path-verify/mono-small/0.toml",
+          "sha256": "af64fa345c805c58d9ca5f9e42c7b602ef8140b76a44f16a5357c53f4fbdb5d1"
+        },
+        "member_config": {
+          "path": "/home/ubuntu/r3/path-verify/mono-small/1.toml",
+          "sha256": "1b778a5935738f3069e039950ed47b8b86d7aaa5601bc26cead14764a1034a71"
+        },
+        "source_sol": {
+          "path": "/home/ubuntu/r3/path-verify/mono-small/0/solution.sol",
+          "sha256": "acc320a8c6a8ac454f774b4803ae32c2008557697e68d86ef023dc5464a57d32"
+        }
+      },
+      "audit": {
+        "changed_gauge_decisions": 128024,
+        "distinct_path_gauges_cdhs": [
+          [
+            2,
+            0,
+            1,
+            3
+          ],
+          [
+            2,
+            0,
+            3,
+            1
+          ],
+          [
+            2,
+            1,
+            0,
+            3
+          ],
+          [
+            2,
+            1,
+            3,
+            0
+          ],
+          [
+            2,
+            3,
+            0,
+            1
+          ],
+          [
+            2,
+            3,
+            1,
+            0
+          ]
+        ],
+        "independent_physical_stock_score": {
+          "br_bb": [
+            2.5289992061487205,
+            3.4806997403710382
+          ],
+          "ev_bb": [
+            2.180540608396011,
+            3.3194594709460694
+          ],
+          "fused_ev_bb": [
+            2.180540608396011,
+            3.3194594709460694
+          ],
+          "fused_gain_bb": [
+            0.3484585977527097,
+            0.16124026942496894
+          ],
+          "fused_nashconv_bb": 0.5096988671776786,
+          "gain_bb": [
+            0.3484585977527097,
+            0.16124026942496894
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.5096988671776786
+        },
+        "literal_decisions_by_deal_count": [
+          2,
+          1078,
+          178752
+        ],
+        "live_rows_by_deal_count": [
+          28,
+          14476,
+          2300368
+        ],
+        "max_ev_br_or_gain_abs_delta_bb": 0.0,
+        "member_board": [
+          "Jh",
+          "6h",
+          "3h"
+        ],
+        "physical_source_to_member": {
+          "action_chance_terminal_nodes": [
+            179832,
+            1030,
+            229124
+          ],
+          "actions_flop_turn_river": [
+            2,
+            1078,
+            178752
+          ],
+          "chance_edges": 49441,
+          "distinct_chance_charts_compared": 2401,
+          "distinct_member_stock_reach_maps_verified": 4802,
+          "distinct_source_stock_reach_maps_verified": 4802,
+          "first_noncommuting_basis_witness": null,
+          "noncommuting_charts_seat_count": 0,
+          "nonidentity_chance_recanonicalizations": 0,
+          "private_pair_compatibilities_compared": 468195,
+          "source_merged_edges": 0,
+          "terminal_basis_values_compared": 89358360
+        },
+        "probabilities_bit_exact_by_deal_count": [
+          28,
+          40796,
+          4600736
+        ],
+        "queried_rows_stock_score": {
+          "br_bb": [
+            2.5289992061487205,
+            3.4806997403710382
+          ],
+          "ev_bb": [
+            2.180540608396011,
+            3.3194594709460694
+          ],
+          "fused_ev_bb": [
+            2.180540608396011,
+            3.3194594709460694
+          ],
+          "fused_gain_bb": [
+            0.3484585977527097,
+            0.16124026942496894
+          ],
+          "fused_nashconv_bb": 0.5096988671776786,
+          "gain_bb": [
+            0.3484585977527097,
+            0.16124026942496894
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.5096988671776786
+        },
+        "source_board": [
+          "Jc",
+          "6c",
+          "3c"
+        ],
+        "source_iterations": 12,
+        "source_quotient_to_physical": {
+          "action_chance_terminal_nodes": [
+            179832,
+            1030,
+            229124
+          ],
+          "actions_flop_turn_river": [
+            2,
+            1078,
+            178752
+          ],
+          "chance_edges": 49441,
+          "distinct_chance_charts_compared": 0,
+          "distinct_member_stock_reach_maps_verified": 4802,
+          "distinct_source_stock_reach_maps_verified": 1396,
+          "first_noncommuting_basis_witness": null,
+          "noncommuting_charts_seat_count": 0,
+          "nonidentity_chance_recanonicalizations": 16133,
+          "private_pair_compatibilities_compared": 468195,
+          "source_merged_edges": 29523,
+          "terminal_basis_values_compared": 0
+        },
+        "source_to_member_root_cdhs": [
+          2,
+          0,
+          1,
+          3
+        ],
+        "stock_iso": true
+      },
+      "wall_seconds": 6.25188652099996
+    },
+    "small_stock_iso_off": {
+      "inputs": {
+        "source_config": {
+          "path": "/home/ubuntu/r3/path-input/unmerged-12-f32/0.toml",
+          "sha256": "03bccd302691ee7c8085ba0660894bb7d845cdd0cbc7d9762b8c0a2811dd052b"
+        },
+        "member_config": {
+          "path": "/home/ubuntu/r3/path-input/unmerged-12-f32/1.toml",
+          "sha256": "fcf215f15c82f273c3f03a4f34f607c0827a026e1d14d4719c61d61641b920bf"
+        },
+        "source_sol": {
+          "path": "/home/ubuntu/r3/path-input/unmerged-12-f32/0/solution.sol",
+          "sha256": "b9c8bfbfb93b6d69097c1dcc2bf837dc0b764ae1fe485136cbb475f0e7df9c1d"
+        }
+      },
+      "audit": {
+        "changed_gauge_decisions": 0,
+        "distinct_path_gauges_cdhs": [
+          [
+            3,
+            0,
+            1,
+            2
+          ]
+        ],
+        "independent_physical_stock_score": {
+          "br_bb": [
+            0.473506999558865,
+            5.030177309140528
+          ],
+          "ev_bb": [
+            0.47104537758921294,
+            5.028954951598827
+          ],
+          "fused_ev_bb": [
+            0.47104537758921294,
+            5.028954951598827
+          ],
+          "fused_gain_bb": [
+            0.0024616219696520503,
+            0.0012223575417023014
+          ],
+          "fused_nashconv_bb": 0.0036839795113543516,
+          "gain_bb": [
+            0.0024616219696520503,
+            0.0012223575417023014
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.0036839795113543516
+        },
+        "literal_decisions_by_deal_count": [
+          4,
+          294,
+          14112
+        ],
+        "live_rows_by_deal_count": [
+          130,
+          9165,
+          421590
+        ],
+        "max_ev_br_or_gain_abs_delta_bb": 0.0,
+        "member_board": [
+          "Kh",
+          "7d",
+          "2c"
+        ],
+        "physical_source_to_member": {
+          "action_chance_terminal_nodes": [
+            14410,
+            150,
+            7058
+          ],
+          "actions_flop_turn_river": [
+            4,
+            294,
+            14112
+          ],
+          "chance_edges": 7203,
+          "distinct_chance_charts_compared": 2401,
+          "distinct_member_stock_reach_maps_verified": 4802,
+          "distinct_source_stock_reach_maps_verified": 4802,
+          "first_noncommuting_basis_witness": null,
+          "noncommuting_charts_seat_count": 0,
+          "nonidentity_chance_recanonicalizations": 0,
+          "private_pair_compatibilities_compared": 2437708,
+          "source_merged_edges": 0,
+          "terminal_basis_values_compared": 14624176
+        },
+        "probabilities_bit_exact_by_deal_count": [
+          260,
+          9165,
+          421590
+        ],
+        "queried_rows_stock_score": {
+          "br_bb": [
+            0.473506999558865,
+            5.030177309140528
+          ],
+          "ev_bb": [
+            0.47104537758921294,
+            5.028954951598827
+          ],
+          "fused_ev_bb": [
+            0.47104537758921294,
+            5.028954951598827
+          ],
+          "fused_gain_bb": [
+            0.0024616219696520503,
+            0.0012223575417023014
+          ],
+          "fused_nashconv_bb": 0.0036839795113543516,
+          "gain_bb": [
+            0.0024616219696520503,
+            0.0012223575417023014
+          ],
+          "iterations": 0,
+          "nashconv_bb": 0.0036839795113543516
+        },
+        "source_board": [
+          "Ks",
+          "7h",
+          "2d"
+        ],
+        "source_iterations": 12,
+        "source_quotient_to_physical": {
+          "action_chance_terminal_nodes": [
+            14410,
+            150,
+            7058
+          ],
+          "actions_flop_turn_river": [
+            4,
+            294,
+            14112
+          ],
+          "chance_edges": 7203,
+          "distinct_chance_charts_compared": 2401,
+          "distinct_member_stock_reach_maps_verified": 4802,
+          "distinct_source_stock_reach_maps_verified": 4802,
+          "first_noncommuting_basis_witness": null,
+          "noncommuting_charts_seat_count": 0,
+          "nonidentity_chance_recanonicalizations": 0,
+          "private_pair_compatibilities_compared": 2437708,
+          "source_merged_edges": 0,
+          "terminal_basis_values_compared": 0
+        },
+        "source_to_member_root_cdhs": [
+          3,
+          0,
+          1,
+          2
+        ],
+        "stock_iso": false
+      },
+      "wall_seconds": 0.6380366299999878
+    }
+  },
+  "literal_cases": {
+    "small_monotone": {
+      "inputs": {
+        "source_config": {
+          "path": "/home/ubuntu/r3/path-verify/mono-small/0.toml",
+          "sha256": "af64fa345c805c58d9ca5f9e42c7b602ef8140b76a44f16a5357c53f4fbdb5d1"
+        },
+        "member_config": {
+          "path": "/home/ubuntu/r3/path-verify/mono-small/1.toml",
+          "sha256": "1b778a5935738f3069e039950ed47b8b86d7aaa5601bc26cead14764a1034a71"
+        },
+        "source_sol": {
+          "path": "/home/ubuntu/r3/path-verify/mono-small/0/solution.sol",
+          "sha256": "acc320a8c6a8ac454f774b4803ae32c2008557697e68d86ef023dc5464a57d32"
+        }
+      },
+      "ordered_answers_bit_equal_to_previous_json": [
+        {
+          "actions": [
+            "check",
+            "bet 1"
+          ],
+          "literal_member_history": "xx[2s]xx[4d]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.5354085564613342,
+            0.46459144353866577
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[2s]xx[4d]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Ah",
+            "Ac"
+          ],
+          "source_history": "xx[2d]xx[4h]",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 1"
+          ],
+          "literal_member_history": "xx[2s]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.00746166193857789,
+            0.992538332939148
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[2s]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "As",
+            "Ac"
+          ],
+          "source_history": "xx[2d]",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            0,
+            1
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 1"
+          ],
+          "literal_member_history": "xx[2c]xx[5s]x",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.7793087959289551,
+            0.2206912338733673
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[2c]xx[5s]x",
+          "seat": 1,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "As",
+            "Ac"
+          ],
+          "source_history": "xx[2d]xx[5h]x",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            0,
+            3,
+            1
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 1"
+          ],
+          "literal_member_history": "xx[2c]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.00746166193857789,
+            0.992538332939148
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[2c]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Ah",
+            "Ac"
+          ],
+          "source_history": "xx[2d]",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "fold",
+            "call",
+            "raise to 3"
+          ],
+          "literal_member_history": "xx[2s]r1r2",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.0,
+            0.05745021626353264,
+            0.9425497651100159
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[2s]r1bbr2bb",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "As",
+            "Ac"
+          ],
+          "source_history": "xx[2d]r1r2",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            0,
+            1
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "fold",
+            "call",
+            "raise to 3"
+          ],
+          "literal_member_history": "xx[2s]r1r2",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.0,
+            0.05745021626353264,
+            0.9425497651100159
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[2s]r1r2",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "As",
+            "Ac"
+          ],
+          "source_history": "xx[2d]r1r2",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            0,
+            1
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 1"
+          ],
+          "literal_member_history": "xx[2s]r1r2c[4c]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            3.051804378628731e-05,
+            0.999969482421875
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[2s]r1bbr2bbc[4c]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "As",
+            "Ac"
+          ],
+          "source_history": "xx[2d]r1r2c[4h]",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            0,
+            1
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 1"
+          ],
+          "literal_member_history": "xx[2s]xx[4d]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.5354085564613342,
+            0.46459144353866577
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[2s]xx[4d]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Ah",
+            "Ac"
+          ],
+          "source_history": "xx[2d]xx[4h]",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        }
+      ],
+      "first_single_process_seconds": [
+        {
+          "history": "xx[2s]xx[4d]",
+          "combo": "AdAh",
+          "seat": 0,
+          "old": 0.7256665699999871,
+          "direct": 0.015248631000019941
+        },
+        {
+          "history": "xx[2s]",
+          "combo": "AdAh",
+          "seat": 0,
+          "old": 0.7317951599999901,
+          "direct": 0.0151401539999938
+        },
+        {
+          "history": "xx[2c]xx[5s]x",
+          "combo": "AdAh",
+          "seat": 1,
+          "old": 0.7261310490000028,
+          "direct": 0.015188786999999593
+        },
+        {
+          "history": "xx[2c]",
+          "combo": "AdAh",
+          "seat": 0,
+          "old": 0.7201632800000084,
+          "direct": 0.01526228200003743
+        },
+        {
+          "history": "xx[2s]r1bbr2bb",
+          "combo": "AdAh",
+          "seat": 0,
+          "old": 0.7207782390000261,
+          "direct": 0.015055488999962563
+        },
+        {
+          "history": "xx[2s]r1r2",
+          "combo": "AdAh",
+          "seat": 0,
+          "old": 0.7163271059999943,
+          "direct": 0.015550869999970018
+        },
+        {
+          "history": "xx[2s]r1bbr2bbc[4c]",
+          "combo": "AdAh",
+          "seat": 0,
+          "old": 0.7230519240000035,
+          "direct": 0.015194657999984429
+        }
+      ],
+      "warm_batch_and_isolated_wall_seconds": {
+        "current_isolated_processes": [
+          0.11619260700001632,
+          0.11579523200003905,
+          0.12061673900001324
+        ],
+        "current_same_open_sol_batch": [
+          0.01451049399997828,
+          0.014471172000014576,
+          0.014890937999950893
+        ]
+      },
+      "warm_wall_median_seconds": {
+        "current_isolated_processes": 0.11619260700001632,
+        "current_same_open_sol_batch": 0.01451049399997828
+      },
+      "reverse_order_matches": true
+    },
+    "mono_150_f32": {
+      "inputs": {
+        "source_config": {
+          "path": "/home/ubuntu/r3/path-input/mono-150-f32/0.toml",
+          "sha256": "dcaaec2401557be3907e98bcef1d5638124aaf005c78ce70c4f58b80fd4d69e3"
+        },
+        "member_config": {
+          "path": "/home/ubuntu/r3/path-input/mono-150-f32/1.toml",
+          "sha256": "f340ffdd646a85de02944cd761147cb7b8698f493345bc6193fcd9d46b294114"
+        },
+        "source_sol": {
+          "path": "/home/ubuntu/r3/path-input/mono-150-f32/0/solution.sol",
+          "sha256": "06eebf5441568c30f4cc79e4079c5f63140083415c7a5c3cf17da48fe487e8eb"
+        }
+      },
+      "ordered_answers_bit_equal_to_previous_json": [
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4d]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.510833740234375,
+            0.486358642578125,
+            0.0028076171875
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4d]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2d]xx[4h]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[5s]x",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.4459754228591919,
+            0.5540093183517456,
+            1.5259021893143654e-05
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[5s]x",
+          "seat": 1,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "As",
+            "Ac"
+          ],
+          "source_history": "xx[5d]x",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            0,
+            1
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2c]xx[5d]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.6084840297698975,
+            0.39118027687072754,
+            0.0003356984816491604
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2c]xx[5d]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Qh",
+            "Qd"
+          ],
+          "source_history": "xx[2d]xx[5h]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4d]",
+          "member_board": [
+            "Jh",
+            "6h",
+            "3h"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.510833740234375,
+            0.486358642578125,
+            0.0028076171875
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4d]",
+          "seat": 0,
+          "source_board": [
+            "Jc",
+            "6c",
+            "3c"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2d]xx[4h]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            2,
+            3,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            2,
+            0,
+            1,
+            3
+          ]
+        }
+      ],
+      "first_single_process_seconds": [
+        {
+          "history": "xx[2s]xx[4d]",
+          "combo": "QcQd",
+          "seat": 0,
+          "old": 1.1622195129999682,
+          "direct": 0.020034685000041463
+        },
+        {
+          "history": "xx[5s]x",
+          "combo": "AdAh",
+          "seat": 1,
+          "old": 1.1822725909999576,
+          "direct": 0.020687996999981806
+        },
+        {
+          "history": "xx[2c]xx[5d]",
+          "combo": "QcQd",
+          "seat": 0,
+          "old": 1.186075581999944,
+          "direct": 0.020397158999969633
+        }
+      ],
+      "warm_batch_and_isolated_wall_seconds": {
+        "current_isolated_processes": [
+          0.07952407300001596,
+          0.07857873299997209,
+          0.0782460419999893
+        ],
+        "current_same_open_sol_batch": [
+          0.02022460799997816,
+          0.019319160000009106,
+          0.020180915000025834
+        ]
+      },
+      "warm_wall_median_seconds": {
+        "current_isolated_processes": 0.07857873299997209,
+        "current_same_open_sol_batch": 0.020180915000025834
+      },
+      "reverse_order_matches": true
+    },
+    "rainbow_150_f32": {
+      "inputs": {
+        "source_config": {
+          "path": "/home/ubuntu/r3/path-input/rainbow-150-f32/0.toml",
+          "sha256": "738c50b9eb99b875976e7d8d194b689d2e095c2eb31fa4271ed5f1634e3a0387"
+        },
+        "member_config": {
+          "path": "/home/ubuntu/r3/path-input/rainbow-150-f32/1.toml",
+          "sha256": "c98b5873ddc0b616804a77463d5a5890d6c927f05181e0d1b81f1cc5644d57a9"
+        },
+        "source_sol": {
+          "path": "/home/ubuntu/r3/path-input/rainbow-150-f32/0/solution.sol",
+          "sha256": "26a08ce1c585acc4ceab68f42be2a37cc2dd4f01d2623309ad09c0d17046a555"
+        }
+      },
+      "ordered_answers_bit_equal_to_previous_json": [
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4c]",
+          "member_board": [
+            "As",
+            "Kh",
+            "6d"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.999908447265625,
+            6.103515625e-05,
+            3.0517578125e-05
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4c]",
+          "seat": 0,
+          "source_board": [
+            "Ac",
+            "Kd",
+            "6h"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2c]xx[4s]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[5s]x",
+          "member_board": [
+            "As",
+            "Kh",
+            "6d"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.08836499601602554,
+            0.9067215919494629,
+            0.0049134050495922565
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[5s]x",
+          "seat": 1,
+          "source_board": [
+            "Ac",
+            "Kd",
+            "6h"
+          ],
+          "source_combo": [
+            "Ah",
+            "Ad"
+          ],
+          "source_history": "xx[5c]x",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[4d]xx[2c]",
+          "member_board": [
+            "As",
+            "Kh",
+            "6d"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[4d]xx[2c]",
+          "seat": 0,
+          "source_board": [
+            "Ac",
+            "Kd",
+            "6h"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[4h]xx[2s]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "actions": [
+            "check",
+            "bet 16.005",
+            "bet 76"
+          ],
+          "literal_member_history": "xx[2s]xx[4c]",
+          "member_board": [
+            "As",
+            "Kh",
+            "6d"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            0.999908447265625,
+            6.103515625e-05,
+            3.0517578125e-05
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "QcQd",
+          "requested_history": "xx[2s]xx[4c]",
+          "seat": 0,
+          "source_board": [
+            "Ac",
+            "Kd",
+            "6h"
+          ],
+          "source_combo": [
+            "Qs",
+            "Qh"
+          ],
+          "source_history": "xx[2c]xx[4s]",
+          "source_iterations": 150,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            2,
+            1,
+            0
+          ]
+        }
+      ],
+      "first_single_process_seconds": [
+        {
+          "history": "xx[2s]xx[4c]",
+          "combo": "QcQd",
+          "seat": 0,
+          "old": 1.9187563790000013,
+          "direct": 0.046312968999984605
+        },
+        {
+          "history": "xx[5s]x",
+          "combo": "AdAh",
+          "seat": 1,
+          "old": 1.932240596999975,
+          "direct": 0.04459959999996954
+        },
+        {
+          "history": "xx[4d]xx[2c]",
+          "combo": "QcQd",
+          "seat": 0,
+          "old": 1.903697789999967,
+          "direct": 0.044937221000054706
+        }
+      ],
+      "warm_batch_and_isolated_wall_seconds": {
+        "current_isolated_processes": [
+          0.176890262000029,
+          0.17701864000002843,
+          0.17622721999998703
+        ],
+        "current_same_open_sol_batch": [
+          0.044879237000031935,
+          0.046563914999978806,
+          0.04669536300002619
+        ]
+      },
+      "warm_wall_median_seconds": {
+        "current_isolated_processes": 0.176890262000029,
+        "current_same_open_sol_batch": 0.046563914999978806
+      },
+      "reverse_order_matches": true
+    },
+    "stock_iso_off": {
+      "inputs": {
+        "source_config": {
+          "path": "/home/ubuntu/r3/path-input/unmerged-12-f32/0.toml",
+          "sha256": "03bccd302691ee7c8085ba0660894bb7d845cdd0cbc7d9762b8c0a2811dd052b"
+        },
+        "member_config": {
+          "path": "/home/ubuntu/r3/path-input/unmerged-12-f32/1.toml",
+          "sha256": "fcf215f15c82f273c3f03a4f34f607c0827a026e1d14d4719c61d61641b920bf"
+        },
+        "source_sol": {
+          "path": "/home/ubuntu/r3/path-input/unmerged-12-f32/0/solution.sol",
+          "sha256": "b9c8bfbfb93b6d69097c1dcc2bf837dc0b764ae1fe485136cbb475f0e7df9c1d"
+        }
+      },
+      "ordered_answers_bit_equal_to_previous_json": [
+        {
+          "actions": [
+            "check"
+          ],
+          "literal_member_history": "xx[2s]",
+          "member_board": [
+            "Kh",
+            "7d",
+            "2c"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            1.0
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "JcJd",
+          "requested_history": "xx[2s]",
+          "seat": 0,
+          "source_board": [
+            "Ks",
+            "7h",
+            "2d"
+          ],
+          "source_combo": [
+            "Jh",
+            "Jd"
+          ],
+          "source_history": "xx[2c]",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            0,
+            1,
+            2
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "actions": [
+            "check"
+          ],
+          "literal_member_history": "xx[2s]xx[4h]x",
+          "member_board": [
+            "Kh",
+            "7d",
+            "2c"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            1.0
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "AdAh",
+          "requested_history": "xx[2s]xx[4h]x",
+          "seat": 1,
+          "source_board": [
+            "Ks",
+            "7h",
+            "2d"
+          ],
+          "source_combo": [
+            "As",
+            "Ah"
+          ],
+          "source_history": "xx[2c]xx[4s]x",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            0,
+            1,
+            2
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "actions": [
+            "check"
+          ],
+          "literal_member_history": "xx[3s]xx[5c]",
+          "member_board": [
+            "Kh",
+            "7d",
+            "2c"
+          ],
+          "member_training_iterations": 0,
+          "origin": "representative full .sol u16-decoded and stock-normalized strategy",
+          "probabilities": [
+            1.0
+          ],
+          "reference_literal_expanded_probabilities": null,
+          "requested_combo": "JcJd",
+          "requested_history": "xx[3s]xx[5c]",
+          "seat": 0,
+          "source_board": [
+            "Ks",
+            "7h",
+            "2d"
+          ],
+          "source_combo": [
+            "Jh",
+            "Jd"
+          ],
+          "source_history": "xx[3c]xx[5d]",
+          "source_iterations": 12,
+          "source_representation": "full-sol-u16",
+          "source_to_member_at_node_cdhs": [
+            3,
+            0,
+            1,
+            2
+          ],
+          "source_to_member_root_cdhs": [
+            3,
+            0,
+            1,
+            2
+          ]
+        }
+      ],
+      "first_single_process_seconds": [
+        {
+          "history": "xx[2s]",
+          "combo": "JcJd",
+          "seat": 0,
+          "old": 0.1031751880000229,
+          "direct": 0.006691366000040944
+        },
+        {
+          "history": "xx[2s]xx[4h]x",
+          "combo": "AdAh",
+          "seat": 1,
+          "old": 0.10215084300000399,
+          "direct": 0.006908008999971571
+        },
+        {
+          "history": "xx[3s]xx[5c]",
+          "combo": "JcJd",
+          "seat": 0,
+          "old": 0.10237623800003348,
+          "direct": 0.007042207999916172
+        }
+      ],
+      "warm_batch_and_isolated_wall_seconds": {
+        "current_isolated_processes": [
+          0.01962691000005634,
+          0.019624918999966212,
+          0.01915684000005058
+        ],
+        "current_same_open_sol_batch": [
+          0.006505664000087563,
+          0.006883888999936971,
+          0.00681427300003179
+        ]
+      },
+      "warm_wall_median_seconds": {
+        "current_isolated_processes": 0.019624918999966212,
+        "current_same_open_sol_batch": 0.00681427300003179
+      },
+      "reverse_order_matches": true
+    }
+  },
+  "rejections": {
+    "turn_on_flop": "Error: invalid literal action history: \"xx[Jh]\"",
+    "same_turn_and_river": "Error: invalid literal action history: \"xx[2s]xx[2s]\"",
+    "unknown_card": "Error: invalid literal action history: \"xx[2s]xx[4z]\"",
+    "unclosed_token": "Error: invalid literal action history: \"xx[2s]xx[4c\"",
+    "opaque_deal_index": "Error: invalid literal action history: \"xx[deal0]\"",
+    "unreached_chance": "Error: invalid literal action history: \"x[2s]\"",
+    "chance_not_decision": "Error: invalid literal action history",
+    "terminal_not_decision": "Error: invalid literal action history",
+    "blocked_on_turn": "Error: requested combo blocked by member board",
+    "blocked_on_river": "Error: requested combo blocked by member board",
+    "duplicate_private": "Error: duplicate card in concrete combo",
+    "off_support": "Error: combo outside acting player's range",
+    "other_actors_support": "Error: combo outside acting player's range",
+    "wrong_actor_shared_combo": "Error: wrong actor: expected seat 1, found 0",
+    "wrong_board": "Error: different source config other than literal board",
+    "full_range_breaks_witness": "Error: no full weighted-range-preserving suit witness",
+    "freeze_profile": "Error: external tree or profile",
+    "external_tree": "Error: external tree or profile",
+    "no_rivers": "Error: full representative .sol required; no-rivers is incomplete",
+    "batch_atomic_wrong_actor": "Error: batch query 2\n\nCaused by:\n    wrong actor: expected seat 1, found 0"
+  },
+  "rejection_inputs": {
+    "asymmetric": {
+      "source_config": {
+        "path": "/home/ubuntu/r3/path-verify/asymmetric/0.toml",
+        "sha256": "1e42a38f7e27059bd08f48024c7ab4c942a49923c823fd51bae05c5df0d990a5"
+      },
+      "member_config": {
+        "path": "/home/ubuntu/r3/path-verify/asymmetric/1.toml",
+        "sha256": "b88ca48ede52e78b02abc151d5112d43c0ab9a4416cebbd13d690f3143b7a310"
+      },
+      "source_sol": {
+        "path": "/home/ubuntu/r3/path-verify/asymmetric/0/solution.sol",
+        "sha256": "b403bf895b2b0464a46dd7cf66d286d6dd3c5d56a91d3ee5cecb34114b3ccfc4"
+      }
+    },
+    "partial_sol_sha256": "5a18d2871300239121e7ef0db47277edf02b42d64305d0ce6665554b0bee8a98"
+  }
+}

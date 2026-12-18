@@ -1,0 +1,42 @@
+{
+  "reproduction": "verified locally for five trees",
+  "sourceCommit": "5ee2352dc41bdbc4387255d2497fb32736cde522",
+  "sourceNote": "product code unchanged unless a patch is listed; the probe is built from tools/p1_probe.rs by tools/build_probe.sh, which copies it into crates/hu-postflop/examples/ only for the build",
+  "toolchain": "rustc 1.97.0 (2d8144b78 2026-07-07); cargo 1.97.0 (c980f4866 2026-06-30); RUSTFLAGS from .cargo/config.toml (-C target-cpu=native)",
+  "machine": "local Windows 11 PC, Intel Core i7-10700KF (8 cores / 16 threads), 32 GB RAM; timings are local-only and not acceptance evidence",
+  "tools": {
+    "tools/build_probe.sh": "6fb4bc8a7afe10aa4171ba1aeb77acacd843902825f2f45fe5b462ef597700d1",
+    "tools/manifest.py": "ff881f490bf5a8e67e8afb1e25409bd39485da09bfc3500b0beadb641714ed28",
+    "tools/p1_probe.rs": "b430fdf22cf52d08b8d56ef1c2fb6396b26043895e6cd1febd3489269d9a0039",
+    "tools/summarize.py": "e2922c71892d6eea0094e97895461bcb9e8476b6930cd7aa465ef19b9ead4212"
+  },
+  "patches": {},
+  "binariesNotInGit": {
+    "p1_probe.exe": "96e642c5e4bd6ae14c41fd7d5a9b883af2567409a620f5bd358736fd8f734f91"
+  },
+  "configs": {
+    "experiments/p1-improve-2026-11/configs/turn_srp.toml": "fca3a99afc5f271cf01e960eea3cb4a199e666218aafcc9a1d57cf885e140fe2",
+    "experiments/p1-improve-2026-11/configs/t11_turn.toml": "fe62f2704d5283441df826df3cb0428b23d7f5c23579ea8e7f1d762b5baa0e5d",
+    "examples/hu-postflop/flop_4bp.toml": "b6d937d45d28e3e1f210265612ed1c0346f0e11e9e188d13eb2b5f282e048861",
+    "experiments/p1-improve-2026-11/configs/t11_flop2.toml": "56c50a745adc264c949928bcde19ab1a37341bf52190e9fd76811d0f911afcf6",
+    "examples/hu-postflop/flop_3bp.toml": "67a15059519f80769a45b45d4b6a254a37f7509ee53ad61565e754c2120cf5db"
+  },
+  "results": {
+    "results/flop_3bp.json": "08e766b60d611a6a00f13b87cba68648b62719ce605744ef8fbff8651e1bee78",
+    "results/flop_3bp.log.txt": "6bd0ba549d928467daa1945aaaeebb273da5eebd6ba0931558467dfffaf0db22",
+    "results/flop_4bp.json": "90cfddf222af43c79bb4c9de2b64254a3eb28f4210edbdaf353d9b55ab8ccaf0",
+    "results/flop_4bp.log.txt": "4cdee963d06b2ca0a94aa2702a29d53d70dcf4ac9e9cb964bd743e8b0f6fbff1",
+    "results/t11_flop2.json": "f56fea7fc2f58a41483617962f7c39c928b1b36b1a5238fd8074de66270169a9",
+    "results/t11_flop2.log.txt": "27735e2cf7bea8fbf148e0a06118c5bb5d5ddb3707879ff94ca7b89fe3dfcc6e",
+    "results/t11_turn.json": "d1f93cec4a73ce75330d4d3e60ac7cb4418c16d8a28033ea381914e38c477306",
+    "results/t11_turn.log.txt": "75526467b5a3aa21dd32792276eab3a598106665a8be5955713e238b462dae6f",
+    "results/turn_srp.json": "0024688f4073293afbeb1b7dafb74720fe0d2bc99bc5a81aca6cf807e527e94c",
+    "results/turn_srp.log.txt": "0257be0a2cafe0cafd374a9db9843238d0c69f953941752efd451731dbf980df"
+  },
+  "commands": [
+    "sh experiments/p1-improve-2026-11/tools/build_probe.sh",
+    "./target/release/p1_probe.exe run <config> --threads 8|16 --every 10|20 --beyond 1 --brsplit --json results/<tree>.json > results/<tree>.log.txt 2>&1 (threads and interval per tree as in the README)",
+    "python tools/summarize.py brsplit-compact results/*.json; python tools/summarize.py brsplit results/<tree>.json"
+  ],
+  "note": "The results were produced by the probe built from tools/p1_probe.rs at 5ee2352d. The tools and binary hashed here are after the snap subcommand (M2b) was added; the run subcommand is unchanged."
+}

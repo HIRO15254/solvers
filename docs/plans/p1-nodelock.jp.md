@@ -29,6 +29,7 @@ nodelockとして扱わず、上流nodeのlockで表す。Restricted Nash Respon
 | NL5 | 配布v0.1.0（D7）には含めない。後の配布で含める（配布v0.2.0、[計画](release-v0.2.jp.md)） |
 | NL6 | （2026-10-29）上流固定の部分木solveは自動で使う（PF12、[資源効率計画](p1-efficiency.jp.md)）。relockのwarm startは採らない |
 | NL7 | （2026-10-29）N0〜N5の後に残った制限を解除する: GUIのLock & re-solveでincentive・頻度目標、GUIのSetupからdaemon管理下のrunを基準にした上流固定、頻度目標と上流固定の部分木solve、suit非対称selectorと上流固定、no-riversとRiver上のprofile。あわせて上流固定runのmemory見積りを実測に合わせる |
+| NL8 | （2026-11-10）到達しない線の解き直し（[改善調査](../research/2026-11-10-p1-improvement-survey.jp.md)のE3）を製品に載せる。lockと上流固定の解き直しに、線のnodeのpotを基準にした停止条件と、行動の先の部分木だけの反復を足し、結果が仮定つきであることを表示する。既定は変えず、`freeze_upstream.line = true`（`relock --line`）を指定したrunだけに適用する。PF12の全木での停止判定・報告は既定として残る。根拠は[N4の計測](../../experiments/p1-improve-2026-11/unreached-line-resolve-20261110/README.md)、製品経路の確認は[線の解き直しの製品経路](../../experiments/p1-improve-2026-11/line-resolve-product-20261110/README.md) |
 
 ## 3. 設計方針
 

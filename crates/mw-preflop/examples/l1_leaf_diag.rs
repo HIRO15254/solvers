@@ -1,5 +1,5 @@
 //! Per-class values of one saved L1 leaf: the Postflop average, the hero's
-//! real-card best response to it, and the checkdown line, per combo in BB.
+//! real-card best response to it, and the checkdown line, per combo in utility units.
 //! With `--flops FILE` (one flop per line, `Ks 7h 2d`) the values are printed
 //! per flop (a `flop` line before its tables) over 49 turns, each with
 //! `--rivers R` rivers (default 1, range 1..=48). `--dump strategy` prints
@@ -13,7 +13,6 @@
 //! scheme change, once the old and new configs are shown to give equal games.
 use anyhow::{Context, Result, bail, ensure};
 use mw_preflop::{
-    Street,
     card_abstraction::{Ehs2Abstraction, Ehs2Params},
     trunk::{
         classes::Classes,
@@ -22,7 +21,7 @@ use mw_preflop::{
         tables::{HuShowdownTable, ThreeWayTable},
     },
 };
-use nlh::Card;
+use nlh::{Card, Street};
 use std::path::PathBuf;
 
 fn main() -> Result<()> {
@@ -39,15 +38,12 @@ fn main() -> Result<()> {
     let mut hand = None;
     let mut runout = None;
     let mut cards: Option<PathBuf> = None;
-    let mut low_spr: Option<String> = None;
     let mut leaf_flop_groups: Option<l1::LeafFlopGroups> = None;
-    let mut runout_max_slots: Option<usize> = None;
     let mut low_spr_levels: Option<Option<l1::LowSprLevels>> = None;
     let mut tables_dir = PathBuf::from(".cache/p2-trunk");
-    let mut refinement = l1::Refinement::NONE;
     let mut relative: Option<(usize, usize, PathBuf)> = None;
     let mut relative_prior: Option<f64> = None;
-    let mut relative_prior_fraction: Option<f64> = None;
+    let mut relative_reach = None;
     let mut opponent_levels: Option<[bool; 3]> = None;
     let mut strength_buckets = 128_u32;
     let mut strategy = false;
@@ -67,11 +63,9 @@ fn main() -> Result<()> {
             "--flops" => flops = Some(PathBuf::from(value)),
             "--rivers" => rivers = value.parse()?,
             "--l1-flop-groups" => flop_groups = Some(value),
-            "--l1-low-spr" => low_spr = Some(value),
             "--l1-leaf-flop-groups" => {
                 leaf_flop_groups = Some(l1::LeafFlopGroups::parse(&value)?);
             }
-            "--l1-runout-max-slots" => runout_max_slots = Some(value.parse()?),
             "--l1-relative-low-spr-levels" => {
                 low_spr_levels = Some(l1::parse_low_spr_levels(&value)?);
             }
@@ -84,7 +78,6 @@ fn main() -> Result<()> {
                 cards = Some(PathBuf::from(path));
             }
             "--tables-dir" => tables_dir = value.into(),
-            "--l1-refine" => refinement = l1::Refinement::parse(&value).context("--l1-refine")?,
             "--l1-relative" => {
                 let (spec, path) = value
                     .split_once(':')
@@ -93,7 +86,13 @@ fn main() -> Result<()> {
                 relative = Some((n.parse()?, levels.parse()?, PathBuf::from(path)));
             }
             "--l1-relative-prior" => relative_prior = Some(value.parse()?),
-            "--l1-relative-prior-fraction" => relative_prior_fraction = Some(value.parse()?),
+            "--l1-relative-reach" => {
+                relative_reach = Some(match value.as_str() {
+                    "current" => l1::RelativeReach::Current,
+                    "average" => l1::RelativeReach::Average,
+                    _ => bail!("--l1-relative-reach must be current or average"),
+                })
+            }
             "--l1-relative-opponent-levels" => {
                 opponent_levels = Some(l1::parse_streets(&value)?);
             }
@@ -108,18 +107,16 @@ fn main() -> Result<()> {
                 "l1_leaf_diag --config TOML --ehs2-cache PATH --profile JSON --postflop BIN \
                  --line label/label/... [--boards 4096] [--seed 7] [--flops FILE] [--rivers 1] [--tables-dir PATH] [--dump strategy|informed] \
                  [--rebind-postflop OUT (copy --postflop under this config's fingerprint and exit)] \
-                 [--l1-refine SPEC] [--l1-relative BUCKETS[xLEVELS]:STRENGTH_TABLE_128] \
+                 [--l1-relative BUCKETS[xLEVELS]:STRENGTH_TABLE_128] \
                  [--l1-cards recommended:STRENGTH_TABLE_128 (the recommended card abstraction for every part not given; needs --l1-leaf-flop-groups own:PROFILE or none)] \
                  [--l1-relative-prior COMBOS (default 0; finite, >=0; requires --l1-relative)] \
-                 [--l1-relative-prior-fraction F (adds F times the actor's reach total, default 0; requires --l1-relative)] \
-                 [--l1-relative-opponent-levels none|STREET[,STREET...] (flop|turn|river; levels by showdown equity against the opponent's reach at the node; --l1-cards recommended: flop,turn,river; requires --l1-relative with LEVELS > 1; not with --dump informed or --l1-low-spr)] \
+                 [--l1-relative-reach current|average] \
+                 [--l1-relative-opponent-levels none|STREET[,STREET...] (flop|turn|river; levels by showdown equity against the opponent's reach at the node; --l1-cards recommended: flop,turn,river; requires --l1-relative with LEVELS > 1; not with --dump informed)] \
                  [--l1-strength-buckets K (strength table buckets per street, default 128)] \
                  [--l1-hand none|PART[,PART...] (made:N|draws|potential:N|flop-draws|pairs|backdoor|gutshot, or category[:N] alone; requires --l1-relative)] \
                  [--l1-runout none|KIND[,KIND...] (flush|pair|straight|over; requires --l1-relative)] \
                  [--l1-flop-groups none|recommended|FILE[:flop] (`:flop` splits only the flop; requires --l1-relative)] \
-                 [--l1-low-spr MAX_SPR:BUCKETS[xLEVELS]:GROUPS (refine only low-SPR leaves; requires --l1-relative)] \
-                 [--l1-leaf-flop-groups none|own[:K]:PROFILE|FILE (none: no leaf; own: every L1 leaf that a seat reaches under the class profile PROFILE gets K (default 49) flop groups from its two ranges, as trunk_solve built them; FILE: `LINE GROUPS` rows, these leaves' own flop groups; own and FILE require --l1-relative or --l1-cards and exclude --l1-low-spr)] \
-                 [--l1-runout-max-slots N (the --l1-runout split only at leaves whose strategy with it has at most N slots; same requirements)] \
+                 [--l1-leaf-flop-groups none|own[:K]:PROFILE (none: no leaf; own: every L1 leaf that a seat reaches under the class profile PROFILE gets K (default 49) flop groups from its two ranges, as trunk_solve built them; own requires --l1-relative or --l1-cards)] \
                  [--l1-relative-low-spr-levels MAX_SPR:[BUCKETSx]LEVELS|none (leaves whose flop SPR is at most MAX_SPR have BUCKETS percentile buckets (default those of --l1-relative) and LEVELS strength levels, a divisor of the --l1-relative LEVELS; --l1-cards recommended: 2.5:2; needs --l1-relative-opponent-levels flop,turn,river; same requirements)]"
             ),
         }
@@ -146,31 +143,23 @@ fn main() -> Result<()> {
     let per_leaf = leaf_flop_groups
         .as_ref()
         .is_some_and(|g| *g != l1::LeafFlopGroups::None)
-        || runout_max_slots.is_some()
         || low_spr_levels.is_some();
     ensure!(
-        low_spr.is_none() || relative.is_some(),
-        "--l1-low-spr requires --l1-relative or --l1-cards"
-    );
-    ensure!(
-        !per_leaf || (relative.is_some() && low_spr.is_none()),
-        "--l1-leaf-flop-groups, --l1-runout-max-slots and --l1-relative-low-spr-levels require \
-         --l1-relative or --l1-cards, and exclude --l1-low-spr"
-    );
-    ensure!(
-        runout_max_slots.is_none() || runout.is_some_and(|r| r != l1::Runout::default()),
-        "--l1-runout-max-slots requires --l1-runout KINDS"
+        !per_leaf || relative.is_some(),
+        "--l1-leaf-flop-groups and --l1-relative-low-spr-levels require \
+         --l1-relative or --l1-cards"
     );
     ensure!(
         relative.is_some()
             || (relative_prior.is_none()
-                && relative_prior_fraction.is_none()
+                && relative_reach.is_none()
                 && opponent_levels.is_none()
                 && flop_groups.is_none()
                 && hand.is_none()
                 && runout.is_none()),
-        "--l1-relative-prior, --l1-relative-prior-fraction, --l1-relative-opponent-levels, --l1-flop-groups, --l1-hand and --l1-runout require --l1-relative or --l1-cards"
+        "--l1-relative-prior, --l1-relative-reach, --l1-relative-opponent-levels, --l1-flop-groups, --l1-hand and --l1-runout require --l1-relative or --l1-cards"
     );
+    let relative_reach = relative_reach.unwrap_or_default();
     let opponent_levels = opponent_levels.unwrap_or_default();
     ensure!(
         opponent_levels == [false; 3]
@@ -189,32 +178,18 @@ fn main() -> Result<()> {
         relative_prior.is_finite() && relative_prior >= 0.0,
         "--l1-relative-prior must be finite and nonnegative"
     );
-    let relative_prior_fraction = relative_prior_fraction.unwrap_or(0.0);
-    ensure!(
-        relative_prior_fraction.is_finite() && relative_prior_fraction >= 0.0,
-        "--l1-relative-prior-fraction must be finite and nonnegative"
-    );
     let config = config.context("--config")?;
     let game = l0::game_from_config(&std::fs::read_to_string(&config)?, &config)?;
-    let tree = Tree::build_with(&game, l0::FlopLeaves::L1)?;
+    let tree = Tree::build_with(&game, l0::FlopValues::JOINT)?;
     let t2 = HuShowdownTable::load_or_build(&tables_dir)?;
     let t3 = ThreeWayTable::load_or_build(&tables_dir, 4096, 0)?;
     let tables = (&t2, &t3);
     let model = Model::new(&game, &tables, EvaluationOptions::default())?;
-    let counts = &model.game().config().abstraction;
     let abstraction = Ehs2Abstraction::load_or_build(
-        Ehs2Params {
-            flop_buckets: u32::from(counts.flop_buckets),
-            turn_buckets: u32::from(counts.turn_buckets),
-            river_buckets: u32::from(counts.river_buckets),
-        },
+        Ehs2Params::STANDARD,
         &[Street::Flop, Street::Turn, Street::River],
         Some(ehs2.as_deref().context("--ehs2-cache")?),
     );
-    let refined = l1::Refined {
-        base: &abstraction,
-        refinement,
-    };
     let strength = relative.as_ref().map(|(_, _, path)| {
         Ehs2Abstraction::load_or_build(
             Ehs2Params {
@@ -239,27 +214,19 @@ fn main() -> Result<()> {
             counts: [*n; 3],
             levels: *levels,
             prior: relative_prior,
-            prior_fraction: relative_prior_fraction,
-            reach: l1::RelativeReach::Current,
-            refinement,
+            reach: relative_reach,
             flops: flop_groups.as_ref(),
             hand,
             runout,
             opponent_levels,
         });
-    let low_spr_spec = low_spr.as_deref().map(l1::LowSprSpec::parse).transpose()?;
-    let low_spr_source = relative_source
-        .as_ref()
-        .zip(low_spr_spec.as_ref())
-        .map(|(base, spec)| l1::LowSprCards::new(*base, spec))
-        .transpose()?;
     let leaf_groups = match (&leaf_flop_groups, strength.as_ref()) {
         (Some(spec), Some(strength)) => spec.resolve(&tree, &model, strength)?,
         _ => None,
     };
     let leaf_source = relative_source
         .as_ref()
-        .filter(|_| leaf_groups.is_some() || runout_max_slots.is_some() || low_spr_levels.is_some())
+        .filter(|_| leaf_groups.is_some() || low_spr_levels.is_some())
         .map(|base| {
             let spec = l1::LeafCardSpec {
                 flops: leaf_groups
@@ -267,25 +234,15 @@ fn main() -> Result<()> {
                     .flatten()
                     .map(|(z, groups)| (*z, groups.as_ref()))
                     .collect(),
-                runout: runout_max_slots.map(|max| (runout, max)),
                 low_spr_levels,
             };
-            let base = l1::Relative {
-                runout: if runout_max_slots.is_some() {
-                    l1::Runout::default()
-                } else {
-                    runout
-                },
-                ..*base
-            };
-            l1::LeafCards::new(&tree, base, &spec)
+            l1::LeafCards::new(&tree, *base, &spec)
         })
         .transpose()?;
-    let buckets: &dyn l1::BucketSource = match (&leaf_source, &low_spr_source, &relative_source) {
-        (Some(r), _, _) => r,
-        (_, Some(r), _) => r,
-        (_, _, Some(r)) => r,
-        _ => &refined,
+    let buckets: &dyn l1::BucketSource = match (&leaf_source, &relative_source) {
+        (Some(r), _) => r,
+        (_, Some(r)) => r,
+        _ => &abstraction,
     };
     let postflop_path = postflop_path.context("--postflop")?;
     if let Some(out) = rebind {
@@ -370,7 +327,7 @@ fn main() -> Result<()> {
         for &hero in &terminal.active {
             if strategy {
                 let dump =
-                    l1::leaf_strategy(&tree, &profile, &model, &strategies, boards, z, hero)?;
+                    l1::leaf_strategy(&tree, &profile, &model, &strategies, boards, (z, hero))?;
                 println!("hero {hero}");
                 for node in &dump.nodes {
                     println!(
@@ -398,7 +355,7 @@ fn main() -> Result<()> {
                 }
                 continue;
             }
-            let d = l1::leaf_diagnostic(&tree, &profile, &model, &strategies, boards, z, hero)?;
+            let d = l1::leaf_diagnostic(&tree, &profile, &model, &strategies, boards, (z, hero))?;
             let informed = if informed {
                 Some(l1::leaf_informed_best_response(
                     &tree,

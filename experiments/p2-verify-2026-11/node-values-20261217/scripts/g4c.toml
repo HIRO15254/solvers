@@ -1,0 +1,31 @@
+schema = "solvers.nlh/v1"
+
+[table]
+players = 4
+stack = 8
+bb_ante = 1
+
+[tree]
+script = '''
+preflop { replace raise [2.2bb, a] }
+preflop when aggressions >= 1 { replace raise [a] }
+flop, turn, river { replace bet [50%] remove raise }
+'''
+
+[solver]
+kind = "trunk"
+
+[solver.leaves]
+first_pass_iterations = 2
+boards = 8
+eval_boards = 64
+
+[solver.stop]
+max_iterations = 2
+check_every = 1000
+
+[run]
+threads = 4
+
+[solver.values]
+three_way = "checkdown"

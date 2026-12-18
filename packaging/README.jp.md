@@ -1,8 +1,9 @@
-# solvers — NLH HU Postflop Solver
+# solvers — No-Limit Hold'emソルバー
 
 [English](README.md) | 日本語
 
-No-Limit Hold'emのheads-up postflop（flop・turn・river）を解くsolverです。
+この配布には、heads-up postflop（flop・turn・river）と、
+2〜9人のPreflop（cash・トーナメントICM）を解くソルバーが入っています。
 
 ## 起動する
 
@@ -32,7 +33,7 @@ sh start-gui.sh
 このフォルダーで`sh start-gui.sh`を実行します。
 起動しない場合は、`-compat`付きの版を使ってください。古いCPU（AVX2非対応）向けです。
 
-## GUIでsolveする
+## GUIでheads-up postflopを解く
 
 1. **Setup**で局面を設定します。最初は表示されている例のままでもかまいません。右側の**Validation**に、必要なメモリが表示されます。
 2. 右上の**Solve**を押します。
@@ -44,6 +45,27 @@ profileパネルではlock・incentive・frequency targetを設定できます�
 
 GUIを使っている間は、起動したときに開いた黒いウィンドウ（ターミナル）を閉じないでください。
 閉じると終了します。結果はこのフォルダーの`runs/`に残ります。
+
+## コマンドラインでPreflopを解く
+
+展開したフォルダーで、同梱のショートスタック3人卓の例を実行します。
+WindowsのPowerShellでは`./solvers`を`.\solvers.exe`に読み替えてください。
+
+```sh
+./solvers validate examples/mw-preflop/3max_smoke.toml --resources
+./solvers solve examples/mw-preflop/3max_smoke.toml --out runs/preflop
+./solvers browse runs/preflop/solution.mwsol
+```
+
+`runs/preflop`がすでにあれば、別の出力先を指定してください。初回はshowdownの表を
+作るため時間がかかることがあります。Postflopに判断がある木では強さの表（EHS²）も
+作ります。表は同梱していません。次回からは利用者のキャッシュに保存された表を
+再利用します。空き容量を確保するか、`SOLVERS_CACHE_DIR`で空きのある書き込み可能な
+フォルダーを指定してください。この例は動作を確認するためのもので、戦略の品質を
+保証しません。
+
+保存したPreflopの解でlineとflopを選び、heads-up postflopの入力を作るには、
+`solvers derive --help`を参照してください。
 
 ## 詳しく知りたいとき
 

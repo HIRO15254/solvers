@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Component, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, storeToken, storedToken } from "./api/client";
 import { PROTOCOL_VERSION, type ServerInfo } from "./api/types";
 import { Notice } from "./components/common";
@@ -8,6 +8,7 @@ import { RunsPage } from "./pages/Runs";
 import { ResultsPage } from "./pages/Results";
 import { GuidePage } from "./pages/Guide";
 import { parseRoute } from "./route";
+import { DRAFT_KEY } from "./lib/config";
 
 type Connection = { status: "ok"; info: ServerInfo } | { status: "unauthorized" | "offline"; message: string };
 
@@ -90,10 +91,12 @@ export function App() {
         ))}
       </Sidebar>
       <div className="page">
-        {route.page === "setup" && <SetupPage />}
-        {route.page === "runs" && <RunsPage runId={route.runId} maxConcurrent={info?.maxConcurrentRuns} />}
-        {route.page === "results" && <ResultsPage runId={route.runId} />}
-        {route.page === "guide" && <GuidePage />}
+        <PageBoundary key={route.page} setup={route.page === "setup"}>
+          {route.page === "setup" && <SetupPage />}
+          {route.page === "runs" && <RunsPage runId={route.runId} maxConcurrent={info?.maxConcurrentRuns} />}
+          {route.page === "results" && <ResultsPage runId={route.runId} />}
+          {route.page === "guide" && <GuidePage />}
+        </PageBoundary>
       </div>
       {tokenDialog && (
         <TokenDialog
@@ -107,6 +110,33 @@ export function App() {
       )}
     </div>
   );
+}
+
+/** Keep navigation and recovery available even if a legacy draft cannot render. */
+class PageBoundary extends Component<{ setup: boolean; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main className="page-body padded">
+        <Notice variant="destructive" title="This page could not be displayed"
+          description={this.props.setup ? "Reset the local draft to reopen Setup. Saved runs and files are not affected." : "Try again or open another page."}
+          actions={<Button variant="outline" onClick={() => {
+            if (this.props.setup) {
+              localStorage.removeItem(DRAFT_KEY);
+              sessionStorage.removeItem("solvers.setup.profilePrefill");
+            }
+            this.setState({ failed: false });
+          }}>{this.props.setup ? "Reset draft" : "Try again"}</Button>}
+        />
+      </main>
+    );
+  }
 }
 
 // Mounted only while open, so each opening starts from the stored token.

@@ -11,50 +11,9 @@ fn workspace_root() -> std::path::PathBuf {
         .to_path_buf()
 }
 
-#[cfg(feature = "p2")]
-/// Fully decodes an `.mwsol` file through the paged `MwSolReader` API
-/// (there is no longer a single-shot `read_mwsol` convenience wrapper).
-fn read_mwsol_full(path: &std::path::Path) -> mw_preflop::mwsol::MultiwaySolution {
-    let mut reader = mw_preflop::mwsol::MwSolReader::open(path).expect("open mwsol");
-    let total = reader.strategy_count();
-    let mut cursor = 0;
-    let mut strategies = Vec::with_capacity(total);
-    while cursor < total {
-        let page = reader
-            .read_strategy_page(cursor, mw_preflop::mwsol::MWSOL_MAX_PAGE_LIMIT)
-            .expect("read strategy page");
-        strategies.extend(page.strategies);
-        cursor = page.next_cursor.unwrap_or(total);
-    }
-    let metadata = reader.metadata().clone();
-    mw_preflop::mwsol::MultiwaySolution {
-        schema_version: metadata.schema_version,
-        config_toml: metadata.config_toml,
-        config_fingerprint: metadata.config_fingerprint,
-        game_fingerprint: metadata.game_fingerprint,
-        algorithm_fingerprint: metadata.algorithm_fingerprint,
-        abstraction_fingerprint: metadata.abstraction_fingerprint,
-        configuration_fingerprint: metadata.configuration_fingerprint,
-        stop_status: metadata.stop_status,
-        bb_chips: metadata.bb_chips,
-        sweeps: metadata.sweeps,
-        approximate_profile: metadata.approximate_profile,
-        seats: metadata.seats,
-        histories: metadata.histories,
-        public_states: metadata.public_states,
-        strategy_weights: metadata.strategy_weights,
-        strategies,
-    }
-}
-
 #[test]
-fn version_includes_revision_and_build_scope() {
+fn version_includes_revision() {
     let prefix = format!("solvers {} (", env!("CARGO_PKG_VERSION"));
-    let suffix = if cfg!(feature = "p2") {
-        ")"
-    } else {
-        "), heads-up postflop only"
-    };
     for flag in ["--version", "-V"] {
         let output = run_solvers_ok(&[flag]);
         let stdout = String::from_utf8(output.stdout).unwrap();
@@ -63,8 +22,8 @@ fn version_includes_revision_and_build_scope() {
         let hash = version
             .strip_prefix(&prefix)
             .unwrap()
-            .strip_suffix(suffix)
-            .expect("version suffix matches build scope");
+            .strip_suffix(')')
+            .expect("version ends after the git revision");
         assert!(
             hash == "unknown"
                 || (hash.len() >= 8 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())),
@@ -526,6 +485,10 @@ fn solve_checkpoint_and_metrics_smoke() {
         })
         .expect("solver stop event");
     assert_eq!(manifest["completion"].as_str(), Some(reason));
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(run.join("run.json")).unwrap()).unwrap();
+    assert_eq!(result["status"], reason);
+    assert_eq!(done_line_field(&stdout, "status="), reason);
     assert!(matches!(
         reason,
         "target-reached" | "max-iterations" | "time-limit" | "cancelled"
@@ -603,7 +566,7 @@ fn resume_equivalence_postflop() {
     let effective = doc.normalize(&hu_postflop::input::P1Sections).unwrap();
     std::fs::write(run_b.join("run.toml"), &effective).unwrap();
     let restamped = hu_postflop::checkpoint::Checkpoint {
-        config_hash: cli::nlh_v1::compatibility_hash(&effective).unwrap(),
+        config_hash: hu_postflop::prepare::compatibility_hash(&effective).unwrap(),
         ..loaded
     };
     hu_postflop::checkpoint::write_checkpoint_with_config(
@@ -658,9 +621,8 @@ fn resume_equivalence_postflop() {
     );
 }
 
-#[cfg(feature = "p2")]
 #[test]
-#[ignore = "builds the full EHS2 tables; explicit release acceptance only"]
+#[ignore = "requires prebuilt trunk showdown tables; run explicitly with --release --ignored"]
 fn multiway_v1_u16_storage_writes_a_quantized_mwsol() {
     let dir = temp_dir("multiway-v1-u16");
     let config = workspace_root()
@@ -674,26 +636,14 @@ fn multiway_v1_u16_storage_writes_a_quantized_mwsol() {
         run_dir.to_str().unwrap(),
     ]);
 
-    let result: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(run_dir.join("run.json")).unwrap()).unwrap();
-    assert_eq!(
-        result["policyStorage"],
-        "preallocated-all-current-street-buckets"
-    );
-    assert_eq!(result["preallocatedPagesCommitted"], true);
-    assert!(result["preallocatedNodes"].as_u64().unwrap() > 0);
-    assert!(result["preallocatedColumns"].as_u64().unwrap() > 0);
-    assert!(result["preallocatedSlots"].as_u64().unwrap() > 0);
-    assert!(result["preallocatedBytes"].as_u64().unwrap() > 0);
-    assert_eq!(
-        result["policyArenaLimitBytes"].as_u64().unwrap(),
-        6 * 1024 * 1024 * 1024
-    );
-
-    let solution = read_mwsol_full(&run_dir.join("solution.mwsol"));
-    assert!(!solution.strategies.is_empty());
+    let mut reader = mw_preflop::mwsol::MwSolReader::open(&run_dir.join("solution.mwsol")).unwrap();
+    let page = reader
+        .read_strategy_page(0, mw_preflop::mwsol::MWSOL_MAX_PAGE_LIMIT)
+        .unwrap();
+    assert!(!page.strategies.is_empty());
+    assert_eq!(page.next_cursor, None);
     let grid = f64::from(u16::MAX);
-    for block in &solution.strategies {
+    for block in &page.strategies {
         let sum: f32 = block.probabilities.iter().sum();
         assert!((sum - 1.0).abs() <= 1e-4, "quantized sum drifted: {sum}");
         for &probability in &block.probabilities {
@@ -703,6 +653,49 @@ fn multiway_v1_u16_storage_writes_a_quantized_mwsol() {
                 "probability {probability} is not on the u16 grid"
             );
         }
+    }
+}
+
+#[test]
+fn artifact_io_and_corruption_keep_distinct_exit_codes_for_both_products() {
+    let temp = tempfile::tempdir().unwrap();
+    for filename in [
+        runfiles::RUN_HU_CHECKPOINT_FILE,
+        runfiles::RUN_CHECKPOINT_FILE,
+    ] {
+        let path = temp.path().join(filename);
+        let path = path.to_str().unwrap();
+        assert_eq!(run_solvers(&["resume", path]).status.code(), Some(1));
+        std::fs::write(path, b"bad checkpoint").unwrap();
+        for input in [path, temp.path().to_str().unwrap()] {
+            let output = run_solvers(&["resume", input]);
+            assert_eq!(
+                output.status.code(),
+                Some(3),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+    for filename in [runfiles::RUN_HU_SOLUTION_FILE, runfiles::RUN_SOLUTION_FILE] {
+        let path = temp.path().join(filename);
+        let path = path.to_str().unwrap();
+        assert_eq!(
+            run_solvers(&["export", path, "summary"]).status.code(),
+            Some(1)
+        );
+        std::fs::write(path, b"bad solution").unwrap();
+        for input in [path, temp.path().to_str().unwrap()] {
+            let output = run_solvers(&["export", input, "summary"]);
+            assert_eq!(
+                output.status.code(),
+                Some(3),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        std::fs::remove_file(path).unwrap();
     }
 }
 
@@ -727,11 +720,11 @@ fn resume_tampered_config_errors() {
     std::fs::write(run.join("run.toml"), tampered).unwrap();
 
     let output = run_solvers(&["resume", run.to_str().unwrap()]);
-    assert!(!output.status.success());
+    assert_eq!(output.status.code(), Some(3));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("hash") && stderr.contains("re-solve"),
-        "expected a hash-mismatch message with migration guidance, got: {stderr}"
+        stderr.contains("run.toml at table.stack") && stderr.contains("re-solve"),
+        "expected the changed key and migration guidance, got: {stderr}"
     );
 }
 
@@ -1192,6 +1185,66 @@ fn export_resolves_unstored_river_nodes_on_request() {
         assert_eq!(acting, reached, "{node}: ev and strategy reach differ");
     }
 
+    // Interleave two deals and repeat a selection. A grouped evaluation must
+    // preserve selector order and agree with independent single-node values.
+    let next_deal = chance[0]["children"][1].as_str().unwrap();
+    let descendant = format!("{entry}x");
+    let selectors = [descendant.as_str(), next_deal, &entry, &descendant];
+    let mut args = vec![
+        "export",
+        sol_path,
+        "decision",
+        "--resolve-rivers",
+        "--river-iterations",
+        "200",
+    ];
+    for node in selectors {
+        args.extend(["--node", node]);
+    }
+    let grouped: serde_json::Value = serde_json::from_slice(&run_solvers_ok(&args).stdout).unwrap();
+    let next = resolved("decision", next_deal);
+    for part in ["actions", "strategy", "ev"] {
+        let mut expected = rows_of(part, &descendant);
+        expected.extend(next[part].as_array().unwrap().iter().cloned());
+        expected.extend(rows_of(part, &entry));
+        expected.extend(rows_of(part, &descendant));
+        assert_eq!(grouped[part], serde_json::Value::Array(expected), "{part}");
+    }
+    for node in [&entry, &descendant] {
+        assert_eq!(
+            resolved("ev", node),
+            serde_json::Value::Array(rows_of("ev", node)),
+        );
+    }
+
+    let fragment = run_solvers_ok(&[
+        "export",
+        sol_path,
+        "lock",
+        "--node",
+        &descendant,
+        "--resolve-rivers",
+        "--river-iterations",
+        "200",
+    ]);
+    let lock: toml::Value = toml::from_str(std::str::from_utf8(&fragment.stdout).unwrap()).unwrap();
+    let lock = &lock["profile"]["lock"][0];
+    assert_eq!(lock["node"].as_str(), Some(descendant.as_str()));
+    let actions = rows_of("actions", &descendant);
+    for row in rows_of("strategy", &descendant) {
+        let combo = row["combo"].as_str().unwrap();
+        let probabilities = row["probabilities"].as_array().unwrap();
+        let total = probabilities
+            .iter()
+            .map(|p| p.as_f64().unwrap())
+            .sum::<f64>();
+        for (action, p) in actions.iter().zip(probabilities) {
+            let label = action["action"].as_str().unwrap();
+            let actual = lock["combos"][combo][label].as_float().unwrap();
+            assert!((actual - p.as_f64().unwrap() / total).abs() < 1e-7);
+        }
+    }
+
     assert_eq!(
         resolved("strategy", "root"),
         serde_json::Value::Array(json(run_solvers_ok(&[
@@ -1421,9 +1474,8 @@ fn mixed_i16_storage_solve_converges_and_checkpoint_round_trips() {
 }
 
 /// Ported from the retired desktop backend: the canonical 6-max default
-/// surface must build a public tree and size a policy arena without
-/// allocating it. `--resources` is the CLI's only tree-preflight surface.
-#[cfg(feature = "p2")]
+/// surface must build its tree and report the preflight sizes without
+/// solving. `--resources` is the CLI's only tree-preflight surface.
 #[test]
 fn validate_resources_sizes_the_default_surface_tree() {
     let config =
@@ -1443,24 +1495,27 @@ fn validate_resources_sizes_the_default_surface_tree() {
     let summary: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("validate --format json emits JSON");
     let resources = &summary["resources"];
-    assert_eq!(resources["complete"], serde_json::json!(true));
+    assert_eq!(resources["withinLimit"], true);
     for field in [
-        "decisionNodes",
-        "terminalEdges",
-        "policyColumns",
-        "policySlots",
-        "solverStateBytes",
+        "nodes",
+        "treeBytes",
+        "tableBytes",
+        "workspaceBytes",
+        "memoryEstimateBytes",
     ] {
         assert!(
             resources[field].as_u64().is_some_and(|value| value > 0),
             "{field} must be a positive preflight count: {resources}"
         );
     }
+    // The fixture's checkdown menus have no postflop strategy to allocate.
+    for field in ["slots", "trainingBufferSlots", "strategyBytes"] {
+        assert_eq!(resources[field], 0, "{field}: {resources}");
+    }
 }
 
 /// Ported from the retired desktop backend: the full-option surface fixture
 /// must survive normalization with its non-default choices intact.
-#[cfg(feature = "p2")]
 #[test]
 fn validate_accepts_the_full_surface_fixture() {
     let config = workspace_root()
@@ -1477,17 +1532,14 @@ fn validate_accepts_the_full_surface_fixture() {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    for expected in [
-        "opponent_exploration = 0.125",
-        "max_time = \"12h\"",
-        "probability_encoding = \"f32\"",
-    ] {
+    for expected in ["max_time = \"12h\"", "probability_encoding = \"f32\""] {
         assert!(
             stdout.contains(expected),
             "effective config lost {expected}:\n{stdout}"
         );
     }
-    assert!(stdout.contains("\"complete\":true"));
+    // The fixture uses `memory = "auto"`, so the verdict depends on the host's RAM.
+    assert!(stdout.contains("  withinLimit: "), "{stdout}");
 }
 
 // --- run directory: status / watch / runs ls ------------------------------
@@ -1556,7 +1608,7 @@ fn status_reports_a_finished_run_as_json() {
     let status: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(status["runId"], "run-a");
     assert_eq!(status["state"], "completed");
-    assert_eq!(status["sweeps"], 128);
+    assert_eq!(status["progress"], 128);
     assert_eq!(status["completion"], "target-reached");
     assert_eq!(status["resumable"], false);
     assert!(status["eventsOffset"].as_u64().unwrap() > 0);
@@ -1649,13 +1701,12 @@ fn runs_ls_lists_run_directories_and_skips_everything_else() {
     assert_eq!(runs[1]["runId"], "run-b");
 }
 
-#[cfg(feature = "p2")]
 #[test]
-#[ignore = "builds the full EHS2 tables; explicit release acceptance only"]
+#[ignore = "requires prebuilt trunk showdown tables; run explicitly with --release --ignored"]
 fn a_solve_records_a_complete_run_directory() {
     let dir = temp_dir("run-directory-contract");
     let config = workspace_root()
-        .join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_3max_smoke.toml");
+        .join("crates/mw-preflop/tests/fixtures/preflop_multiway_v1_production_smoke.toml");
     let run = dir.join("run");
     run_solvers_ok(&[
         "solve",
@@ -1802,6 +1853,9 @@ fn a_canceled_heads_up_solve_closes_as_canceled_and_resumes() {
         serde_json::from_str(&std::fs::read_to_string(run.join("manifest.json")).unwrap()).unwrap();
     assert_eq!(manifest["state"], "canceled");
     assert_eq!(manifest["completion"], "cancelled");
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(run.join("run.json")).unwrap()).unwrap();
+    assert_eq!(result["status"], "cancelled");
 
     let before = last_progress_iteration(&run);
 
@@ -1833,12 +1887,9 @@ fn a_canceled_heads_up_solve_closes_as_canceled_and_resumes() {
     assert_eq!(seqs, (0..seqs.len() as u64).collect::<Vec<_>>());
 }
 
-/// A cold cache costs minutes; a warm one must cost nothing. The run also
-/// has to say which of the two happened, since a watcher otherwise sees an
-/// unexplained silence before the first progress row.
-#[cfg(feature = "p2")]
+/// The first solve builds the EHS² cache and the second reports reusing it.
 #[test]
-#[ignore = "builds the full EHS2 tables once; explicit release acceptance only"]
+#[ignore = "builds full trunk and EHS2 tables; run explicitly with --release --ignored"]
 fn the_abstraction_cache_is_shared_across_runs() {
     let dir = temp_dir("ehs2-cache");
     let cache = dir.join("cache");
@@ -1854,7 +1905,7 @@ fn the_abstraction_cache_is_shared_across_runs() {
         dir.join("cold").to_str().unwrap(),
     ]);
     assert!(
-        String::from_utf8_lossy(&cold.stderr).contains("ehs2 tables: built"),
+        String::from_utf8_lossy(&cold.stderr).contains("tables: EHS2 built"),
         "the first run must build the tables"
     );
 
@@ -1865,7 +1916,7 @@ fn the_abstraction_cache_is_shared_across_runs() {
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(cached.len(), 1, "{cached:?}");
-    assert!(cached[0].contains("-f2-t2-r2."), "{cached:?}");
+    assert!(cached[0].contains("-f128-t128-r128."), "{cached:?}");
 
     let warm_run = dir.join("warm");
     let warm = run_solvers_ok(&[
@@ -1877,35 +1928,35 @@ fn the_abstraction_cache_is_shared_across_runs() {
         warm_run.to_str().unwrap(),
     ]);
     assert!(
-        String::from_utf8_lossy(&warm.stderr).contains("ehs2 tables: loaded"),
+        String::from_utf8_lossy(&warm.stderr).contains("tables: EHS2 loaded"),
         "the second run must load the cached tables"
     );
 
-    let events = std::fs::read_to_string(warm_run.join("events.jsonl")).unwrap();
-    assert!(
-        events.contains("ehs2 tables loaded in"),
-        "the run event log must record the cache hit: {events}"
-    );
     let evaluated = run_solvers_ok(&[
         "--cache-dir",
         cache.to_str().unwrap(),
         "evaluate",
-        warm_run.join("solution.mwsol").to_str().unwrap(),
-        "--samples",
+        warm_run.to_str().unwrap(),
+        "--eval-boards",
         "2",
-        "--br-traversals",
-        "1",
     ]);
     let report: serde_json::Value =
         serde_json::from_slice(&evaluated.stdout).expect("evaluate stdout must be pure JSON");
-    assert_eq!(report["samples"], 2);
-    let artifact = read_mwsol_full(&warm_run.join("solution.mwsol"));
+    assert!(report["nash_conv"].is_number());
+    let cold = mw_preflop::mwsol::MwSolReader::open(&dir.join("cold/solution.mwsol")).unwrap();
+    let warm = mw_preflop::mwsol::MwSolReader::open(&warm_run.join("solution.mwsol")).unwrap();
+    let metadata = warm.metadata();
+    assert!(metadata.trunk.ehs2_hash.is_some());
+    assert_eq!(metadata.trunk.ehs2_hash, cold.metadata().trunk.ehs2_hash);
+    assert_eq!(
+        metadata.algorithm_fingerprint,
+        cold.metadata().algorithm_fingerprint
+    );
     let summary: serde_json::Value =
         serde_json::from_slice(&std::fs::read(warm_run.join("run.json")).unwrap()).unwrap();
     assert_eq!(
-        summary["algorithmFingerprint"],
-        runfiles::config_hash_hex(&artifact.algorithm_fingerprint),
-        "run summary and solution must identify the same update semantics"
+        summary["configHash"],
+        runfiles::config_hash_hex(&metadata.config_fingerprint)
     );
 }
 

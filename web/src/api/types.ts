@@ -15,21 +15,54 @@ export interface ServerInfo {
   maxConcurrentRuns: number;
 }
 
-export interface RunSummary {
+export type GameKind = "hu-postflop" | "mw-preflop";
+
+export const PRODUCTS = {
+  "hu-postflop": { label: "HU Postflop", solution: "solution.sol" },
+  "mw-preflop": { label: "Preflop", solution: "solution.mwsol" },
+} as const;
+
+export function supportedProduct(kind: string): kind is GameKind {
+  return Object.hasOwn(PRODUCTS, kind);
+}
+
+export interface RunDisplay {
+  name?: string;
+  line?: string;
+  board?: string;
+  bbChips?: number;
+  utilityUnit?: string;
+  target?: string;
+  threads?: string;
+  stack?: number | string;
+  rake?: number;
+  economics?: string;
+  prizePool?: number;
+  generalSum: boolean;
+}
+
+export type RunSummary = {
   runId: string;
   state: RunState;
   relockedFrom?: string;
-  gameKind: string;
+  recordedState?: RunState;
   configSchema?: string;
   configHash: string;
   completion?: string;
   failure?: string;
-  /** The run's last `progress.jsonl` row, as written (P1: see `HuProgressRow`). */
-  lastProgress?: Record<string, number>;
   progress?: number;
   elapsedSecs?: number;
   eventsOffset: number;
   resumable: boolean;
+} & (
+  | { gameKind: "hu-postflop"; display?: RunDisplay & HuDetails; lastProgress?: HuProgressRow }
+  | { gameKind: "mw-preflop"; display?: RunDisplay & MwDetails; lastProgress?: MwProgressRow }
+);
+
+export interface ProgressPage {
+  rows: ProgressRow[];
+  nextOffset: number;
+  terminal: boolean;
 }
 
 export type RunEvent = { seq: number; unixMs: number; level: "info" | "warn" | "error" } & (
@@ -177,6 +210,29 @@ export interface HuResources {
   withinLimit: boolean;
 }
 
+export interface MwResources {
+  nodes: number;
+  slots: number;
+  trainingBufferSlots: number;
+  strategyBytes: number;
+  tableBytes: number;
+  treeBytes: number;
+  workspaceBytes: number;
+  memoryEstimateBytes: number;
+  memoryLimitBytes: number;
+  withinLimit: boolean;
+}
+
+interface HuDetails {
+  start?: StartState;
+  resources?: HuResources;
+}
+
+interface MwDetails {
+  start?: Omit<StartState, "oop" | "ip" | "effective_stack"> & { oop: null; ip: null; effective_stack: null };
+  resources?: MwResources;
+}
+
 export interface TreeParam {
   name: string;
   kind: "number" | "bool" | "token";
@@ -184,20 +240,21 @@ export interface TreeParam {
   description: string | null;
 }
 
-export interface ValidateSummary {
+export type ValidateSummary = {
   status: string;
   schema: string;
-  gameKind: string;
   product: string;
   amountUnit: string;
   utilityUnit: string;
-  start?: StartState;
   actions?: LineStep[];
   effective_stack?: number | null;
   tree?: { params: TreeParam[]; rules: string[] };
   warnings: string[];
-  resources?: HuResources;
-}
+} & (
+  | ({ gameKind: "hu-postflop" } & HuDetails)
+  | ({ gameKind: "mw-preflop"; table: { players: number; firstActor: string };
+      ranges: { position: string; range: string; combos: number; totalWeight: number }[] } & MwDetails)
+);
 
 // --- P1 `solvers export` views (docs/hu-postflop.jp.md §8) ---------------
 
@@ -307,4 +364,70 @@ export interface HuProgressRow {
   expl_p0: number;
   expl_p1: number;
   nash_conv: number;
+}
+
+export interface MwMetrics {
+  nash_conv: number;
+  held_nash_conv: number;
+  auxiliary_nash_conv: number;
+  auxiliary_held_nash_conv: number;
+}
+
+export interface MwProgressRow extends MwMetrics {
+  phase: "first-pass" | "final-pass";
+  iteration: number;
+  phase_iteration: number;
+  elapsed_secs: number;
+  seats: { seat: number; value: number; gain: number; held_gain: number; auxiliary_gain: number }[];
+}
+
+export type ProgressRow = HuProgressRow | MwProgressRow;
+
+export interface MwSolSummary {
+  utility_unit: "BB" | "prizes";
+  iterations: number;
+  wall_secs: number;
+  pot: number | null;
+  nodes: number;
+  stored_nodes: number;
+  action_ev: boolean;
+  seats: { seat: string; profile_ev: number; gain: number }[];
+  trunk: { pass1_iterations: number; evaluation: MwMetrics | null };
+}
+
+export type MwTreeRow = Omit<TreeRow, "actor" | "kind"> & {
+  actor: string | null;
+  kind: "action" | "terminal";
+};
+
+export interface MwStrategyRow {
+  actor: string;
+  class: string;
+  weight: number | null;
+  probabilities: number[];
+}
+
+export interface MwRangeRow {
+  seat: string;
+  class: string;
+  weight: number | null;
+}
+
+export interface MwValueRow extends MwRangeRow {
+  ev: number | null;
+  action_ev: number[];
+}
+
+/** Preflop node views from one `/solution/decision` request. */
+export interface MwDecisionRows {
+  tree: MwTreeRow[];
+  actions: MwActionRow[];
+  strategy: MwStrategyRow[];
+  ev: MwValueRow[];
+  range: MwRangeRow[];
+}
+
+export interface MwActionRow {
+  action: string;
+  frequency: number | null;
 }

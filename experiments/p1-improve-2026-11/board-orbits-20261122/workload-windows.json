@@ -1,0 +1,607 @@
+{
+  "required_baseline": "4d15a79a628056db579bec0f926b005070a9b4da",
+  "machine": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel",
+    "logical_cpus": 16
+  },
+  "solver_sha256": "28c98eb8d40c5a7359cee8e6cffb22ea981eb1cfc85a5ae7eafaceefa8c6e872",
+  "planner_sha256": "48c91bd0f48c3f383f93d8baf92eebe9edf5f38c3a5bf99ecf0d90206dfb583f",
+  "config_sha256": "9ac871d19f824696e2f0c9e54cb1f145594ffaf13630e72a69493fb72ea2da92",
+  "board_list_sha256": "920c5a1ea5787747924f7d62c79e6340de3270dc6e77500ccecf3e4b629a429b",
+  "memory_method": "peak sampled Windows child working set",
+  "median_paired_elapsed_ratio": 4.103647212598482,
+  "rounds": [
+    {
+      "order": [
+        "raw",
+        "plan"
+      ],
+      "arms": {
+        "raw": {
+          "arm": "raw",
+          "elapsed_seconds": 2.4939652000030037,
+          "planning_and_config_seconds": 0.03016970001044683,
+          "solve_loop_seconds": 2.463795499992557,
+          "logical_boards": 16,
+          "measured_solves": 16,
+          "iterations_per_measured_solve": 12,
+          "solver_threads": 1,
+          "max_peak_child_working_set_bytes": 25600000,
+          "total_solution_bytes": 2162788,
+          "solved": [
+            {
+              "input_index": 0,
+              "board": "Ks 7h 2d",
+              "multiplicity": 1,
+              "seconds": 0.19686389999696985,
+              "peak_child_working_set_bytes": 25591808,
+              "solution_bytes": 197379
+            },
+            {
+              "input_index": 1,
+              "board": "Kh 7d 2c",
+              "multiplicity": 1,
+              "seconds": 0.1960743000090588,
+              "peak_child_working_set_bytes": 25575424,
+              "solution_bytes": 198107
+            },
+            {
+              "input_index": 2,
+              "board": "2h Kc 7d",
+              "multiplicity": 1,
+              "seconds": 0.19401530001778156,
+              "peak_child_working_set_bytes": 25235456,
+              "solution_bytes": 196797
+            },
+            {
+              "input_index": 3,
+              "board": "Kd 7s 2h",
+              "multiplicity": 1,
+              "seconds": 0.2033886999997776,
+              "peak_child_working_set_bytes": 25600000,
+              "solution_bytes": 196892
+            },
+            {
+              "input_index": 4,
+              "board": "Qh 9h 4s",
+              "multiplicity": 1,
+              "seconds": 0.15420600000652485,
+              "peak_child_working_set_bytes": 20389888,
+              "solution_bytes": 149082
+            },
+            {
+              "input_index": 5,
+              "board": "Qd 9d 4c",
+              "multiplicity": 1,
+              "seconds": 0.16319479999947362,
+              "peak_child_working_set_bytes": 20709376,
+              "solution_bytes": 147846
+            },
+            {
+              "input_index": 6,
+              "board": "Qc 9c 4h",
+              "multiplicity": 1,
+              "seconds": 0.1501647000259254,
+              "peak_child_working_set_bytes": 20172800,
+              "solution_bytes": 148112
+            },
+            {
+              "input_index": 7,
+              "board": "Qs 9s 4d",
+              "multiplicity": 1,
+              "seconds": 0.16540689999237657,
+              "peak_child_working_set_bytes": 20578304,
+              "solution_bytes": 145802
+            },
+            {
+              "input_index": 8,
+              "board": "Ac 8d 8h",
+              "multiplicity": 1,
+              "seconds": 0.15904329999466427,
+              "peak_child_working_set_bytes": 21569536,
+              "solution_bytes": 130283
+            },
+            {
+              "input_index": 9,
+              "board": "Ad 8c 8s",
+              "multiplicity": 1,
+              "seconds": 0.17632359999697655,
+              "peak_child_working_set_bytes": 21196800,
+              "solution_bytes": 129357
+            },
+            {
+              "input_index": 10,
+              "board": "Ah 8s 8c",
+              "multiplicity": 1,
+              "seconds": 0.15782909997506067,
+              "peak_child_working_set_bytes": 20844544,
+              "solution_bytes": 129197
+            },
+            {
+              "input_index": 11,
+              "board": "As 8h 8d",
+              "multiplicity": 1,
+              "seconds": 0.15675310001824982,
+              "peak_child_working_set_bytes": 21319680,
+              "solution_bytes": 129495
+            },
+            {
+              "input_index": 12,
+              "board": "Js Ts 9s",
+              "multiplicity": 1,
+              "seconds": 0.09752909999224357,
+              "peak_child_working_set_bytes": 16035840,
+              "solution_bytes": 64997
+            },
+            {
+              "input_index": 13,
+              "board": "Jd Td 9d",
+              "multiplicity": 1,
+              "seconds": 0.10355999998864718,
+              "peak_child_working_set_bytes": 15933440,
+              "solution_bytes": 66417
+            },
+            {
+              "input_index": 14,
+              "board": "Jh Th 9h",
+              "multiplicity": 1,
+              "seconds": 0.09441980000701733,
+              "peak_child_working_set_bytes": 15642624,
+              "solution_bytes": 67384
+            },
+            {
+              "input_index": 15,
+              "board": "Jc Tc 9c",
+              "multiplicity": 1,
+              "seconds": 0.09453659999417141,
+              "peak_child_working_set_bytes": 15982592,
+              "solution_bytes": 65641
+            }
+          ]
+        },
+        "plan": {
+          "arm": "plan",
+          "elapsed_seconds": 0.7764079000044148,
+          "planning_and_config_seconds": 0.018106300005456433,
+          "solve_loop_seconds": 0.7583015999989584,
+          "logical_boards": 16,
+          "measured_solves": 4,
+          "iterations_per_measured_solve": 12,
+          "solver_threads": 1,
+          "max_peak_child_working_set_bytes": 25587712,
+          "total_solution_bytes": 541742,
+          "solved": [
+            {
+              "input_index": 0,
+              "board": "Ks 7h 2d",
+              "multiplicity": 4,
+              "seconds": 0.2956086999911349,
+              "peak_child_working_set_bytes": 25587712,
+              "solution_bytes": 197379
+            },
+            {
+              "input_index": 4,
+              "board": "Qh 9h 4s",
+              "multiplicity": 4,
+              "seconds": 0.17678489998797886,
+              "peak_child_working_set_bytes": 20434944,
+              "solution_bytes": 149083
+            },
+            {
+              "input_index": 8,
+              "board": "Ac 8d 8h",
+              "multiplicity": 4,
+              "seconds": 0.182257300009951,
+              "peak_child_working_set_bytes": 21385216,
+              "solution_bytes": 130282
+            },
+            {
+              "input_index": 12,
+              "board": "Js Ts 9s",
+              "multiplicity": 4,
+              "seconds": 0.10351200000150129,
+              "peak_child_working_set_bytes": 15695872,
+              "solution_bytes": 64998
+            }
+          ]
+        }
+      },
+      "paired_elapsed_ratio": 3.2121842139793046
+    },
+    {
+      "order": [
+        "plan",
+        "raw"
+      ],
+      "arms": {
+        "plan": {
+          "arm": "plan",
+          "elapsed_seconds": 0.72042440000223,
+          "planning_and_config_seconds": 0.02103149998583831,
+          "solve_loop_seconds": 0.6993929000163916,
+          "logical_boards": 16,
+          "measured_solves": 4,
+          "iterations_per_measured_solve": 12,
+          "solver_threads": 1,
+          "max_peak_child_working_set_bytes": 25583616,
+          "total_solution_bytes": 541744,
+          "solved": [
+            {
+              "input_index": 0,
+              "board": "Ks 7h 2d",
+              "multiplicity": 4,
+              "seconds": 0.20199359999969602,
+              "peak_child_working_set_bytes": 25583616,
+              "solution_bytes": 197380
+            },
+            {
+              "input_index": 4,
+              "board": "Qh 9h 4s",
+              "multiplicity": 4,
+              "seconds": 0.17834330000914633,
+              "peak_child_working_set_bytes": 20840448,
+              "solution_bytes": 149083
+            },
+            {
+              "input_index": 8,
+              "board": "Ac 8d 8h",
+              "multiplicity": 4,
+              "seconds": 0.18934349998016842,
+              "peak_child_working_set_bytes": 21225472,
+              "solution_bytes": 130283
+            },
+            {
+              "input_index": 12,
+              "board": "Js Ts 9s",
+              "multiplicity": 4,
+              "seconds": 0.12957220000680536,
+              "peak_child_working_set_bytes": 15663104,
+              "solution_bytes": 64998
+            }
+          ]
+        },
+        "raw": {
+          "arm": "raw",
+          "elapsed_seconds": 3.2546957000158727,
+          "planning_and_config_seconds": 0.02497860000585206,
+          "solve_loop_seconds": 3.2297171000100207,
+          "logical_boards": 16,
+          "measured_solves": 16,
+          "iterations_per_measured_solve": 12,
+          "solver_threads": 1,
+          "max_peak_child_working_set_bytes": 25550848,
+          "total_solution_bytes": 2162790,
+          "solved": [
+            {
+              "input_index": 0,
+              "board": "Ks 7h 2d",
+              "multiplicity": 1,
+              "seconds": 0.22226860001683235,
+              "peak_child_working_set_bytes": 25395200,
+              "solution_bytes": 197381
+            },
+            {
+              "input_index": 1,
+              "board": "Kh 7d 2c",
+              "multiplicity": 1,
+              "seconds": 0.2309475000074599,
+              "peak_child_working_set_bytes": 25464832,
+              "solution_bytes": 198108
+            },
+            {
+              "input_index": 2,
+              "board": "2h Kc 7d",
+              "multiplicity": 1,
+              "seconds": 0.2707108000176959,
+              "peak_child_working_set_bytes": 25550848,
+              "solution_bytes": 196795
+            },
+            {
+              "input_index": 3,
+              "board": "Kd 7s 2h",
+              "multiplicity": 1,
+              "seconds": 0.25389999998151325,
+              "peak_child_working_set_bytes": 25378816,
+              "solution_bytes": 196894
+            },
+            {
+              "input_index": 4,
+              "board": "Qh 9h 4s",
+              "multiplicity": 1,
+              "seconds": 0.1805500999907963,
+              "peak_child_working_set_bytes": 20393984,
+              "solution_bytes": 149083
+            },
+            {
+              "input_index": 5,
+              "board": "Qd 9d 4c",
+              "multiplicity": 1,
+              "seconds": 0.24921290000202134,
+              "peak_child_working_set_bytes": 20406272,
+              "solution_bytes": 147847
+            },
+            {
+              "input_index": 6,
+              "board": "Qc 9c 4h",
+              "multiplicity": 1,
+              "seconds": 0.26370870001846924,
+              "peak_child_working_set_bytes": 20443136,
+              "solution_bytes": 148112
+            },
+            {
+              "input_index": 7,
+              "board": "Qs 9s 4d",
+              "multiplicity": 1,
+              "seconds": 0.24115099999471568,
+              "peak_child_working_set_bytes": 20090880,
+              "solution_bytes": 145801
+            },
+            {
+              "input_index": 8,
+              "board": "Ac 8d 8h",
+              "multiplicity": 1,
+              "seconds": 0.24415240000234917,
+              "peak_child_working_set_bytes": 21151744,
+              "solution_bytes": 130283
+            },
+            {
+              "input_index": 9,
+              "board": "Ad 8c 8s",
+              "multiplicity": 1,
+              "seconds": 0.19061809999402612,
+              "peak_child_working_set_bytes": 21180416,
+              "solution_bytes": 129357
+            },
+            {
+              "input_index": 10,
+              "board": "Ah 8s 8c",
+              "multiplicity": 1,
+              "seconds": 0.19097620001411997,
+              "peak_child_working_set_bytes": 21217280,
+              "solution_bytes": 129196
+            },
+            {
+              "input_index": 11,
+              "board": "As 8h 8d",
+              "multiplicity": 1,
+              "seconds": 0.217703000002075,
+              "peak_child_working_set_bytes": 21471232,
+              "solution_bytes": 129493
+            },
+            {
+              "input_index": 12,
+              "board": "Js Ts 9s",
+              "multiplicity": 1,
+              "seconds": 0.11861239999416284,
+              "peak_child_working_set_bytes": 15958016,
+              "solution_bytes": 64997
+            },
+            {
+              "input_index": 13,
+              "board": "Jd Td 9d",
+              "multiplicity": 1,
+              "seconds": 0.11539660001290031,
+              "peak_child_working_set_bytes": 16293888,
+              "solution_bytes": 66419
+            },
+            {
+              "input_index": 14,
+              "board": "Jh Th 9h",
+              "multiplicity": 1,
+              "seconds": 0.12020810000831261,
+              "peak_child_working_set_bytes": 15663104,
+              "solution_bytes": 67384
+            },
+            {
+              "input_index": 15,
+              "board": "Jc Tc 9c",
+              "multiplicity": 1,
+              "seconds": 0.11877830000594258,
+              "peak_child_working_set_bytes": 15765504,
+              "solution_bytes": 65640
+            }
+          ]
+        }
+      },
+      "paired_elapsed_ratio": 4.517747733149791
+    },
+    {
+      "order": [
+        "raw",
+        "plan"
+      ],
+      "arms": {
+        "raw": {
+          "arm": "raw",
+          "elapsed_seconds": 3.133520799980033,
+          "planning_and_config_seconds": 0.026869199995417148,
+          "solve_loop_seconds": 3.106651599984616,
+          "logical_boards": 16,
+          "measured_solves": 16,
+          "iterations_per_measured_solve": 12,
+          "solver_threads": 1,
+          "max_peak_child_working_set_bytes": 25825280,
+          "total_solution_bytes": 2162794,
+          "solved": [
+            {
+              "input_index": 0,
+              "board": "Ks 7h 2d",
+              "multiplicity": 1,
+              "seconds": 0.2921075999911409,
+              "peak_child_working_set_bytes": 25825280,
+              "solution_bytes": 197382
+            },
+            {
+              "input_index": 1,
+              "board": "Kh 7d 2c",
+              "multiplicity": 1,
+              "seconds": 0.23136569999041967,
+              "peak_child_working_set_bytes": 25640960,
+              "solution_bytes": 198108
+            },
+            {
+              "input_index": 2,
+              "board": "2h Kc 7d",
+              "multiplicity": 1,
+              "seconds": 0.28613880000193603,
+              "peak_child_working_set_bytes": 25432064,
+              "solution_bytes": 196796
+            },
+            {
+              "input_index": 3,
+              "board": "Kd 7s 2h",
+              "multiplicity": 1,
+              "seconds": 0.2649751999997534,
+              "peak_child_working_set_bytes": 25591808,
+              "solution_bytes": 196895
+            },
+            {
+              "input_index": 4,
+              "board": "Qh 9h 4s",
+              "multiplicity": 1,
+              "seconds": 0.17428820001077838,
+              "peak_child_working_set_bytes": 20553728,
+              "solution_bytes": 149083
+            },
+            {
+              "input_index": 5,
+              "board": "Qd 9d 4c",
+              "multiplicity": 1,
+              "seconds": 0.17953749999287538,
+              "peak_child_working_set_bytes": 20643840,
+              "solution_bytes": 147844
+            },
+            {
+              "input_index": 6,
+              "board": "Qc 9c 4h",
+              "multiplicity": 1,
+              "seconds": 0.18922530001145788,
+              "peak_child_working_set_bytes": 20320256,
+              "solution_bytes": 148113
+            },
+            {
+              "input_index": 7,
+              "board": "Qs 9s 4d",
+              "multiplicity": 1,
+              "seconds": 0.1730600000009872,
+              "peak_child_working_set_bytes": 20434944,
+              "solution_bytes": 145802
+            },
+            {
+              "input_index": 8,
+              "board": "Ac 8d 8h",
+              "multiplicity": 1,
+              "seconds": 0.2019062000035774,
+              "peak_child_working_set_bytes": 21000192,
+              "solution_bytes": 130283
+            },
+            {
+              "input_index": 9,
+              "board": "Ad 8c 8s",
+              "multiplicity": 1,
+              "seconds": 0.20834440001635812,
+              "peak_child_working_set_bytes": 20992000,
+              "solution_bytes": 129357
+            },
+            {
+              "input_index": 10,
+              "board": "Ah 8s 8c",
+              "multiplicity": 1,
+              "seconds": 0.20528789999661967,
+              "peak_child_working_set_bytes": 21499904,
+              "solution_bytes": 129197
+            },
+            {
+              "input_index": 11,
+              "board": "As 8h 8d",
+              "multiplicity": 1,
+              "seconds": 0.19059919999563135,
+              "peak_child_working_set_bytes": 21135360,
+              "solution_bytes": 129495
+            },
+            {
+              "input_index": 12,
+              "board": "Js Ts 9s",
+              "multiplicity": 1,
+              "seconds": 0.12886890000663698,
+              "peak_child_working_set_bytes": 15917056,
+              "solution_bytes": 64999
+            },
+            {
+              "input_index": 13,
+              "board": "Jd Td 9d",
+              "multiplicity": 1,
+              "seconds": 0.12233700000797398,
+              "peak_child_working_set_bytes": 15880192,
+              "solution_bytes": 66418
+            },
+            {
+              "input_index": 14,
+              "board": "Jh Th 9h",
+              "multiplicity": 1,
+              "seconds": 0.1377032999880612,
+              "peak_child_working_set_bytes": 15966208,
+              "solution_bytes": 67384
+            },
+            {
+              "input_index": 15,
+              "board": "Jc Tc 9c",
+              "multiplicity": 1,
+              "seconds": 0.12030560002312995,
+              "peak_child_working_set_bytes": 15998976,
+              "solution_bytes": 65638
+            }
+          ]
+        },
+        "plan": {
+          "arm": "plan",
+          "elapsed_seconds": 0.7635940999898594,
+          "planning_and_config_seconds": 0.020939999987604097,
+          "solve_loop_seconds": 0.7426541000022553,
+          "logical_boards": 16,
+          "measured_solves": 4,
+          "iterations_per_measured_solve": 12,
+          "solver_threads": 1,
+          "max_peak_child_working_set_bytes": 25776128,
+          "total_solution_bytes": 541740,
+          "solved": [
+            {
+              "input_index": 0,
+              "board": "Ks 7h 2d",
+              "multiplicity": 4,
+              "seconds": 0.26311030000215396,
+              "peak_child_working_set_bytes": 25776128,
+              "solution_bytes": 197381
+            },
+            {
+              "input_index": 4,
+              "board": "Qh 9h 4s",
+              "multiplicity": 4,
+              "seconds": 0.17491739999968559,
+              "peak_child_working_set_bytes": 20418560,
+              "solution_bytes": 149082
+            },
+            {
+              "input_index": 8,
+              "board": "Ac 8d 8h",
+              "multiplicity": 4,
+              "seconds": 0.1894569999712985,
+              "peak_child_working_set_bytes": 21102592,
+              "solution_bytes": 130281
+            },
+            {
+              "input_index": 12,
+              "board": "Js Ts 9s",
+              "multiplicity": 4,
+              "seconds": 0.11499600001843646,
+              "peak_child_working_set_bytes": 15712256,
+              "solution_bytes": 64996
+            }
+          ]
+        }
+      },
+      "paired_elapsed_ratio": 4.103647212598482
+    }
+  ]
+}

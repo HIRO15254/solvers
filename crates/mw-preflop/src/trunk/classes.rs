@@ -1,17 +1,8 @@
 //! The standard 169 classes and the hero-conditioned card-removal model.
 
-use nlh::{Card, NUM_CLASSES, NUM_COMBOS, Range, class_index, combo_cards};
+use nlh::class_of_combo as class;
+use nlh::{Card, NUM_CLASSES, NUM_COMBOS, Range, combo_cards};
 use std::sync::OnceLock;
-
-/// Class of an unordered physical combo, using the standard range matrix.
-pub fn class(combo: usize) -> usize {
-    let (a, b) = combo_cards(combo);
-    class_index(
-        a.rank().max(b.rank()),
-        a.rank().min(b.rank()),
-        a.suit() == b.suit(),
-    )
-}
 
 pub(crate) fn mask(cards: [Card; 2]) -> u64 {
     (1 << cards[0].index()) | (1 << cards[1].index())
@@ -23,6 +14,8 @@ pub struct Classes {
     cards: [[Card; 2]; NUM_COMBOS],
     masks: [u64; NUM_COMBOS],
     k: [[u8; NUM_CLASSES]; NUM_CLASSES],
+    /// Class of the hand of two different cards, by card index.
+    hands: [[u8; 52]; 52],
 }
 
 impl Classes {
@@ -44,11 +37,17 @@ impl Classes {
                         .count() as u8
                 })
             });
+            let mut hands = [[0; 52]; 52];
+            for (i, [a, b]) in cards.iter().enumerate() {
+                hands[a.index()][b.index()] = class(i) as u8;
+                hands[b.index()][a.index()] = class(i) as u8;
+            }
             Self {
                 combos,
                 cards,
                 masks,
                 k,
+                hands,
             }
         })
     }
@@ -65,6 +64,61 @@ impl Classes {
     pub fn k(&self, c: usize, d: usize) -> u8 {
         self.k[c][d]
     }
+    /// Class of the hand of the two different cards with these indices.
+    pub(crate) fn hand_class(&self, a: usize, b: usize) -> usize {
+        usize::from(self.hands[a][b])
+    }
+    /// Ordered pairs of a hand of `d` and a hand of `e` that share no card with each other
+    /// or with the representative of `c`.
+    pub fn k3(&self, c: usize, d: usize, e: usize) -> u8 {
+        static K3: OnceLock<Vec<u8>> = OnceLock::new();
+        // Built on the calling thread: callers run inside the thread pool, where a parallel
+        // build could steal a job that waits for this very table.
+        K3.get_or_init(|| {
+            let mut table = vec![0; NUM_CLASSES * NUM_CLASSES * NUM_CLASSES];
+            table
+                .chunks_mut(NUM_CLASSES * NUM_CLASSES)
+                .enumerate()
+                .for_each(|(c, table)| {
+                    let dead = self.masks[self.combos[c][0]];
+                    // Per class, the cards of its hands left and how many of them hold each.
+                    let held: Vec<Vec<(usize, u8)>> = (0..NUM_CLASSES)
+                        .map(|d| {
+                            let mut counts = [0_u8; 52];
+                            for &v in &self.combos[d] {
+                                if self.masks[v] & dead == 0 {
+                                    for card in self.cards[v] {
+                                        counts[card.index()] += 1;
+                                    }
+                                }
+                            }
+                            (0..52)
+                                .filter(|&card| counts[card] > 0)
+                                .map(|card| (card, counts[card]))
+                                .collect()
+                        })
+                        .collect();
+                    for d in 0..NUM_CLASSES {
+                        let mut counts = [0_u16; 52];
+                        for &(card, count) in &held[d] {
+                            counts[card] = u16::from(count);
+                        }
+                        for e in 0..NUM_CLASSES {
+                            // Two hands that share one card are counted once, the same
+                            // hand twice.
+                            let shared: u16 = held[e]
+                                .iter()
+                                .map(|&(card, count)| counts[card] * u16::from(count))
+                                .sum::<u16>()
+                                - if d == e { u16::from(self.k[c][d]) } else { 0 };
+                            table[d * NUM_CLASSES + e] =
+                                (u16::from(self.k[c][d]) * u16::from(self.k[c][e]) - shared) as u8;
+                        }
+                    }
+                });
+            table
+        })[(c * NUM_CLASSES + d) * NUM_CLASSES + e]
+    }
     pub fn cards(&self, combo: usize) -> [Card; 2] {
         self.cards[combo]
     }
@@ -73,21 +127,7 @@ impl Classes {
     }
 
     pub fn name(&self, c: usize) -> String {
-        let [a, b] = self.cards(self.representative(c));
-        let hi = a.rank().max(b.rank());
-        let lo = a.rank().min(b.rank());
-        format!(
-            "{}{}{}",
-            char::from(b"23456789TJQKA"[hi as usize]),
-            char::from(b"23456789TJQKA"[lo as usize]),
-            if hi == lo {
-                ""
-            } else if a.suit() == b.suit() {
-                "s"
-            } else {
-                "o"
-            }
-        )
+        nlh::class_label(c)
     }
 
     /// Average within each class, recording every suit-asymmetric class.
@@ -143,7 +183,7 @@ pub enum Ordering2 {
 ///
 /// 0 H>A>B; 1 H>B>A; 2 A>H>B; 3 A>B>H; 4 B>H>A; 5 B>A>H;
 /// 6 H=A>B; 7 H=B>A; 8 A=B>H; 9 H>A=B; 10 A>H=B; 11 B>H=A;
-/// 12 H=A=B. These indices are part of the experimental cache format.
+/// 12 H=A=B. These indices are part of the table cache format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ordering3(u8);
 

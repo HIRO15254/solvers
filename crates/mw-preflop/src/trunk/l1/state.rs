@@ -1,7 +1,8 @@
 //! Finished-iteration state. All floats are stored as raw little-endian bits.
 //! Board/K4 streams depend only on seeds and t. Scratch pools are reset before
 //! use; terminal ordering caches memoize pure settlement results, not learning.
-use super::{BucketSource, Checkpoint, Options, Strategies, Timings, solve::Moments};
+use super::{ActionValues, BucketSource, Checkpoint, Options, Strategies, Timings, solve::Moments};
+use crate::checkpoint::CheckpointError;
 use crate::trunk::l0::{Model, Profile, Tree, eval::Reach};
 use anyhow::{Context, Result, ensure};
 use serde::{Serialize, Serializer, ser::SerializeSeq};
@@ -33,17 +34,40 @@ pub struct State {
     pub(super) profile: Profile,
     pub(super) regrets: Profile,
     pub(super) sums: Profile,
-    pub(super) logit: Option<Profile>,
     pub(super) reach: Vec<Reach>,
     pub(super) postflop: Strategies,
     pub(super) regression: Vec<Moments>,
     pub(super) timings: Timings,
     pub(super) checkpoints: Vec<Checkpoint>,
+    pub(super) action_values: Option<ActionValues>,
+    pub(super) flop_tables: Option<Vec<Option<crate::trunk::l0::three::ThreeTable>>>,
 }
 
 impl State {
     pub fn iteration(&self) -> u64 {
         self.iteration
+    }
+
+    /// Reconstruct the same average profile used at a solve checkpoint.
+    pub fn average(&self, tree: &Tree, model: &Model<'_>) -> Profile {
+        if self.iteration == 0 {
+            self.profile.clone()
+        } else {
+            crate::trunk::l0::solve::average_profile(tree, &self.sums, model)
+        }
+    }
+
+    /// Install the frozen flop tables without running the provider.
+    pub(crate) fn restore_flop_tables(&mut self, tree: &Tree) -> Result<()> {
+        if let Some(tables) = self.flop_tables.take() {
+            tree.solve_values().unwrap().set_tables(tables)?;
+        }
+        Ok(())
+    }
+
+    /// Borrow the saved postflop strategy accumulators.
+    pub fn postflop(&self) -> &Strategies {
+        &self.postflop
     }
 }
 
@@ -55,12 +79,12 @@ pub(super) struct StateRef<'a> {
     pub profile: &'a Profile,
     pub regrets: &'a Profile,
     pub sums: &'a Profile,
-    pub logit: Option<&'a Profile>,
     pub reach: &'a [Reach],
     pub postflop: &'a Strategies,
     pub regression: &'a [Moments],
     pub timings: &'a Timings,
     pub checkpoints: &'a [Checkpoint],
+    pub action_values: Option<&'a ActionValues>,
 }
 
 pub(super) fn identity(
@@ -72,30 +96,24 @@ pub(super) fn identity(
 ) -> Result<[u8; 32]> {
     // Stop bounds may be extended without changing the iteration sequence.
     options.trunk.iterations = 0;
+    options.trunk.target_nash_conv = None;
     options.max_seconds = None;
-    options.stop_file = None;
+    #[cfg(any(test, feature = "research"))]
+    {
+        options.stop_file = None;
+    }
     let mut hash = blake3::Hasher::new();
+    use super::tree::StreetProvider::Joint;
+    hash.update(b"flop-values.v1;turn=");
+    hash.update(Joint.identity());
+    hash.update(b";river=");
+    hash.update(Joint.identity());
+    hash.update(&serde_json::to_vec(&tree.flop_values())?);
+    if let Some(solve) = tree.solve_values() {
+        hash.update(&serde_json::to_vec(solve.options())?);
+    }
     hash.update(&tree.game_fingerprint);
     hash.update(&serde_json::to_vec(&options)?);
-    if let Some(subset) = options.l1_flop_subset {
-        hash.update(b"weighted-flop-subset.v1");
-        hash.update(&subset.state_identity());
-    }
-    if !options.l1_train_overrides.is_empty() {
-        hash.update(b"l1-train-override");
-        for ((terminal, seat), values) in
-            super::eval::override_map(tree, options.l1_train_overrides)?
-        {
-            hash.update(&(terminal as u64).to_le_bytes());
-            hash.update(&(seat as u64).to_le_bytes());
-            for value in values {
-                hash.update(&[u8::from(value.is_some())]);
-                if let Some(value) = value {
-                    hash.update(&value.to_bits().to_le_bytes());
-                }
-            }
-        }
-    }
     hash.update(&source.state_identity());
     hash.update(&model.tables().state_identity());
     let m = model.evaluation_options();
@@ -104,18 +122,24 @@ pub(super) fn identity(
         m.seed,
         m.top_infosets,
     ))?);
-    #[cfg(test)]
-    hash.update(&[u8::from(m.sample_three_way)]);
+    if model.sample_three_way() {
+        hash.update(b"sample_three_way");
+    }
+    if m.fold_cards {
+        hash.update(b"fold_cards");
+    }
+    if m.disjoint_hands {
+        hash.update(b"disjoint_hands");
+    }
+    if m.board_cards {
+        hash.update(b"board_cards");
+    }
     for w in model.weights() {
         for x in w {
             hash.update(&x.to_le_bytes());
         }
     }
-    for street in [
-        crate::Street::Flop,
-        crate::Street::Turn,
-        crate::Street::River,
-    ] {
+    for street in [nlh::Street::Flop, nlh::Street::Turn, nlh::Street::River] {
         hash.update(&(source.count(street) as u64).to_le_bytes());
         hash.update(&(source.classes(street) as u64).to_le_bytes());
     }
@@ -135,8 +159,58 @@ pub(super) fn identity(
             &l.offsets,
             l.sums.len(),
         ))?);
+        let subtree = tree.nodes[l.terminal]
+            .terminal
+            .as_ref()
+            .unwrap()
+            .joint()
+            .unwrap();
+        let [turn, river] = subtree.street_providers;
+        if [turn, river] != [Joint; 2] {
+            hash.update(b";street-providers.v1;turn=");
+            hash.update(turn.identity());
+            hash.update(b";river=");
+            hash.update(river.identity());
+        }
     }
     Ok(*hash.finalize().as_bytes())
+}
+
+const NUMERIC_BLOCK_BYTES: usize = 64 * 1024;
+
+fn write_numbers<T: Copy, const N: usize>(
+    numbers: &[T],
+    scratch: &mut [u8],
+    encode: impl Fn(T) -> [u8; N],
+    put: &mut impl FnMut(&[u8]) -> Result<()>,
+) -> Result<()> {
+    let scratch = scratch.as_chunks_mut::<N>().0;
+    for block in numbers.chunks(scratch.len()) {
+        for (bytes, &value) in scratch.iter_mut().zip(block) {
+            *bytes = encode(value);
+        }
+        put(scratch[..block.len()].as_flattened())?;
+    }
+    Ok(())
+}
+
+fn read_numbers<T, const N: usize>(
+    numbers: &mut [T],
+    scratch: &mut [u8],
+    decode: impl Fn([u8; N]) -> T,
+    input: &mut impl Read,
+    hash: &mut blake3::Hasher,
+) -> Result<()> {
+    let scratch = scratch.as_chunks_mut::<N>().0;
+    for block in numbers.chunks_mut(scratch.len()) {
+        let bytes = &mut scratch[..block.len()];
+        read_exact(input, bytes.as_flattened_mut(), "truncated L1 state")?;
+        hash.update(bytes.as_flattened());
+        for (target, &value) in block.iter_mut().zip(bytes.iter()) {
+            *target = decode(value);
+        }
+    }
+    Ok(())
 }
 
 impl StateRef<'_> {
@@ -149,42 +223,45 @@ impl StateRef<'_> {
             Ok(())
         };
         put(b"P2L1STA1")?;
-        put(&1u32.to_le_bytes())?;
+        let version = if self.action_values.is_some() {
+            2u32
+        } else {
+            1
+        };
+        put(&version.to_le_bytes())?;
         put(&self.tree.game_fingerprint)?;
         put(self.identity)?;
         put(&self.iteration.to_le_bytes())?;
         put(&self.elapsed.to_le_bytes())?;
+        let mut scratch = [0; NUMERIC_BLOCK_BYTES];
         for p in [self.profile, self.regrets, self.sums] {
             // Solver profiles start explicit/uniform and never change defaulted
             // flags or fingerprint. Restore those invariants with uniform().
             for row in &p.rows {
-                for x in row {
-                    put(&x.to_le_bytes())?;
-                }
-            }
-        }
-        if let Some(logit) = self.logit {
-            for row in &logit.rows {
-                for x in row {
-                    put(&x.to_le_bytes())?;
-                }
+                write_numbers(row, &mut scratch, f64::to_le_bytes, &mut put)?;
             }
         }
         for r in self.reach {
-            for x in r.pi.iter().chain(&r.mass) {
-                put(&x.to_le_bytes())?;
-            }
+            write_numbers(&r.pi, &mut scratch, f64::to_le_bytes, &mut put)?;
+            write_numbers(&r.mass, &mut scratch, f64::to_le_bytes, &mut put)?;
         }
         for l in &self.postflop.leaves {
-            for x in l.regrets.iter().chain(&l.sums) {
-                put(&x.to_le_bytes())?;
-            }
+            write_numbers(&l.regrets, &mut scratch, f64::to_le_bytes, &mut put)?;
+            write_numbers(&l.sums, &mut scratch, f64::to_le_bytes, &mut put)?;
         }
         for m in self.regression {
             put(&m.weight.to_le_bytes())?;
-            for x in m.sums.iter().flatten() {
-                put(&x.to_le_bytes())?;
-            }
+            write_numbers(
+                m.sums.as_flattened(),
+                &mut scratch,
+                f64::to_le_bytes,
+                &mut put,
+            )?;
+        }
+        if let Some(solve) = self.tree.solve_values() {
+            let cache = solve.encode_state()?;
+            put(&(cache.len() as u64).to_le_bytes())?;
+            put(&cache)?;
         }
         let metadata = postcard::to_allocvec(&(
             &self.timings.trunk,
@@ -197,10 +274,43 @@ impl StateRef<'_> {
         ))?;
         put(&(metadata.len() as u64).to_le_bytes())?;
         put(&metadata)?;
+        // Version 2 appends the final evaluation's action values in tree order.
+        // Stream them like the solver arrays rather than allocating a copy.
+        if let Some(values) = self.action_values {
+            for row in &values.0 {
+                write_numbers(row, &mut scratch, f32::to_le_bytes, &mut put)?;
+            }
+        }
         out.write_all(hash.finalize().as_bytes())?;
         out.flush()?;
         Ok(())
     }
+}
+
+fn read_exact(input: &mut impl Read, bytes: &mut [u8], truncated: &'static str) -> Result<()> {
+    input.read_exact(bytes).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::UnexpectedEof {
+            CheckpointError::InvalidSnapshot(truncated).into()
+        } else {
+            error.into()
+        }
+    })
+}
+
+/// Read the fixed state header for admission checks. Full state authentication
+/// remains the responsibility of `read_state` before the state is used.
+pub fn peek_iteration(input: &mut impl Read) -> Result<u64> {
+    let mut header = [0u8; 84];
+    read_exact(input, &mut header, "truncated L1 state header")?;
+    ensure!(
+        &header[..8] == b"P2L1STA1",
+        CheckpointError::InvalidSnapshot("wrong L1 state magic")
+    );
+    ensure!(
+        matches!(u32::from_le_bytes(header[8..12].try_into()?), 1 | 2),
+        CheckpointError::InvalidSnapshot("unsupported L1 state version")
+    );
+    Ok(u64::from_le_bytes(header[76..84].try_into()?))
 }
 
 /// Decode and validate into private storage; no running state is modified on
@@ -216,74 +326,71 @@ pub fn read_state(
     let mut hash = blake3::Hasher::new();
     fn get<const N: usize>(input: &mut impl Read, hash: &mut blake3::Hasher) -> Result<[u8; N]> {
         let mut b = [0; N];
-        input
-            .read_exact(&mut b)
-            .context("truncated L1 state or read error")?;
+        read_exact(input, &mut b, "truncated L1 state")?;
         hash.update(&b);
         Ok(b)
     }
     ensure!(
         &get::<8>(&mut input, &mut hash)? == b"P2L1STA1",
-        "wrong L1 state magic"
+        CheckpointError::InvalidSnapshot("wrong L1 state magic")
     );
+    let version = u32::from_le_bytes(get(&mut input, &mut hash)?);
     ensure!(
-        u32::from_le_bytes(get(&mut input, &mut hash)?) == 1,
-        "unsupported L1 state version"
+        matches!(version, 1 | 2),
+        CheckpointError::InvalidSnapshot("unsupported L1 state version")
     );
     ensure!(
         get::<32>(&mut input, &mut hash)? == tree.game_fingerprint,
-        "L1 state game fingerprint mismatch"
+        CheckpointError::InvalidSnapshot("L1 state game fingerprint mismatch")
     );
-    let mut postflop = Strategies::new(tree, source);
+    let mut postflop = Strategies::try_new_for(tree, source, None)?;
     let expected = identity(tree, model, source, options, &postflop)?;
     ensure!(
         get::<32>(&mut input, &mut hash)? == expected,
-        "L1 state options/source/layout identity mismatch"
+        CheckpointError::InvalidSnapshot("L1 state options/source/layout identity mismatch")
     );
     let iteration = u64::from_le_bytes(get(&mut input, &mut hash)?);
     ensure!(
         iteration <= options.trunk.iterations,
-        "L1 state iteration exceeds iterations upper bound"
+        CheckpointError::InvalidSnapshot("L1 state iteration exceeds iterations upper bound")
     );
     let elapsed = f64::from_le_bytes(get(&mut input, &mut hash)?);
     ensure!(
         elapsed.is_finite() && elapsed >= 0.0,
-        "invalid L1 state elapsed time"
+        CheckpointError::InvalidSnapshot("invalid L1 state elapsed time")
     );
     let mut profile = Profile::uniform(tree);
     let mut regrets = Profile::uniform(tree);
     let mut sums = Profile::uniform(tree);
+    let mut scratch = [0; NUMERIC_BLOCK_BYTES];
+    let mut read_f64s = |values: &mut [f64]| {
+        read_numbers(
+            values,
+            &mut scratch,
+            f64::from_le_bytes,
+            &mut input,
+            &mut hash,
+        )
+    };
     for p in [&mut profile, &mut regrets, &mut sums] {
         for row in &mut p.rows {
-            for x in row {
-                *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-            }
+            read_f64s(row)?;
         }
-    }
-    let mut logit = options.qre.map(|_| Profile::uniform(tree));
-    if let Some(logit) = &mut logit {
-        for row in &mut logit.rows {
-            for x in row {
-                *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-            }
-        }
-        logit.validate(tree)?;
     }
     let mut reach = Vec::with_capacity(tree.nodes.len());
     for _ in &tree.nodes {
         let mut r = Reach {
             pi: vec![0.0; tree.seats * 169],
             mass: vec![0.0; tree.seats * 169],
+            cards: None,
         };
-        for x in r.pi.iter_mut().chain(&mut r.mass) {
-            *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-        }
+        read_f64s(&mut r.pi)?;
+        read_f64s(&mut r.mass)?;
         reach.push(r);
     }
     for l in &mut postflop.leaves {
-        for x in l.regrets.iter_mut().chain(&mut l.sums) {
-            *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-        }
+        read_f64s(&mut l.regrets)?;
+        read_f64s(&mut l.sums)?;
     }
     let mut regression = vec![
         Moments {
@@ -294,10 +401,27 @@ pub fn read_state(
     ];
     for m in &mut regression {
         m.weight = f64::from_le_bytes(get(&mut input, &mut hash)?);
-        for x in m.sums.iter_mut().flatten() {
-            *x = f64::from_le_bytes(get(&mut input, &mut hash)?);
-        }
+        read_numbers(
+            m.sums.as_flattened_mut(),
+            &mut scratch,
+            f64::from_le_bytes,
+            &mut input,
+            &mut hash,
+        )?;
     }
+    let flop_tables = if let Some(solve) = tree.solve_values() {
+        let len = u64::from_le_bytes(get(&mut input, &mut hash)?);
+        ensure!(
+            len <= 64 * 1024 * 1024,
+            CheckpointError::InvalidSnapshot("invalid leaf3 state cache length")
+        );
+        let mut bytes = vec![0; len as usize];
+        read_exact(&mut input, &mut bytes, "truncated leaf3 state cache")?;
+        hash.update(&bytes);
+        Some(solve.decode_state(&bytes)?)
+    } else {
+        None
+    };
     let len = u64::from_le_bytes(get(&mut input, &mut hash)?);
     // Read in bounded chunks so a corrupt length cannot cause a giant allocation.
     let mut metadata = Vec::new();
@@ -305,24 +429,54 @@ pub fn read_state(
     while remaining > 0 {
         let n = remaining.min(8192) as usize;
         let mut b = [0; 8192];
-        input
-            .read_exact(&mut b[..n])
-            .context("truncated L1 state metadata")?;
+        read_exact(&mut input, &mut b[..n], "truncated L1 state metadata")?;
         hash.update(&b[..n]);
         metadata.extend_from_slice(&b[..n]);
         remaining -= n as u64;
     }
+    let action_values = if version == 2 {
+        let mut rows = options
+            .action_values
+            .then(|| Vec::with_capacity(tree.nodes.len()));
+        for node in &tree.nodes {
+            let len = 169 * node.children.len();
+            if let Some(rows) = &mut rows {
+                let mut row = vec![0.0; len];
+                read_numbers(
+                    &mut row,
+                    &mut scratch,
+                    f32::from_le_bytes,
+                    &mut input,
+                    &mut hash,
+                )?;
+                rows.push(row);
+            } else {
+                let bytes = len * size_of::<f32>();
+                for offset in (0..bytes).step_by(scratch.len()) {
+                    let n = (bytes - offset).min(scratch.len());
+                    let block = &mut scratch[..n];
+                    read_exact(&mut input, block, "truncated L1 state")?;
+                    hash.update(block);
+                }
+            }
+        }
+        rows.map(ActionValues)
+    } else {
+        None
+    };
     let mut checksum = [0; 32];
-    input
-        .read_exact(&mut checksum)
-        .context("truncated L1 state checksum")?;
+    read_exact(&mut input, &mut checksum, "truncated L1 state checksum")?;
     ensure!(
         checksum == *hash.finalize().as_bytes(),
-        "L1 state checksum mismatch"
+        CheckpointError::ChecksumMismatch
     );
-    ensure!(input.read(&mut [0; 1])? == 0, "trailing bytes in L1 state");
-    let (trunk, phases, saved): Metadata =
-        postcard::from_bytes(&metadata).context("invalid L1 state metadata")?;
+    ensure!(
+        input.read(&mut [0; 1])? == 0,
+        CheckpointError::InvalidSnapshot("trailing bytes in L1 state")
+    );
+    let (trunk, phases, saved): Metadata = postcard::from_bytes(&metadata)
+        .context("invalid L1 state metadata")
+        .map_err(CheckpointError::TrunkState)?;
     let timings = Timings {
         trunk,
         board_preparation: phases[0],
@@ -339,7 +493,7 @@ pub fn read_state(
         .collect();
     ensure!(
         checkpoints.iter().all(|c| c.iteration <= iteration),
-        "L1 state checkpoint beyond saved iteration"
+        CheckpointError::InvalidSnapshot("L1 state checkpoint beyond saved iteration")
     );
     Ok(State {
         iteration,
@@ -348,22 +502,25 @@ pub fn read_state(
         profile,
         regrets,
         sums,
-        logit,
         reach,
         postflop,
         regression,
         timings,
         checkpoints,
+        action_values,
+        flop_tables,
     })
 }
 
 /// Atomic checkpoint settings for fixed-profile Postflop training.
 #[derive(Clone, Copy)]
+#[cfg(any(test, feature = "research"))]
 pub struct FixedState<'a> {
     pub path: &'a std::path::Path,
     pub every_seconds: f64,
 }
 
+#[cfg(any(test, feature = "research"))]
 pub(super) fn fixed_identity(
     base: [u8; 32],
     profile: &Profile,
@@ -400,6 +557,7 @@ pub(super) fn fixed_identity(
     *hash.finalize().as_bytes()
 }
 
+#[cfg(any(test, feature = "research"))]
 pub(super) fn write_fixed(
     path: &std::path::Path,
     identity: &[u8; 32],
@@ -444,6 +602,7 @@ pub(super) fn write_fixed(
     Ok(())
 }
 
+#[cfg(any(test, feature = "research"))]
 pub(super) fn read_fixed(
     path: &std::path::Path,
     identity: &[u8; 32],

@@ -1,0 +1,152 @@
+{
+  "algorithm": "pdcfr+ alpha 2.3 gamma 5 prediction weight 0.3333333",
+  "alpha": 2.3,
+  "bytesPerElement": 12,
+  "cfrPrecision": "f32",
+  "checkpoints": [
+    {
+      "iteration": 10,
+      "pctPot": 23.5771157280482
+    },
+    {
+      "iteration": 20,
+      "pctPot": 8.050183988294703
+    },
+    {
+      "iteration": 30,
+      "pctPot": 4.489436357507392
+    },
+    {
+      "iteration": 40,
+      "pctPot": 2.904897112114394
+    },
+    {
+      "iteration": 50,
+      "pctPot": 2.124381314357132
+    },
+    {
+      "iteration": 60,
+      "pctPot": 1.6399514633642296
+    },
+    {
+      "iteration": 70,
+      "pctPot": 1.3005287430520769
+    },
+    {
+      "iteration": 80,
+      "pctPot": 1.0706246228117122
+    },
+    {
+      "iteration": 90,
+      "pctPot": 0.8980214490999907
+    },
+    {
+      "iteration": 100,
+      "pctPot": 0.7755987792135401
+    },
+    {
+      "iteration": 110,
+      "pctPot": 0.6703528891323184
+    },
+    {
+      "iteration": 120,
+      "pctPot": 0.5849743435822595
+    },
+    {
+      "iteration": 130,
+      "pctPot": 0.5299083672462176
+    },
+    {
+      "iteration": 140,
+      "pctPot": 0.46644835489093744
+    },
+    {
+      "iteration": 150,
+      "pctPot": 0.4103108685515296
+    },
+    {
+      "iteration": 160,
+      "pctPot": 0.3642797087083253
+    },
+    {
+      "iteration": 170,
+      "pctPot": 0.32492683556666097
+    },
+    {
+      "iteration": 180,
+      "pctPot": 0.2916599833637676
+    },
+    {
+      "iteration": 190,
+      "pctPot": 0.26266496171509235
+    },
+    {
+      "iteration": 200,
+      "pctPot": 0.23749551816087167
+    },
+    {
+      "iteration": 210,
+      "pctPot": 0.2164280065319257
+    },
+    {
+      "iteration": 220,
+      "pctPot": 0.19874844232084013
+    },
+    {
+      "iteration": 230,
+      "pctPot": 0.18334846497098736
+    },
+    {
+      "iteration": 240,
+      "pctPot": 0.17013233166264613
+    },
+    {
+      "iteration": 250,
+      "pctPot": 0.15829462647697973
+    },
+    {
+      "iteration": 260,
+      "pctPot": 0.14781352678482573
+    },
+    {
+      "iteration": 270,
+      "pctPot": 0.13831732449977263
+    },
+    {
+      "iteration": 280,
+      "pctPot": 0.12946820032065856
+    },
+    {
+      "iteration": 290,
+      "pctPot": 0.12160138691035371
+    },
+    {
+      "iteration": 300,
+      "pctPot": 0.11449302689771142
+    },
+    {
+      "iteration": 310,
+      "pctPot": 0.10910266181403906
+    },
+    {
+      "iteration": 320,
+      "pctPot": 0.1033640978067544
+    },
+    {
+      "iteration": 330,
+      "pctPot": 0.09801676103252197
+    }
+  ],
+  "config": "experiments/p1-improve-2026-11/configs/t11_flop2.toml",
+  "every": 10,
+  "gamma": 5.0,
+  "iterations": 330,
+  "lambda": 0.3333333134651184,
+  "potBb": 22.5,
+  "reached01": 330,
+  "reached03": 180,
+  "stepSecs": 21.16132770000001,
+  "storageElements": 40456752,
+  "threads": 16,
+  "wallSecs": 23.0487456
+}

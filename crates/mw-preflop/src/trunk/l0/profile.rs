@@ -7,7 +7,7 @@ use crate::{HistoryKey, mwsol::MultiwayStrategyBlock};
 
 /// Class/action rows in legal tree order. An absent row uses the legacy
 /// unvisited-infoset uniform strategy and is separately marked as defaulted.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Profile {
     pub(crate) rows: Vec<Vec<f64>>,
     defaulted: Vec<[bool; 169]>,
@@ -110,7 +110,7 @@ impl Profile {
     pub(crate) fn validate(&self, tree: &Tree) -> Result<()> {
         ensure!(
             self.fingerprint == tree.game_fingerprint && self.rows.len() == tree.nodes.len(),
-            "profile/tree mismatch"
+            crate::input::invalid("profile", "profile/tree mismatch")
         );
         Ok(())
     }

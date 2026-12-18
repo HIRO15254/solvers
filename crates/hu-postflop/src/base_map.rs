@@ -1,7 +1,14 @@
 use crate::{Player, PostflopConfig, index::GameIndex};
-use anyhow::{Result, bail};
+use anyhow::Result;
 use hu_engine::{NodeKind, PublicTree};
 use nlh::iso::{Board, SuitPerm, all_suit_perms, permute_card, permute_combo, stabilizer};
+use spot::{Code, SpotError};
+
+fn incompatible(message: &'static str) -> SpotError {
+    SpotError::new(Code::NLH003, "profile.freeze_upstream", message)
+}
+
+const DIFFERENT_TREE: &str = "freeze_upstream solution has a different tree";
 
 #[derive(Clone, Copy, Default)]
 struct Entry {
@@ -21,8 +28,9 @@ impl BaseMap {
         tree: &PublicTree,
         index: &GameIndex,
         config: &PostflopConfig,
-    ) -> Result<Self> {
+    ) -> Result<Self, SpotError> {
         if base.config.board != config.board
+            || base.config.scale != config.scale
             || base.config.pot != config.pot
             || base.config.effective_stack != config.effective_stack
             || Player::BOTH.into_iter().any(|seat| {
@@ -30,7 +38,9 @@ impl BaseMap {
                     || base.game.index.root_ranges[seat] != index.root_ranges[seat]
             })
         {
-            bail!("NLH003: freeze_upstream solution does not match tree or hand support");
+            return Err(incompatible(
+                "freeze_upstream solution does not match tree or hand support",
+            ));
         }
         let perms = all_suit_perms();
         let symmetry = |config: &PostflopConfig| -> Vec<SuitPerm> {
@@ -194,11 +204,11 @@ impl Walker<'_> {
         base_node: u32,
         perm: SuitPerm,
         board: &mut Vec<nlh::Card>,
-    ) -> Result<()> {
+    ) -> Result<(), SpotError> {
         let a = self.tree.node(node);
         let b = self.base.game.tree.node(base_node);
         if a.kind != b.kind || a.player != b.player {
-            bail!("NLH003: freeze_upstream solution has a different tree");
+            return Err(incompatible(DIFFERENT_TREE));
         }
         self.entries[node as usize] = Entry {
             node: base_node,
@@ -213,7 +223,7 @@ impl Walker<'_> {
                         .action_labels(node)
                         .eq(self.base.view().action_labels(base_node))
                 {
-                    bail!("NLH003: freeze_upstream solution has a different tree");
+                    return Err(incompatible(DIFFERENT_TREE));
                 }
                 for pos in 0..a.num_children as u32 {
                     self.walk(a.first_child + pos, b.first_child + pos, perm, board)?;
@@ -251,9 +261,9 @@ impl Walker<'_> {
                         perm[p[inverse[3] as usize] as usize],
                     ];
                     if !stab.contains(&conjugate) {
-                        bail!(
-                            "NLH003: freeze_upstream base and current suit symmetry differ at a merged runout; retain the base profile's suit restrictions or disable suit merging in both solutions"
-                        );
+                        return Err(incompatible(
+                            "freeze_upstream base and current suit symmetry differ at a merged runout; retain the base profile's suit restrictions or disable suit merging in both solutions",
+                        ));
                     }
                 }
                 let old_view = self.base.view();
@@ -265,7 +275,7 @@ impl Walker<'_> {
                     let Some(card) = self.view.deal_card(node, pos) else {
                         let span = self.tree.storage_spans[child as usize];
                         if span.sref_start != span.sref_end {
-                            bail!("NLH003: freeze_upstream solution has a different tree");
+                            return Err(incompatible(DIFFERENT_TREE));
                         }
                         skipped_weight += weight;
                         continue;
@@ -278,7 +288,7 @@ impl Walker<'_> {
                             .map(|p| (j, *p))
                     });
                     let Some((j, next)) = found else {
-                        bail!("NLH003: freeze_upstream solution has a different tree");
+                        return Err(incompatible(DIFFERENT_TREE));
                     };
                     weights[j] += weight;
                     let composed = [
@@ -297,11 +307,11 @@ impl Walker<'_> {
                     if old_view.deal_card(base_node, j).is_none() {
                         old_skipped += expected;
                     } else if (weight - expected).abs() > 1e-6 {
-                        bail!("NLH003: freeze_upstream solution has a different tree");
+                        return Err(incompatible(DIFFERENT_TREE));
                     }
                 }
                 if (skipped_weight - old_skipped).abs() > 1e-6 {
-                    bail!("NLH003: freeze_upstream solution has a different tree");
+                    return Err(incompatible(DIFFERENT_TREE));
                 }
             }
         }

@@ -168,20 +168,17 @@ pub struct BettingState {
     /// This is historical public state used by abstraction keys; later folds
     /// must not retroactively change an earlier street's bucket context.
     pub street_active_players: [u8; 4],
+    /// Non-folded players when the flop was dealt, including all-in players.
+    #[serde(default, skip_serializing_if = "flop_not_dealt")]
+    pub flop_players: u8,
     pub to_act: Option<SeatId>,
     pub bet_to_match: MwChips,
     pub last_full_raise: MwChips,
     pub full_wager_established: bool,
     pub pending: SeatMask,
-    pub aggressive_actions: u8,
+    pub aggressive_actions: u32,
     pub flop_dealt: bool,
     pub phase: HandPhase,
-    /// Whether any seat has voluntarily called (as opposed to a forced blind
-    /// post) while `street == Preflop`. This decides whether preflop
-    /// `isolate_sizes` (rather than `bet_sizes`) govern a raise. Blinds are
-    /// posted directly in [`BettingState::new`] via `post`, never through
-    /// [`Self::apply_action`], so they never set this flag.
-    pub preflop_voluntary_call_seen: bool,
     pub preflop_limpers: u8,
     pub preflop_flats: u8,
     pub last_preflop_aggressor: Option<SeatId>,
@@ -190,7 +187,7 @@ pub struct BettingState {
     #[serde(default)]
     pub last_street_aggressor: Option<SeatId>,
     /// Last voluntary bet/raise on the immediately preceding street. A street
-    /// checked through (or skipped by policy) clears this on the next street.
+    /// checked through clears this on the next street.
     #[serde(default)]
     pub previous_street_aggressor: Option<SeatId>,
     /// Seats that have taken a voluntary preflop call or aggressive action.
@@ -204,6 +201,10 @@ pub struct BettingState {
     /// How size literals snap to whole chips.
     #[serde(default, skip_serializing_if = "Rounding::is_nearest")]
     pub chip_rounding: Rounding,
+}
+
+fn flop_not_dealt(players: &u8) -> bool {
+    *players == 0
 }
 
 impl BettingState {
@@ -245,19 +246,15 @@ impl TableSetup {
 pub trait StreetPolicy {
     /// Elide a turn whose final menu contains only a forced check or fold.
     fn forced_action(&self, state: &BettingState, actor: SeatId) -> Option<Action>;
-    fn skip_street(&self, street: Street, players: u8) -> bool;
 }
 
-/// Plain NLH: no policy-driven check-down or skipped betting streets.
+/// Plain NLH: no policy-driven check-down.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoStreetPolicy;
 
 impl StreetPolicy for NoStreetPolicy {
     fn forced_action(&self, _state: &BettingState, _actor: SeatId) -> Option<Action> {
         None
-    }
-    fn skip_street(&self, _street: Street, _players: u8) -> bool {
-        false
     }
 }
 
@@ -329,6 +326,7 @@ impl BettingState {
             big_blind: config.nominal_big_blind,
             street: Street::Preflop,
             street_active_players: [num_seats as u8, 0, 0, 0],
+            flop_players: 0,
             to_act: None,
             // A short forced big blind does not lower the nominal call price.
             bet_to_match: preflop_level,
@@ -338,7 +336,6 @@ impl BettingState {
             aggressive_actions: 0,
             flop_dealt: false,
             phase: HandPhase::Betting,
-            preflop_voluntary_call_seen: false,
             preflop_limpers: 0,
             preflop_flats: 0,
             last_preflop_aggressor: None,
@@ -514,21 +511,10 @@ impl BettingState {
 
     /// Resolve one size literal, clamping to the minimum full wager or stack cap.
     pub fn resolve_size(&self, actor: SeatId, size: &SizeSpec) -> MwChips {
-        MwChips(self.size_context(actor, size).resolve_u64(*size))
+        MwChips(self.size_context(actor).resolve_u64(*size))
     }
 
-    /// A `jam` threshold: the literal's street target without the minimum
-    /// bump or the stack cap.
-    pub fn jam_threshold(&self, actor: SeatId, size: &SizeSpec) -> MwChips {
-        MwChips(self.size_context(actor, size).threshold_u64(*size))
-    }
-
-    /// A `merge` width: the literal read as an amount rather than a target.
-    pub fn merge_width(&self, actor: SeatId, size: &SizeSpec) -> MwChips {
-        MwChips(self.size_context(actor, size).merge_width_u64(*size))
-    }
-
-    fn size_context(&self, actor: SeatId, size: &SizeSpec) -> crate::sizing::SizeContext {
+    pub(crate) fn size_context(&self, actor: SeatId) -> crate::sizing::SizeContext {
         let stack = self.seats[actor].remaining;
         let actor_wager = self.current_wager(actor);
         let to_call = self.amount_to_call(actor);
@@ -536,17 +522,12 @@ impl BettingState {
         let minimum = self.minimum_full_target();
         let pot_after_call = self.pot_size() + to_call.min(stack);
         let called_to = actor_wager + to_call.min(stack);
-        let effective = if matches!(size, SizeSpec::EffectiveStackFraction { .. }) {
-            self.seats
-                .seats()
-                .filter(|seat| *seat != actor && self.seats[*seat].status != SeatStatus::Folded)
-                .map(|seat| self.current_wager(seat) + self.seats[seat].remaining)
-                .max()
-                .unwrap_or(maximum)
-                .min(maximum)
-        } else {
-            maximum
-        };
+        let effective = self
+            .opponents(actor)
+            .map(|seat| self.maximum_target(seat))
+            .max()
+            .unwrap_or(maximum)
+            .min(maximum);
         crate::sizing::SizeContext {
             big_blind: self.big_blind.raw(),
             called_to: called_to.raw(),
@@ -555,36 +536,27 @@ impl BettingState {
             minimum: minimum.raw(),
             maximum: maximum.raw(),
             effective_stack: effective.raw(),
-            streets_remaining: streets_remaining(self.street),
+            streets_remaining: self.street.streets_remaining(),
             rounding: self.chip_rounding,
         }
+    }
+
+    pub(crate) fn opponents(&self, actor: SeatId) -> impl Iterator<Item = SeatId> + '_ {
+        self.seats
+            .seats()
+            .filter(move |&seat| seat != actor && self.seats[seat].status != SeatStatus::Folded)
     }
 
     /// Build the aggressive action for a target no greater than the stack cap.
     /// The caller checks raising rights; sub-minimum wagers are accepted only
     /// at the stack cap.
     pub fn action_for_target(&self, actor: SeatId, target: MwChips) -> Option<Action> {
-        if target <= self.bet_to_match {
-            return None;
-        }
-        let all_in = target == self.maximum_target(actor);
-        let full_raise = target >= self.minimum_full_target();
-        if !full_raise && !all_in {
-            return None;
-        }
-        Some(if self.bet_to_match == MwChips::ZERO {
-            Action::BetTo {
-                to: target,
-                all_in,
-                full_raise,
-            }
-        } else {
-            Action::RaiseTo {
-                to: target,
-                all_in,
-                full_raise,
-            }
-        })
+        wager_action(
+            self.bet_to_match,
+            self.minimum_full_target(),
+            self.maximum_target(actor),
+            target,
+        )
     }
 
     /// Mutate the state after an action. The caller must have checked legality.
@@ -620,7 +592,6 @@ impl BettingState {
                             self.preflop_open_cold_calls.saturating_add(1);
                     }
                     self.preflop_participants.insert(actor);
-                    self.preflop_voluntary_call_seen = true;
                 }
                 self.pay_street(actor, amount)?;
                 self.seats[actor].raise_reopen_at =
@@ -662,11 +633,11 @@ impl BettingState {
 
     /// Minimum target for a full bet or raise.
     pub fn minimum_full_target(&self) -> MwChips {
-        if self.full_wager_established {
-            saturating_add(self.bet_to_match, self.last_full_raise)
-        } else {
-            self.big_blind
-        }
+        minimum_full_target(
+            self.big_blind,
+            self.bet_to_match,
+            self.full_wager_established.then_some(self.last_full_raise),
+        )
     }
 
     fn pay_street(&mut self, seat: SeatId, amount: MwChips) -> Result<(), BettingError> {
@@ -730,17 +701,6 @@ impl BettingState {
 
     /// Closes the current street's betting round and opens the next one, or
     /// settles the hand if the river just closed.
-    ///
-    /// Before putting a postflop street into `Betting`, this checks that
-    /// street's `max_betting_players` (HRC-style check-down) against the
-    /// non-folded seat count carried forward from the street that just
-    /// closed. A street whose count exceeds its threshold gets no decision
-    /// nodes at all: the loop below advances straight past it (folds are
-    /// impossible without betting, so the count is unchanged) and re-checks
-    /// the next street's own threshold, exactly as if every remaining actor
-    /// had nothing to do. This reuses the same actionless
-    /// [`HandPhase::Runout`] fast-forward already used when every seat still
-    /// in the hand is all-in, rather than emitting check actions.
     fn end_betting_round<P: StreetPolicy>(&mut self, betting: &P) {
         self.to_act = None;
         if self.street == Street::River {
@@ -751,27 +711,19 @@ impl BettingState {
             self.phase = HandPhase::Runout;
             self.flop_dealt = true;
             if self.street == Street::Preflop {
-                self.street_active_players[Street::Flop.index()] =
-                    self.non_folded_mask().len() as u8;
+                let players = self.non_folded_mask().len() as u8;
+                self.street_active_players[Street::Flop.index()] = players;
+                self.flop_players = players;
             }
             return;
         }
         let players_entering_next_street = self.street_active_players[self.street.index()];
-        loop {
-            self.previous_street_aggressor = self.last_street_aggressor.take();
-            self.street = self.street.next().expect("river handled above");
-            self.street_active_players[self.street.index()] = players_entering_next_street;
-            if self.street == Street::Flop {
-                self.flop_dealt = true;
-            }
-            let checked_down = betting.skip_street(self.street, players_entering_next_street);
-            if !checked_down {
-                break;
-            }
-            if self.street == Street::River {
-                self.phase = HandPhase::Runout;
-                return;
-            }
+        self.previous_street_aggressor = self.last_street_aggressor.take();
+        self.street = self.street.next().expect("river handled above");
+        self.street_active_players[self.street.index()] = players_entering_next_street;
+        if self.street == Street::Flop {
+            self.flop_dealt = true;
+            self.flop_players = players_entering_next_street;
         }
         self.bet_to_match = MwChips::ZERO;
         self.last_full_raise = self.big_blind;
@@ -815,15 +767,42 @@ fn post(seat: &mut SeatState, requested: MwChips, contribution: Contribution) {
 fn saturating_add(left: MwChips, right: MwChips) -> MwChips {
     MwChips(left.raw().saturating_add(right.raw()))
 }
-/// Betting streets left to play from `street`, inclusive — what a bare `e`
-/// geometric size divides the remaining stack across.
-fn streets_remaining(street: Street) -> u8 {
-    match street {
-        Street::Preflop => 4,
-        Street::Flop => 3,
-        Street::Turn => 2,
-        Street::River => 1,
+
+/// Before the first full wager, a short opening all-in can be completed to
+/// the minimum bet. After that, raises must match the last full increment.
+pub fn minimum_full_target(
+    min_bet: MwChips,
+    previous: MwChips,
+    last_full_raise: Option<MwChips>,
+) -> MwChips {
+    last_full_raise.map_or(min_bet, |increment| saturating_add(previous, increment))
+}
+
+/// Both plain moves and script menus use the same full-raise/all-in test.
+pub(crate) fn wager_action(
+    previous: MwChips,
+    minimum: MwChips,
+    maximum: MwChips,
+    to: MwChips,
+) -> Option<Action> {
+    let all_in = to == maximum;
+    let full_raise = to >= minimum;
+    if to <= previous || to > maximum || !(full_raise || all_in) {
+        return None;
     }
+    Some(if previous == MwChips::ZERO {
+        Action::BetTo {
+            to,
+            all_in,
+            full_raise,
+        }
+    } else {
+        Action::RaiseTo {
+            to,
+            all_in,
+            full_raise,
+        }
+    })
 }
 
 #[derive(Debug, Error)]
@@ -1016,6 +995,26 @@ mod tests {
         assert!(state.preflop_participants.contains(SeatId(2)));
         assert_eq!(state.preflop_open_cold_calls, 3);
         assert!(!state.preflop_participants.contains(SeatId(1)));
+    }
+
+    #[test]
+    fn flop_players_is_omitted_preflop_and_defaults_when_missing() {
+        let (mut state, betting) = state(&[20.0; 3], 0, AnteConfig::None);
+        let preflop = serde_json::to_value(&state).unwrap();
+        assert!(preflop.get("flop_players").is_none());
+
+        for _ in 0..2 {
+            let call = state.call_action(state.actor().unwrap());
+            state.apply_action(call, &betting).unwrap();
+        }
+        state.apply_action(Action::Check, &betting).unwrap();
+        let mut flop = serde_json::to_value(&state).unwrap();
+        assert_eq!(
+            flop.as_object_mut().unwrap().remove("flop_players"),
+            Some(3.into())
+        );
+        let decoded: BettingState = serde_json::from_value(flop).unwrap();
+        assert_eq!(decoded.flop_players, 0);
     }
 
     #[test]

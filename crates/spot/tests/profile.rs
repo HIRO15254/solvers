@@ -198,3 +198,49 @@ fn invalid_profiles_are_diagnosed() {
     assert_eq!(e.code, Code::NLH002);
     assert!(e.message.contains("other product"));
 }
+
+#[test]
+fn freeze_line_is_emitted_only_when_set() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.sol"), b"solution").unwrap();
+    let path = dir.path().join("config.toml");
+    let lock = "[[profile.lock]]\nnode = 'x'\nstrategy = { check = 1.0 }\n";
+    let parse = |freeze: &str| {
+        Document::parse(
+            &format!("{BASE}\n[profile]\nfreeze_upstream = {freeze}\n{lock}"),
+            &path,
+        )
+    };
+    let plain = parse("{ solution = 'base.sol' }").unwrap();
+    let off = parse("{ solution = 'base.sol', line = false }").unwrap();
+    let on = parse("{ solution = 'base.sol', line = true }").unwrap();
+    let line = |document: &Document| {
+        document
+            .spot
+            .profile
+            .as_ref()
+            .unwrap()
+            .freeze_upstream
+            .as_ref()
+            .unwrap()
+            .line
+    };
+    assert!(!line(&plain) && !line(&off) && line(&on));
+    // The default leaves every existing effective config byte-identical.
+    let normalized = plain.normalize(&Hook).unwrap();
+    assert!(!normalized.contains("line = true") && !normalized.contains("line = false"));
+    assert_eq!(normalized, off.normalize(&Hook).unwrap());
+    let normalized = on.normalize(&Hook).unwrap();
+    assert!(normalized.contains("[profile.freeze_upstream]"));
+    assert!(normalized.contains("line = true"));
+    let again = Document::parse(&normalized, &path).unwrap();
+    assert!(line(&again));
+    assert_eq!(normalized, again.normalize(&Hook).unwrap());
+    let embedded = Document::parse_embedded(&normalized, &path).unwrap();
+    assert!(line(&embedded));
+    let error = match parse("{ solution = 'base.sol', line = 1 }") {
+        Ok(_) => panic!("accepted a non-boolean line"),
+        Err(error) => error,
+    };
+    assert_eq!(error.key.as_deref(), Some("profile.freeze_upstream.line"));
+}

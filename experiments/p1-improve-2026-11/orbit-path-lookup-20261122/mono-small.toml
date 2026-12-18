@@ -1,0 +1,25 @@
+schema = "solvers.nlh/v1"
+[table]
+players = 6
+stack = 12
+[economics]
+kind = "cash"
+[spot]
+line = "BTN r2.5, BB c"
+board = "Jc 6c 3c"
+[ranges]
+BTN = "AA:0.8,AKs,76s"
+BB = "AA:0.3,KK,QJs"
+[tree]
+script = '''
+flop { remove bet remove raise }
+turn { replace bet [1bb] replace raise [2bb] }
+river { replace bet [1bb] remove raise }
+'''
+[solver]
+storage = "f32"
+[solver.stop]
+max_iterations = 12
+check_every = 12
+[run]
+threads = 1

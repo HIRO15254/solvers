@@ -1,0 +1,554 @@
+{
+  "flush-two": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "84187ec75262a21d3a041590c61676501921d3eca04fcf219c6d219b04349acf",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        2.189622025058156,
+        2.8103780091398134
+      ],
+      "ev_bb": [
+        2.1896219337560545,
+        2.8103779948179155
+      ],
+      "gain_bb": [
+        9.130210115726456e-08,
+        -5.710413170101347e-08
+      ],
+      "half_nashconv_pct_pot": 3.4197969456251087e-07,
+      "p0_lower_bb": 2.1896219908601866,
+      "p0_upper_bb": 2.189622025058156
+    },
+    "f64_stock": {
+      "ev_p0_bb": 2.189621952474268,
+      "p0_upper_bb": 2.1896219589163204,
+      "p0_lower_bb": 2.1896219504340695,
+      "half_nashconv_pct_pot": 8.482250901664656e-08,
+      "max_pre_normalization_column_drift": 2.9802322387695312e-08,
+      "own_positive_reach_mixed_columns": [
+        15,
+        25
+      ],
+      "ev_bb": [
+        2.189621952474268,
+        2.810378047525732
+      ],
+      "gain_bb": [
+        6.4420522249974965e-09,
+        2.04019867666716e-09
+      ],
+      "br_by_seat_bb": [
+        2.1896219589163204,
+        2.8103780495659305
+      ]
+    }
+  },
+  "flush-one": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "7906d58d483df6670281a9263298e49bc248ac99fb8827271d5534bf2c2f1bf7",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        2.1896219635933427,
+        2.8103780091398134
+      ],
+      "ev_bb": [
+        2.1896219195833426,
+        2.810378006752831
+      ],
+      "gain_bb": [
+        4.4009999866645444e-08,
+        -7.12768435384703e-08
+      ],
+      "half_nashconv_pct_pot": -2.726684367182486e-07,
+      "p0_lower_bb": 2.1896219908601866,
+      "p0_upper_bb": 2.1896219635933427
+    },
+    "f64_stock": {
+      "ev_p0_bb": 2.1896219524742677,
+      "p0_upper_bb": 2.189621958137482,
+      "p0_lower_bb": 2.1896219504340695,
+      "half_nashconv_pct_pot": 7.703412574500135e-08,
+      "max_pre_normalization_column_drift": 2.9802322387695312e-08,
+      "own_positive_reach_mixed_columns": [
+        15,
+        26
+      ],
+      "ev_bb": [
+        2.1896219524742677,
+        2.8103780475257323
+      ],
+      "gain_bb": [
+        5.663214341922185e-09,
+        2.04019823257795e-09
+      ],
+      "br_by_seat_bb": [
+        2.189621958137482,
+        2.8103780495659305
+      ]
+    }
+  },
+  "flush-quotient": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "d2565d2b15bc6beae43123828ad4dc81dc65b66a9d8e05089ff8d9359843305c",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        2.1896219750806987,
+        2.81037800257561
+      ],
+      "ev_bb": [
+        2.1896219195833426,
+        2.8103780085430676
+      ],
+      "gain_bb": [
+        5.549735587750959e-08,
+        -7.784104705255146e-08
+      ],
+      "half_nashconv_pct_pot": -2.2343691175041871e-07,
+      "p0_lower_bb": 2.18962199742439,
+      "p0_upper_bb": 2.1896219750806987
+    },
+    "f64_stock": {
+      "ev_p0_bb": 2.1896219524742677,
+      "p0_upper_bb": 2.1896219574420894,
+      "p0_lower_bb": 2.1896219480822223,
+      "half_nashconv_pct_pot": 9.359867103597709e-08,
+      "max_pre_normalization_column_drift": 2.9802322387695312e-08,
+      "own_positive_reach_mixed_columns": [
+        18,
+        25
+      ],
+      "ev_bb": [
+        2.1896219524742677,
+        2.8103780475257323
+      ],
+      "gain_bb": [
+        4.9678217095561195e-09,
+        4.392045394041588e-09
+      ],
+      "br_by_seat_bb": [
+        2.1896219574420894,
+        2.8103780519177777
+      ]
+    }
+  },
+  "paired-two": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "04c284be5012838c574afee37367ce627051eea25e2a2d3f89e2cec6beee6e02",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        2.320181564343457,
+        3.6798185164795223
+      ],
+      "ev_bb": [
+        2.3201815017241056,
+        3.6798184632579174
+      ],
+      "gain_bb": [
+        6.261935137086283e-08,
+        1.820362804938469e-08
+      ],
+      "half_nashconv_pct_pot": 6.735248285020627e-07,
+      "p0_lower_bb": 2.3201814835204777,
+      "p0_upper_bb": 2.320181564343457
+    },
+    "f64_stock": {
+      "ev_p0_bb": 2.320181494258148,
+      "p0_upper_bb": 2.3201814986928158,
+      "p0_lower_bb": 2.3201814918179617,
+      "half_nashconv_pct_pot": 5.7290450161673334e-08,
+      "max_pre_normalization_column_drift": 2.9802322387695312e-08,
+      "own_positive_reach_mixed_columns": [
+        16,
+        31
+      ],
+      "ev_bb": [
+        2.320181494258148,
+        3.679818505741852
+      ],
+      "gain_bb": [
+        4.434667744135368e-09,
+        2.4401862752654324e-09
+      ],
+      "br_by_seat_bb": [
+        2.3201814986928158,
+        3.6798185081820383
+      ]
+    }
+  },
+  "paired-one": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "88b38d982dceae8dd5c295a8c6705cb9d54797dfa8c3429518a5882c097c50fe",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        2.3201815519423064,
+        3.6798185164795223
+      ],
+      "ev_bb": [
+        2.3201815192924022,
+        3.6798184689417783
+      ],
+      "gain_bb": [
+        3.264990422469083e-08,
+        3.5771924644656394e-08
+      ],
+      "half_nashconv_pct_pot": 5.701819072445602e-07,
+      "p0_lower_bb": 2.3201814835204777,
+      "p0_upper_bb": 2.3201815519423064
+    },
+    "f64_stock": {
+      "ev_p0_bb": 2.320181494258148,
+      "p0_upper_bb": 2.320181498214497,
+      "p0_lower_bb": 2.3201814918179617,
+      "half_nashconv_pct_pot": 5.330446084528262e-08,
+      "max_pre_normalization_column_drift": 2.9802322387695312e-08,
+      "own_positive_reach_mixed_columns": [
+        16,
+        29
+      ],
+      "ev_bb": [
+        2.320181494258148,
+        3.679818505741852
+      ],
+      "gain_bb": [
+        3.956349026168482e-09,
+        2.4401862752654324e-09
+      ],
+      "br_by_seat_bb": [
+        2.320181498214497,
+        3.6798185081820383
+      ]
+    }
+  },
+  "paired-quotient": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "440e215c78c39db819a3f51e0962bf31a13e9c218cc6f86e68f632e7f75b12c0",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        2.3201815560760233,
+        3.679818495810938
+      ],
+      "ev_bb": [
+        2.3201815114125046,
+        3.6798184498233377
+      ],
+      "gain_bb": [
+        4.466351855025863e-08,
+        7.2234427328510264e-09
+      ],
+      "half_nashconv_pct_pot": 4.323913440259138e-07,
+      "p0_lower_bb": 2.320181504189062,
+      "p0_upper_bb": 2.3201815560760233
+    },
+    "f64_stock": {
+      "ev_p0_bb": 2.320181494258148,
+      "p0_upper_bb": 2.320181496944513,
+      "p0_lower_bb": 2.320181486558901,
+      "half_nashconv_pct_pot": 8.65467660500959e-08,
+      "max_pre_normalization_column_drift": 3.073364496231079e-08,
+      "own_positive_reach_mixed_columns": [
+        18,
+        27
+      ],
+      "ev_bb": [
+        2.320181494258148,
+        3.679818505741852
+      ],
+      "gain_bb": [
+        2.6863649082997654e-09,
+        7.699247017711741e-09
+      ],
+      "br_by_seat_bb": [
+        2.320181496944513,
+        3.679818513441099
+      ]
+    }
+  },
+  "medium-two": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "82fc35e2906c181f01c0e2dd078d3eedfe27afb25f0b9e183ac805ab75a613bc",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        2.6987393933518042,
+        3.301260684872861
+      ],
+      "ev_bb": [
+        2.6987393513124633,
+        3.3012606448985027
+      ],
+      "gain_bb": [
+        4.2039341174859857e-08,
+        3.618532418148135e-08
+      ],
+      "half_nashconv_pct_pot": 6.518722113028434e-07,
+      "p0_lower_bb": 2.698739315127139,
+      "p0_upper_bb": 2.6987393933518042
+    },
+    "f64_stock": {
+      "ev_p0_bb": 2.698739371608625,
+      "p0_upper_bb": 2.6987393723531277,
+      "p0_lower_bb": 2.6987393697237763,
+      "half_nashconv_pct_pot": 2.1911261693929873e-08,
+      "max_pre_normalization_column_drift": 3.725290298461914e-08,
+      "own_positive_reach_mixed_columns": [
+        63,
+        82
+      ],
+      "ev_bb": [
+        2.698739371608625,
+        3.301260628391375
+      ],
+      "gain_bb": [
+        7.445026817265443e-10,
+        1.8848487215450405e-09
+      ],
+      "br_by_seat_bb": [
+        2.6987393723531277,
+        3.3012606302762237
+      ]
+    }
+  },
+  "medium-one": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "c698c61e32388c5731ed8f8e69a4cfd30ea3839a8643c1c9cdca28904f94cb42",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        2.698739394553809,
+        3.301260684872861
+      ],
+      "ev_bb": [
+        2.6987393563670468,
+        3.3012606489976464
+      ],
+      "gain_bb": [
+        3.818676252986819e-08,
+        4.1239907544454724e-08
+      ],
+      "half_nashconv_pct_pot": 6.618889172860243e-07,
+      "p0_lower_bb": 2.698739315127139,
+      "p0_upper_bb": 2.698739394553809
+    },
+    "f64_stock": {
+      "ev_p0_bb": 2.698739371608625,
+      "p0_upper_bb": 2.698739373108468,
+      "p0_lower_bb": 2.6987393697237763,
+      "half_nashconv_pct_pot": 2.8205763650627585e-08,
+      "max_pre_normalization_column_drift": 3.725290298461914e-08,
+      "own_positive_reach_mixed_columns": [
+        63,
+        87
+      ],
+      "ev_bb": [
+        2.698739371608625,
+        3.301260628391375
+      ],
+      "gain_bb": [
+        1.4998429165302696e-09,
+        1.8848487215450405e-09
+      ],
+      "br_by_seat_bb": [
+        2.698739373108468,
+        3.3012606302762237
+      ]
+    }
+  },
+  "medium-quotient": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "c698c61e32388c5731ed8f8e69a4cfd30ea3839a8643c1c9cdca28904f94cb42",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        2.698739394553809,
+        3.301260684872861
+      ],
+      "ev_bb": [
+        2.6987393563670468,
+        3.3012606489976464
+      ],
+      "gain_bb": [
+        3.818676252986819e-08,
+        4.1239907544454724e-08
+      ],
+      "half_nashconv_pct_pot": 6.618889172860243e-07,
+      "p0_lower_bb": 2.698739315127139,
+      "p0_upper_bb": 2.698739394553809
+    },
+    "f64_stock": {
+      "ev_p0_bb": 2.698739371608625,
+      "p0_upper_bb": 2.698739373108468,
+      "p0_lower_bb": 2.6987393697237763,
+      "half_nashconv_pct_pot": 2.8205763650627585e-08,
+      "max_pre_normalization_column_drift": 3.725290298461914e-08,
+      "own_positive_reach_mixed_columns": [
+        63,
+        87
+      ],
+      "ev_bb": [
+        2.698739371608625,
+        3.301260628391375
+      ],
+      "gain_bb": [
+        1.4998429165302696e-09,
+        1.8848487215450405e-09
+      ],
+      "br_by_seat_bb": [
+        2.698739373108468,
+        3.3012606302762237
+      ]
+    }
+  },
+  "asymmetric-two": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "8f35b78b7d61f2e3f2ea6ec808a7565aea7c1538401697471c3b5365e2041547",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        3.420497353663367,
+        2.5795027282588823
+      ],
+      "ev_bb": [
+        3.4204973049206617,
+        2.579502709786353
+      ],
+      "gain_bb": [
+        4.874270548294035e-08,
+        3.3179544001171735e-08
+      ],
+      "half_nashconv_pct_pot": 6.826854123676007e-07,
+      "p0_lower_bb": 3.4204972717411177,
+      "p0_upper_bb": 3.420497353663367
+    },
+    "f64_stock": {
+      "ev_p0_bb": 3.420497268474101,
+      "p0_upper_bb": 3.4204972772909676,
+      "p0_lower_bb": 3.4204972625483494,
+      "half_nashconv_pct_pot": 1.2285515197755598e-07,
+      "max_pre_normalization_column_drift": 2.9802322387695312e-08,
+      "own_positive_reach_mixed_columns": [
+        19,
+        26
+      ],
+      "ev_bb": [
+        3.420497268474101,
+        2.579502731525899
+      ],
+      "gain_bb": [
+        8.81686679221616e-09,
+        5.925751445090555e-09
+      ],
+      "br_by_seat_bb": [
+        3.4204972772909676,
+        2.5795027374516506
+      ]
+    }
+  },
+  "asymmetric-one": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "8fe803af22b80f4d7eab748ac1e194764c64aad6a75c9394ffbba965cbd7e5b8",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        3.420497306908599,
+        2.5795027282588823
+      ],
+      "ev_bb": [
+        3.4204972782746492,
+        2.5795027174934346
+      ],
+      "gain_bb": [
+        2.8633950044376633e-08,
+        6.533531604624443e-09
+      ],
+      "half_nashconv_pct_pot": 2.93062347075009e-07,
+      "p0_lower_bb": 3.4204972717411177,
+      "p0_upper_bb": 3.420497306908599
+    },
+    "f64_stock": {
+      "ev_p0_bb": 3.420497268474101,
+      "p0_upper_bb": 3.4204972812239944,
+      "p0_lower_bb": 3.4204972625483494,
+      "half_nashconv_pct_pot": 1.5563037525367918e-07,
+      "max_pre_normalization_column_drift": 2.9802322387695312e-08,
+      "own_positive_reach_mixed_columns": [
+        19,
+        27
+      ],
+      "ev_bb": [
+        3.420497268474101,
+        2.579502731525899
+      ],
+      "gain_bb": [
+        1.2749893585350947e-08,
+        5.925751445090555e-09
+      ],
+      "br_by_seat_bb": [
+        3.4204972812239944,
+        2.5795027374516506
+      ]
+    }
+  },
+  "asymmetric-quotient": {
+    "same_policy_digests": true,
+    "same_export_digest": true,
+    "injection_sha256": "2588ca46a2df9bec07b428b47dc1032afa399f59203278b495c349962e082092",
+    "iterations": 0,
+    "stock": {
+      "br_by_seat_bb": [
+        3.4204973384174133,
+        2.579502755539506
+      ],
+      "ev_bb": [
+        3.420497254289415,
+        2.579502722509155
+      ],
+      "gain_bb": [
+        8.412799834545126e-08,
+        9.828920899401794e-09
+      ],
+      "half_nashconv_pct_pot": 7.829743270404421e-07,
+      "p0_lower_bb": 3.420497244460494,
+      "p0_upper_bb": 3.4204973384174133
+    },
+    "f64_stock": {
+      "ev_p0_bb": 3.420497268474101,
+      "p0_upper_bb": 3.4204972739120003,
+      "p0_lower_bb": 3.4204972626214034,
+      "half_nashconv_pct_pot": 9.408830751548673e-08,
+      "max_pre_normalization_column_drift": 2.9802322387695312e-08,
+      "own_positive_reach_mixed_columns": [
+        32,
+        38
+      ],
+      "ev_bb": [
+        3.420497268474101,
+        2.579502731525899
+      ],
+      "gain_bb": [
+        5.437899464055818e-09,
+        5.85269743780259e-09
+      ],
+      "br_by_seat_bb": [
+        3.4204972739120003,
+        2.5795027373785966
+      ]
+    }
+  }
+}

@@ -1,0 +1,248 @@
+{
+  "binary_sha256": {
+    "base": "cabee5d1c4831682fc6bcca417071a06e1ae7aca1144b3e09382e72eec7bf778",
+    "candidate": "2878237c8b8bbeafe823c79c15218138aef14bffde0eba0404691f533fd1a0b7"
+  },
+  "cases": {
+    "flop": {
+      "command": [
+        "report",
+        "C:\\Users\\PC_User\\solvers-wt\\p1-improve-2026-11\\experiments\\p1-improve-2026-11\\report-equity-20261122\\flop.toml",
+        "--boards",
+        "Ks7h2d,Kh8d3s,Kc7c2d"
+      ],
+      "config_sha256": "0df3c8783a79e6f021a03c2ce4217407bcc323101e5c5fee2a8c1f404966760f",
+      "records": [
+        {
+          "rep": 0,
+          "binary": "base",
+          "seconds": 0.4176402000011876,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d,3,0.0642964,0.240164,0.292972,5.20703,0.216323,0.162772,0.837228\nKh 8d 3s,3,0.0604063,0.147161,0.731150,4.76885,0.284429,0.0158497,0.984150\nKc 7c 2d,3,0.0421224,0.210913,0.521147,4.97885,0.241568,0.137907,0.862093\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 0,
+          "binary": "candidate",
+          "seconds": 0.4417323999805376,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d,3,0.0662473,0.240164,0.292972,5.20703,0.216323,0.162772,0.837228\nKh 8d 3s,3,0.0693467,0.147161,0.731150,4.76885,0.284429,0.0158497,0.984150\nKc 7c 2d,3,0.0450258,0.210913,0.521147,4.97885,0.241568,0.137907,0.862093\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 1,
+          "binary": "candidate",
+          "seconds": 0.2225959000061266,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d,3,0.0676869,0.240164,0.292972,5.20703,0.216323,0.162772,0.837228\nKh 8d 3s,3,0.0676128,0.147161,0.731150,4.76885,0.284429,0.0158497,0.984150\nKc 7c 2d,3,0.0446168,0.210913,0.521147,4.97885,0.241568,0.137907,0.862093\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 1,
+          "binary": "base",
+          "seconds": 0.43142290000105277,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d,3,0.0686660,0.240164,0.292972,5.20703,0.216323,0.162772,0.837228\nKh 8d 3s,3,0.0637709,0.147161,0.731150,4.76885,0.284429,0.0158497,0.984150\nKc 7c 2d,3,0.0443360,0.210913,0.521147,4.97885,0.241568,0.137907,0.862093\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 2,
+          "binary": "base",
+          "seconds": 0.4554801000049338,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d,3,0.0623410,0.240164,0.292972,5.20703,0.216323,0.162772,0.837228\nKh 8d 3s,3,0.0799236,0.147161,0.731150,4.76885,0.284429,0.0158497,0.984150\nKc 7c 2d,3,0.0511776,0.210913,0.521147,4.97885,0.241568,0.137907,0.862093\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 2,
+          "binary": "candidate",
+          "seconds": 0.23280569998314604,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d,3,0.0650839,0.240164,0.292972,5.20703,0.216323,0.162772,0.837228\nKh 8d 3s,3,0.0748913,0.147161,0.731150,4.76885,0.284429,0.0158497,0.984150\nKc 7c 2d,3,0.0441062,0.210913,0.521147,4.97885,0.241568,0.137907,0.862093\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 3,
+          "binary": "candidate",
+          "seconds": 0.208550200011814,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d,3,0.0612541,0.240164,0.292972,5.20703,0.216323,0.162772,0.837228\nKh 8d 3s,3,0.0616789,0.147161,0.731150,4.76885,0.284429,0.0158497,0.984150\nKc 7c 2d,3,0.0429747,0.210913,0.521147,4.97885,0.241568,0.137907,0.862093\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 3,
+          "binary": "base",
+          "seconds": 0.4395571000059135,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d,3,0.0656469,0.240164,0.292972,5.20703,0.216323,0.162772,0.837228\nKh 8d 3s,3,0.0619839,0.147161,0.731150,4.76885,0.284429,0.0158497,0.984150\nKc 7c 2d,3,0.0519036,0.210913,0.521147,4.97885,0.241568,0.137907,0.862093\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        }
+      ],
+      "median_seconds": {
+        "base": 0.43549000000348315,
+        "candidate": 0.22770079999463633
+      },
+      "ratio": 0.5228611449007213
+    },
+    "turn": {
+      "command": [
+        "report",
+        "C:\\Users\\PC_User\\solvers-wt\\p1-improve-2026-11\\experiments\\p1-improve-2026-11\\report-equity-20261122\\turn.toml",
+        "--boards",
+        "Ks7h2d3c,Kh8d3s4c,Kc7c2d9h"
+      ],
+      "config_sha256": "ad054bb8cb4bb6ae900a38ef0b6813fa8ba6b843b2379019f469b642320c2051",
+      "records": [
+        {
+          "rep": 0,
+          "binary": "base",
+          "seconds": 0.045779199979733676,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c,3,0.00392380,3.09332,-1.33791,6.83791,0.180520,0.709443,0.290557\nKh 8d 3s 4c,3,0.00372870,2.86725,-0.772877,6.27288,0.256389,0.726704,0.273296\nKc 7c 2d 9h,3,0.00354660,2.29955,0.341541,5.15846,0.317557,0.643885,0.356115\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 0,
+          "binary": "candidate",
+          "seconds": 0.0374461000028532,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c,3,0.00474580,3.09332,-1.33791,6.83791,0.180520,0.709443,0.290557\nKh 8d 3s 4c,3,0.00361270,2.86725,-0.772877,6.27288,0.256389,0.726704,0.273296\nKc 7c 2d 9h,3,0.00418220,2.29955,0.341541,5.15846,0.317557,0.643885,0.356115\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 1,
+          "binary": "candidate",
+          "seconds": 0.03469430000404827,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c,3,0.00470340,3.09332,-1.33791,6.83791,0.180520,0.709443,0.290557\nKh 8d 3s 4c,3,0.00360600,2.86725,-0.772877,6.27288,0.256389,0.726704,0.273296\nKc 7c 2d 9h,3,0.00449630,2.29955,0.341541,5.15846,0.317557,0.643885,0.356115\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 1,
+          "binary": "base",
+          "seconds": 0.041990700003225356,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c,3,0.00388490,3.09332,-1.33791,6.83791,0.180520,0.709443,0.290557\nKh 8d 3s 4c,3,0.00374750,2.86725,-0.772877,6.27288,0.256389,0.726704,0.273296\nKc 7c 2d 9h,3,0.00376100,2.29955,0.341541,5.15846,0.317557,0.643885,0.356115\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 2,
+          "binary": "base",
+          "seconds": 0.04318260002764873,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c,3,0.00480980,3.09332,-1.33791,6.83791,0.180520,0.709443,0.290557\nKh 8d 3s 4c,3,0.00359570,2.86725,-0.772877,6.27288,0.256389,0.726704,0.273296\nKc 7c 2d 9h,3,0.00389080,2.29955,0.341541,5.15846,0.317557,0.643885,0.356115\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 2,
+          "binary": "candidate",
+          "seconds": 0.0394281999906525,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c,3,0.00613670,3.09332,-1.33791,6.83791,0.180520,0.709443,0.290557\nKh 8d 3s 4c,3,0.00521160,2.86725,-0.772877,6.27288,0.256389,0.726704,0.273296\nKc 7c 2d 9h,3,0.00434410,2.29955,0.341541,5.15846,0.317557,0.643885,0.356115\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 3,
+          "binary": "candidate",
+          "seconds": 0.03369509999174625,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c,3,0.00394270,3.09332,-1.33791,6.83791,0.180520,0.709443,0.290557\nKh 8d 3s 4c,3,0.00358680,2.86725,-0.772877,6.27288,0.256389,0.726704,0.273296\nKc 7c 2d 9h,3,0.00378350,2.29955,0.341541,5.15846,0.317557,0.643885,0.356115\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 3,
+          "binary": "base",
+          "seconds": 0.04396360000828281,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c,3,0.00399970,3.09332,-1.33791,6.83791,0.180520,0.709443,0.290557\nKh 8d 3s 4c,3,0.00417470,2.86725,-0.772877,6.27288,0.256389,0.726704,0.273296\nKc 7c 2d 9h,3,0.00364290,2.29955,0.341541,5.15846,0.317557,0.643885,0.356115\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        }
+      ],
+      "median_seconds": {
+        "base": 0.04357310001796577,
+        "candidate": 0.036070200003450736
+      },
+      "ratio": 0.8278089001833359
+    },
+    "river": {
+      "command": [
+        "report",
+        "C:\\Users\\PC_User\\solvers-wt\\p1-improve-2026-11\\experiments\\p1-improve-2026-11\\report-equity-20261122\\river.toml",
+        "--boards",
+        "Ks7h2d3c9s,Kh8d3s4cTs,Kc7c2d9hJd"
+      ],
+      "config_sha256": "a83c1f283be38571fa87375e5c86a10f72e297381e26ce48164d3dee3358357b",
+      "records": [
+        {
+          "rep": 0,
+          "binary": "base",
+          "seconds": 0.02149949999875389,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c 9s,3,0.000266600,0.389220,0.877738,4.62226,0.275112,0.146379,0.853621\nKh 8d 3s 4c Ts,3,0.000135500,0.351187,1.04093,4.45907,0.332974,0.185350,0.814650\nKc 7c 2d 9h Jd,3,0.000126000,0.852219,1.94106,3.55894,0.454511,0.233949,0.766051\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 0,
+          "binary": "candidate",
+          "seconds": 0.019344300002558157,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c 9s,3,0.000265200,0.389220,0.877738,4.62226,0.275112,0.146379,0.853621\nKh 8d 3s 4c Ts,3,0.000195800,0.351187,1.04093,4.45907,0.332974,0.185350,0.814650\nKc 7c 2d 9h Jd,3,0.000119700,0.852219,1.94106,3.55894,0.454511,0.233949,0.766051\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 1,
+          "binary": "candidate",
+          "seconds": 0.016591699997661635,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c 9s,3,0.000258000,0.389220,0.877738,4.62226,0.275112,0.146379,0.853621\nKh 8d 3s 4c Ts,3,0.000136900,0.351187,1.04093,4.45907,0.332974,0.185350,0.814650\nKc 7c 2d 9h Jd,3,0.000122200,0.852219,1.94106,3.55894,0.454511,0.233949,0.766051\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 1,
+          "binary": "base",
+          "seconds": 0.017115800001192838,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c 9s,3,0.000264900,0.389220,0.877738,4.62226,0.275112,0.146379,0.853621\nKh 8d 3s 4c Ts,3,0.000139600,0.351187,1.04093,4.45907,0.332974,0.185350,0.814650\nKc 7c 2d 9h Jd,3,0.000131600,0.852219,1.94106,3.55894,0.454511,0.233949,0.766051\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 2,
+          "binary": "base",
+          "seconds": 0.017688099993392825,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c 9s,3,0.000285400,0.389220,0.877738,4.62226,0.275112,0.146379,0.853621\nKh 8d 3s 4c Ts,3,0.000132000,0.351187,1.04093,4.45907,0.332974,0.185350,0.814650\nKc 7c 2d 9h Jd,3,0.000144100,0.852219,1.94106,3.55894,0.454511,0.233949,0.766051\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 2,
+          "binary": "candidate",
+          "seconds": 0.018154700024751946,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c 9s,3,0.000259100,0.389220,0.877738,4.62226,0.275112,0.146379,0.853621\nKh 8d 3s 4c Ts,3,0.000151300,0.351187,1.04093,4.45907,0.332974,0.185350,0.814650\nKc 7c 2d 9h Jd,3,0.000176100,0.852219,1.94106,3.55894,0.454511,0.233949,0.766051\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 3,
+          "binary": "candidate",
+          "seconds": 0.017588499991688877,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c 9s,3,0.000255800,0.389220,0.877738,4.62226,0.275112,0.146379,0.853621\nKh 8d 3s 4c Ts,3,0.000140600,0.351187,1.04093,4.45907,0.332974,0.185350,0.814650\nKc 7c 2d 9h Jd,3,0.000115700,0.852219,1.94106,3.55894,0.454511,0.233949,0.766051\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        },
+        {
+          "rep": 3,
+          "binary": "base",
+          "seconds": 0.01990220000152476,
+          "exit": 0,
+          "stdout": "board,iterations,wall_s,nash_conv,ev_oop,ev_ip,oop_equity,freq_check,freq_bet_1.815\nKs 7h 2d 3c 9s,3,0.000260500,0.389220,0.877738,4.62226,0.275112,0.146379,0.853621\nKh 8d 3s 4c Ts,3,0.000136300,0.351187,1.04093,4.45907,0.332974,0.185350,0.814650\nKc 7c 2d 9h Jd,3,0.000134000,0.852219,1.94106,3.55894,0.454511,0.233949,0.766051\n",
+          "stderr": "warning: no stop target: runs until max_iterations or max_time\n"
+        }
+      ],
+      "median_seconds": {
+        "base": 0.018795149997458793,
+        "candidate": 0.017871600008220412
+      },
+      "ratio": 0.9508623240908824
+    }
+  }
+}

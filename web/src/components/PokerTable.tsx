@@ -22,7 +22,9 @@ export function PokerTable({
   roles,
   selected,
   onToggle,
+  preflop = false,
 }: {
+  preflop?: boolean;
   seats: LineSeat[];
   button: number;
   pot: number;
@@ -73,7 +75,8 @@ export function PokerTable({
               className={`table-seat ${seat.status} ${picked ? "picked" : ""}`}
               aria-pressed={picked}
               title={
-                picked ? `Unpick ${seat.position} as an active player` : `Pick ${seat.position} as an active player`
+                preflop ? `Edit ${seat.position} range` :
+                  picked ? `Unpick ${seat.position} as an active player` : `Pick ${seat.position} as an active player`
               }
               onClick={() => onToggle(seat.position)}
             >

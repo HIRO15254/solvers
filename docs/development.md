@@ -20,7 +20,7 @@ CIの定義は次の3つである。
 
 | workflow | 契機 | 内容 |
 |---|---|---|
-| [CI](../.github/workflows/ci.yml) | mainへのpush、pull request | 文書・Python、Web GUI、必須検証とP1専用build、Windows・macOSのCLI・daemon smoke |
+| [CI](../.github/workflows/ci.yml) | mainへのpush、pull request | 文書・Python、Web GUI、両製品を含む通常buildの必須検証、研究用targetのclippy、Windows・macOSのCLI・daemon smoke |
 | [Long-running acceptance](../.github/workflows/acceptance.yml) | 手動 | release buildでignored試験を含む全試験（3.4節） |
 | [Release](../.github/workflows/release.yml) | `v*` tagのpush、手動 | 第三者表記の照合、配布archiveのbuildとsmoke。tagの場合はdraft Releaseも作成（第6節） |
 
@@ -44,6 +44,7 @@ Windowsで並列compileがメモリ割当やページングファイル不足（
 | tool | 用途 |
 |---|---|
 | `python tools/check_docs.py` | 文書の入口とローカル参照の検査（3.2節） |
+| `python tools/doc_terms.py REGISTRY {check,rename OLD NEW,glossary}` | 文書の名前の台帳（例：`experiments/p2-verify-2026-11/terms.json`）。改名を全文書と見出しへのlinkに反映し、古い名前・使わない記号・台帳に無い略語・壊れた見出しlinkを検査する |
 | `python tools/workspace_audit.py [--json]` | workspaceの容量とGitの状態の報告。何も変更しない |
 | `python tools/plot_convergence.py RUN/progress.jsonl ... [-o OUT.png]` | P1の`progress.jsonl`から収束曲線を描く。matplotlibを要する（標準ライブラリだけで動かない例外） |
 
@@ -88,12 +89,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cli`・`daemon`・Cargo feature・依存を変えた場合は、P1専用配布build（`p2` featureなし）の検査も通す。
-通常CIは変更の内容によらず両方を実行する。
+`solvers`は常に両製品を含む。旧`p2` featureによる配布範囲の切り替えはない。
+`hu-postflop`と`mw-preflop`のCargo exampleはすべて非既定の`research` featureが必要である。
+通常CIは通常buildに加え、次のコマンドで研究用targetも検査する。
 
 ```text
-cargo clippy -p cli -p daemon --no-default-features --all-targets -- -D warnings
-cargo test -p cli --no-default-features
+cargo clippy -p mw-preflop -p hu-postflop --features mw-preflop/research,hu-postflop/research --all-targets -- -D warnings
 ```
 
 ### 3.2 変更ごとの追加確認
@@ -133,19 +134,19 @@ daemonは隣の`solvers`を子processとして使う。build済みのUIをdaemon
 
 ### 3.4 重い試験（ignored）
 
-`#[ignore]`の試験は次の3種類である。release buildで実行する（`mw-preflop`のtrunk試験はdebug buildではpanicする）。
+`#[ignore]`の試験は次の3種類である。release buildで実行する（trunkの本番サイズのT2/T3とboard rank別T2の構築はrelease buildが必要である）。
 
 | 種類 | 例 | 扱い |
 |---|---|---|
-| release受入 | 大規模solve、EHS² table build、全board列挙、heads-up postflopとP2のtree identity大規模例、trunkのT2・T3 | 対応領域の受入前とrelease前に担当者が対象sourceで実行し、結果を保存する |
-| 計測・報告 | `mw-preflop`の`sampler_throughput_benchmark`、`three_way_correction_statistics_b3_b4` | 値を出力するだけで合否を判定しない。出力を受入の証拠にしない |
+| release受入 | 大規模solve、EHS² table build、全board列挙、heads-up postflopとP2のtree identity大規模例、trunkのT2・T3・board rank別T2 | 対応領域の受入前とrelease前に担当者が対象sourceで実行し、結果を保存する |
+| 計測・報告 | `mw-preflop`の`sampler_throughput_benchmark`（`research`が必要）、`three_way_correction_statistics_b3` | 値を出力するだけで合否を判定しない。出力を受入の証拠にしない |
 | 補助 | `daemon`の`child_process_helper` | queue試験が子processとして起動する。単独では何もしない |
 
 releaseの全試験を実行する前には`cargo build --release -p cli`を実行する。
 試験は既定でdaemon実行ファイルの隣の`solvers`（Windowsは`solvers.exe`）を使う。
 別の実行ファイルを使う場合は、そのpathを環境変数`SOLVERS_TEST_SOLVER`に指定する。
 
-すべてを毎PRで実行する必要はない。全体のrelease受入は次で実行する。計測・報告と補助も含まれる。
+すべてを毎PRで実行する必要はない。全体のrelease受入は次で実行する。通常buildに含まれる計測・報告と補助も含まれる。
 
 ```text
 cargo test --workspace --release -- --include-ignored
@@ -153,6 +154,15 @@ cargo test --workspace --release -- --include-ignored
 
 GitHub Actionsの`Long-running acceptance`は同じ試験を`--no-fail-fast`で実行する。
 入力`skip`には、除外する試験を完全名で1件だけ指定する。除外するのは利用者が決めた場合に限り、理由とLinear Issueを受入の証拠に記録する。
+
+P2のCLI契約は通常の試験で確認する。browse・deriveの保存解を使う試験は
+[共通fixture](../crates/cli/tests/common/mod.rs)が作る均一profileの`.mwsol`を用い、showdown tableの構築を必要としない。
+通常CIでも、2席の小さい対称なshowdown表を一時cacheに作り、Preflopのsolve・resume・evaluateと表の不一致を検査する。実際の配りに対する精度の検査ではない。
+本番の表でsolveするignored試験はtrunkのshowdown tableと、必要な例ではEHS² tableをあらかじめmachine cacheに用意してから実行する。
+
+```text
+cargo test --release -p cli --test browse --test cli_integration --test nlh_derive --test nlh_examples --test nlh_p2 --test trunk_product -- --ignored
+```
 
 領域を絞る場合はcrateと試験fileを指定する。例えばP2 tree identityの大規模例（意味は[architecture.md](architecture.md)第7節）は次である。
 
@@ -201,12 +211,18 @@ Criterionは小さいhot pathのA/Bに使う。対象は`hu-engine`の`benches/s
 `hu-postflop`の`benches/kernels.rs`（terminal kernel）と`benches/solve.rs`（Turn開始のsolve）である。個々の条件はbenchのsourceにある。
 
 ```text
-cargo bench -p hu-engine -p hu-postflop -- --save-baseline main
-cargo bench -p hu-engine -p hu-postflop -- --baseline main
-cargo bench -p hu-engine -p hu-postflop -- --test
+cargo bench -p hu-engine --bench storage -- --save-baseline main
+cargo bench -p hu-engine --bench storage -- --baseline main
+cargo bench -p hu-postflop --bench kernels --bench solve -- --test
 ```
 
-`--test`は各benchを1回だけ実行するcompile兼smokeである。
+Criterionの引数は`--bench`で対象を選んで渡す。`--test`は各benchを1回だけ実行するcompile兼smokeである。
+`#[ignore]`の計測はCriterionではなくlibtestであり、対象名と`--ignored`を使う。
+
+```text
+cargo test --release -p mw-preflop --lib three_way_correction_statistics_b3 -- --ignored --nocapture
+cargo test --release -p mw-preflop --features research --lib sampler_throughput_benchmark -- --ignored --nocapture
+```
 baselineは変更前のsource・CPU・threads・ビルド条件と対応付ける。名前がmainでも、その時点のcommitが自動保存されるわけではない。
 `target/criterion/`は再生成可能な出力であり、採用根拠として残す結果は条件とともにexperimentsへ保存する。
 
@@ -237,12 +253,11 @@ P1の受入計測は`p1_bench`で行う。count/build、CFR反復、評価（`So
 1 processで1つのthread数を測るので、thread数ごとに起動する。
 
 ```text
-cargo run --release -p hu-postflop --example p1_bench -- CONFIG \
+cargo run --release -p hu-postflop --features research --example p1_bench -- CONFIG \
     [--threads N] [--warmup N] [--iters N] [--evals N] [--storage f32|i16|i16-f32avg] [--json PATH] [--bands]
 ```
 
-P2の時間はCLIの`solve`で計る。`.mwsol`の書換えは`mw-preflop`のexample`mwsol_rewrite_bench`で計る。
-`mw-preflop`のその他のexample（`trunk_*`、`l0_*`）は[P2方式の再設計](plans/p2-method-redesign.jp.md)の実験用である。
+P2の時間はCLIの`solve`で計る。`mw-preflop`の`trunk_*`、`l0_*` exampleは[P2方式の再設計](plans/p2-method-redesign.jp.md)の実験用であり、`cargo run -p mw-preflop --features research --example NAME -- …`で起動する。
 
 ### 5.4 受入機
 
@@ -275,6 +290,7 @@ key pair・security group・launch template・AMIのIDはregionごとに異な�
 P2の実験の起動器`experiments/p2-method-2026-10/b4s-8h/aws/aws_run.sh`はこの手順で起動する（2026-10-30から）。
 `create-fleet`には、`run-instances`の権限に加えてIAMの`ec2:CreateFleet`と、起動ごとのlaunch templateを作って消す
 `ec2:CreateLaunchTemplate`・`ec2:DeleteLaunchTemplate`が要り、accountには`AWSServiceRoleForEC2Fleet` roleが要る。
+AWSのCLIはrootのlogin sessionではなく、Spot用のIAM userのprofileで呼ぶ（例：`AWS_PROFILE=solvers-spot bash .../aws_run.sh ...`）。
 
 ```sh
 aws ec2 get-spot-placement-scores --region us-east-1 --target-capacity 2 \
@@ -316,6 +332,6 @@ sh packaging/third-party.sh --check    # 書き込まずに照合する
 ### 6.2 リリース
 
 `v*` tagをpushすると[Release](../.github/workflows/release.yml)が動く。tagとworkspace versionの一致（`packaging/check-version.sh`）、
-第三者表記の照合、Web GUIのbuild、4 targetのP1専用archive（Windows・Linuxはx86-64-v3の既定とx86-64-v2の`compat`）のbuildとsmoke、
+第三者表記の照合、Web GUIのbuild、4 targetの両製品を含むarchive（Windows・Linuxはx86-64-v3の既定とx86-64-v2の`compat`）のbuildとsmoke、
 `SHA256SUMS`と`CHANGELOG.md`から作るnoteを付けたdraft Releaseの作成までを行う。公開は手動である。
 v0.1.0の範囲と手順は[配布計画](plans/release-v0.1.jp.md)、v0.2.0は[v0.2.0の配布計画](plans/release-v0.2.jp.md)、利用者向けwikiの規則は[AGENTS.md](../AGENTS.md)にある。

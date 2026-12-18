@@ -2,7 +2,8 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { ProfileReport } from "../api/types";
-import { PotAmount, ProfileDetails, SidePanel } from "./Results";
+import { PotAmount } from "../components/ResultMatrix";
+import { ProfileDetails, SidePanel } from "./Results";
 
 // The production Cryst bundle requires a browser; these tests exercise the
 // profile text and selection rather than the design system's rendering.

@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, saveBlob } from "../api/client";
 import {
   isTerminal,
+  PRODUCTS,
+  supportedProduct,
   type DecisionRows,
   type ProfileReport,
   type RunSummary,
@@ -17,9 +19,11 @@ import { Board, InfoHint, KeyValue, Notice, PlayingCard } from "../components/co
 import { Button, Card, CardContent, EmptyState, Icon, Select, Tabs } from "../cryst";
 import { actionColors } from "../lib/actions";
 import { STREET_LABEL } from "../lib/cards";
-import { displayAmount, integer, percent } from "../lib/format";
+import { integer, percent } from "../lib/format";
+import { PreflopResults } from "../components/PreflopResults";
+import { evTint, Legend, MixBar, PotAmount, Segments } from "../components/ResultMatrix";
 import { ALL_CLASSES, classCombos, classOf } from "../lib/range";
-import { runMeta, type RunMeta } from "../lib/runMeta";
+import { runMeta } from "../lib/runMeta";
 import { freezeBaseRun } from "../lib/setupFreeze";
 import { navigate } from "../route";
 
@@ -155,7 +159,7 @@ export function ResultsPage({ runId }: { runId?: string }) {
   useEffect(() => {
     api
       .runs()
-      .then((list) => setRuns(list.filter((run) => run.gameKind === "hu-postflop" && isTerminal(run.state)).reverse()))
+      .then((list) => setRuns(list.filter((run) => supportedProduct(run.gameKind) && isTerminal(run.state)).reverse()))
       .catch((error) => setListError((error as Error).message));
   }, []);
 
@@ -166,7 +170,7 @@ export function ResultsPage({ runId }: { runId?: string }) {
 
   const run = runs?.find((r) => r.runId === runId);
   return run ? (
-    <Solution key={run.runId} run={run} runs={runs ?? []} />
+    <SavedSolution key={run.runId} run={run} runs={runs ?? []} />
   ) : (
     <>
       <header className="page-header">
@@ -177,22 +181,68 @@ export function ResultsPage({ runId }: { runId?: string }) {
           <Notice variant="destructive" title="Cannot load runs" description={listError} />
         ) : runs === null ? (
           <Icon name="loader-2" className="spin muted" />
+        ) : runs.length ? (
+          <a href="#/results">This run is unavailable. Choose a stopped run.</a>
         ) : (
-          <EmptyState icon="chart-grid-dots" title="No finished HU Postflop runs" />
+          <EmptyState icon="chart-grid-dots" title="No completed or stopped runs" />
         )}
       </main>
     </>
   );
 }
 
-/** Pot values are whole chips even though the solution API reports them in BB. */
-export function PotAmount({ value, bbChips }: { value: number; bbChips: number }) {
-  const amount = displayAmount(value, bbChips);
-  return <>{amount.endsWith("c") ? amount : `${amount} BB`}</>;
+interface ResultProps {
+  run: RunSummary;
+  runs: RunSummary[];
 }
 
-function Solution({ run, runs }: { run: RunSummary; runs: RunSummary[] }) {
-  const [meta, setMeta] = useState<RunMeta | null>(null);
+function ResultHeader({ run, runs, children }: ResultProps & { children?: ReactNode }) {
+  const meta = runMeta(run);
+  return (
+    <header className="page-header">
+      <h1>Results</h1>
+      <div style={{ flex: "0 1 280px", minWidth: 0, marginLeft: 8 }}>
+        <Select aria-label="Run" size="sm" className="mono" value={run.runId}
+          options={runs.map((r) => ({
+            value: r.runId,
+            label: `${r.runId} · ${PRODUCTS[r.gameKind].label}${r.state !== "completed" ? ` (${r.state})` : ""}`,
+          }))}
+          onValueChange={(value) => navigate({ page: "results", runId: value })} />
+      </div>
+      <span className="mono meta muted">{[meta.line, meta.economics].filter(Boolean).join(" · ")}</span>
+      <span className="grow" />
+      {children}
+    </header>
+  );
+}
+
+function SavedSolution(props: ResultProps) {
+  const { run } = props;
+  const [available, setAvailable] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const file = PRODUCTS[run.gameKind].solution;
+    api.artifacts(run.runId).then((files) => {
+      if (files.some((f) => f.name === file)) setAvailable(true);
+      else setError(`No ${file} was saved for this ${run.state} run. Choose another run or check its events in Runs.`);
+    }).catch((e) => setError((e as Error).message));
+  }, [run]);
+  if (available) return run.gameKind === "mw-preflop"
+    ? <><ResultHeader {...props} /><PreflopResults run={run} /></>
+    : <Solution {...props} />;
+  return (
+    <>
+      <ResultHeader {...props} />
+      <main className="page-body padded">
+        {error ? <Notice variant="warning" title="Solution unavailable" description={error} />
+          : <Icon name="loader-2" className="spin muted" />}
+      </main>
+    </>
+  );
+}
+
+function Solution({ run, runs }: ResultProps) {
+  const meta = runMeta(run);
   const [summary, setSummary] = useState<SolSummary | null>(null);
   const [path, setPath] = useState<string[]>([""]);
   const [nodes, setNodes] = useState<Nodes>({});
@@ -207,9 +257,6 @@ function Solution({ run, runs }: { run: RunSummary; runs: RunSummary[] }) {
   const [showRelock, setShowRelock] = useState(false);
 
   useEffect(() => {
-    runMeta(run)
-      .then(setMeta)
-      .catch(() => undefined);
     api
       .solution<SolSummary>(run.runId, "summary")
       .then(setSummary)
@@ -267,27 +314,7 @@ function Solution({ run, runs }: { run: RunSummary; runs: RunSummary[] }) {
 
   return (
     <>
-      <header className="page-header">
-        <h1>Results</h1>
-        <div style={{ flex: "0 1 220px", minWidth: 0, marginLeft: 8 }}>
-          <Select
-            aria-label="Run"
-            size="sm"
-            className="mono"
-            options={runs.map((r) => ({
-              value: r.runId,
-              label: `${r.runId}${r.state !== "completed" ? ` (${r.state})` : ""}`,
-            }))}
-            value={run.runId}
-            onValueChange={(value) => navigate({ page: "results", runId: value })}
-          />
-        </div>
-        {meta && (
-          <span className="mono meta muted">
-            {meta.line} · {meta.economics}
-          </span>
-        )}
-        <span className="grow" />
+      <ResultHeader run={run} runs={runs}>
         <Button variant="outline" onClick={() => setShowRelock((open) => !open)}>
           {showRelock ? "Hide lock & re-solve" : "Lock & re-solve"}
         </Button>
@@ -299,7 +326,7 @@ function Solution({ run, runs }: { run: RunSummary; runs: RunSummary[] }) {
         >
           Export
         </Button>
-      </header>
+      </ResultHeader>
       <main className="page-body padded stack" style={{ gap: 16 }}>
         {error && <Notice variant="destructive" title="Cannot load solution" description={error} />}
         {exportError && <Notice variant="destructive" title="Cannot export strategy" description={exportError} />}
@@ -601,50 +628,6 @@ function CardPicker({ row, onPick }: { row: TreeRow; onPick: (child: string) => 
     <Card title={`${STREET_LABEL[row.street] ?? row.street} card`}>
       <CardGrid row={row} onPick={onPick} />
     </Card>
-  );
-}
-
-/** EV tint: success/destructive mixed into muted, stronger with |EV|; `strong` fills take light text. */
-function evTint(ev: number, low: number, high: number): { background: string; strong: boolean } {
-  const span = Math.max(Math.abs(low), Math.abs(high), 1e-9);
-  const share = Math.round(15 + 85 * Math.min(1, Math.abs(ev) / span));
-  return {
-    background: `color-mix(in oklab, var(${ev >= 0 ? "--success" : "--destructive"}) ${share}%, var(--muted))`,
-    strong: share >= 60,
-  };
-}
-
-/**
- * One span per action, as wide as its share of the sum: the shares need not
- * add up to 1 (class masses, rounded frequencies), and the spans still fill
- * the whole width.
- */
-function Segments({ values, colors }: { values: number[]; colors: string[] }) {
-  const total = values.reduce((sum, v) => sum + Math.max(v, 0), 0);
-  if (total <= 0) return null;
-  return values.map((v, a) =>
-    v > 0 ? <span key={a} style={{ width: `${(v / total) * 100}%`, background: colors[a] }} /> : null,
-  );
-}
-
-function MixBar({ shares, colors, label }: { shares: number[]; colors: string[]; label: string }) {
-  return (
-    <div className="mix-bar" role="img" aria-label={label}>
-      <Segments values={shares} colors={colors} />
-    </div>
-  );
-}
-
-function Legend({ items }: { items: { color: string; label: string }[] }) {
-  return (
-    <>
-      {items.map((item) => (
-        <span key={item.label} className="legend-item">
-          <span className="swatch" style={{ background: item.color }} />
-          {item.label}
-        </span>
-      ))}
-    </>
   );
 }
 

@@ -150,8 +150,8 @@ pub enum SolError {
         ".sol format version {found} was written by an older version; re-solve from a current solvers.nlh/v1 config (docs/hu-postflop.jp.md)"
     )]
     LegacyVersion { found: u16 },
-    #[error("invalid embedded .sol config: {0}")]
-    Config(String),
+    #[error("invalid embedded .sol config")]
+    Config(#[source] anyhow::Error),
     #[error(".sol file truncated: expected at least {expected} bytes, got {actual}")]
     Truncated { expected: usize, actual: usize },
     #[error(".sol header hash {header_hash} does not match blake3(config_toml) {computed_hash}")]
@@ -504,7 +504,11 @@ pub struct SolReader {
 
 impl SolReader {
     pub fn open(path: &Path) -> Result<Self, SolError> {
-        let mut file = File::open(path)?;
+        Self::from_file(File::open(path)?)
+    }
+
+    pub(crate) fn from_file(mut file: File) -> Result<Self, SolError> {
+        file.rewind()?;
         let file_len = file.metadata()?.len();
         let mut identity = [0u8; 10];
         if file_len >= identity.len() as u64 {

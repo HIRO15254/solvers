@@ -1,11 +1,10 @@
 use hu_engine::{Dcfr, F32Storage, Solver};
 use hu_postflop::game::{RakeModel, TerminalDescriptor, TerminalKind, UtilityModel};
-use hu_postflop::input::{
-    NlhPayoff, P1Sections, Settings, Storage, check_memory_limit, lower, physical_memory_bytes,
-    resolve_memory_limit, resolve_target,
-};
+use hu_postflop::input::{NlhPayoff, P1Sections, Settings, Storage, check_memory_limit, lower};
 use hu_postflop::{MemoryEstimate, try_build_postflop_game, try_memory_usage};
 use nlh::{Chips, PerPlayer, Player, Street};
+use runfiles::{physical_memory_bytes, resolve_memory_limit};
+use spot::stop::resolve_target;
 use spot::{Code, Document};
 use std::path::Path;
 
@@ -290,6 +289,19 @@ fn actual_contributions_and_dead_money_cancel_from_reported_chip_ev() {
         models.utility.utility(&PerPlayer::new(behind, behind)),
         PerPlayer::new(57.5, 97.5)
     );
+}
+
+#[test]
+fn asymmetric_large_stacks_preserve_one_chip_at_showdown() {
+    let doc = document(&source("", "").replace("BTN = 100", "BTN = '1152921504606846976c'"));
+    let models = NlhPayoff::new(&doc.spot).unwrap();
+    let baked = models
+        .pipeline()
+        .bake(&terminal(&doc, (1, 1), TerminalKind::Showdown));
+    let offset = models.ev_offset();
+    close(baked.win_p0[Player::P1] + offset[Player::P1], -0.001);
+    close(baked.win_p1[Player::P1] + offset[Player::P1], 5.501);
+    close(baked.tie[Player::P1] + offset[Player::P1], 2.75);
 }
 
 #[test]

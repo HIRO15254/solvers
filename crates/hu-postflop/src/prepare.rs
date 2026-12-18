@@ -1,6 +1,6 @@
 //! P1 preparation, resource preflight and compatibility identity.
-use crate::input::{self, NlhPayoff, P1Sections, Settings};
-use anyhow::{Context, Result, bail};
+use crate::input::{self, NlhPayoff, Settings};
+use anyhow::{Context, Result};
 use nlh::Street;
 use std::path::Path;
 /// Parsed Spot IR, lowered P1 game, normalized settings and resource measurements.
@@ -12,6 +12,7 @@ pub struct Prepared {
     pub config: crate::PostflopConfig,
     pub payoff: NlhPayoff,
     pub effective: String,
+    normalized_auto: Option<String>,
     pub estimate: crate::MemoryEstimate,
     /// Whole-tree bound retained to guard an unexpected runtime fallback.
     pub fallback_estimate: Option<crate::MemoryEstimate>,
@@ -21,24 +22,36 @@ pub struct Prepared {
     pub target: Option<f64>,
 }
 
-fn tree_error(error: crate::TreeBuildError) -> spot::SpotError {
-    spot::SpotError::new(spot::Code::NLH003, "tree", error.to_string())
+pub(crate) fn tree_error(error: crate::TreeBuildError) -> anyhow::Error {
+    use crate::TreeBuildError::*;
+    match error {
+        EmptyMenu { .. } | NoCompatibleMass | DepthLimit { .. } => {
+            spot::SpotError::new(spot::Code::NLH003, "tree", error.to_string()).into()
+        }
+        SupportNotClosed { .. } | Compile(_) => error.into(),
+    }
 }
 
-fn parse_p1(raw: &str, path: &Path) -> Result<(spot::Document, Settings<input::StorageChoice>)> {
-    let document = spot::Document::parse(raw, path)?;
-    if document.spot.product != spot::Product::HuPostflop {
-        bail!("NLH005: this command requires a P1 (HU Postflop) spot");
+fn wrong_product() -> spot::SpotError {
+    spot::SpotError::new(
+        spot::Code::NLH005,
+        "spot.product",
+        "this command requires a P1 (HU Postflop) spot",
+    )
+}
+
+impl Prepared {
+    /// Validation preserves the requested storage rather than the resolved backend.
+    pub fn normalized(&self) -> &str {
+        self.normalized_auto.as_deref().unwrap_or(&self.effective)
     }
-    let settings = Settings::parse(&document.spot, &document.solver, &document.output)?;
-    Ok((document, settings))
 }
 
 /// Parse and lower an artifact's embedded P1 config without measuring its tree.
 pub fn lower_config(raw: &str, path: &Path) -> Result<crate::PostflopConfig> {
     let document = spot::Document::parse_embedded(raw, path)?;
     if document.spot.product != spot::Product::HuPostflop {
-        bail!("NLH005: this command requires a P1 (HU Postflop) spot");
+        return Err(wrong_product().into());
     }
     let settings = Settings::parse(&document.spot, &document.solver, &document.output)?;
     let mut config = input::lower(&document.spot, &settings)?;
@@ -62,7 +75,7 @@ pub(crate) struct ArtifactInput {
 pub(crate) fn prepare_artifact(raw: &str, path: &Path, ran_with: &str) -> Result<ArtifactInput> {
     let document = spot::Document::parse_embedded(raw, path)?;
     if document.spot.product != spot::Product::HuPostflop {
-        bail!("NLH005: this command requires a P1 (HU Postflop) spot");
+        return Err(wrong_product().into());
     }
     let settings = Settings::parse(&document.spot, &document.solver, &document.output)?;
     let storage = match settings.solver.storage {
@@ -73,7 +86,11 @@ pub(crate) fn prepare_artifact(raw: &str, path: &Path, ran_with: &str) -> Result
             "f32" => input::Storage::F32,
             "i16" => input::Storage::I16,
             "i16-f32avg" => input::Storage::I16F32Avg,
-            other => bail!("artifact metadata names unknown storage {other:?}"),
+            other => {
+                return Err(anyhow::anyhow!(
+                    "artifact metadata names unknown storage {other:?}"
+                ));
+            }
         },
     };
     let mut config = input::lower(&document.spot, &settings)?;
@@ -129,8 +146,13 @@ fn proven_subtree_spans(
 
 /// Parse and lower a P1 input, measuring its tree and resolving the memory/stop limits.
 pub fn prepare(raw: &str, path: &Path) -> Result<Prepared> {
-    let (document, settings) = parse_p1(raw, path)?;
-    let effective = document.normalize(&P1Sections)?;
+    prepare_document(spot::Document::parse(raw, path)?)
+}
+
+/// Prepare a document already parsed for product dispatch.
+pub fn prepare_document(document: spot::Document) -> Result<Prepared> {
+    let settings = Settings::parse(&document.spot, &document.solver, &document.output)?;
+    let effective = document.normalize(&settings)?;
     let mut config = input::lower(&document.spot, &settings)?;
     if let Some(profile) = &document.spot.profile {
         crate::profile::restrict_iso(&mut config, profile)?;
@@ -141,7 +163,7 @@ pub fn prepare(raw: &str, path: &Path) -> Result<Prepared> {
         .stop
         .target
         .as_deref()
-        .map(|target| input::resolve_target(&document.spot, target))
+        .map(|target| spot::stop::resolve_target(&document.spot, target))
         .transpose()?;
     let mut estimate = crate::try_memory_usage(&config).map_err(tree_error)?;
     // The metadata frame holds the effective config twice (encoded and
@@ -171,23 +193,26 @@ pub fn prepare(raw: &str, path: &Path) -> Result<Prepared> {
             .saturating_add(estimate.freeze_bytes(&config, profile));
     }
     let physical = if document.spot.run.memory_bytes.is_none() {
-        input::physical_memory_bytes().context("querying physical RAM")?
+        runfiles::physical_memory_bytes().context("querying physical RAM")?
     } else {
         0
     };
-    let limit = input::resolve_memory_limit(document.spot.run.memory_bytes, physical);
+    let limit = runfiles::resolve_memory_limit(document.spot.run.memory_bytes, physical);
     let subtree_spans = proven_subtree_spans(&document, &config, target);
     let fallback_estimate = subtree_spans.as_ref().map(|_| estimate.clone());
     let choice = settings.solver.storage;
     let storage = resolve_storage_for_spans(choice, &estimate, subtree_spans.as_deref(), limit);
     let storage_auto = choice == input::StorageChoice::Auto;
     let settings = settings.with_storage(storage);
-    // Run identity and all saved artifacts use a concrete backend. Validation
-    // separately normalizes the document to preserve the user's input choice.
-    let mut effective: toml_edit::DocumentMut = effective.parse()?;
-    effective["solver"]["storage"] = toml_edit::value(storage.name());
-    let effective = effective.to_string();
+    let (effective, normalized_auto) = if storage_auto {
+        let mut resolved: toml_edit::DocumentMut = effective.parse()?;
+        resolved["solver"]["storage"] = toml_edit::value(storage.name());
+        (resolved.to_string(), Some(effective))
+    } else {
+        (effective, None)
+    };
     Ok(Prepared {
+        normalized_auto,
         storage_auto,
         document,
         settings,
@@ -279,7 +304,7 @@ pub fn warnings(p: &Prepared) -> Vec<String> {
 pub fn warnings_for_hits(p: &Prepared, hits: &crate::RuleHits) -> Vec<String> {
     let mut warnings = Vec::new();
     if p.target.is_none() {
-        warnings.push("no stop target: runs until max_iterations or max_time".into());
+        warnings.push(spot::stop::NO_TARGET_WARNING.into());
     }
     let tree = &p.document.spot.tree;
     if tree
@@ -317,17 +342,24 @@ pub(crate) fn threads(p: &Prepared) -> Result<Option<usize>> {
 /// Configured worker threads, or every available core.
 fn run_threads(run: &spot::Run) -> Result<usize> {
     match run.threads {
-        Some(n) => Ok(usize::try_from(n)?),
+        Some(n) => usize::try_from(n).map_err(|_| {
+            spot::SpotError::new(
+                spot::Code::NLH003,
+                "run.threads",
+                "thread count is too large",
+            )
+            .into()
+        }),
         None => Ok(std::thread::available_parallelism()?.get()),
     }
 }
 
 /// Reporting unit of the prepared cash or tournament utility.
 pub fn utility_unit(p: &Prepared) -> &'static str {
-    // The normalized economics kind is authoritative and avoids duplicating the economics enum.
-    if p.effective.parse::<toml::Value>().expect("normalized TOML")["economics"]["kind"].as_str()
-        == Some("cash")
-    {
+    if matches!(
+        p.document.spot.economics.utility,
+        economics::UtilityConfig::ChipEv
+    ) {
         "BB"
     } else {
         "prizes"
@@ -387,18 +419,6 @@ pub fn compatibility_hash(effective: &str) -> Result<[u8; 32]> {
     {
         solver.remove("cfr_precision");
     }
-    if document.contains_key("profile") {
-        // Version 0.2.0 serialized this final section through toml::Table,
-        // whose keys are sorted. Preserve those exact bytes for checkpoints.
-        let config: toml::Value = toml::from_str(effective)?;
-        let mut wrapper = toml::Table::new();
-        wrapper.insert("profile".into(), config["profile"].clone());
-        document.remove("profile");
-        let mut text = document.to_string();
-        text.push('\n');
-        text.push_str(&toml::to_string(&wrapper)?);
-        return Ok(runfiles::config_hash(text.as_bytes()));
-    }
     Ok(runfiles::config_hash(document.to_string().as_bytes()))
 }
 
@@ -440,21 +460,6 @@ pub(crate) fn action_frequencies(
         .collect()
 }
 
-/// Reject removed artifact inputs before rebuilding or restoring a game.
-pub(crate) fn require_artifact_config(raw: &str) -> Result<()> {
-    let value: toml::Value = toml::from_str(raw)?;
-    let schema = value
-        .get("schema")
-        .and_then(toml::Value::as_str)
-        .unwrap_or("missing schema");
-    if schema != "solvers.nlh/v1" {
-        bail!(
-            "removed config family {schema}: re-solve from a solvers.nlh/v1 config (docs/nlh-input-v1.jp.md)"
-        );
-    }
-    Ok(())
-}
-
 /// Metadata-verified reader and cumulative solve time for a continuation.
 /// Full payload integrity is verified while restoring into the final arenas.
 pub struct ResumeState {
@@ -464,31 +469,61 @@ pub struct ResumeState {
 
 /// Verify historical/embedded inputs and retain the open checkpoint reader.
 pub fn restore(raw: &str, checkpoint_path: &Path) -> Result<ResumeState> {
-    require_artifact_config(raw)?;
+    spot::require_artifact_config(raw)?;
     let historical = prepare(raw, Path::new("run.toml"))?;
     let checkpoint = crate::checkpoint::CheckpointReader::open(checkpoint_path)?;
     if let Some(embedded) = &checkpoint.config_toml {
-        require_artifact_config(embedded)?;
+        spot::require_artifact_config(embedded)?;
     }
-    let expected = compatibility_hash(&historical.effective)?;
-    if checkpoint.config_hash != expected {
-        bail!(
-            "checkpoint config hash does not match run.toml; refusing to resume. Checkpoints written by earlier builds cannot be resumed; re-solve from the config"
-        );
-    }
-    let embedded = checkpoint
-        .config_toml
-        .as_deref()
-        .ok_or_else(|| anyhow::anyhow!("checkpoint has no effective config"))?;
+    let expected = verify_checkpoint_hash(&checkpoint, &historical.effective)?;
+    let embedded =
+        checkpoint
+            .config_toml
+            .as_deref()
+            .ok_or(crate::checkpoint::CheckpointError::Invalid(
+                "checkpoint has no effective config",
+            ))?;
     let embedded = prepare(embedded, Path::new("run.toml"))?;
     if compatibility_hash(&embedded.effective)? != expected {
-        bail!("checkpoint embedded config hash does not match run.toml");
+        return Err(crate::checkpoint::CheckpointError::Invalid(
+            "checkpoint embedded config hash does not match run.toml",
+        )
+        .into());
     }
+    resume_state(checkpoint)
+}
+
+/// Verify the stored hash against the embedded configuration before applying overrides.
+pub fn restore_embedded(
+    checkpoint: crate::checkpoint::CheckpointReader,
+    effective: &str,
+) -> Result<ResumeState> {
+    verify_checkpoint_hash(&checkpoint, effective)?;
+    resume_state(checkpoint)
+}
+
+fn verify_checkpoint_hash(
+    checkpoint: &crate::checkpoint::CheckpointReader,
+    effective: &str,
+) -> Result<[u8; 32]> {
+    let expected = compatibility_hash(effective)?;
+    if checkpoint.config_hash != expected {
+        return Err(crate::checkpoint::CheckpointError::Invalid(
+            "checkpoint config hash does not match run.toml; refusing to resume. Checkpoints written by earlier builds cannot be resumed; re-solve from the config",
+        )
+        .into());
+    }
+    Ok(expected)
+}
+
+fn resume_state(checkpoint: crate::checkpoint::CheckpointReader) -> Result<ResumeState> {
     let elapsed = checkpoint
         .elapsed_secs
         .map(std::time::Duration::try_from_secs_f64)
         .transpose()
-        .context("invalid checkpoint elapsed time")?;
+        .map_err(|_| {
+            crate::checkpoint::CheckpointError::Invalid("invalid checkpoint elapsed time")
+        })?;
     Ok(ResumeState {
         state: checkpoint,
         elapsed,

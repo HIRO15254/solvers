@@ -1,0 +1,21 @@
+tree: nodes=565064 terminals=352520 rank_tables=1176 storage=119.8 MiB (f32) / 61.5 MiB (i16) / 90.7 MiB (i16-f32avg)
+memory estimate: 619.9 MiB (f32) / 574.6 MiB (i16) / 603.7 MiB (i16-f32avg); resident 268.1 MiB (game 47.4 MiB, 16 threads x 1.8 MiB), checkpoint encoder 232.0 MiB
+storage: f32
+warning: freeze_upstream subtree memory estimate: 830299051 bytes
+warning: freeze_upstream solve scope: subtree
+iter=      25 expl_p0=9.004e-1 expl_p1=2.172e0 nash_conv=3.072e0
+iter=      25 line={"parent":"","action":"bet 6.305","node":"r6.305","pot_bb":54.805,"reach":1.0,"exploitability":1.536025060965203,"target":0.054805}
+iter=      50 expl_p0=1.371e-1 expl_p1=3.707e-1 nash_conv=5.078e-1
+iter=      50 line={"parent":"","action":"bet 6.305","node":"r6.305","pot_bb":54.805,"reach":1.0,"exploitability":0.2538861417724867,"target":0.054805}
+iter=      83 expl_p0=3.658e-2 expl_p1=9.836e-2 nash_conv=1.349e-1
+iter=      83 line={"parent":"","action":"bet 6.305","node":"r6.305","pot_bb":54.805,"reach":1.0,"exploitability":0.0674691150158857,"target":0.054805}
+iter=      89 expl_p0=3.142e-2 expl_p1=8.120e-2 nash_conv=1.126e-1
+iter=      89 line={"parent":"","action":"bet 6.305","node":"r6.305","pot_bb":54.805,"reach":1.0,"exploitability":0.05630714321774022,"target":0.054805}
+iter=      92 expl_p0=2.949e-2 expl_p1=7.403e-2 nash_conv=1.035e-1
+iter=      92 line={"parent":"","action":"bet 6.305","node":"r6.305","pot_bb":54.805,"reach":1.0,"exploitability":0.05175900390974775,"target":0.054805}
+done: iterations=92 wall=0.58s ev_p0=3.035692 ev_p1=42.128349 nash_conv=1.035e-1
+freeze_upstream scope=subtree roots=1 fallback=none
+line: parent="root" action="bet 6.305" node="r6.305" pot=54.805bb reach=1.000e0 exploitability=5.176e-2 target=5.480e-2
+note: conditional result: below "r6.305" this solution assumes that every hand arriving at "root" takes "bet 6.305"
+sol: wrote runs/e3-line/flop_4bp/r6.305\solution.sol (10.33 MiB, 209736 blocks, mode=Full)
+process_wall_secs=1.65

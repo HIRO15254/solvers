@@ -4,6 +4,7 @@
 import { type Completion, type CompletionContext, type CompletionResult, snippetCompletion } from "@codemirror/autocomplete";
 import type { EditorState } from "@codemirror/state";
 import { hoverTooltip, type Tooltip } from "@codemirror/view";
+import { tomlLines } from "./diagnostics";
 import { scriptRegion } from "./languages";
 import {
   ACTIONS,
@@ -14,6 +15,7 @@ import {
   textValues,
   VARIABLE_BY_NAME,
   VARIABLES,
+  VALUE_SETTING_DOCS,
   type Variable,
   WAGER_ACTIONS,
   WIDTH_EXAMPLES,
@@ -91,8 +93,11 @@ const TOP_SNIPPETS: readonly Completion[] = [
   snippetCompletion("define ${name} = ${condition}", { label: "define … = …", type: "keyword", detail: "declaration", info: KEYWORD_DOCS.define }),
 ];
 
+const ALL_CONDITIONS = VARIABLES.map(variable);
+const PREFLOP_CONDITIONS = VARIABLES.filter((entry) => !entry.board).map(variable);
+
 /** Completions at `pos` of a script text, or null where none apply. */
-export function scriptCompletions(text: string, pos: number, explicit: boolean): CompletionResult | null {
+export function scriptCompletions(text: string, pos: number, explicit: boolean, preflop = false): CompletionResult | null {
   const lineStart = text.lastIndexOf("\n", pos - 1) + 1;
   const lineBefore = text.slice(lineStart, pos);
   // No completion inside a comment or a quoted text literal.
@@ -117,7 +122,7 @@ export function scriptCompletions(text: string, pos: number, explicit: boolean):
     return result([...SIZE_EXAMPLES.map((size) => literal(size.label, size.doc)), keyword("true"), keyword("false")]);
   }
   const conditionOptions = [
-    ...VARIABLES.map(variable),
+    ...(preflop ? PREFLOP_CONDITIONS : ALL_CONDITIONS),
     ...defines.map((name) => ({ label: name, type: "variable", detail: "define", info: "A named condition." })),
   ];
   if (prev === "=" && prev3 === "define") return result(conditionOptions);
@@ -187,11 +192,11 @@ function scriptAt(state: EditorState, pos: number, embedded: boolean): { text: s
 }
 
 /** A completion source for the script language (`embedded`: inside a TOML `script` string). */
-export function scriptCompletionSource(embedded: boolean) {
+export function scriptCompletionSource(embedded: boolean, isPreflop = () => false) {
   return (context: CompletionContext): CompletionResult | null => {
     const script = scriptAt(context.state, context.pos, embedded);
     if (!script) return null;
-    const result = scriptCompletions(script.text, context.pos - script.offset, context.explicit);
+    const result = scriptCompletions(script.text, context.pos - script.offset, context.explicit, isPreflop());
     return result && { ...result, from: result.from + script.offset };
   };
 }
@@ -216,21 +221,40 @@ export function describeWord(script: string, word: string): string | null {
   return comments ? `${head}. ${comments}` : head;
 }
 
-/** Hover docs for words in the script (`embedded`: inside a TOML `script` string). */
+/** Match a recognized trunk value key, not a value or a script word. */
+export function valueSettingAt(state: EditorState, pos: number) {
+  const line = state.doc.lineAt(pos);
+  const equals = line.text.indexOf("=");
+  if (equals < 0 || pos >= line.from + equals) return null;
+  const key = line.text.slice(0, equals).trim();
+  const from = line.from + line.text.indexOf(key);
+  if (pos < from || pos > from + key.length) return null;
+  const { keys } = tomlLines(state.doc.toString());
+  for (const [path, text] of Object.entries(VALUE_SETTING_DOCS)) {
+    if (keys.get(path) === line.number) return { word: path, text, from, to: from + key.length };
+  }
+  return null;
+}
+
+function scriptWordAt(script: { text: string; offset: number }, pos: number) {
+  const at = pos - script.offset;
+  const before = /[A-Za-z0-9_.%-]*$/.exec(script.text.slice(0, at))?.[0] ?? "";
+  const after = /^[A-Za-z0-9_.%-]*/.exec(script.text.slice(at))?.[0] ?? "";
+  const word = before + after;
+  const text = word && describeWord(script.text, word);
+  return text ? { word, text, from: pos - before.length, to: pos + after.length } : null;
+}
+
+/** Hover docs for tree scripts and for value settings in the TOML editor. */
 export function scriptHover(embedded: boolean) {
   return hoverTooltip((view, pos): Tooltip | null => {
     const script = scriptAt(view.state, pos, embedded);
-    if (!script) return null;
-    const at = pos - script.offset;
-    const before = /[A-Za-z0-9_.%-]*$/.exec(script.text.slice(0, at))?.[0] ?? "";
-    const after = /^[A-Za-z0-9_.%-]*/.exec(script.text.slice(at))?.[0] ?? "";
-    const word = before + after;
-    if (!word) return null;
-    const text = describeWord(script.text, word);
-    if (!text) return null;
+    const description = script ? scriptWordAt(script, pos) : embedded ? valueSettingAt(view.state, pos) : null;
+    if (!description) return null;
+    const { word, text, from, to } = description;
     return {
-      pos: pos - before.length,
-      end: pos + after.length,
+      pos: from,
+      end: to,
       above: true,
       create: () => {
         const dom = document.createElement("div");

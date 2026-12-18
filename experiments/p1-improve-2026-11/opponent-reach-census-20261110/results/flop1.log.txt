@@ -1,0 +1,8 @@
+iter    25  avg  12.1900%
+  census: 985104 terminal evaluations, exactly 0: 3.42% (cost-weighted 3.42%) (0.1s)
+iter   100  avg   0.3766%
+  census: 985104 terminal evaluations, exactly 0: 22.42% (cost-weighted 22.42%) (0.1s)
+iter   200  avg   0.0838%
+  census: 985104 terminal evaluations, exactly 0: 24.68% (cost-weighted 24.68%) (0.1s)
+iter   300  avg   0.0406%
+  census: 985104 terminal evaluations, exactly 0: 25.94% (cost-weighted 25.94%) (0.1s)
