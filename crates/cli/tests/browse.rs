@@ -27,12 +27,11 @@ fn browse_with_config(file: &Path, node: &str, commands: &str, config: Option<&P
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(commands.as_bytes())
-        .unwrap();
+    // A child that rejects its arguments can exit before it reads stdin.
+    match child.stdin.take().unwrap().write_all(commands.as_bytes()) {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+        result => result.unwrap(),
+    }
     child.wait_with_output().unwrap()
 }
 fn success(output: Output) -> String {

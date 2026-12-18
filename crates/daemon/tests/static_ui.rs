@@ -145,14 +145,27 @@ fn open_without_ui_fails_before_listening() {
     std::fs::create_dir_all(cwd.join("ui")).unwrap();
     std::fs::write(cwd.join("ui/index.html"), "<html>wrong UI</html>").unwrap();
     let runs = home.path().join("runs");
-    let mut child = Command::new(executable)
-        .current_dir(cwd)
-        .args(["--open", "--bind", "127.0.0.1:0", "--runs"])
-        .arg(&runs)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut child = loop {
+        let spawned = Command::new(&executable)
+            .current_dir(&cwd)
+            .args(["--open", "--bind", "127.0.0.1:0", "--runs"])
+            .arg(&runs)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn();
+        match spawned {
+            // On Linux a test thread that forks while the copy is still open for
+            // writing keeps the new executable busy until that child execs.
+            Err(e)
+                if e.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            spawned => break spawned.unwrap(),
+        }
+    };
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         if child.try_wait().unwrap().is_some() {
