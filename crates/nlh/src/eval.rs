@@ -18,6 +18,31 @@ pub fn rank_of(cards: impl IntoIterator<Item = Card>) -> HandRank {
     HandRank(poker_rank(&hand).0)
 }
 
+/// Ranks hole cards against a fixed, complete board.
+pub struct BoardRanker(Hand);
+
+impl BoardRanker {
+    /// The five board cards must be distinct.
+    #[inline]
+    pub fn new(board: [Card; 5]) -> Self {
+        let mut hand = Hand::new();
+        for card in board {
+            hand.insert_unchecked(&CARDS[card.index()]);
+        }
+        Self(hand)
+    }
+
+    /// Both hole cards must be distinct from each other and from the board.
+    #[inline]
+    pub fn rank(&self, hole: [Card; 2]) -> HandRank {
+        let mut hand = self.0;
+        for card in hole {
+            hand.insert_unchecked(&CARDS[card.index()]);
+        }
+        HandRank(poker_rank(&hand).0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,6 +84,26 @@ mod tests {
         let a = rank("9c 8d 7h 6s 5c 2c 2d");
         let b = rank("9c 8d 7h 6s 5c 3h 2h");
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn fixed_board_matches_seven_card_rank() {
+        let mut seed = 1u64;
+        for _ in 0..4096 {
+            let mut used = 0u64;
+            let [a, b, c, d, e, f, g] = std::array::from_fn(|_| {
+                loop {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    let index = ((seed >> 32) % 52) as u8;
+                    if used & (1 << index) == 0 {
+                        used |= 1 << index;
+                        break Card::from_index(index);
+                    }
+                }
+            });
+            let ranker = BoardRanker::new([a, b, c, d, e]);
+            assert_eq!(ranker.rank([f, g]), rank_of([a, b, c, d, e, f, g]));
+        }
     }
 
     #[test]

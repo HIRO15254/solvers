@@ -3,8 +3,8 @@
 use anyhow::{Context, Result, ensure};
 use nlh::betting::{BettingState, HandPhase, SeatStatus};
 use nlh::{
-    Card, MAX_SEATS, NUM_CLASSES, NUM_COMBOS, SeatId, SeatVec, Street, class_index, combo_cards,
-    rank_of,
+    BoardRanker, Card, MAX_SEATS, NUM_CLASSES, NUM_COMBOS, SeatId, SeatVec, Street, class_index,
+    combo_cards, rank_of,
 };
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -179,73 +179,107 @@ fn board_key(board: &[Card]) -> [u8; 5] {
     key[..board.len()].sort_unstable();
     key
 }
-fn bucket_table(key: [u8; 5], count: usize, combos: &[Combo]) -> Vec<u16> {
-    let board: Vec<_> = key
-        .iter()
-        .copied()
-        .filter(|&x| x != u8::MAX)
-        .map(Card::from_index)
-        .collect();
-    let board_mask = board.iter().fold(0, |m, &c| m | mask(c));
-    let seed = key[..board.len()].iter().fold(0x85ebca6bu64, |h, &x| {
-        h.wrapping_mul(1099511628211) ^ u64::from(x)
-    });
-    let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let mut scores = vec![0.0; NUM_COMBOS];
-    let mut counts = vec![0u32; NUM_COMBOS];
-    for _ in 0..if board.len() == 5 { 1 } else { 8 } {
-        let mut full = board.clone();
-        let mut used = board_mask;
-        while full.len() < 5 {
-            let c = Card::from_index(rng.gen_range(0..52));
-            if used & mask(c) == 0 {
-                used |= mask(c);
-                full.push(c);
-            }
-        }
-        let mut ranked: Vec<_> = combos
+#[derive(Default)]
+struct BucketScratch {
+    ranked: Vec<u32>,
+    order: Vec<(f64, usize)>,
+}
+
+fn ranked_combos(ranked: &mut Vec<u32>, board: [Card; 5], used: u64, combos: &[Combo]) {
+    let ranker = BoardRanker::new(board);
+    ranked.clear();
+    ranked.extend(
+        combos
             .iter()
             .enumerate()
             .filter(|(_, c)| c.mask & used == 0)
-            .map(|(i, c)| (rank_of(full.iter().copied().chain(c.cards)).0, i))
-            .collect();
-        ranked.sort_unstable();
+            .map(|(i, c)| {
+                // Sorting the packed key orders first by rank, then by combo index.
+                (u32::from(ranker.rank(c.cards).0) << 16) | i as u32
+            }),
+    );
+    ranked.sort_unstable();
+}
+
+fn position_buckets(order: impl ExactSizeIterator<Item = usize>, count: usize) -> Vec<u16> {
+    let len = order.len();
+    let mut result = vec![0; NUM_COMBOS];
+    for (position, i) in order.enumerate() {
+        result[i] = (position * count / len) as u16;
+    }
+    result
+}
+
+fn bucket_table(
+    scratch: &mut BucketScratch,
+    key: [u8; 5],
+    count: usize,
+    combos: &[Combo],
+) -> Vec<u16> {
+    let BucketScratch { ranked, order } = scratch;
+    let len = key.iter().position(|&c| c == u8::MAX).unwrap_or(key.len());
+    let mut board = key.map(|c| Card::from_index(if c == u8::MAX { 0 } else { c }));
+    let board_mask = board[..len].iter().fold(0, |m, &c| m | mask(c));
+    if len == board.len() {
+        // On a complete board the squared percentile increases with rank, and
+        // combos with the same rank are ordered by combo index either way.
+        ranked_combos(ranked, board, board_mask, combos);
+        return position_buckets(ranked.iter().map(|&entry| usize::from(entry as u16)), count);
+    }
+    let seed = key[..len].iter().fold(0x85ebca6bu64, |h, &x| {
+        h.wrapping_mul(1099511628211) ^ u64::from(x)
+    });
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    let mut scores = [0.0; NUM_COMBOS];
+    let mut counts = [0u32; NUM_COMBOS];
+    for _ in 0..8 {
+        let mut used = board_mask;
+        for slot in &mut board[len..] {
+            loop {
+                let c = Card::from_index(rng.gen_range(0..52));
+                if used & mask(c) == 0 {
+                    used |= mask(c);
+                    *slot = c;
+                    break;
+                }
+            }
+        }
+        ranked_combos(ranked, board, used, combos);
         let mut i = 0;
         while i < ranked.len() {
+            let rank = ranked[i] >> 16;
             let mut j = i + 1;
-            while j < ranked.len() && ranked[j].0 == ranked[i].0 {
+            while j < ranked.len() && ranked[j] >> 16 == rank {
                 j += 1;
             }
             let hs = (i as f64 + (j - i) as f64 * 0.5) / ranked.len() as f64;
-            for &(_, c) in &ranked[i..j] {
+            for &entry in &ranked[i..j] {
+                let c = usize::from(entry as u16);
                 scores[c] += hs * hs;
                 counts[c] += 1;
             }
             i = j;
         }
     }
-    let mut order: Vec<_> = combos
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| c.mask & board_mask == 0)
-        .map(|(i, _)| {
-            (
-                if counts[i] == 0 {
-                    0.0
-                } else {
-                    scores[i] / f64::from(counts[i])
-                },
-                i,
-            )
-        })
-        .collect();
+    order.clear();
+    order.extend(
+        combos
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.mask & board_mask == 0)
+            .map(|(i, _)| {
+                (
+                    if counts[i] == 0 {
+                        0.0
+                    } else {
+                        scores[i] / f64::from(counts[i])
+                    },
+                    i,
+                )
+            }),
+    );
     order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    let len = order.len();
-    let mut result = vec![0; NUM_COMBOS];
-    for (position, (_, i)) in order.into_iter().enumerate() {
-        result[i] = (position * count / len) as u16;
-    }
-    result
+    position_buckets(order.iter().map(|&(_, i)| i), count)
 }
 
 struct Flop {
@@ -344,7 +378,9 @@ impl ThreeBoards {
         let combos = combos();
         let tables = keys
             .into_par_iter()
-            .map(|k| bucket_table(k, buckets, &combos))
+            .map_init(BucketScratch::default, |scratch, k| {
+                bucket_table(scratch, k, buckets, &combos)
+            })
             .collect();
         Ok(Self {
             flops,
@@ -503,14 +539,12 @@ impl Info {
     fn strategy(&self, n: usize) -> [f64; MAX_ACTIONS] {
         normalized(self.regret.map(|r| r.max(0.0)), n)
     }
-    fn average(&self, n: usize) -> [f64; MAX_ACTIONS] {
-        normalized(self.sum, n)
-    }
 }
 struct Infos {
     /// Unvisited decisions have offset zero; their bucket rows are allocated on first visit.
     rows: Vec<usize>,
     entries: Vec<Info>,
+    averages: Vec<[f64; MAX_ACTIONS]>,
     visited: usize,
 }
 impl Infos {
@@ -518,6 +552,7 @@ impl Infos {
         Self {
             rows: vec![0; rows],
             entries: vec![Info::default()],
+            averages: Vec::new(),
             visited: 0,
         }
     }
@@ -537,14 +572,34 @@ impl Infos {
         index
     }
 
+    fn freeze(&mut self, nodes: &[Node], buckets: usize) {
+        self.averages = std::mem::take(&mut self.entries)
+            .into_iter()
+            .map(|info| info.sum)
+            .collect();
+        for node in nodes {
+            if let Node::Decision(decision) = node
+                && decision.len > 1
+            {
+                let start = self.rows[decision.info_row];
+                if start != 0 {
+                    for sum in &mut self.averages[start..start + buckets] {
+                        *sum = normalized(*sum, decision.len);
+                    }
+                }
+            }
+        }
+    }
+
     fn average(&self, decision: Decision, bucket: u16) -> [f64; MAX_ACTIONS] {
         let start = self.rows[decision.info_row];
-        let index = if start == 0 {
-            0
+        if start == 0 {
+            let mut uniform = [0.0; MAX_ACTIONS];
+            uniform[..decision.len].fill(1.0 / decision.len as f64);
+            uniform
         } else {
-            start + usize::from(bucket)
-        };
-        self.entries[index].average(decision.len)
+            self.averages[start + usize::from(bucket)]
+        }
     }
 }
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
@@ -591,6 +646,32 @@ fn moments(sum: f64, squares: f64, n: usize) -> [f64; 2] {
     let variance = (squares / n - mean * mean).max(0.0);
     [mean, (variance / (n - 1.0).max(1.0)).sqrt()]
 }
+const DRAW_BINS: usize = 256;
+
+struct RangeDraw {
+    cumulative: Vec<f64>,
+    cuts: [u16; DRAW_BINS + 1],
+}
+impl RangeDraw {
+    fn new(cumulative: Vec<f64>) -> Self {
+        let total = cumulative[NUM_COMBOS - 1];
+        let cuts = std::array::from_fn(|bin| {
+            let bound = (bin as f64 / DRAW_BINS as f64) * total;
+            cumulative.partition_point(|v| *v <= bound) as u16
+        });
+        Self { cumulative, cuts }
+    }
+
+    fn index(&self, unit: f64) -> usize {
+        let bin = (unit * DRAW_BINS as f64) as usize;
+        let start = usize::from(self.cuts[bin]);
+        let end = usize::from(self.cuts[bin + 1]);
+        let x = unit * self.cumulative[NUM_COMBOS - 1];
+        // These power-of-two bin boundaries bracket `unit` exactly. Multiplication by
+        // the positive total is monotone even when rounding puts `x` on a boundary.
+        start + self.cumulative[start..end].partition_point(|v| *v <= x)
+    }
+}
 struct Engine<'a> {
     game: &'a HoldemGame,
     terminal: &'a Terminal,
@@ -598,7 +679,7 @@ struct Engine<'a> {
     options: &'a ThreeOptions,
     combos: Vec<Combo>,
     by_class: [Vec<usize>; NUM_CLASSES],
-    cumulative: [Vec<f64>; 3],
+    draws: [RangeDraw; 3],
     tree: ThreeTree,
     infos: Infos,
     payoffs: Vec<Option<[f64; MAX_SEATS]>>,
@@ -645,11 +726,7 @@ impl Engine<'_> {
                 if hero.is_some_and(|(h, _)| h == s) {
                     continue;
                 }
-                let idx = {
-                    let cumulative = &self.cumulative[s];
-                    let x = rng.r#gen::<f64>() * cumulative[NUM_COMBOS - 1];
-                    cumulative.partition_point(|v| *v <= x)
-                };
+                let idx = self.draws[s].index(rng.r#gen::<f64>());
                 if used & self.combos[idx].mask != 0 {
                     valid = false;
                     break;
@@ -1113,7 +1190,7 @@ pub fn solve_leaf(
         options,
         combos,
         by_class,
-        cumulative,
+        draws: cumulative.map(RangeDraw::new),
         infos: Infos::new(tree.info_rows),
         payoffs: vec![None; tree.payoff_slots],
         tree,
@@ -1135,6 +1212,7 @@ pub fn solve_leaf(
         }
         engine.train(0, &deal, t % 3, &mut rng)?;
     }
+    engine.infos.freeze(&engine.tree.nodes, options.buckets);
     let mut active = vec![vec![None; NUM_CLASSES]; 3];
     for (s, values) in active.iter_mut().enumerate() {
         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
@@ -1291,7 +1369,7 @@ mod tests {
             options: &options,
             combos,
             by_class,
-            cumulative,
+            draws: cumulative.map(RangeDraw::new),
             infos: Infos::new(tree.info_rows),
             payoffs: vec![None; tree.payoff_slots],
             tree,
@@ -1703,7 +1781,7 @@ mod tests {
                 options: &options,
                 combos: combos(),
                 by_class: std::array::from_fn(|_| Vec::new()),
-                cumulative: std::array::from_fn(|_| range.clone()),
+                draws: std::array::from_fn(|_| RangeDraw::new(range.clone())),
                 infos: Infos::new(tree.info_rows),
                 payoffs: vec![None; tree.payoff_slots],
                 tree,

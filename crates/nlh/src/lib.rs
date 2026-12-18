@@ -28,7 +28,7 @@ pub mod script;
 
 pub use board::BoardFacts;
 pub use card::{ALL_CARDS, Card, NUM_CARDS, ParseCardError, Rank, Suit, rank_name};
-pub use eval::{HandRank, rank_of};
+pub use eval::{BoardRanker, HandRank, rank_of};
 pub use range::{
     NUM_CLASSES, NUM_COMBOS, ParseRangeError, Range, class_combos, class_index, class_label,
     class_of_combo, combo_cards, combo_index,

@@ -1224,9 +1224,10 @@ fn round_tree_bb(
                     && previous_word == "jam"
                     && matches!(last_word, "bet" | "raise"));
             let param = params.iter().find(|param| param.name == word);
-            previous_word = last_word;
-            last_word = word;
             let literal = param.map_or(word, |param| param.default.as_str());
+            // A param may stand for the verb or the action kind that opens a size context.
+            previous_word = last_word;
+            last_word = literal;
             if bare_size
                 && probe
                 && (crate::dialect::plain_decimal(literal.strip_suffix("bb").unwrap_or(literal))
@@ -1613,6 +1614,33 @@ mod rounding_warning_tests {
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("tree.params.size"));
         assert!(warnings[0].contains("3.5 BB"));
+    }
+
+    #[test]
+    fn sizes_after_a_param_verb_or_action_kind_are_rounded_with_a_warning() {
+        let source =
+            "param verb = replace\nparam kind = raise\npreflop { verb kind [2.5] jam kind > 3.2 }";
+        let overrides = BTreeMap::new();
+        let compiled = Script::compile(source, &overrides, &NLH_V1).unwrap();
+        let mut warnings = Vec::new();
+        let transformed = round_tree_bb(
+            source,
+            &compiled.params,
+            &overrides,
+            ChipScale::new(3).unwrap(),
+            Rounding::Nearest,
+            &mut warnings,
+            false,
+        )
+        .unwrap();
+        assert!(transformed.ends_with("preflop { verb kind [8c] jam kind > 10c }"));
+        assert_eq!(
+            warnings,
+            [
+                "tree.script:3:22: 2.5 BB rounded to 8 chips using nearest",
+                "tree.script:3:38: 3.2 BB rounded to 10 chips using nearest",
+            ]
+        );
     }
 
     #[test]

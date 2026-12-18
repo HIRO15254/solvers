@@ -137,8 +137,11 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   their ancestors instead of the whole solution, and whole-solution reads
   (`--node all`, `compare`, `browse`) decode faster. Output is unchanged.
 - Preflop three-way flop leaf solves look up hand buckets, information sets
-  and terminal payoffs by index instead of by hash. A refresh of 380 leaves
-  took 114 s before and 76 s after; results are unchanged.
+  and terminal payoffs by index instead of by hash, draw opponent hands with a
+  bounded search, and build the hand-bucket tables with less sorting. A
+  refresh of 380 leaves takes about 40% less time. With `threads = 1`, the
+  first refresh of a one-leaf run took 12.4 s before and 5.1 s after. Results
+  are unchanged.
 - The GUI Runs page polls the run list every 15 seconds while no run is queued
   or running (every 2 seconds otherwise), and refreshes on window focus.
 - Tournament configs with `economics.rake` still fail, now with `NLH002`
@@ -308,6 +311,10 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 - Preflop tree scripts now reject board-variable names as parameter or alias
   names and as unquoted comparison values, regardless of comments.
+- A BB size that follows a `param` standing for the verb or the action kind
+  (`param kind = raise`, `replace kind [2.5]`) is now rounded with the same
+  warning, and shown as chips in `tree.rules`, like a size after a literal
+  keyword. The tree it builds is unchanged.
 - Preflop `evaluate` and `inspect` on a run now use `[run] threads` instead of
   every available core.
 - The GUI Setup page shows a Preflop `solver.values.two_way` or
