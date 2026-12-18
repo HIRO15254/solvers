@@ -166,20 +166,12 @@ fn turn_equity_smoke_aa_qq_vs_kk() {
 
     let aa: Range = "AA".parse().unwrap();
     let qq: Range = "QQ".parse().unwrap();
-    for c in 0..NUM_COMBOS {
+    for (c, &e) in equity[Player::P0].iter().enumerate() {
         if aa.weight(c) > 0.0 {
-            assert!(
-                equity[Player::P0][c] > 0.8,
-                "AA combo {c} equity too low vs KK: {}",
-                equity[Player::P0][c]
-            );
+            assert!(e > 0.8, "AA combo {c} equity too low vs KK: {e}");
         }
         if qq.weight(c) > 0.0 {
-            assert!(
-                equity[Player::P0][c] < 0.4,
-                "QQ combo {c} equity too high vs KK: {}",
-                equity[Player::P0][c]
-            );
+            assert!(e < 0.4, "QQ combo {c} equity too high vs KK: {e}");
         }
     }
 }
@@ -204,9 +196,8 @@ fn flop_equity_sanity_aa_vs_kk() {
     let ranges = PerPlayer::new(aa.weights().to_vec(), kk.weights().to_vec());
 
     let equity = range_equity(&board, &ranges);
-    for c in 0..NUM_COMBOS {
+    for (c, &e) in equity[Player::P0].iter().enumerate() {
         if aa.weight(c) > 0.0 {
-            let e = equity[Player::P0][c];
             assert!(
                 (0.85..0.95).contains(&e),
                 "AA combo {c} equity vs KK out of range: {e}"

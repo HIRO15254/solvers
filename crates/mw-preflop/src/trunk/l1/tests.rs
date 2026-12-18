@@ -3672,10 +3672,10 @@ fn pairs_class_bit_marks_pocket_pairs() {
     let board = super::cards::Board::new(cards, &source);
     let flop = &board.relative.as_ref().unwrap()[0];
     let catalog = Classes::get();
-    for h in 0..NUM_COMBOS {
+    for (h, class) in flop.class.iter().enumerate() {
         if catalog.combo_mask(h) & dead == 0 {
             let [a, b] = catalog.cards(h);
-            assert_eq!(flop.class[h] % 2 == 1, a.rank() == b.rank(), "combo {h}");
+            assert_eq!(class % 2 == 1, a.rank() == b.rank(), "combo {h}");
         }
     }
 }

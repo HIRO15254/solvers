@@ -3578,8 +3578,8 @@ fn fold_cards_value_a_seat_left_without_a_class_as_zero() {
         let Some(t) = &node.terminal else { continue };
         if t.active.len() == 4 {
             four_way += 1;
-            for p in 0..4 {
-                assert!(values.values[p][z].iter().all(|&v| v == 0.0), "{z}/{p}");
+            for (p, seat) in values.values.iter().enumerate().take(4) {
+                assert!(seat[z].iter().all(|&v| v == 0.0), "{z}/{p}");
             }
         }
     }
