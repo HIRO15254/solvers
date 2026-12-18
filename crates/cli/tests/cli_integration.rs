@@ -1538,7 +1538,8 @@ fn validate_accepts_the_full_surface_fixture() {
             "effective config lost {expected}:\n{stdout}"
         );
     }
-    assert!(stdout.contains("  withinLimit: true"));
+    // The fixture uses `memory = "auto"`, so the verdict depends on the host's RAM.
+    assert!(stdout.contains("  withinLimit: "), "{stdout}");
 }
 
 // --- run directory: status / watch / runs ls ------------------------------
