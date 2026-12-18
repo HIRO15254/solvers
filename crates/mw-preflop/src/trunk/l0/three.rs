@@ -1,10 +1,10 @@
 //! Three-player postflop leaf solver.
-use std::collections::HashMap;
 
 use anyhow::{Context, Result, ensure};
 use nlh::betting::{BettingState, HandPhase, SeatStatus};
 use nlh::{
-    Card, NUM_CLASSES, NUM_COMBOS, SeatId, SeatVec, Street, class_index, combo_cards, rank_of,
+    Card, MAX_SEATS, NUM_CLASSES, NUM_COMBOS, SeatId, SeatVec, Street, class_index, combo_cards,
+    rank_of,
 };
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -248,10 +248,18 @@ fn bucket_table(key: [u8; 5], count: usize, combos: &[Combo]) -> Vec<u16> {
     result
 }
 
+struct Flop {
+    cards: [Card; 3],
+    mask: u64,
+    table: u32,
+    /// Turn tables on the diagonal; river tables in both orders off it.
+    runouts: Box<[[u32; 52]; 52]>,
+}
+
 /// Immutable board abstraction shared by independent leaf solves.
 pub struct ThreeBoards {
-    flops: Vec<[Card; 3]>,
-    tables: HashMap<[u8; 5], Vec<u16>>,
+    flops: Vec<Flop>,
+    tables: Vec<Vec<u16>>,
     buckets: usize,
 }
 impl ThreeBoards {
@@ -293,29 +301,50 @@ impl ThreeBoards {
             );
         }
         let mut keys = Vec::new();
-        for flop in &flops {
-            keys.push(board_key(flop));
-            let used = flop.iter().fold(0, |m, &c| m | mask(c));
-            for turn in 0..52 {
-                let t = Card::from_index(turn);
-                if used & mask(t) != 0 {
-                    continue;
-                }
-                keys.push(board_key(&[flop[0], flop[1], flop[2], t]));
-                for river in turn + 1..52 {
-                    let r = Card::from_index(river);
-                    if used & mask(r) == 0 {
-                        keys.push(board_key(&[flop[0], flop[1], flop[2], t, r]));
+        let mut indices = FxHashMap::default();
+        let mut index = |key| {
+            *indices.entry(key).or_insert_with(|| {
+                // At most C(52, 3) + C(52, 4) + C(52, 5) distinct boards.
+                let index = keys.len() as u32;
+                keys.push(key);
+                index
+            })
+        };
+        let flops = flops
+            .into_iter()
+            .map(|cards| {
+                let [a, b, c] = cards;
+                let table = index(board_key(&cards));
+                let used = cards.iter().fold(0, |m, &c| m | mask(c));
+                let mut runouts = Box::new([[0; 52]; 52]);
+                for turn in 0..52 {
+                    let t = Card::from_index(turn as u8);
+                    if used & mask(t) != 0 {
+                        continue;
+                    }
+                    runouts[turn][turn] = index(board_key(&[a, b, c, t]));
+                    for river in turn + 1..52 {
+                        let r = Card::from_index(river as u8);
+                        if used & mask(r) == 0 {
+                            let i = index(board_key(&[a, b, c, t, r]));
+                            runouts[turn][river] = i;
+                            runouts[river][turn] = i;
+                        }
                     }
                 }
-            }
-        }
-        keys.sort_unstable();
-        keys.dedup();
+                Flop {
+                    cards,
+                    mask: used,
+                    table,
+                    runouts,
+                }
+            })
+            .collect();
+        drop(indices);
         let combos = combos();
         let tables = keys
             .into_par_iter()
-            .map(|k| (k, bucket_table(k, buckets, &combos)))
+            .map(|k| bucket_table(k, buckets, &combos))
             .collect();
         Ok(Self {
             flops,
@@ -336,16 +365,23 @@ struct Decision {
     street: usize,
     first_child: usize,
     len: usize,
+    info_row: usize,
 }
 
 enum Node {
     Decision(Decision),
-    Terminal(Box<BettingState>),
+    Terminal {
+        state: Box<BettingState>,
+        first_payoff: usize,
+        uncontested: bool,
+    },
 }
 
 struct ThreeTree {
     nodes: Vec<Node>,
     children: Vec<usize>,
+    info_rows: usize,
+    payoff_slots: usize,
 }
 
 pub(crate) fn validate_tree(game: &HoldemGame, leaf: &Terminal) -> Result<()> {
@@ -366,6 +402,8 @@ impl ThreeTree {
         let mut tree = Self {
             nodes: Vec::new(),
             children: Vec::new(),
+            info_rows: 0,
+            payoff_slots: 0,
         };
         let root = terminal.three_root.as_deref().unwrap_or(&terminal.state);
         let mut pending = vec![(None, root.clone(), 1)];
@@ -387,7 +425,13 @@ impl ThreeTree {
                 tree.children[edge] = index;
             }
             if state.phase != HandPhase::Betting {
-                tree.nodes.push(Node::Terminal(Box::new(state)));
+                let uncontested = matches!(state.phase, HandPhase::Uncontested { .. });
+                tree.nodes.push(Node::Terminal {
+                    state: Box::new(state),
+                    first_payoff: tree.payoff_slots,
+                    uncontested,
+                });
+                tree.payoff_slots += if uncontested { 1 } else { Ordering3::ALL.len() };
                 continue;
             }
             let seat = game
@@ -419,7 +463,9 @@ impl ThreeTree {
                 street: state.street.index() - Street::Flop.index(),
                 first_child,
                 len,
+                info_row: tree.info_rows,
             }));
+            tree.info_rows += usize::from(len > 1);
             for a in (0..len).rev() {
                 pending.push((
                     Some(first_child + a),
@@ -439,6 +485,7 @@ impl ThreeTree {
 struct Info {
     regret: [f64; MAX_ACTIONS],
     sum: [f64; MAX_ACTIONS],
+    visited: bool,
 }
 fn normalized(weights: [f64; MAX_ACTIONS], n: usize) -> [f64; MAX_ACTIONS] {
     let total: f64 = weights[..n].iter().sum();
@@ -460,6 +507,46 @@ impl Info {
         normalized(self.sum, n)
     }
 }
+struct Infos {
+    /// Unvisited decisions have offset zero; their bucket rows are allocated on first visit.
+    rows: Vec<usize>,
+    entries: Vec<Info>,
+    visited: usize,
+}
+impl Infos {
+    fn new(rows: usize) -> Self {
+        Self {
+            rows: vec![0; rows],
+            entries: vec![Info::default()],
+            visited: 0,
+        }
+    }
+
+    fn visit(&mut self, row: usize, bucket: u16, buckets: usize) -> usize {
+        let start = &mut self.rows[row];
+        if *start == 0 {
+            *start = self.entries.len();
+            self.entries.resize(*start + buckets, Info::default());
+        }
+        let index = *start + usize::from(bucket);
+        let info = &mut self.entries[index];
+        if !info.visited {
+            info.visited = true;
+            self.visited += 1;
+        }
+        index
+    }
+
+    fn average(&self, decision: Decision, bucket: u16) -> [f64; MAX_ACTIONS] {
+        let start = self.rows[decision.info_row];
+        let index = if start == 0 {
+            0
+        } else {
+            start + usize::from(bucket)
+        };
+        self.entries[index].average(decision.len)
+    }
+}
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 struct Key {
     node: usize,
@@ -470,6 +557,7 @@ struct Deal {
     flop: usize,
     buckets: [[u16; 3]; 3],
     ranks: [u16; 3],
+    ordering: usize,
     /// Draws this deal took, the accepted one included.
     attempts: u64,
 }
@@ -512,8 +600,8 @@ struct Engine<'a> {
     by_class: [Vec<usize>; NUM_CLASSES],
     cumulative: [Vec<f64>; 3],
     tree: ThreeTree,
-    infos: FxHashMap<Key, Info>,
-    cache: FxHashMap<(usize, usize), Vec<f64>>,
+    infos: Infos,
+    payoffs: Vec<Option<[f64; MAX_SEATS]>>,
 }
 impl Engine<'_> {
     fn deal(
@@ -525,10 +613,9 @@ impl Engine<'_> {
         // A deal needs a hero combo that fits some flop.
         if !hero.is_none_or(|(_, class)| {
             self.boards.flops.iter().any(|flop| {
-                let board_mask = flop.iter().fold(0, |m, &c| m | mask(c));
                 self.by_class[class]
                     .iter()
-                    .any(|&i| self.combos[i].mask & board_mask == 0)
+                    .any(|&i| self.combos[i].mask & flop.mask == 0)
             })
         }) {
             return Ok(None);
@@ -541,8 +628,8 @@ impl Engine<'_> {
             } else {
                 flop_index
             };
-            let flop = self.boards.flops[flop_index];
-            let mut used = flop.iter().fold(0, |m, &c| m | mask(c));
+            let flop = &self.boards.flops[flop_index];
+            let mut used = flop.mask;
             let mut indices = [0; 3];
             if let Some((seat, class)) = hero {
                 let candidates = &self.by_class[class];
@@ -573,13 +660,8 @@ impl Engine<'_> {
             if !valid {
                 continue;
             }
-            let mut board = [
-                flop[0],
-                flop[1],
-                flop[2],
-                Card::from_index(0),
-                Card::from_index(0),
-            ];
+            let [a, b, c] = flop.cards;
+            let mut board = [a, b, c, Card::from_index(0), Card::from_index(0)];
             for slot in &mut board[3..] {
                 loop {
                     let c = Card::from_index(rng.gen_range(0..52));
@@ -590,13 +672,12 @@ impl Engine<'_> {
                     }
                 }
             }
-            let mut buckets = [[0; 3]; 3];
-            for street in 0..3 {
-                let table = &self.boards.tables[&board_key(&board[..street + 3])];
-                for s in 0..3 {
-                    buckets[s][street] = table[indices[s]];
-                }
-            }
+            let turn = board[3].index();
+            let river = board[4].index();
+            let row = &flop.runouts[turn];
+            let tables =
+                [flop.table, row[turn], row[river]].map(|i| &self.boards.tables[i as usize]);
+            let buckets = indices.map(|i| tables.map(|table| table[i]));
             let ranks = std::array::from_fn(|s| {
                 rank_of(board.into_iter().chain(self.combos[indices[s]].cards)).0
             });
@@ -604,40 +685,60 @@ impl Engine<'_> {
                 flop: flop_index,
                 buckets,
                 ranks,
+                ordering: Ordering3::from_ranks(ranks[0], ranks[1], ranks[2]).index(),
                 attempts: attempt,
             }));
         }
         // The ranges (with the hero class) leave no compatible deal, or almost none.
         Ok(None)
     }
-    fn award(&mut self, node: usize, ranks: [u16; 3], seat: usize) -> Result<f64> {
-        let Node::Terminal(state) = &self.tree.nodes[node] else {
+    #[inline]
+    fn award(&mut self, node: usize, deal: &Deal, seat: usize) -> Result<f64> {
+        let Node::Terminal {
+            first_payoff,
+            uncontested,
+            ..
+        } = self.tree.nodes[node]
+        else {
             unreachable!("only terminal nodes are settled");
         };
-        let uncontested = matches!(state.phase, HandPhase::Uncontested { .. });
-        let ordering = if uncontested {
-            0
+        let slot = first_payoff + if uncontested { 0 } else { deal.ordering };
+        if let Some(values) = &self.payoffs[slot] {
+            Ok(values[seat])
         } else {
-            Ordering3::from_ranks(ranks[0], ranks[1], ranks[2]).index()
+            self.fill_payoff(node, slot, deal.ranks, seat)
+        }
+    }
+
+    #[cold]
+    fn fill_payoff(
+        &mut self,
+        node: usize,
+        slot: usize,
+        ranks: [u16; 3],
+        seat: usize,
+    ) -> Result<f64> {
+        let Node::Terminal {
+            state, uncontested, ..
+        } = &self.tree.nodes[node]
+        else {
+            unreachable!("only terminal nodes are settled");
         };
-        let payoffs = match self.cache.entry((node, ordering)) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                let values = if uncontested {
-                    self.game.l0_uncontested_utilities(state)?
-                } else {
-                    let mut seat_ranks = SeatVec::try_new(vec![None; state.num_seats()])?;
-                    for (&seat, rank) in self.terminal.active.iter().zip(ranks) {
-                        let seat = SeatId(seat as u8);
-                        if state.seats[seat].status != SeatStatus::Folded {
-                            seat_ranks[seat] = Some(rank);
-                        }
-                    }
-                    self.game.l0_ranked_utilities(state, &seat_ranks)?
-                };
-                entry.insert(values)
+        let values = if *uncontested {
+            self.game.l0_uncontested_utilities(state)?
+        } else {
+            let mut seat_ranks = SeatVec::try_new(vec![None; state.num_seats()])?;
+            for (&seat, rank) in self.terminal.active.iter().zip(ranks) {
+                let seat = SeatId(seat as u8);
+                if state.seats[seat].status != SeatStatus::Folded {
+                    seat_ranks[seat] = Some(rank);
+                }
             }
+            self.game.l0_ranked_utilities(state, &seat_ranks)?
         };
+        let mut payoffs = [0.0; MAX_SEATS];
+        payoffs[..values.len()].copy_from_slice(&values);
+        self.payoffs[slot] = Some(payoffs);
         Ok(payoffs[seat])
     }
 
@@ -666,11 +767,14 @@ impl Engine<'_> {
         rng: &mut ChaCha8Rng,
     ) -> Result<f64> {
         let Some(decision) = self.decision(&mut node) else {
-            return self.award(node, deal.ranks, self.terminal.active[traverser]);
+            return self.award(node, deal, self.terminal.active[traverser]);
         };
         let Decision { actor, len: n, .. } = decision;
-        let key = Self::key(node, decision, deal);
-        let strat = self.infos.entry(key).or_default().strategy(n);
+        let bucket = deal.buckets[actor][decision.street];
+        let index = self
+            .infos
+            .visit(decision.info_row, bucket, self.options.buckets);
+        let strat = self.infos.entries[index].strategy(n);
         if actor == traverser {
             let mut values = [0.0; MAX_ACTIONS];
             let mut v = 0.0;
@@ -678,13 +782,13 @@ impl Engine<'_> {
                 *value = self.train(self.tree.child(decision, choice), deal, traverser, rng)?;
                 v += strat[choice] * *value;
             }
-            let info = self.infos.get_mut(&key).unwrap();
+            let info = &mut self.infos.entries[index];
             for (regret, value) in info.regret.iter_mut().zip(&values).take(n) {
                 *regret += value - v;
             }
             Ok(v)
         } else {
-            let info = self.infos.get_mut(&key).unwrap();
+            let info = &mut self.infos.entries[index];
             for (sum, p) in info.sum.iter_mut().zip(&strat).take(n) {
                 *sum += p;
             }
@@ -708,14 +812,16 @@ impl Engine<'_> {
         own: Option<(usize, &Own<'_>)>,
     ) -> Result<f64> {
         let Some(decision) = self.decision(&mut node) else {
-            return self.award(node, deal.ranks, seat);
+            return self.award(node, deal, seat);
         };
         let Decision { actor, len: n, .. } = decision;
         let key = Self::key(node, decision, deal);
         let p = match own {
             Some((hero, Own::CheckFold)) if hero == actor => Self::pure(0),
-            Some((hero, Own::Response(response))) if hero == actor => self.own(&key, n, response),
-            _ => self.infos.get(&key).copied().unwrap_or_default().average(n),
+            Some((hero, Own::Response(response))) if hero == actor => {
+                self.own(&key, decision, response)
+            }
+            _ => self.infos.average(decision, key.bucket),
         };
         let mut value = 0.0;
         for (choice, &prob) in p.iter().enumerate().take(n) {
@@ -732,10 +838,10 @@ impl Engine<'_> {
         p
     }
     /// A responding seat's strategy at its information set `key`.
-    fn own(&self, key: &Key, n: usize, response: &Response) -> [f64; MAX_ACTIONS] {
+    fn own(&self, key: &Key, decision: Decision, response: &Response) -> [f64; MAX_ACTIONS] {
         match response.get(key) {
             Some(&choice) => Self::pure(choice as usize),
-            None => self.infos.get(key).copied().unwrap_or_default().average(n),
+            None => self.infos.average(decision, key.bucket),
         }
     }
     /// One deal of a sweep: the value of active seat `hero` when it plays `response` and the
@@ -751,12 +857,12 @@ impl Engine<'_> {
         rng: &mut ChaCha8Rng,
     ) -> Result<f64> {
         let Some(decision) = self.decision(&mut node) else {
-            return self.award(node, deal.ranks, self.terminal.active[hero]);
+            return self.award(node, deal, self.terminal.active[hero]);
         };
         let Decision { actor, len: n, .. } = decision;
         let key = Self::key(node, decision, deal);
         if actor != hero {
-            let p = self.infos.get(&key).copied().unwrap_or_default().average(n);
+            let p = self.infos.average(decision, key.bucket);
             let x = rng.r#gen::<f64>();
             let mut choice = 0;
             let mut cumulative = p[0];
@@ -767,7 +873,7 @@ impl Engine<'_> {
             let next = self.tree.child(decision, choice);
             return self.respond(next, deal, hero, response, advantages, rng);
         }
-        let p = self.own(&key, n, response);
+        let p = self.own(&key, decision, response);
         let mut values = [0.0; MAX_ACTIONS];
         let mut v = 0.0;
         for (choice, value) in values.iter_mut().enumerate().take(n) {
@@ -1008,9 +1114,9 @@ pub fn solve_leaf(
         combos,
         by_class,
         cumulative,
+        infos: Infos::new(tree.info_rows),
+        payoffs: vec![None; tree.payoff_slots],
         tree,
-        infos: FxHashMap::default(),
-        cache: FxHashMap::default(),
     };
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     // Per flop, the accepted deals and the draws they took, when every flop is dealt equally.
@@ -1088,7 +1194,7 @@ pub fn solve_leaf(
     Ok(Some(ThreeTable {
         active,
         folded,
-        infosets: engine.infos.len(),
+        infosets: engine.infos.visited,
         range_means,
         response,
     }))
@@ -1143,7 +1249,7 @@ mod tests {
 
         // Under uniform ranges each board-compatible combo has the same
         // marginal probability. This includes the folded-seat utilities.
-        let board_mask = boards.flops[0].iter().fold(0, |m, &c| m | mask(c));
+        let board_mask = boards.flops[0].mask;
         let combos = combos();
         let mut counts = [0usize; NUM_CLASSES];
         for combo in &combos {
@@ -1177,6 +1283,7 @@ mod tests {
         for (i, combo) in combos.iter().enumerate() {
             by_class[combo.class].push(i);
         }
+        let tree = ThreeTree::build(&game, terminal).unwrap();
         let mut engine = Engine {
             game: &game,
             terminal,
@@ -1185,9 +1292,9 @@ mod tests {
             combos,
             by_class,
             cumulative,
-            tree: ThreeTree::build(&game, terminal).unwrap(),
-            infos: FxHashMap::default(),
-            cache: FxHashMap::default(),
+            infos: Infos::new(tree.info_rows),
+            payoffs: vec![None; tree.payoff_slots],
+            tree,
         };
         let mut rng = ChaCha8Rng::seed_from_u64(123);
         for _ in 0..options.iterations {
@@ -1266,7 +1373,7 @@ mod tests {
                             ));
                         }
                     }
-                    Node::Terminal(stored) => assert_eq!(**stored, state),
+                    Node::Terminal { state: stored, .. } => assert_eq!(**stored, state),
                 }
             }
         }
@@ -1314,7 +1421,7 @@ mod tests {
             if raises == 509 {
                 let tree = result.unwrap();
                 assert_eq!(tree.nodes.len(), crate::trunk::MAX_TREE_DEPTH);
-                assert!(matches!(tree.nodes.last(), Some(Node::Terminal(_))));
+                assert!(matches!(tree.nodes.last(), Some(Node::Terminal { .. })));
             } else {
                 let error = result.err().expect("513 nodes must be rejected");
                 let error = error.downcast_ref::<spot::SpotError>().unwrap();
@@ -1588,6 +1695,7 @@ mod tests {
                 dealt_flops,
                 ..ThreeOptions::default()
             };
+            let tree = ThreeTree::build(&game, terminal).unwrap();
             let engine = Engine {
                 game: &game,
                 terminal,
@@ -1596,9 +1704,9 @@ mod tests {
                 combos: combos(),
                 by_class: std::array::from_fn(|_| Vec::new()),
                 cumulative: std::array::from_fn(|_| range.clone()),
-                tree: ThreeTree::build(&game, terminal).unwrap(),
-                infos: FxHashMap::default(),
-                cache: FxHashMap::default(),
+                infos: Infos::new(tree.info_rows),
+                payoffs: vec![None; tree.payoff_slots],
+                tree,
             };
             let mut rng = ChaCha8Rng::seed_from_u64(7);
             let deals = 3000;

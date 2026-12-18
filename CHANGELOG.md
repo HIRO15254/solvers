@@ -136,6 +136,9 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 - Preflop `export` with several `--node` values reads only those nodes and
   their ancestors instead of the whole solution, and whole-solution reads
   (`--node all`, `compare`, `browse`) decode faster. Output is unchanged.
+- Preflop three-way flop leaf solves look up hand buckets, information sets
+  and terminal payoffs by index instead of by hash. A refresh of 380 leaves
+  took 114 s before and 76 s after; results are unchanged.
 - The GUI Runs page polls the run list every 15 seconds while no run is queued
   or running (every 2 seconds otherwise), and refreshes on window focus.
 - Tournament configs with `economics.rake` still fail, now with `NLH002`
