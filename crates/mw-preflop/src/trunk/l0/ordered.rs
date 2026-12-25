@@ -454,9 +454,9 @@ pub(super) fn factors(
         };
         cards.folded[c] = scale * prob;
     }
-    let pair = match t.active.as_slice() {
-        &[a, b] => Some([a, b]),
-        &[a] => ctx.last_folder.map(|b| [a, b]),
+    let pair = match *t.active.as_slice() {
+        [a, b] => Some([a, b]),
+        [a] => ctx.last_folder.map(|b| [a, b]),
         _ => None,
     };
     if let Some(live) = pair {

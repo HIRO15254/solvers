@@ -36,6 +36,13 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   for either solver. Corrupt artifacts return 3; file I/O failures return 1.
 - Odd chips are split once per pot, even when folded contributions create
   multiple layers with the same eligible winners.
+- Preflop `[solver] bunching` also accepts `"ordered"` for cash games where
+  every seat starts with the full range. It removes the remaining hands and the
+  board from the deck before counting the folded seats' cards, and needs much
+  more time and memory. `true` stays the default; checkpoints cannot switch
+  between the two.
+- Preflop training needs smaller update buffers and does less repeated work per
+  board.
 
 ### Removed
 
