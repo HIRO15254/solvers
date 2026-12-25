@@ -51,12 +51,16 @@ use super::{Model, Reach, Terminal, Tree};
 use crate::trunk::classes::Classes;
 use nlh::class_of_combo as class;
 
+mod whole;
+
 const COMBOS: usize = 1326;
 /// The walk without a hero.
 const NONE: usize = 169;
 
 /// The factors of one terminal, each over the model's own value.
 pub(crate) struct FoldCards {
+    /// Ordered uses absolute opponent and fold masses, not ratios to independent deals.
+    pub(crate) ordered: Option<std::sync::Arc<super::ordered::Ordered>>,
     /// The folded seats' reach for an active hero's class.
     pub(crate) folded: [f64; 169],
     /// An active seat's class weight.
@@ -86,8 +90,9 @@ struct Walk<'a> {
     tree: &'a Tree,
     reach: &'a [Reach],
     weights: &'a [[f64; 169]],
-    cards: &'a [[u8; 2]],
-    classes: &'a [u8],
+    classes: &'a [u8; COMBOS],
+    /// For partial ranges only: (high card, low card, class) in combo order.
+    support: &'a [Vec<[u8; 3]>],
     /// The seats in acting order.
     order: &'a [usize],
     /// The child of a fold to its index in `out`.
@@ -126,24 +131,20 @@ impl Walk<'_> {
     /// leave the decks.
     fn step(&self, decks: &mut Decks, seat: usize, line: &[f64; 169]) -> [f64; 3] {
         let model: f64 = self.counts.iter().zip(line).map(|(k, x)| k * x).sum();
-        let range = &self.weights[seat];
         let (mut taken, mut total) = (0.0, 0.0);
         let mut used = [0.0; 52];
         if self.partial {
             // The range's count does not depend on the line: it is kept where the line
             // cannot be taken, for the walks of the classes that can take it.
             let mut held = [0.0; 52];
-            for (cards, &d) in self.cards.iter().zip(self.classes) {
-                let weight = range[usize::from(d)];
-                if weight == 0.0 {
-                    continue;
-                }
-                let [a, b] = cards.map(usize::from);
-                let y = decks.ranges[a] * decks.ranges[b] * weight;
+            let range = &self.weights[seat];
+            for &combo in &self.support[seat] {
+                let [a, b, d] = combo.map(usize::from);
+                let y = decks.ranges[a] * decks.ranges[b] * range[d];
                 total += y;
                 held[a] += y;
                 held[b] += y;
-                let x = decks.lines[a] * decks.lines[b] * line[usize::from(d)];
+                let x = decks.lines[a] * decks.lines[b] * line[d];
                 taken += x;
                 used[a] += x;
                 used[b] += x;
@@ -158,15 +159,24 @@ impl Walk<'_> {
             if model == 0.0 {
                 return [0.0; 3];
             }
+            // With unit range weights, walk nlh::combo_index in order. This
+            // is the first row to touch `hi`, so its sum starts at zero.
             let deck = &decks.lines;
-            for (cards, &d) in self.cards.iter().zip(self.classes) {
-                let [a, b] = cards.map(usize::from);
-                let free = deck[a] * deck[b];
-                total += free * range[usize::from(d)];
-                let x = free * line[usize::from(d)];
-                taken += x;
-                used[a] += x;
-                used[b] += x;
+            let mut cursor = 0;
+            for hi in 1..deck.len() {
+                let mut row = 0.0;
+                let high = deck[hi];
+                let classes = &self.classes[cursor..cursor + hi];
+                for lo in 0..hi {
+                    let free = high * deck[lo];
+                    total += free;
+                    let x = free * line[usize::from(classes[lo])];
+                    taken += x;
+                    row += x;
+                    used[lo] += x;
+                }
+                used[hi] = row;
+                cursor += hi;
             }
         }
         if model == 0.0 || taken == 0.0 {
@@ -324,7 +334,6 @@ fn folded_seat(
     partial: bool,
     states: impl Fn(usize) -> [f64; 3],
 ) -> [f64; 169] {
-    let catalog = Classes::get();
     let all = states(NONE);
     let mut others = [1.0; 169];
     let mut range = [1.0; 169];
@@ -349,17 +358,7 @@ fn folded_seat(
         }
     }
     for &other in &t.active {
-        let rho = reach.rho(model, other);
-        for &c in &model.support[p] {
-            let mass = reach.mass(other, c);
-            if mass > 0.0 {
-                others[c] *= rho
-                    .iter()
-                    .map(|&(d, r)| f64::from(catalog.k(c, d)) * r * range[d])
-                    .sum::<f64>()
-                    / mass;
-            }
-        }
+        apply_fit(model, reach, p, other, &range, &mut others);
     }
     if t.active.len() >= 2 {
         let roots = model
@@ -384,14 +383,39 @@ fn folded_seat(
     others
 }
 
+fn apply_fit(
+    model: &Model<'_>,
+    reach: &Reach,
+    hero: usize,
+    other: usize,
+    range: &[f64; 169],
+    factors: &mut [f64; 169],
+) {
+    let classes = &model.support[hero];
+    let weighted = reach.class_masses(model, other, classes, Some(range));
+    for &c in classes {
+        let mass = reach.mass(other, c);
+        if mass > 0.0 {
+            factors[c] *= weighted[c] / mass;
+        }
+    }
+}
+
 /// Recompute the factors of every terminal from the reaches' `pi` and `mass`.
 pub(crate) fn refresh(tree: &Tree, model: &Model<'_>, reach: &mut [Reach]) {
+    refresh_in_pool(tree, model, reach, rayon::current_num_threads());
+}
+
+type FoldRows = (Vec<[f64; 4]>, Vec<[f64; 13]>, Vec<[f64; 3]>);
+
+pub(super) fn refresh_in_pool(tree: &Tree, model: &Model<'_>, reach: &mut [Reach], workers: usize) {
+    let ordered = model
+        .options
+        .ordered
+        .then(|| super::ordered::contexts(tree, reach));
     let catalog = Classes::get();
     let seats = tree.seats;
-    let cards: Vec<[u8; 2]> = (0..COMBOS)
-        .map(|v| catalog.cards(v).map(|card| card.index() as u8))
-        .collect();
-    let classes: Vec<u8> = (0..COMBOS).map(|v| class(v) as u8).collect();
+    let classes: [u8; COMBOS] = std::array::from_fn(|v| class(v) as u8);
     let first = tree.nodes[0].actor.unwrap_or(0);
     let order: Vec<usize> = (0..seats).map(|i| (first + i) % seats).collect();
     // Per node: the latest fold on its path, and each seat's own fold.
@@ -425,53 +449,106 @@ pub(crate) fn refresh(tree: &Tree, model: &Model<'_>, reach: &mut [Reach]) {
         }
     }
     let partial = model.weights.iter().flatten().any(|&weight| weight != 1.0);
-    let shared: &[Reach] = reach;
-    let mut walks: Vec<_> = (0..=NONE)
-        .into_par_iter()
-        .map(|hero| {
-            let mut deck = [1.0; 52];
-            let counts = if hero == NONE {
-                std::array::from_fn(|d| catalog.n(d) as f64)
-            } else {
-                for card in catalog.cards(catalog.representative(hero)) {
-                    deck[card.index()] = 0.0;
-                }
-                std::array::from_fn(|d| f64::from(catalog.k(hero, d)))
-            };
-            let mut walk = Walk {
-                tree,
-                reach: shared,
-                weights: &model.weights,
-                cards: &cards,
-                classes: &classes,
-                order: &order,
-                edge: &edge,
-                hero,
-                partial,
-                counts,
-                totals: model
-                    .weights
+    // Skip exactly the zero weights once, before the per-class walks.
+    let support = if partial {
+        model
+            .weights
+            .iter()
+            .map(|weights| {
+                let n = weights
                     .iter()
-                    .map(|w| counts.iter().zip(w).map(|(k, w)| k * w).sum())
-                    .collect(),
-                out: vec![[0.0; 4]; edges],
-                ranks: if hero == NONE {
-                    vec![[1.0; 13]; edges]
+                    .enumerate()
+                    .filter(|&(_, &w)| w != 0.0)
+                    .map(|(d, _)| catalog.n(d))
+                    .sum();
+                let mut hand = Vec::with_capacity(n);
+                for (v, &d) in classes.iter().enumerate() {
+                    if weights[usize::from(d)] != 0.0 {
+                        let [a, b] = catalog.cards(v);
+                        hand.push([a.index() as u8, b.index() as u8, d]);
+                    }
+                }
+                hand
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    let shared: &[Reach] = reach;
+    let scalar = |hero: usize| {
+        let mut deck = [1.0; 52];
+        let counts = if hero == NONE {
+            std::array::from_fn(|d| catalog.n(d) as f64)
+        } else {
+            for card in catalog.cards(catalog.representative(hero)) {
+                deck[card.index()] = 0.0;
+            }
+            std::array::from_fn(|d| f64::from(catalog.k(hero, d)))
+        };
+        let mut walk = Walk {
+            tree,
+            reach: shared,
+            weights: &model.weights,
+            classes: &classes,
+            support: &support,
+            order: &order,
+            edge: &edge,
+            hero,
+            partial,
+            counts,
+            totals: model
+                .weights
+                .iter()
+                .map(|w| counts.iter().zip(w).map(|(k, w)| k * w).sum())
+                .collect(),
+            out: vec![[0.0; 4]; edges],
+            ranks: if hero == NONE {
+                vec![[1.0; 13]; edges]
+            } else {
+                Vec::new()
+            },
+            prizes,
+            slots: &slots,
+            sub: vec![[0.0; 3]; kept],
+        };
+        let decks = Decks {
+            lines: deck,
+            ranges: deck,
+        };
+        walk.visit(0, &decks, [1.0; 3], 0, 0);
+        (walk.out, walk.ranks, walk.sub)
+    };
+    // Keep at least one independent job per worker. The final class and
+    // the unconditional walk (which also collects board ranks) stay scalar.
+    let mut walks: Vec<FoldRows> = if !partial && !prizes && workers <= 168 / 4 {
+        let batch = whole::Batch {
+            tree,
+            reach: shared,
+            classes: &classes,
+            order: &order,
+            edge: &edge,
+            edges,
+        };
+        let mut rows = vec![(Vec::new(), Vec::new(), Vec::new()); NONE + 1];
+        let (groups, tail) = rows.split_at_mut(168);
+        rayon::join(
+            || {
+                if workers <= 168 / 8 {
+                    batch.run::<8>(groups)
                 } else {
-                    Vec::new()
-                },
-                prizes,
-                slots: &slots,
-                sub: vec![[0.0; 3]; kept],
-            };
-            let decks = Decks {
-                lines: deck,
-                ranges: deck,
-            };
-            walk.visit(0, &decks, [1.0; 3], 0, 0);
-            (walk.out, walk.ranks, walk.sub)
-        })
-        .collect();
+                    batch.run::<4>(groups)
+                }
+            },
+            || {
+                tail.par_iter_mut()
+                    .enumerate()
+                    .for_each(|(i, row)| *row = scalar(168 + i))
+            },
+        );
+        rows
+    } else {
+        (0..=NONE).into_par_iter().map(scalar).collect()
+    };
     let ranks = std::mem::take(&mut walks[NONE].1);
     let (walks, subs): (Vec<_>, Vec<_>) = walks.into_iter().map(|walk| (walk.0, walk.2)).unzip();
     reach
@@ -482,8 +559,15 @@ pub(crate) fn refresh(tree: &Tree, model: &Model<'_>, reach: &mut [Reach]) {
             let Some(t) = &node.terminal else {
                 return;
             };
+            if let Some(ref contexts) = ordered
+                && let Some(context) = &contexts[z]
+            {
+                reach.cards = Some(super::ordered::factors(model, reach, t, context));
+                return;
+            }
             let state = latest[z];
             let mut factors = FoldCards {
+                ordered: None,
                 folded: [1.0; 169],
                 range: [1.0; 169],
                 fit: Vec::new(),
@@ -514,6 +598,7 @@ pub(crate) fn refresh(tree: &Tree, model: &Model<'_>, reach: &mut [Reach]) {
                     factors.fit = fits(model, &t.active, &t.active, &fit);
                 }
             }
+            let share_fit = !partial && t.active.len() >= 3;
             for p in 0..seats {
                 if !t.active.contains(&p) {
                     // A seat out of the hand without a fold keeps the model's reach.
@@ -535,16 +620,39 @@ pub(crate) fn refresh(tree: &Tree, model: &Model<'_>, reach: &mut [Reach]) {
                         *factor *= fit;
                     }
                 }
+                if share_fit {
+                    continue;
+                }
                 for &other in t.active.iter().filter(|&&other| other != p) {
-                    let rho = reach.rho(model, other);
-                    for &c in &model.support[p] {
+                    apply_fit(
+                        model,
+                        reach,
+                        p,
+                        other,
+                        &factors.range,
+                        &mut factors.others[p],
+                    );
+                }
+            }
+            if share_fit {
+                // Every hero requests all 169 classes. Apply each opponent's
+                // ratio once to all other seats, in the original active order.
+                for &other in &t.active {
+                    let mut ratio = reach.class_masses(
+                        model,
+                        other,
+                        &model.support[other],
+                        Some(&factors.range),
+                    );
+                    for (c, v) in ratio.iter_mut().enumerate() {
                         let mass = reach.mass(other, c);
-                        if mass > 0.0 {
-                            factors.others[p][c] *= rho
-                                .iter()
-                                .map(|&(d, r)| f64::from(catalog.k(c, d)) * r * factors.range[d])
-                                .sum::<f64>()
-                                / mass;
+                        *v = if mass > 0.0 { *v / mass } else { 1.0 };
+                    }
+                    for &p in &t.active {
+                        if p != other {
+                            for (v, factor) in factors.others[p].iter_mut().zip(&ratio) {
+                                *v *= factor;
+                            }
                         }
                     }
                 }
@@ -555,7 +663,7 @@ pub(crate) fn refresh(tree: &Tree, model: &Model<'_>, reach: &mut [Reach]) {
                 // The opponents left share no card (`joint`): per pair, the share of such
                 // deals of their ranges here over that of their starting ranges. The range
                 // weights are those of the masses above, so two opponents are exact.
-                let ranges: Vec<[f64; 169]> = t
+                let mut ranges: Vec<[f64; 169]> = t
                     .active
                     .iter()
                     .map(|&j| {
@@ -564,13 +672,22 @@ pub(crate) fn refresh(tree: &Tree, model: &Model<'_>, reach: &mut [Reach]) {
                         })
                     })
                     .collect();
-                let ranges = super::joint::Ranges::new(&ranges);
+                let sparse = if partial {
+                    Some(super::joint::Ranges::new(&ranges))
+                } else {
+                    super::joint::all_shares(&mut ranges);
+                    None
+                };
                 for (slot, &p) in t.active.iter().enumerate() {
                     let others: Vec<usize> = t.active.iter().copied().filter(|&j| j != p).collect();
                     for &c in &model.support[p] {
                         let start = roots.share(c, &others);
                         factors.others[p][c] *= if start > 0.0 {
-                            ranges.share(slot, c) / start
+                            let share = match &sparse {
+                                Some(r) => r.share(slot, c),
+                                None => ranges[slot][c],
+                            };
+                            share / start
                         } else {
                             0.0
                         };

@@ -29,8 +29,8 @@
 use super::{
     Board, LeafStrategy, RelativeReach, Strategies, Subtree,
     pass::{
-        FoldedSums, Pass, Scratch, class_values, folded_expectations, folded_seat_values, inputs,
-        relative_leaf_buckets, scratch,
+        FoldedSums, Mapping, Pass, Scratch, class_values, folded_expectations, folded_seat_values,
+        inputs, mapping_inputs, relative_leaf_buckets, scratch,
     },
 };
 use crate::SampledWorld;
@@ -137,6 +137,8 @@ struct Leaf<'a> {
     first: usize,
     /// Starting weight times trunk reach per combo of `subtree.active`.
     entry: [Combos; 2],
+    /// Ordered uses these preflop marginals only for relative mapping.
+    marginal: Option<[Combos; 2]>,
     /// The folded seats' mass per combo of either active seat (`inputs`).
     scale: Combos,
     /// Per active seat and class, the weight of the class value at this leaf
@@ -350,6 +352,11 @@ impl<'a> Plan<'a> {
                 })
                 .collect();
             let (opponent, own, scale) = inputs(tree, model, &reach[z], z, subtree.active[0]);
+            let marginal = reach[z].ordered().map(|_| {
+                let (other, own) =
+                    mapping_inputs(model, &reach[z], &subtree.active, subtree.active[0]);
+                [(*own).clone(), (*other).clone()]
+            });
             let weights = subtree.active.map(|p| {
                 let mut weights = Box::new([0.0; 169]);
                 for &c in &model.support[p] {
@@ -382,6 +389,7 @@ impl<'a> Plan<'a> {
                 decisions: indices,
                 first,
                 entry: [(*own).clone(), (*opponent).clone()],
+                marginal,
                 scale: (*scale).clone(),
                 weights,
             });
@@ -477,7 +485,8 @@ impl<'a> Plan<'a> {
     /// Maps every leaf's decisions on `board`.
     fn map(&self, ws: &mut Workspace, board: &Board) {
         for leaf in &self.leaves {
-            for (slab, entry) in ws.reach.iter_mut().zip(&leaf.entry) {
+            let entry = leaf.marginal.as_ref().unwrap_or(&leaf.entry);
+            for (slab, entry) in ws.reach.iter_mut().zip(entry) {
                 slab[..NUM_COMBOS].copy_from_slice(&entry[..]);
             }
             leaf.map(board, 0, 0, [0, 0], &mut ws.reach, &mut ws.maps);
@@ -504,7 +513,16 @@ impl<'a> Plan<'a> {
                         own: &leaf.entry[local],
                         scale: &leaf.scale,
                         auxiliary: false,
-                        mapping: None,
+                        mapping: leaf
+                            .marginal
+                            .as_ref()
+                            .filter(|_| board.relative.is_some())
+                            .map(|entry| Mapping {
+                                opponent: &entry[1 - local],
+                                own: &entry[local],
+                                rows: &leaf.storage.sums,
+                            }),
+                        ordered: self.reach[leaf.storage.terminal].ordered(),
                     },
                     None,
                 );

@@ -4,7 +4,7 @@ use anyhow::{Context, Result, ensure};
 use nlh::betting::{BettingState, HandPhase, SeatStatus};
 use nlh::{
     BoardRanker, Card, MAX_SEATS, NUM_CLASSES, NUM_COMBOS, SeatId, SeatVec, Street, class_index,
-    combo_cards, rank_of,
+    combo_cards,
 };
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -12,6 +12,7 @@ use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
+use super::ordered::Ordered;
 use super::tree::Terminal;
 use super::values::{FlopTable, StatelessFlopProvider};
 use crate::{HoldemGame, trunk::classes::Ordering3};
@@ -34,7 +35,7 @@ pub struct ThreeOptions {
     pub own: usize,
     /// Deals from all ranges draw the flop at random and redraw it with the hands on a
     /// collision, so a flop the ranges often hit is as rare as in play. Without it the training
-    /// deals every flop equally often.
+    /// visits every viable flop equally often.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_flops: bool,
     /// Diagnostic: deals per sweep of each hero class's own response to the other seats'
@@ -81,8 +82,8 @@ pub struct ThreeResponse {
     /// the mean gain of the seat's bucket-level response over its average strategy and the
     /// gain's standard error. Empty without `ThreeOptions::exploit`.
     pub exploit: Vec<[f64; 2]>,
-    /// Per flop, the share of the training's hand draws that fit the flop and each other. Empty
-    /// with `ThreeOptions::dealt_flops`.
+    /// Per flop, the share of training proposals accepted. An Ordered proposal must also
+    /// pass the folded-hand likelihood check. Empty with `ThreeOptions::dealt_flops`.
     pub flop_acceptance: Vec<f64>,
     /// Per active seat, on `samples` deals from all ranges: the seat's mean value with every flop
     /// dealt equally often, as the training deals them, less its mean value with the flops
@@ -134,15 +135,29 @@ impl StatelessFlopProvider for ThreeProvider<'_> {
         node: usize,
         ranges: &[[f64; NUM_CLASSES]],
     ) -> Result<Option<ThreeTable>> {
+        self.value_with_folds(game, leaf, node, ranges, None)
+    }
+}
+
+impl ThreeProvider<'_> {
+    pub(super) fn value_with_folds(
+        &self,
+        game: &HoldemGame,
+        leaf: &Terminal,
+        node: usize,
+        ranges: &[[f64; NUM_CLASSES]],
+        ordered: Option<&Ordered>,
+    ) -> Result<Option<ThreeTable>> {
         if leaf.active.len() != 3 || leaf.state.flop_players != 3 {
             return Ok(None);
         }
         let ranges: &[[f64; NUM_CLASSES]; 3] = ranges.try_into()?;
-        if ranges.iter().any(|row| row.iter().sum::<f64>() <= 1e-12) {
+        let empty = if ordered.is_some() { 0.0 } else { 1e-12 };
+        if ranges.iter().any(|row| row.iter().sum::<f64>() <= empty) {
             return Ok(None);
         }
         let seed = self.options.seed ^ (node as u64).wrapping_mul(0x9e3779b97f4a7c15);
-        solve_leaf(game, leaf, ranges, self.boards, self.options, seed)
+        solve_leaf_with_folds(game, leaf, ranges, self.boards, self.options, seed, ordered)
     }
 }
 
@@ -210,11 +225,33 @@ fn position_buckets(order: impl ExactSizeIterator<Item = usize>, count: usize) -
     result
 }
 
+// A complete board leaves C(47, 2) = 1081 legal combos, so even the largest
+// tie-group offset fits above five bucket bits in one u16.
+const RIVER_BUCKET_BITS: usize = 5;
+const RIVER_BUCKET_MASK: u16 = (1 << RIVER_BUCKET_BITS) - 1;
+
+fn river_entries(ranked: &[u32], count: usize) -> Vec<u16> {
+    let mut entries = vec![0; NUM_COMBOS];
+    let mut previous = u32::MAX;
+    let mut group = 0;
+    for (position, &entry) in ranked.iter().enumerate() {
+        let rank = entry >> 16;
+        if rank != previous {
+            group = position as u16;
+            previous = rank;
+        }
+        let bucket = (position * count / ranked.len()) as u16;
+        entries[usize::from(entry as u16)] = (group << RIVER_BUCKET_BITS) | bucket;
+    }
+    entries
+}
+
 fn bucket_table(
     scratch: &mut BucketScratch,
     key: [u8; 5],
     count: usize,
     combos: &[Combo],
+    packed_river: bool,
 ) -> Vec<u16> {
     let BucketScratch { ranked, order } = scratch;
     let len = key.iter().position(|&c| c == u8::MAX).unwrap_or(key.len());
@@ -224,7 +261,11 @@ fn bucket_table(
         // On a complete board the squared percentile increases with rank, and
         // combos with the same rank are ordered by combo index either way.
         ranked_combos(ranked, board, board_mask, combos);
-        return position_buckets(ranked.iter().map(|&entry| usize::from(entry as u16)), count);
+        return if packed_river {
+            river_entries(ranked, count)
+        } else {
+            position_buckets(ranked.iter().map(|&entry| usize::from(entry as u16)), count)
+        };
     }
     let seed = key[..len].iter().fold(0x85ebca6bu64, |h, &x| {
         h.wrapping_mul(1099511628211) ^ u64::from(x)
@@ -293,8 +334,13 @@ struct Flop {
 /// Immutable board abstraction shared by independent leaf solves.
 pub struct ThreeBoards {
     flops: Vec<Flop>,
+    /// Flop and turn entries are buckets. Packed river entries also carry relative hand rank.
     tables: Vec<Vec<u16>>,
     buckets: usize,
+    packed_river: bool,
+    combos: Vec<Combo>,
+    by_class: [Vec<usize>; NUM_CLASSES],
+    dealable_class: [bool; NUM_CLASSES],
 }
 impl ThreeBoards {
     pub fn new(options: &ThreeOptions) -> Result<Self> {
@@ -324,6 +370,10 @@ impl ThreeBoards {
 
     /// Bucket tables for a given flop set (e.g. to reproduce another tool's flops).
     pub fn with_flops(flops: Vec<[Card; 3]>, buckets: usize) -> Result<Self> {
+        Self::build(flops, buckets, buckets <= 1 << RIVER_BUCKET_BITS)
+    }
+
+    fn build(flops: Vec<[Card; 3]>, buckets: usize, packed_river: bool) -> Result<Self> {
         ensure!(
             !flops.is_empty() && (1..=u16::MAX as usize).contains(&buckets),
             "invalid board parameters"
@@ -344,7 +394,7 @@ impl ThreeBoards {
                 index
             })
         };
-        let flops = flops
+        let flops: Vec<_> = flops
             .into_iter()
             .map(|cards| {
                 let [a, b, c] = cards;
@@ -376,16 +426,29 @@ impl ThreeBoards {
             .collect();
         drop(indices);
         let combos = combos();
+        let mut by_class: [Vec<usize>; NUM_CLASSES] = std::array::from_fn(|_| Vec::new());
+        for (i, combo) in combos.iter().enumerate() {
+            by_class[combo.class].push(i);
+        }
+        let dealable_class = by_class.each_ref().map(|candidates| {
+            flops
+                .iter()
+                .any(|flop| candidates.iter().any(|&i| combos[i].mask & flop.mask == 0))
+        });
         let tables = keys
             .into_par_iter()
             .map_init(BucketScratch::default, |scratch, k| {
-                bucket_table(scratch, k, buckets, &combos)
+                bucket_table(scratch, k, buckets, &combos, packed_river)
             })
             .collect();
         Ok(Self {
             flops,
             tables,
             buckets,
+            packed_river,
+            combos,
+            by_class,
+            dealable_class,
         })
     }
 }
@@ -602,6 +665,104 @@ impl Infos {
         }
     }
 }
+
+// Average-strategy evaluation visits all actions repeatedly. Store each
+// step at its incoming edge so every choice leads to a contiguous slice.
+// MAX_NODES bounds node and edge indices, MAX_ACTIONS bounds the width.
+#[derive(Clone, Copy)]
+enum SharedStep {
+    Terminal {
+        node: u32,
+        payoff: usize,
+        contested: bool,
+    },
+    Choice {
+        row: usize,
+        first: u32,
+        cache: u16,
+        len: u8,
+        actor: u8,
+        street: u8,
+    },
+}
+
+impl SharedStep {
+    fn new(engine: &Engine<'_>, mut node: usize) -> Self {
+        if let Some(d) = engine.decision(&mut node) {
+            return Self::Choice {
+                row: engine.infos.rows[d.info_row],
+                first: d.first_child as u32,
+                cache: u16::MAX,
+                len: d.len as u8,
+                actor: d.actor as u8,
+                street: d.street as u8,
+            };
+        }
+        let Node::Terminal {
+            first_payoff,
+            uncontested,
+            ..
+        } = engine.tree.nodes[node]
+        else {
+            unreachable!()
+        };
+        Self::Terminal {
+            node: node as u32,
+            payoff: first_payoff,
+            contested: !uncontested,
+        }
+    }
+}
+
+// Once the strategy is frozen, a choice with only terminal children depends
+// on its own bucket and the showdown ordering, not the other players' buckets.
+// Keep at most 416 KiB per leaf, for one requesting seat at a time.
+struct SharedPlan {
+    edges: Vec<SharedStep>,
+    seat: Option<usize>,
+    values: Vec<[std::cell::Cell<f64>; Ordering3::ALL.len()]>,
+}
+
+impl SharedPlan {
+    fn new(mut edges: Vec<SharedStep>, buckets: usize) -> Self {
+        const MAX_ROWS: usize = 4096;
+        let mut rows = 0;
+        for i in 0..edges.len() {
+            let SharedStep::Choice {
+                row, first, len, ..
+            } = edges[i]
+            else {
+                continue;
+            };
+            // Unvisited decisions use the same uniform mix for every bucket.
+            let width = if row == 0 { 1 } else { buckets };
+            let first = first as usize;
+            if rows + width <= MAX_ROWS
+                && edges[first..first + len as usize]
+                    .iter()
+                    .all(|child| matches!(child, SharedStep::Terminal { .. }))
+                && let SharedStep::Choice { cache, .. } = &mut edges[i]
+            {
+                *cache = rows as u16;
+                rows += width;
+            }
+        }
+        Self {
+            edges,
+            seat: None,
+            values: vec![[const { std::cell::Cell::new(f64::NAN) }; Ordering3::ALL.len()]; rows],
+        }
+    }
+
+    fn begin_seat(&mut self, seat: usize) {
+        if self.seat.replace(seat).is_some() {
+            for cell in self.values.iter_mut().flatten() {
+                *cell.get_mut() = f64::NAN;
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 struct Key {
     node: usize,
@@ -611,8 +772,7 @@ struct Deal {
     /// Index of the flop.
     flop: usize,
     buckets: [[u16; 3]; 3],
-    ranks: [u16; 3],
-    ordering: usize,
+    ordering: Ordering3,
     /// Draws this deal took, the accepted one included.
     attempts: u64,
 }
@@ -672,54 +832,102 @@ impl RangeDraw {
         start + self.cumulative[start..end].partition_point(|v| *v <= x)
     }
 }
+struct Posterior<'a> {
+    folds: &'a Ordered,
+    bound: f64,
+    flops: Vec<usize>,
+}
+
+impl<'a> Posterior<'a> {
+    fn new(folds: &'a Ordered, bound: f64, boards: &ThreeBoards) -> Option<Self> {
+        // Do not schedule or propose a board that already rules out the folds.
+        let flops: Vec<_> = boards
+            .flops
+            .iter()
+            .enumerate()
+            .filter_map(|(i, flop)| (folds.probability(flop.mask) > 0.0).then_some(i))
+            .collect();
+        (!flops.is_empty()).then_some(Self {
+            folds,
+            bound,
+            flops,
+        })
+    }
+}
+
+struct Sample {
+    flop: usize,
+    indices: [usize; 3],
+    runout: [Card; 2],
+    attempts: u64,
+}
+
 struct Engine<'a> {
     game: &'a HoldemGame,
     terminal: &'a Terminal,
     boards: &'a ThreeBoards,
     options: &'a ThreeOptions,
-    combos: Vec<Combo>,
-    by_class: [Vec<usize>; NUM_CLASSES],
     draws: [RangeDraw; 3],
+    posterior: Option<Posterior<'a>>,
     tree: ThreeTree,
     infos: Infos,
     payoffs: Vec<Option<[f64; MAX_SEATS]>>,
 }
 impl Engine<'_> {
-    fn deal(
+    fn flop_at(&self, t: usize) -> usize {
+        self.posterior.as_ref().map_or_else(
+            || t % self.boards.flops.len(),
+            |p| p.flops[t % p.flops.len()],
+        )
+    }
+
+    fn training_flop(&self, t: usize) -> Option<usize> {
+        (!self.options.dealt_flops).then(|| self.flop_at(t))
+    }
+
+    fn evaluation_flop(&self, t: usize) -> Option<usize> {
+        // Ordered range means and responses estimate play under the whole deal distribution,
+        // even when training stratifies that distribution by public flop.
+        if self.posterior.is_some() {
+            None
+        } else {
+            self.training_flop(t)
+        }
+    }
+
+    fn sample(
         &self,
         rng: &mut ChaCha8Rng,
-        flop_index: usize,
+        fixed_flop: Option<usize>,
         hero: Option<(usize, usize)>,
-    ) -> Result<Option<Deal>> {
-        // A deal needs a hero combo that fits some flop.
-        if !hero.is_none_or(|(_, class)| {
-            self.boards.flops.iter().any(|flop| {
-                self.by_class[class]
-                    .iter()
-                    .any(|&i| self.combos[i].mask & flop.mask == 0)
-            })
-        }) {
-            return Ok(None);
+    ) -> Option<Sample> {
+        // If no flop fits a class, don't enter the rejection loop.
+        if hero.is_some_and(|(_, class)| !self.boards.dealable_class[class]) {
+            return None;
         }
-        for attempt in 1..=1_000_000 {
-            // A hero-conditioned deal redraws the flop and the hero combo on every collision, so
-            // the class's flops and combos keep the weights they have in play.
-            let flop_index = if hero.is_some() || self.options.dealt_flops {
-                rng.gen_range(0..self.boards.flops.len())
-            } else {
-                flop_index
-            };
+        let combos = &self.boards.combos;
+        let posterior = self.posterior.as_ref();
+        // Return to checkdown for sparse classes or leaves instead of evaluating a costly
+        // folded likelihood indefinitely. The legacy draw limit and random stream are unchanged.
+        let attempts = if posterior.is_some() { 4096 } else { 1_000_000 };
+        for attempt in 1..=attempts {
+            // A hero-conditioned or dealt-flop draw redraws every card on rejection.
+            // Uniform-flop training instead conditions the draw on its scheduled flop.
+            let flop_index = fixed_flop.unwrap_or_else(|| match posterior {
+                Some(p) => p.flops[rng.gen_range(0..p.flops.len())],
+                None => rng.gen_range(0..self.boards.flops.len()),
+            });
             let flop = &self.boards.flops[flop_index];
             let mut used = flop.mask;
             let mut indices = [0; 3];
             if let Some((seat, class)) = hero {
-                let candidates = &self.by_class[class];
+                let candidates = &self.boards.by_class[class];
                 let index = candidates[rng.gen_range(0..candidates.len())];
-                if used & self.combos[index].mask != 0 {
+                if used & combos[index].mask != 0 {
                     continue;
                 }
                 indices[seat] = index;
-                used |= self.combos[index].mask;
+                used |= combos[index].mask;
             }
             let mut valid = true;
             for (s, slot) in indices.iter_mut().enumerate() {
@@ -727,19 +935,18 @@ impl Engine<'_> {
                     continue;
                 }
                 let idx = self.draws[s].index(rng.r#gen::<f64>());
-                if used & self.combos[idx].mask != 0 {
+                if used & combos[idx].mask != 0 {
                     valid = false;
                     break;
                 }
-                used |= self.combos[idx].mask;
+                used |= combos[idx].mask;
                 *slot = idx;
             }
             if !valid {
                 continue;
             }
-            let [a, b, c] = flop.cards;
-            let mut board = [a, b, c, Card::from_index(0), Card::from_index(0)];
-            for slot in &mut board[3..] {
+            let mut runout = [Card::from_index(0); 2];
+            for slot in &mut runout {
                 loop {
                     let c = Card::from_index(rng.gen_range(0..52));
                     if used & mask(c) == 0 {
@@ -749,25 +956,66 @@ impl Engine<'_> {
                     }
                 }
             }
-            let turn = board[3].index();
-            let river = board[4].index();
-            let row = &flop.runouts[turn];
-            let tables =
-                [flop.table, row[turn], row[river]].map(|i| &self.boards.tables[i as usize]);
-            let buckets = indices.map(|i| tables.map(|table| table[i]));
-            let ranks = std::array::from_fn(|s| {
-                rank_of(board.into_iter().chain(self.combos[indices[s]].cards)).0
-            });
-            return Ok(Some(Deal {
+            if let Some(p) = posterior {
+                // Apply the folded likelihood once, after the full board and active hands
+                // are known. The active proposals use their unadjusted ranges.
+                let weight = p.folds.probability(used);
+                if weight <= 0.0 || rng.r#gen::<f64>() * p.bound >= weight {
+                    continue;
+                }
+            }
+            return Some(Sample {
                 flop: flop_index,
-                buckets,
-                ranks,
-                ordering: Ordering3::from_ranks(ranks[0], ranks[1], ranks[2]).index(),
+                indices,
+                runout,
                 attempts: attempt,
-            }));
+            });
         }
         // The ranges (with the hero class) leave no compatible deal, or almost none.
-        Ok(None)
+        None
+    }
+
+    fn deal(
+        &self,
+        rng: &mut ChaCha8Rng,
+        fixed_flop: Option<usize>,
+        hero: Option<(usize, usize)>,
+    ) -> Option<Deal> {
+        let Sample {
+            flop: flop_index,
+            indices,
+            runout,
+            attempts,
+        } = self.sample(rng, fixed_flop, hero)?;
+        let flop = &self.boards.flops[flop_index];
+        let [turn, river] = runout.map(Card::index);
+        let row = &flop.runouts[turn];
+        let [flop_table, turn_table, river_table] =
+            [flop.table, row[turn], row[river]].map(|i| &self.boards.tables[i as usize]);
+        let river_entries = indices.map(|i| river_table[i]);
+        let (river_buckets, [a, b, c]) = if self.boards.packed_river {
+            (
+                river_entries.map(|entry| entry & RIVER_BUCKET_MASK),
+                river_entries.map(|entry| entry >> RIVER_BUCKET_BITS),
+            )
+        } else {
+            let [a, b, c] = flop.cards;
+            let ranker = BoardRanker::new([a, b, c, runout[0], runout[1]]);
+            (
+                river_entries,
+                indices.map(|i| ranker.rank(self.boards.combos[i].cards).0),
+            )
+        };
+        let buckets = std::array::from_fn(|s| {
+            let i = indices[s];
+            [flop_table[i], turn_table[i], river_buckets[s]]
+        });
+        Some(Deal {
+            flop: flop_index,
+            buckets,
+            ordering: Ordering3::from_ranks(a, b, c),
+            attempts,
+        })
     }
     #[inline]
     fn award(&mut self, node: usize, deal: &Deal, seat: usize) -> Result<f64> {
@@ -779,11 +1027,27 @@ impl Engine<'_> {
         else {
             unreachable!("only terminal nodes are settled");
         };
-        let slot = first_payoff + if uncontested { 0 } else { deal.ordering };
+        let slot = first_payoff
+            + if uncontested {
+                0
+            } else {
+                deal.ordering.index()
+            };
+        self.payoff(node, slot, deal.ordering, seat)
+    }
+
+    #[inline]
+    fn payoff(
+        &mut self,
+        node: usize,
+        slot: usize,
+        ordering: Ordering3,
+        seat: usize,
+    ) -> Result<f64> {
         if let Some(values) = &self.payoffs[slot] {
             Ok(values[seat])
         } else {
-            self.fill_payoff(node, slot, deal.ranks, seat)
+            self.fill_payoff(node, slot, ordering, seat)
         }
     }
 
@@ -792,7 +1056,7 @@ impl Engine<'_> {
         &mut self,
         node: usize,
         slot: usize,
-        ranks: [u16; 3],
+        ordering: Ordering3,
         seat: usize,
     ) -> Result<f64> {
         let Node::Terminal {
@@ -805,7 +1069,8 @@ impl Engine<'_> {
             self.game.l0_uncontested_utilities(state)?
         } else {
             let mut seat_ranks = SeatVec::try_new(vec![None; state.num_seats()])?;
-            for (&seat, rank) in self.terminal.active.iter().zip(ranks) {
+            // Settlement only compares ranks; the ordering retains all ties.
+            for (&seat, rank) in self.terminal.active.iter().zip(ordering.ranks()) {
                 let seat = SeatId(seat as u8);
                 if state.seats[seat].status != SeatStatus::Folded {
                     seat_ranks[seat] = Some(rank);
@@ -879,6 +1144,101 @@ impl Engine<'_> {
             self.train(self.tree.child(decision, choice), deal, traverser, rng)
         }
     }
+
+    fn shared_steps(&self) -> (SharedStep, SharedPlan) {
+        let steps = self
+            .tree
+            .children
+            .iter()
+            .map(|&child| SharedStep::new(self, child))
+            .collect();
+        (
+            SharedStep::new(self, 0),
+            SharedPlan::new(steps, self.options.buckets),
+        )
+    }
+
+    // Only recurse at a genuine choice. In particular paying a terminal
+    // child should not require setting up another traversal frame.
+    #[inline(always)]
+    fn shared_value(
+        &mut self,
+        steps: &SharedPlan,
+        step: &SharedStep,
+        deal: &Deal,
+        seat: usize,
+    ) -> Result<f64> {
+        match *step {
+            SharedStep::Terminal {
+                node,
+                payoff,
+                contested,
+            } => {
+                let slot = payoff + usize::from(contested) * deal.ordering.index();
+                self.payoff(node as usize, slot, deal.ordering, seat)
+            }
+            SharedStep::Choice {
+                row,
+                first,
+                cache,
+                len,
+                actor,
+                street,
+            } => {
+                let children = &steps.edges[first as usize..first as usize + len as usize];
+                let bucket = if row == 0 {
+                    0
+                } else {
+                    deal.buckets[actor as usize][street as usize] as usize
+                };
+                if cache == u16::MAX || steps.seat != Some(seat) {
+                    return self.shared_choice(steps, children, row + bucket, deal, seat);
+                }
+                let cell = &steps.values[cache as usize + bucket][deal.ordering.index()];
+                let old = cell.get();
+                if !old.is_nan() {
+                    return Ok(old);
+                }
+                let value = self.shared_choice(steps, children, row + bucket, deal, seat)?;
+                cell.set(value);
+                Ok(value)
+            }
+        }
+    }
+
+    fn shared_choice(
+        &mut self,
+        steps: &SharedPlan,
+        children: &[SharedStep],
+        index: usize,
+        deal: &Deal,
+        seat: usize,
+    ) -> Result<f64> {
+        let mut value = 0.0;
+        if index == 0 {
+            let p = 1.0 / children.len() as f64;
+            for child in children {
+                value += p * self.shared_value(steps, child, deal, seat)?;
+            }
+        } else if let [left, right] = children {
+            let [a, b, ..] = self.infos.averages[index];
+            if a > 0.0 {
+                value += a * self.shared_value(steps, left, deal, seat)?;
+            }
+            if b > 0.0 {
+                value += b * self.shared_value(steps, right, deal, seat)?;
+            }
+        } else {
+            for (a, child) in children.iter().enumerate() {
+                let p = self.infos.averages[index][a];
+                if p > 0.0 {
+                    value += p * self.shared_value(steps, child, deal, seat)?;
+                }
+            }
+        }
+        Ok(value)
+    }
+
     /// The expected utility of `seat` (a table seat) when every seat plays its average strategy,
     /// except that active seat `own.0` decides by `own.1`.
     fn evaluate(
@@ -979,12 +1339,16 @@ impl Engine<'_> {
         deals: usize,
         rng: &mut ChaCha8Rng,
     ) -> Result<Option<Response>> {
-        let flops = self.boards.flops.len();
         let mut response = Response::default();
         for _ in 0..SWEEPS {
             let mut advantages = FxHashMap::default();
             for t in 0..deals {
-                let Some(deal) = self.deal(rng, t % flops, class.map(|class| (hero, class)))?
+                let fixed_flop = if class.is_some() {
+                    None
+                } else {
+                    self.evaluation_flop(t)
+                };
+                let Some(deal) = self.deal(rng, fixed_flop, class.map(|class| (hero, class)))
                 else {
                     return Ok(None);
                 };
@@ -1014,7 +1378,6 @@ impl Engine<'_> {
     }
     /// The held-out checks of a trained leaf (`ThreeResponse`).
     fn checks(&mut self, rng: &mut ChaCha8Rng, attempts: &[[u64; 2]]) -> Result<ThreeResponse> {
-        let flops = self.boards.flops.len();
         let samples = self.options.samples;
         let mut classes = Vec::new();
         if self.options.responses > 0 {
@@ -1029,7 +1392,7 @@ impl Engine<'_> {
                     // Shared value, response gain and check-fold gain: sums and squares.
                     let mut sums = [0.0; 6];
                     for _ in 0..samples {
-                        let Some(deal) = self.deal(rng, 0, Some((hero, class)))? else {
+                        let Some(deal) = self.deal(rng, None, Some((hero, class))) else {
                             continue 'class;
                         };
                         let shared = self.evaluate(0, &deal, seat, None)?;
@@ -1054,16 +1417,18 @@ impl Engine<'_> {
         }
         let mut exploit = Vec::new();
         if self.options.exploit > 0 {
-            for hero in 0..3 {
+            'hero: for hero in 0..3 {
                 let seat = self.terminal.active[hero];
-                let response = self
-                    .response(hero, None, self.options.exploit, rng)?
-                    .expect("the training dealt these ranges");
+                let Some(response) = self.response(hero, None, self.options.exploit, rng)? else {
+                    exploit.clear();
+                    break;
+                };
                 let mut sums = [0.0; 2];
                 for sample in 0..samples {
-                    let deal = self
-                        .deal(rng, sample % flops, None)?
-                        .expect("the training dealt these ranges");
+                    let Some(deal) = self.deal(rng, self.evaluation_flop(sample), None) else {
+                        exploit.clear();
+                        break 'hero;
+                    };
                     let own = Own::Response(&response);
                     let gain = self.evaluate(0, &deal, seat, Some((hero, &own)))?
                         - self.evaluate(0, &deal, seat, None)?;
@@ -1078,27 +1443,30 @@ impl Engine<'_> {
             .map(|&[accepted, drawn]| accepted as f64 / drawn.max(1) as f64)
             .collect();
         let mean = (0..samples)
-            .filter_map(|sample| acceptance.get(sample % flops))
+            .filter_map(|sample| acceptance.get(self.flop_at(sample)))
             .sum::<f64>()
             / samples as f64;
         let mut flop_weighting = Vec::new();
         if mean > 0.0 {
             let mut sums = [[0.0; 2]; 3];
-            for sample in 0..samples {
-                let flop = sample % flops;
-                let deal = self
-                    .deal(rng, flop, None)?
-                    .expect("the training dealt these ranges");
-                for (hero, sum) in sums.iter_mut().enumerate() {
-                    let seat = self.terminal.active[hero];
-                    let x = self.evaluate(0, &deal, seat, None)? * (1.0 - acceptance[flop] / mean);
-                    sum[0] += x;
-                    sum[1] += x * x;
+            'sample: {
+                for sample in 0..samples {
+                    let flop = self.flop_at(sample);
+                    let Some(deal) = self.deal(rng, Some(flop), None) else {
+                        break 'sample;
+                    };
+                    for (hero, sum) in sums.iter_mut().enumerate() {
+                        let seat = self.terminal.active[hero];
+                        let x =
+                            self.evaluate(0, &deal, seat, None)? * (1.0 - acceptance[flop] / mean);
+                        sum[0] += x;
+                        sum[1] += x * x;
+                    }
                 }
+                flop_weighting = sums
+                    .map(|[sum, squares]| moments(sum, squares, samples))
+                    .to_vec();
             }
-            flop_weighting = sums
-                .map(|[sum, squares]| moments(sum, squares, samples))
-                .to_vec();
         }
         Ok(ThreeResponse {
             classes,
@@ -1134,10 +1502,15 @@ pub fn trunk_values(
         .map(|&seat| {
             (0..NUM_CLASSES)
                 .map(|c| {
-                    let mass: f64 = (0..tree.seats)
-                        .filter(|&j| j != seat)
-                        .map(|j| reach[z].mass(j, c))
-                        .product();
+                    let r = &reach[z];
+                    let mass = if r.ordered().is_some() {
+                        r.others(tree.seats, seat, c)
+                    } else {
+                        (0..tree.seats)
+                            .filter(|&j| j != seat)
+                            .map(|j| r.mass(j, c))
+                            .product()
+                    };
                     (mass > 0.0).then(|| leaves.values[seat][z][c] / mass)
                 })
                 .collect()
@@ -1155,6 +1528,18 @@ pub fn solve_leaf(
     options: &ThreeOptions,
     seed: u64,
 ) -> Result<Option<ThreeTable>> {
+    solve_leaf_with_folds(game, terminal, ranges, boards, options, seed, None)
+}
+
+fn solve_leaf_with_folds(
+    game: &HoldemGame,
+    terminal: &Terminal,
+    ranges: &[[f64; NUM_CLASSES]; 3],
+    boards: &ThreeBoards,
+    options: &ThreeOptions,
+    seed: u64,
+    ordered: Option<&Ordered>,
+) -> Result<Option<ThreeTable>> {
     ensure!(
         terminal.active.len() == 3 && terminal.state.flop_players == 3,
         "expected a three-player flop leaf"
@@ -1163,11 +1548,6 @@ pub fn solve_leaf(
         options.samples > 0 && options.buckets == boards.buckets,
         "invalid solver parameters"
     );
-    let combos = combos();
-    let mut by_class: [Vec<usize>; NUM_CLASSES] = std::array::from_fn(|_| Vec::new());
-    for (i, combo) in combos.iter().enumerate() {
-        by_class[combo.class].push(i);
-    }
     let mut cumulative: [Vec<f64>; 3] = std::array::from_fn(|_| Vec::with_capacity(NUM_COMBOS));
     for s in 0..3 {
         ensure!(
@@ -1175,11 +1555,24 @@ pub fn solve_leaf(
             "invalid range"
         );
         let mut sum = 0.0;
-        for c in &combos {
+        for c in &boards.combos {
             sum += ranges[s][c.class];
             cumulative[s].push(sum);
         }
         ensure!(sum.is_finite() && sum > 0.0, "empty range");
+    }
+    let mut posterior = None;
+    if let Some(folds) = ordered {
+        let bound = folds.upper_bound(11);
+        if bound <= 0.0 {
+            return Ok(None);
+        }
+        if !folds.is_uniform() {
+            posterior = Posterior::new(folds, bound, boards);
+            if posterior.is_none() {
+                return Ok(None);
+            }
+        }
     }
     let tree = ThreeTree::build(game, terminal)?;
     let seats = terminal.state.seats.len();
@@ -1188,9 +1581,8 @@ pub fn solve_leaf(
         terminal,
         boards,
         options,
-        combos,
-        by_class,
         draws: cumulative.map(RangeDraw::new),
+        posterior,
         infos: Infos::new(tree.info_rows),
         payoffs: vec![None; tree.payoff_slots],
         tree,
@@ -1203,18 +1595,26 @@ pub fn solve_leaf(
         vec![[0u64; 2]; boards.flops.len()]
     };
     for t in 0..options.iterations {
-        let Some(deal) = engine.deal(&mut rng, t % boards.flops.len(), None)? else {
+        let Some(deal) = engine.deal(&mut rng, engine.training_flop(t), None) else {
             return Ok(None);
         };
         if let Some(entry) = attempts.get_mut(deal.flop) {
             entry[0] += 1;
             entry[1] += deal.attempts;
         }
-        engine.train(0, &deal, t % 3, &mut rng)?;
+        let traverser = match (&engine.posterior, options.dealt_flops) {
+            // Cycle the traverser for each flop even when filtering leaves a multiple of
+            // three flops; otherwise that flop would only train one traverser.
+            (Some(p), false) => (t % p.flops.len() + t / p.flops.len()) % 3,
+            _ => t % 3,
+        };
+        engine.train(0, &deal, traverser, &mut rng)?;
     }
     engine.infos.freeze(&engine.tree.nodes, options.buckets);
+    let (root, mut steps) = engine.shared_steps();
     let mut active = vec![vec![None; NUM_CLASSES]; 3];
     for (s, values) in active.iter_mut().enumerate() {
+        steps.begin_seat(terminal.active[s]);
         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
         'class: for (class, value) in values.iter_mut().enumerate() {
             let share = ranges[s][class] / heaviest;
@@ -1229,13 +1629,11 @@ pub fn solve_leaf(
             let own = response.as_ref().map(Own::Response);
             let own = own.as_ref().map(|own| (s, own));
             let mut sum = 0.0;
-            for sample in 0..options.samples {
-                let Some(deal) =
-                    engine.deal(&mut rng, sample % boards.flops.len(), Some((s, class)))?
-                else {
+            for _ in 0..options.samples {
+                let Some(deal) = engine.deal(&mut rng, None, Some((s, class))) else {
                     continue 'class;
                 };
-                let shared = engine.evaluate(0, &deal, terminal.active[s], None)?;
+                let shared = engine.shared_value(&steps, &root, &deal, terminal.active[s])?;
                 sum += match own {
                     Some(_) => {
                         share * shared
@@ -1247,20 +1645,24 @@ pub fn solve_leaf(
             *value = Some(sum / options.samples as f64);
         }
     }
+    if engine.posterior.is_some() && active.iter().flatten().all(Option::is_none) {
+        return Ok(None);
+    }
     let folded_seats: Vec<_> = (0..seats)
         .filter(|s| !terminal.active.contains(s))
         .collect();
     let mut folded = folded_seats.iter().map(|&s| (s, 0.0)).collect::<Vec<_>>();
     let mut range_means = vec![0.0; 3];
     for sample in 0..options.samples {
-        let Some(deal) = engine.deal(&mut rng, sample % boards.flops.len(), None)? else {
+        let Some(deal) = engine.deal(&mut rng, engine.evaluation_flop(sample), None) else {
             return Ok(None);
         };
         for (seat, value) in &mut folded {
-            *value += engine.evaluate(0, &deal, *seat, None)? / options.samples as f64;
+            *value += engine.shared_value(&steps, &root, &deal, *seat)? / options.samples as f64;
         }
         for (i, mean) in range_means.iter_mut().enumerate() {
-            *mean += engine.evaluate(0, &deal, terminal.active[i], None)? / options.samples as f64;
+            *mean += engine.shared_value(&steps, &root, &deal, terminal.active[i])?
+                / options.samples as f64;
         }
     }
     let response = if options.responses > 0 || options.exploit > 0 {
@@ -1357,37 +1759,94 @@ mod tests {
                 row.push(i as f64);
             }
         }
-        let mut by_class: [Vec<usize>; NUM_CLASSES] = std::array::from_fn(|_| Vec::new());
-        for (i, combo) in combos.iter().enumerate() {
-            by_class[combo.class].push(i);
-        }
         let tree = ThreeTree::build(&game, terminal).unwrap();
         let mut engine = Engine {
             game: &game,
             terminal,
             boards: &boards,
             options: &options,
-            combos,
-            by_class,
             draws: cumulative.map(RangeDraw::new),
+            posterior: None,
             infos: Infos::new(tree.info_rows),
             payoffs: vec![None; tree.payoff_slots],
             tree,
         };
         let mut rng = ChaCha8Rng::seed_from_u64(123);
         for _ in 0..options.iterations {
-            engine.deal(&mut rng, 0, None).unwrap().unwrap();
+            engine.deal(&mut rng, Some(0), None).unwrap();
         }
         let class = 0;
         let seat = terminal.active[0];
         let mut direct = 0.0;
         for _ in 0..options.samples {
-            let deal = engine.deal(&mut rng, 0, Some((0, class))).unwrap().unwrap();
-            let payoff = terminal.ranked(&game, &deal.ranks).unwrap()[seat];
+            let deal = engine.deal(&mut rng, None, Some((0, class))).unwrap();
+            let payoff = terminal.ranked(&game, &deal.ordering.ranks()).unwrap()[seat];
             assert_eq!(engine.evaluate(0, &deal, seat, None).unwrap(), payoff);
             direct += payoff;
         }
         assert_eq!(a.active[0][class], Some(direct / options.samples as f64));
+    }
+
+    #[test]
+    fn leaf3_shared_values_match_response_walk_with_unvisited_rows_and_ties() {
+        let script = "flop when flop_players == 3 { replace bet [33%,75%] remove raise }\n\
+                      turn when flop_players == 3 { checkdown }\n\
+                      river when flop_players == 3 { replace bet [50%] remove raise }";
+        let (game, trunk) = fixture(4, [100, 100, 60], script);
+        let terminal = three_way(&trunk, true);
+        let options = ThreeOptions {
+            buckets: 2,
+            flops: 1,
+            ..ThreeOptions::default()
+        };
+        let boards = ThreeBoards::new(&options).unwrap();
+        let tree = ThreeTree::build(&game, terminal).unwrap();
+        let mut infos = Infos::new(tree.info_rows);
+        // Leave every third row unallocated and bucket 1 untrained.
+        // Bucket 0 mixes the first and last actions, skipping middle bets.
+        for node in &tree.nodes {
+            if let Node::Decision(d) = *node
+                && d.len > 1
+                && d.info_row % 3 != 2
+            {
+                let i = infos.visit(d.info_row, 0, options.buckets);
+                infos.entries[i].sum[0] = 1.0;
+                infos.entries[i].sum[d.len - 1] = 2.0;
+            }
+        }
+        infos.freeze(&tree.nodes, options.buckets);
+        let mut engine = Engine {
+            game: &game,
+            terminal,
+            boards: &boards,
+            options: &options,
+            draws: std::array::from_fn(|_| RangeDraw::new(vec![1.0; NUM_COMBOS])),
+            posterior: None,
+            infos,
+            payoffs: vec![None; tree.payoff_slots],
+            tree,
+        };
+        let (root, mut steps) = engine.shared_steps();
+        for &active in &terminal.active {
+            steps.begin_seat(active);
+            for ordering in Ordering3::ALL {
+                // Reuse the ordering with different buckets, then revisit the
+                // first deal. Include off-seat requests as in range_means.
+                for b in [0, 1, 0] {
+                    let deal = Deal {
+                        flop: 0,
+                        buckets: [[b, 0, 1 - b], [1, 1, b], [0, 1, b]],
+                        ordering,
+                        attempts: 1,
+                    };
+                    for seat in 0..terminal.state.seats.len() {
+                        let expected = engine.evaluate(0, &deal, seat, None).unwrap();
+                        let value = engine.shared_value(&steps, &root, &deal, seat).unwrap();
+                        assert_eq!(value.to_bits(), expected.to_bits());
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -1603,6 +2062,89 @@ mod tests {
     }
 
     #[test]
+    fn leaf3_packed_river_matches_direct_ranking() {
+        let (game, tree) = fixture(4, [6, 8, 7], STANDARD);
+        let terminal = three_way(&tree, true);
+        let options = ThreeOptions {
+            flops: 1,
+            buckets: 32,
+            iterations: 256,
+            samples: 8,
+            own: 8,
+            exploit: 8,
+            ..Default::default()
+        };
+        // The board blocks one pair class entirely. Unequal weights exercise own response;
+        // the four-seat fixture also exercises table seats outside the active set.
+        let flops = vec![["7s", "7h", "7d"].map(|card| card.parse().unwrap())];
+        let ranges = std::array::from_fn(|s| {
+            std::array::from_fn(|class| 1.0 - (class % (2 + s)) as f64 * 0.125)
+        });
+        let run = |threads, packed| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap()
+                .install(|| {
+                    let boards = if packed {
+                        ThreeBoards::with_flops(flops.clone(), options.buckets)
+                    } else {
+                        ThreeBoards::build(flops.clone(), options.buckets, false)
+                    }
+                    .unwrap();
+                    let table = solve_leaf(&game, terminal, &ranges, &boards, &options, 42)
+                        .unwrap()
+                        .unwrap();
+                    postcard::to_allocvec(&table).unwrap()
+                })
+        };
+        let direct = run(1, false);
+        assert_eq!(run(1, true), direct);
+        assert_eq!(run(4, true), direct);
+    }
+
+    #[test]
+    #[ignore = "single-thread leaf timing; run in release mode with --nocapture"]
+    fn leaf3_packed_river_microbench() {
+        let (game, tree) = fixture(3, [150; 3], STANDARD);
+        let terminal = three_way(&tree, false);
+        let options = ThreeOptions {
+            flops: 4,
+            buckets: 16,
+            iterations: 50_000,
+            samples: 100,
+            ..Default::default()
+        };
+        let ranges = std::array::from_fn(|s| {
+            std::array::from_fn(|class| 1.0 - (class % (2 + s)) as f64 * 0.125)
+        });
+        let packed = ThreeBoards::new(&options).unwrap();
+        let direct = ThreeBoards::build(
+            packed.flops.iter().map(|f| f.cards).collect(),
+            options.buckets,
+            false,
+        )
+        .unwrap();
+        let boards = [&direct, &packed];
+        let mut elapsed = [std::time::Duration::ZERO; 2];
+        for seed in 0..5 {
+            for i in 0..2 {
+                let i = (i + seed as usize) % 2;
+                let start = std::time::Instant::now();
+                std::hint::black_box(
+                    solve_leaf(&game, terminal, &ranges, boards[i], &options, seed)
+                        .unwrap()
+                        .unwrap(),
+                );
+                elapsed[i] += start.elapsed();
+            }
+        }
+        for (label, time) in ["direct", "packed"].into_iter().zip(elapsed) {
+            eprintln!("{label}: {:.3}s for five leaf solves", time.as_secs_f64());
+        }
+    }
+
+    #[test]
     fn leaf3_undealable_class_leaves_the_seat_s_other_classes() {
         let (game, tree) = fixture(3, [6; 3], STANDARD);
         let terminal = three_way(&tree, false);
@@ -1748,6 +2290,129 @@ mod tests {
     }
 
     #[test]
+    fn leaf3_ordered_aa_weights_flops_hands_and_runouts() {
+        let (game, trunk) = fixture(4, [6; 3], CHECKDOWN);
+        let terminal = three_way(&trunk, true);
+        let options = ThreeOptions {
+            flops: 3,
+            buckets: 2,
+            ..ThreeOptions::default()
+        };
+        let flops = ["AsAh3c", "Kc4d3s", "AsAdAh"]
+            .map(|flop| std::array::from_fn(|i| flop[2 * i..2 * i + 2].parse().unwrap()));
+        let boards = ThreeBoards::with_flops(flops.to_vec(), options.buckets).unwrap();
+        let aces = class_index(12, 12, false);
+        let folded = Ordered::new(&[std::array::from_fn(|c| f64::from(u8::from(c == aces)))]);
+        let seven_deuce = class_index(5, 0, false);
+        let range: Vec<_> = boards
+            .combos
+            .iter()
+            .scan(0.0, |sum, combo| {
+                *sum += f64::from(u8::from(combo.class == seven_deuce));
+                Some(*sum)
+            })
+            .collect();
+        let tree = ThreeTree::build(&game, terminal).unwrap();
+        let engine = Engine {
+            game: &game,
+            terminal,
+            boards: &boards,
+            options: &options,
+            draws: std::array::from_fn(|_| RangeDraw::new(range.clone())),
+            posterior: Posterior::new(&folded, folded.upper_bound(11), &boards),
+            infos: Infos::new(tree.info_rows),
+            payoffs: vec![None; tree.payoff_slots],
+            tree,
+        };
+        let mut rng = ChaCha8Rng::seed_from_u64(4);
+        for t in 0..32 {
+            let sample = engine
+                .sample(&mut rng, engine.training_flop(t), None)
+                .unwrap();
+            assert_eq!(sample.flop, t % 2, "only viable flops are scheduled");
+            if sample.flop == 0 {
+                assert!(sample.runout.iter().all(|c| c.rank() != 12));
+            }
+        }
+        // A known hero ace and the two flop aces leave no AA for the folder.
+        let ace_king = class_index(12, 11, false);
+        assert!(
+            engine
+                .sample(&mut rng, Some(0), Some((0, ace_king)))
+                .is_none()
+        );
+
+        let dealt = ThreeOptions {
+            dealt_flops: true,
+            ..options
+        };
+        let engine = Engine {
+            options: &dealt,
+            ..engine
+        };
+        // Pairs of folded aces can fit the second flop in six ways and the first only
+        // one. All remaining ranges and the two runout cards fit equally often after AA.
+        let deals = 1024;
+        let second = (0..deals)
+            .filter(|&t| {
+                engine
+                    .sample(&mut rng, engine.training_flop(t), None)
+                    .unwrap()
+                    .flop
+                    == 1
+            })
+            .count();
+        let share = second as f64 / deals as f64;
+        assert!((share - 6.0 / 7.0).abs() < 0.06, "{share}");
+    }
+
+    #[test]
+    fn leaf3_ordered_uniform_keeps_seeded_values_and_zero_reach_falls_back() {
+        let (game, tree) = fixture(4, [6; 3], STANDARD);
+        let terminal = three_way(&tree, true);
+        let options = ThreeOptions {
+            flops: 1,
+            buckets: 2,
+            iterations: 16,
+            samples: 4,
+            ..ThreeOptions::default()
+        };
+        let boards = ThreeBoards::new(&options).unwrap();
+        let ranges = [[1.0; NUM_CLASSES]; 3];
+        let plain = solve_leaf(&game, terminal, &ranges, &boards, &options, 123)
+            .unwrap()
+            .unwrap();
+        let neutral = Ordered::new(&[[0.25; NUM_CLASSES]]);
+        let ordered = solve_leaf_with_folds(
+            &game,
+            terminal,
+            &ranges,
+            &boards,
+            &options,
+            123,
+            Some(&neutral),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(ordered.active, plain.active);
+        assert_eq!(ordered.range_means, plain.range_means);
+        let impossible = Ordered::new(&[[0.0; NUM_CLASSES]]);
+        assert!(
+            solve_leaf_with_folds(
+                &game,
+                terminal,
+                &ranges,
+                &boards,
+                &options,
+                123,
+                Some(&impossible),
+            )
+            .unwrap()
+            .is_none()
+        );
+    }
+
+    #[test]
     fn leaf3_dealt_flops_are_as_frequent_as_the_ranges_leave_them() {
         let (game, tree) = fixture(3, [6; 3], STANDARD);
         let terminal = three_way(&tree, false);
@@ -1779,9 +2444,8 @@ mod tests {
                 terminal,
                 boards: &boards,
                 options: &options,
-                combos: combos(),
-                by_class: std::array::from_fn(|_| Vec::new()),
                 draws: std::array::from_fn(|_| RangeDraw::new(range.clone())),
+                posterior: None,
                 infos: Infos::new(tree.info_rows),
                 payoffs: vec![None; tree.payoff_slots],
                 tree,
@@ -1789,7 +2453,13 @@ mod tests {
             let mut rng = ChaCha8Rng::seed_from_u64(7);
             let deals = 3000;
             let second = (0..deals)
-                .filter(|_| engine.deal(&mut rng, 0, None).unwrap().unwrap().flop == 1)
+                .filter(|_| {
+                    engine
+                        .deal(&mut rng, engine.training_flop(0), None)
+                        .unwrap()
+                        .flop
+                        == 1
+                })
                 .count();
             if dealt_flops {
                 let share = second as f64 / deals as f64;

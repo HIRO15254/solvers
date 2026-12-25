@@ -134,6 +134,9 @@ pub(super) fn identity(
     if m.board_cards {
         hash.update(b"board_cards");
     }
+    if m.ordered {
+        hash.update(b"bunching.ordered.v1");
+    }
     for w in model.weights() {
         for x in w {
             hash.update(&x.to_le_bytes());

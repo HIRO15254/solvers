@@ -17,6 +17,7 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
+use std::sync::LazyLock;
 
 fn hero(c: usize) -> [usize; 2] {
     let catalog = Classes::get();
@@ -34,24 +35,35 @@ pub(crate) struct Sums {
 
 impl Sums {
     pub(crate) fn new(weights: [f64; 169]) -> Self {
-        let catalog = Classes::get();
-        let mut cards = [0.0; 52];
+        // In class order every suit of a rank sees the very same additions.
+        // Keep their order, including repeated additions rather than n * w.
+        static RANKS: LazyLock<[[usize; 3]; 169]> = LazyLock::new(|| {
+            std::array::from_fn(|c| {
+                let [a, b] = hero(c);
+                [a / 4, b / 4, Classes::get().n(c)]
+            })
+        });
+        let mut ranks = [0.0; 13];
         let mut total = 0.0;
-        for (d, &w) in weights.iter().enumerate() {
+        for (&w, &[a, b, n]) in weights.iter().zip(&*RANKS) {
             if w == 0.0 {
                 continue;
             }
-            for &v in catalog.combos(d) {
+            for _ in 0..n {
                 total += w;
-                for card in catalog.cards(v) {
-                    cards[card.index()] += w;
+            }
+            // One combo per card if suited, three if offsuit or paired.
+            for _ in 0..if n == 4 { 1 } else { 3 } {
+                ranks[a] += w;
+                if a != b {
+                    ranks[b] += w;
                 }
             }
         }
         Self {
             weights,
             total,
-            cards,
+            cards: std::array::from_fn(|i| ranks[i / 4]),
         }
     }
 
@@ -90,6 +102,65 @@ pub(crate) fn disjoint(a: &Sums, b: &Sums, both: &Sums, c: usize) -> f64 {
         }
     }
     (a.left(c) * b.left(c) - shared).max(0.0)
+}
+
+/// Replace full-class ranges with `Ranges::share` for every active seat.
+/// Each pair contributes to every other seat, in the scalar product order.
+pub(super) fn all_shares(rows: &mut [[f64; 169]]) {
+    // Card and two excluded classes for each of the 50 possible shared
+    // cards. Use the same representative and card order as `disjoint`.
+    static SHARED: LazyLock<[[[u8; 3]; 50]; 169]> = LazyLock::new(|| {
+        let catalog = Classes::get();
+        std::array::from_fn(|c| {
+            let [x, y] = hero(c);
+            let mut live = (0..52).filter(|&v| v != x && v != y);
+            std::array::from_fn(|_| {
+                let v = live.next().unwrap();
+                [
+                    v as u8,
+                    catalog.hand_class(v, x) as u8,
+                    catalog.hand_class(v, y) as u8,
+                ]
+            })
+        })
+    });
+    let sums: Vec<_> = rows.iter().copied().map(Sums::new).collect();
+    rows.fill([1.0; 169]);
+    for (i, a) in sums.iter().enumerate() {
+        for (j, b) in sums.iter().enumerate().skip(i + 1) {
+            let both = Sums::new(std::array::from_fn(|d| a.weights[d] * b.weights[d]));
+            // Adjacent lanes for the two seats. Pad for direct u8 indexing.
+            let mut weights = [[0.0; 2]; 256];
+            let mut held = [[0.0; 2]; 256];
+            for (d, w) in weights[..169].iter_mut().enumerate() {
+                *w = [a.weights[d], b.weights[d]];
+            }
+            for (v, h) in held[..52].iter_mut().enumerate() {
+                *h = [a.cards[v], b.cards[v]];
+            }
+            let mut pair = [0.0; 169];
+            for (c, cards) in SHARED.iter().enumerate() {
+                let total = a.left(c) * b.left(c);
+                if total > 0.0 {
+                    let mut shared = -both.left(c);
+                    for &[v, x, y] in cards {
+                        let h = held[v as usize];
+                        let p = weights[x as usize];
+                        let q = weights[y as usize];
+                        shared += (h[0] - p[0] - q[0]) * (h[1] - p[1] - q[1]);
+                    }
+                    pair[c] = (total - shared).max(0.0) / total;
+                }
+            }
+            for (seat, row) in rows.iter_mut().enumerate() {
+                if seat != i && seat != j {
+                    for (v, factor) in row.iter_mut().zip(&pair) {
+                        *v *= factor;
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Several ranges, and the sums of every pair of them.

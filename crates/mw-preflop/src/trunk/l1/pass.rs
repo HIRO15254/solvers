@@ -7,7 +7,7 @@ use crate::input::invalid;
 use crate::trunk::scratch::Reused;
 use crate::trunk::{
     classes::Classes,
-    l0::{Model, Terminal, Tree, eval::Reach, solve::Discounts},
+    l0::{Model, Terminal, Tree, eval::Reach, ordered::Ordered, solve::Discounts},
 };
 #[cfg(any(test, feature = "research"))]
 use anyhow::Context;
@@ -19,6 +19,9 @@ use rayon::prelude::*;
 use std::cell::RefCell;
 #[cfg(any(test, feature = "research"))]
 use std::io::{BufReader, BufWriter, Read, Write};
+
+mod ordered;
+pub(super) use ordered::Matchups;
 
 /// The strategy layout is too large to represent or allocate.
 #[derive(Debug, thiserror::Error)]
@@ -60,6 +63,8 @@ pub struct Layout {
     pub slots: usize,
     /// Each leaf's slots, in trunk terminal order.
     pub leaf_slots: Vec<usize>,
+    /// Larger of the two players' update arenas, in the same terminal order.
+    pub leaf_update_slots: Vec<usize>,
 }
 
 impl Layout {
@@ -88,15 +93,17 @@ impl Layout {
 
     /// The f64 slots of the training buffers `threads` workers hold at once
     /// with `boards` boards per leaf. A worker trains one leaf at a time: it
-    /// keeps two update buffers per chunk of boards until the leaf's chunks
-    /// are reduced in board order, and pools its profile rows, all sized like
-    /// that leaf. The bound assumes the workers train the largest leaves.
+    /// keeps two hero-only buffers per chunk until reduction, and full
+    /// profiles for both seats. Bound the two maxima independently.
     pub fn training_buffer_slots(&self, threads: usize, boards: usize) -> usize {
-        let buffers = boards
+        let mut updates = self.leaf_update_slots.clone();
+        updates.sort_unstable_by(|a, b| b.cmp(a));
+        let largest: usize = updates.iter().take(threads).sum();
+        boards
             .div_ceil(CHUNK)
             .saturating_mul(2)
-            .saturating_add(LEAF_POOL);
-        buffers.saturating_mul(self.largest_leaves(threads))
+            .saturating_mul(largest)
+            .saturating_add(LEAF_POOL.saturating_mul(self.largest_leaves(threads)))
     }
 }
 
@@ -170,11 +177,12 @@ impl Strategies {
             };
             let mut offsets = Vec::with_capacity(if leaves.is_some() { t.nodes.len() } else { 0 });
             let mut leaf_slots = 0usize;
+            let mut actor_slots = [0usize; 2];
             for n in &t.nodes {
                 if leaves.is_some() {
                     offsets.push(leaf_slots);
                 }
-                if n.actor.is_some() {
+                if let Some(actor) = n.actor {
                     layout.decisions += 1;
                     let count = source.count(n.street);
                     ensure!(
@@ -188,6 +196,7 @@ impl Strategies {
                         .checked_mul(n.children.len())
                         .and_then(|slots| leaf_slots.checked_add(slots))
                         .ok_or(LayoutOverflow("L1 leaf layout overflow"))?;
+                    actor_slots[actor] += count * n.children.len();
                 }
             }
             ensure!(
@@ -199,6 +208,9 @@ impl Strategies {
                 .checked_add(leaf_slots)
                 .ok_or(LayoutOverflow("L1 layout overflow"))?;
             layout.leaf_slots.push(leaf_slots);
+            layout
+                .leaf_update_slots
+                .push(actor_slots[0].max(actor_slots[1]));
             if let Some(leaves) = &mut leaves {
                 leaves.push(LeafStrategy {
                     terminal,
@@ -440,32 +452,69 @@ impl Strategies {
 }
 
 impl LeafStrategy {
+    /// A pass reads the full strategy, but only writes the updating player's rows.
+    /// Keep the full offsets (and checkpoint layout) independent of this scratch map.
+    pub(super) fn update_offsets(&self, tree: &Subtree, hero: usize) -> (Vec<usize>, usize) {
+        let mut slots = 0;
+        let offsets = tree
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(z, node)| {
+                let start = slots;
+                if node.actor.map(|i| tree.active[i]) == Some(hero) {
+                    slots += self
+                        .offsets
+                        .get(z + 1)
+                        .copied()
+                        .unwrap_or(self.regrets.len())
+                        - self.offsets[z];
+                }
+                start
+            })
+            .collect();
+        (offsets, slots)
+    }
+
     pub(crate) fn profile(&self, tree: &Subtree, average: bool) -> Reused<Vec<f64>> {
         let mut rows = Reused::take_bounded(&ROWS, LEAF_POOL, Vec::new);
         rows.resize(self.regrets.len(), 0.0);
-        rows.fill(0.0);
+        let source = if average { &self.sums } else { &self.regrets };
         for (z, n) in tree.nodes.iter().enumerate() {
-            if n.actor.is_none() || !tree.plays_street(n.street) {
+            if n.actor.is_none() {
                 continue;
             }
             let start = self.offsets[z];
             let end = self.offsets.get(z + 1).copied().unwrap_or(rows.len());
-            for (out, input) in rows[start..end].chunks_mut(n.children.len()).zip(
-                if average {
-                    &self.sums[start..end]
-                } else {
-                    &self.regrets[start..end]
-                }
-                .chunks(n.children.len()),
-            ) {
-                let sum: f64 = input.iter().map(|&r| r.max(0.0)).sum();
-                let uniform = 1.0 / out.len() as f64;
-                for (a, &r) in out.iter_mut().zip(input) {
-                    *a = if sum > 0.0 { r.max(0.0) / sum } else { uniform };
-                }
+            let out = &mut rows[start..end];
+            if !tree.plays_street(n.street) {
+                out.fill(0.0);
+                continue;
+            }
+            let input = &source[start..end];
+            match n.children.len() {
+                2 => normalize_rows(input, out, 2),
+                3 => normalize_rows(input, out, 3),
+                4 => normalize_rows(input, out, 4),
+                k => normalize_rows(input, out, k),
             }
         }
         rows
+    }
+}
+
+#[inline(always)]
+fn normalize_rows(source: &[f64], rows: &mut [f64], width: usize) {
+    let uniform = 1.0 / width as f64;
+    for (out, input) in rows.chunks_exact_mut(width).zip(source.chunks_exact(width)) {
+        let sum: f64 = input.iter().map(|&r| r.max(0.0)).sum();
+        if sum > 0.0 {
+            for (a, &r) in out.iter_mut().zip(input) {
+                *a = r.max(0.0) / sum;
+            }
+        } else {
+            out.fill(uniform);
+        }
     }
 }
 
@@ -499,6 +548,9 @@ pub(crate) struct Scratch {
     /// that share an opponent slab (a hero's fold and call, say) sum it once.
     totals: Vec<Mass>,
     fresh: Vec<bool>,
+    matchups: Matchups,
+    ordered_totals: Vec<[f64; 3]>,
+    compact_opponent: Vec<f64>,
     /// Relative buckets per depth, `[depth][combo]`, for the node being visited.
     mapped: Vec<u32>,
 }
@@ -522,10 +574,16 @@ pub(crate) fn relative_leaf_buckets(
     opponent: Option<&[f64]>,
     out: &mut [u32],
 ) {
-    percentile_buckets(strength, variant, reach, out);
     if let Some(levels) = &strength.opponent {
         let opponent = opponent.expect("opponent levels need the opponent's reach at the node");
-        equity_levels(strength, levels, variant, opponent, out);
+        if levels.showdown.is_none() {
+            equity_levels::<true>(strength, levels, variant, reach, opponent, out);
+        } else {
+            percentile_buckets(strength, variant, reach, out);
+            equity_levels::<false>(strength, levels, variant, reach, opponent, out);
+        }
+    } else {
+        percentile_buckets(strength, variant, reach, out);
     }
 }
 
@@ -534,19 +592,83 @@ pub(crate) fn relative_leaf_buckets(
 /// opponent combos sharing no card with it, with the variant's number of
 /// levels; a combo no opponent combo can meet keeps its strength-table level
 /// on that scale.
-fn equity_levels(
+fn equity_levels<const RANK: bool>(
     strength: &Strength,
     levels: &super::cards::OpponentLevels,
     variant: usize,
+    reach: &[f64],
     opponent: &[f64],
     out: &mut [u32],
 ) {
-    let catalog = Classes::get();
-    let base = levels.levels;
+    // In the product's default mapping the level is a bit field. Choose its
+    // decoder once per sweep, not once per combo. Other class layouts keep the
+    // same integer division as before.
+    if levels.levels.is_power_of_two() && levels.stride.is_power_of_two() {
+        equity_level_sweep::<true, RANK>(strength, levels, variant, reach, opponent, out, None);
+    } else {
+        equity_level_sweep::<false, RANK>(strength, levels, variant, reach, opponent, out, None);
+    }
+}
+
+// Two-action updates use the same arithmetic whether the values come from
+// child planes or directly from the river classification sweep.
+#[inline]
+fn update_pair(
+    [p, q]: [f64; 2],
+    [left, right]: [f64; 2],
+    regret: &mut [f64; 2],
+    sum: &mut [f64; 2],
+    cf: f64,
+    avg: f64,
+) -> f64 {
+    let value = (0.0 + left * p) + right * q;
+    regret[0] += cf * (left - value);
+    regret[1] += cf * (right - value);
+    sum[0] += avg * p;
+    sum[1] += avg * q;
+    value
+}
+
+struct RiverPair<'a> {
+    rows: &'a [[f64; 2]],
+    regrets: &'a mut [[f64; 2]],
+    sums: &'a mut [[f64; 2]],
+    scale: &'a [f64],
+    dest: &'a mut [f64],
+    weight: f64,
+    fold: f64,
+    win: f64,
+    tie: f64,
+    lose: f64,
+}
+
+// On the river the two ranks have identical tie groups. Sum the actor's
+// percentile weights in the same order as percentile_buckets, alongside the
+// opponent's compatible mass, and write each complete bucket only once.
+fn equity_level_sweep<const PACKED: bool, const RANK: bool>(
+    strength: &Strength,
+    levels: &super::cards::OpponentLevels,
+    variant: usize,
+    reach: &[f64],
+    opponent: &[f64],
+    out: &mut [u32],
+    mut pair: Option<RiverPair<'_>>,
+) {
+    debug_assert!(pair.is_none() || RANK);
     let n = if variant > 0 {
         levels.variants[variant - 1]
     } else {
-        base
+        levels.levels
+    };
+    let catalog = Classes::get();
+    let base = levels.levels;
+    let stride = levels.stride;
+    let stride_shift = stride.trailing_zeros();
+    // A variant divides the base level count, so both are powers of two here.
+    let variant_shift = if PACKED {
+        base.trailing_zeros() - n.trailing_zeros()
+    } else {
+        0
     };
     let (order, groups) = levels
         .showdown
@@ -554,44 +676,99 @@ fn equity_levels(
         .map_or((&strength.order, &strength.groups), |(order, groups)| {
             (order, groups)
         });
+    let (count, classes, shift) = percentile_layout(strength, variant);
+    let mut total = 0.;
     let mut all = Mass::default();
     for &h in order {
         all.add(catalog, h, opponent[h]);
+        if RANK {
+            total += reach[h];
+        }
     }
+    let live = order.len() as f64;
+    let prior = strength.prior / live;
+    let mut cumulative = 0.;
     let mut below = Mass::default();
     for &(start, end) in groups {
         let mut tie = Mass::default();
+        let mut group = 0.;
         for &h in &order[start..end] {
             tie.add(catalog, h, opponent[h]);
+            if RANK {
+                group += reach[h] + prior;
+            }
         }
+        let bucket = if RANK {
+            let x = if total > 0. {
+                (cumulative + 0.5 * group) / (total + strength.prior)
+            } else {
+                (start + end) as f64 * 0.5 / live
+            };
+            cumulative += group;
+            ((x * count as f64) as usize).min(count - 1) * classes
+        } else {
+            0
+        };
         for &h in &order[start..end] {
             // `disjoint` removes the combo's own weight twice; add it back
             // where the sum holds it.
             let met = all.disjoint(catalog, h) + opponent[h];
-            let old = strength.class[h] as usize / levels.stride % base;
+            let class = strength.class[h] as usize;
+            let old = if PACKED {
+                (class >> stride_shift) & (base - 1)
+            } else {
+                class / stride % base
+            };
+            let won = below.disjoint(catalog, h);
+            let tied = tie.disjoint(catalog, h) + opponent[h];
             let level = if met > 0.0 {
-                let tied = tie.disjoint(catalog, h) + opponent[h];
-                let equity = (below.disjoint(catalog, h) + 0.5 * tied) / met;
+                let equity = (won + 0.5 * tied) / met;
                 ((equity * n as f64) as usize).min(n - 1)
+            } else if PACKED {
+                old >> variant_shift
             } else {
                 old * n / base
             };
             // A variant's intermediate may leave the u32 range; the result does not.
-            out[h] = out[h]
-                .wrapping_add((level * levels.stride) as u32)
-                .wrapping_sub((old * levels.stride) as u32);
+            let initial = if RANK {
+                (bucket + class).wrapping_add_signed(shift) as u32
+            } else {
+                out[h]
+            };
+            let mapped = initial
+                .wrapping_add((level * stride) as u32)
+                .wrapping_sub((old * stride) as u32);
+            if let Some(pair) = &mut pair {
+                let i = mapped as usize;
+                let fold = met * pair.fold;
+                let call = pair.win * won + pair.tie * tied + pair.lose * (met - won - tied);
+                pair.dest[h] = update_pair(
+                    pair.rows[i],
+                    [fold, call],
+                    &mut pair.regrets[i],
+                    &mut pair.sums[i],
+                    pair.weight * pair.scale[h],
+                    pair.weight * reach[h],
+                );
+            } else {
+                out[h] = mapped;
+            }
         }
         below.absorb(&tie);
     }
 }
 
-fn percentile_buckets(strength: &Strength, variant: usize, reach: &[f64], out: &mut [u32]) {
-    let (n, classes, class, shift) = if variant > 0 {
-        let (count, classes, shift) = strength.variants[variant - 1];
-        (count, classes, &strength.class, shift)
+fn percentile_layout(strength: &Strength, variant: usize) -> (usize, usize, isize) {
+    if variant > 0 {
+        strength.variants[variant - 1]
     } else {
-        (strength.count, strength.classes, &strength.class, 0)
-    };
+        (strength.count, strength.classes, 0)
+    }
+}
+
+fn percentile_buckets(strength: &Strength, variant: usize, reach: &[f64], out: &mut [u32]) {
+    let (n, classes, shift) = percentile_layout(strength, variant);
+    let class = &strength.class;
     let total: f64 = strength.order.iter().map(|&h| reach[h]).sum();
     let count = n as f64;
     let live = strength.order.len() as f64;
@@ -635,6 +812,7 @@ fn percentile_buckets(strength: &Strength, variant: usize, reach: &[f64], out: &
 /// One pass's inputs and its slab layout.
 struct Walk<'p, 'a> {
     pass: &'p Pass<'a>,
+    update_offsets: &'p [usize],
     local: usize,
     payoff_seat: usize,
     /// The most actions at any node of the tree: the stride of a depth's values.
@@ -804,6 +982,8 @@ pub(crate) struct Pass<'a> {
     pub scale: &'a [f64; NUM_COMBOS],
     pub auxiliary: bool,
     pub mapping: Option<Mapping<'a>>,
+    /// Nonconstant folds require a joint, board-conditioned contraction.
+    pub ordered: Option<&'a Ordered>,
 }
 
 pub(crate) struct Mapping<'a> {
@@ -836,13 +1016,27 @@ impl Scratch {
     }
 
     pub(crate) fn pass(&mut self, pass: &Pass<'_>, updates: Option<(&mut [f64], &mut [f64], f64)>) {
-        // Specialize once at the root, keeping mapping branches and slab work
-        // out of the default traversal's hot loops.
+        self.pass_with_offsets(pass, updates, &pass.storage.offsets);
+    }
+
+    pub(super) fn pass_with_offsets(
+        &mut self,
+        pass: &Pass<'_>,
+        updates: Option<(&mut [f64], &mut [f64], f64)>,
+        offsets: &[usize],
+    ) {
         if pass.mapping.is_some() {
-            self.run::<true>(pass, updates, pass.hero);
+            self.run::<true, false>(pass, updates, pass.hero, offsets);
         } else {
-            self.run::<false>(pass, updates, pass.hero);
+            self.run::<false, false>(pass, updates, pass.hero, offsets);
         }
+    }
+
+    /// Before the first update every bucket of a decision plays the same
+    /// uniform row. Evaluation reads no bucket-specific updates or mapping.
+    pub(super) fn uniform_evaluation(&mut self, pass: &Pass<'_>) {
+        debug_assert!(pass.mapping.is_none());
+        self.run::<false, true>(pass, None, pass.hero, &pass.storage.offsets);
     }
 
     /// Evaluate another seat's utility while retaining the active hero's
@@ -850,20 +1044,22 @@ impl Scratch {
     #[cfg(test)]
     pub(crate) fn pass_for_payoff(&mut self, pass: &Pass<'_>, payoff_seat: usize) {
         if pass.mapping.is_some() {
-            self.run::<true>(pass, None, payoff_seat);
+            self.run::<true, false>(pass, None, payoff_seat, &pass.storage.offsets);
         } else {
-            self.run::<false>(pass, None, payoff_seat);
+            self.run::<false, false>(pass, None, payoff_seat, &pass.storage.offsets);
         }
     }
 
-    fn run<const MAPPING: bool>(
+    fn run<const MAPPING: bool, const UNIFORM: bool>(
         &mut self,
         pass: &Pass<'_>,
         mut updates: Option<(&mut [f64], &mut [f64], f64)>,
         payoff_seat: usize,
+        update_offsets: &[usize],
     ) {
         let walk = Walk {
             pass,
+            update_offsets,
             local: usize::from(pass.tree.active[0] != pass.hero),
             payoff_seat,
             width: pass
@@ -889,7 +1085,10 @@ impl Scratch {
             self.map_own[..NUM_COMBOS].copy_from_slice(mapping.own);
         }
         self.fresh[0] = false;
-        self.visit::<MAPPING>(&walk, &mut updates, 0, 0, [0; 2], 0);
+        if let Some(folds) = pass.ordered {
+            self.matchups.prepare(pass.board, folds, pass.opponent);
+        }
+        self.visit::<MAPPING, UNIFORM>(&walk, &mut updates, 0, 0, [0; 2], 0);
         // Overlapping hero combos contribute zero even when scratch was reused.
         for h in 0..NUM_COMBOS {
             if pass.board.ranks[h] == 0 {
@@ -911,6 +1110,9 @@ impl Scratch {
         if self.fresh.len() <= depth {
             self.totals.resize(depth + 1, Mass::default());
             self.fresh.resize(depth + 1, false);
+        }
+        if walk.pass.ordered.is_some() && self.ordered_totals.len() < reach {
+            self.ordered_totals.resize(reach, [0.0; 3]);
         }
         if walk.pass.board.relative.is_some() && self.mapped.len() < reach {
             self.mapped.resize(reach, 0);
@@ -934,7 +1136,7 @@ impl Scratch {
     /// it by 1; a slab at `depth` is only rewritten after the subtrees that
     /// read it. The arithmetic and the order of every sum match a pass over
     /// all nodes at once, so results are bit-identical to it.
-    fn visit<const MAPPING: bool>(
+    fn visit<const MAPPING: bool, const UNIFORM: bool>(
         &mut self,
         walk: &Walk<'_, '_>,
         updates: &mut Option<(&mut [f64], &mut [f64], f64)>,
@@ -956,27 +1158,7 @@ impl Scratch {
         let local = walk.local;
         let n = &tree.nodes[z];
         if n.actor.is_none() {
-            let catalog = Classes::get();
-            let slab = &self.opponent[opponent..opponent + NUM_COMBOS];
-            let d = opponent / NUM_COMBOS;
-            if !self.fresh[d] {
-                self.totals[d] = Mass::of(board, catalog, slab);
-                self.fresh[d] = true;
-            }
-            settle(
-                board,
-                catalog,
-                &self.totals[d],
-                slab,
-                &n.payoffs,
-                walk.payoff_seat,
-                local,
-                &mut self.values[out..out + NUM_COMBOS],
-            );
-            if auxiliary {
-                self.best[out..out + NUM_COMBOS]
-                    .copy_from_slice(&self.values[out..out + NUM_COMBOS]);
-            }
+            self.settle_at(walk, opponent, &n.payoffs, out);
             return;
         }
         self.grow::<MAPPING>(walk, depth + 1);
@@ -985,7 +1167,7 @@ impl Scratch {
         let street = n.street.index() - 1;
         let tracked = board.tracked(street);
         let at = depth * NUM_COMBOS;
-        let relative = if let Some(strength) = &board.relative {
+        let relative = if !UNIFORM && let Some(strength) = &board.relative {
             let (own_slab, opponent_slab) = if MAPPING {
                 (&self.map_own, &self.map_opponent)
             } else {
@@ -1003,6 +1185,56 @@ impl Scratch {
                     &own_slab[own..own + NUM_COMBOS],
                 )
             };
+            // On a river fold/call, both children see the same opponent as
+            // the classifier. Settle and update in rank order without writing
+            // a bucket plane or visiting either terminal a second time.
+            if mine
+                && !MAPPING
+                && !auxiliary
+                && walk.pass.ordered.is_none()
+                && street == 2
+                && let [fold, call] = n.children.as_slice()
+                && tree.nodes[*fold].actor.is_none()
+                && tree.nodes[*call].actor.is_none()
+                && tree.nodes[*fold].payoffs.len() == 1
+                && tree.nodes[*call].payoffs.len() == 3
+                && tree.boundary(*fold).is_none()
+                && tree.boundary(*call).is_none()
+                && let Some(levels) = &strength[street].opponent
+                && levels.showdown.is_none()
+                && levels.levels.is_power_of_two()
+                && levels.stride.is_power_of_two()
+                && let Some((regrets, sums, weight)) = updates.as_mut()
+            {
+                let rank = &strength[street];
+                debug_assert_eq!(rank.order, board.sorted);
+                debug_assert_eq!(rank.groups, board.groups);
+                let seat = walk.payoff_seat;
+                let pay = &tree.nodes[*call].payoffs;
+                let start = walk.update_offsets[z];
+                let pair = RiverPair {
+                    rows: rows[storage.offsets[z]..].as_chunks::<2>().0,
+                    regrets: regrets[start..].as_chunks_mut::<2>().0,
+                    sums: sums[start..].as_chunks_mut::<2>().0,
+                    scale,
+                    dest: &mut self.values[out..out + NUM_COMBOS],
+                    weight: *weight,
+                    fold: tree.nodes[*fold].payoffs[0][seat],
+                    win: pay[2 * local][seat],
+                    tie: pay[1][seat],
+                    lose: pay[2 - 2 * local][seat],
+                };
+                equity_level_sweep::<true, true>(
+                    rank,
+                    levels,
+                    storage.variant,
+                    reach,
+                    other,
+                    &mut [],
+                    Some(pair),
+                );
+                return;
+            }
             relative_leaf_buckets(
                 &strength[street],
                 storage.variant,
@@ -1014,57 +1246,115 @@ impl Scratch {
         } else {
             false
         };
-        let buckets = &board.buckets[street];
+        let buckets = if UNIFORM {
+            &[0; NUM_COMBOS]
+        } else {
+            &board.buckets[street]
+        };
         let offset = storage.offsets[z];
         let next = (depth + 1) * NUM_COMBOS;
         let children = (depth + 1) * walk.width * NUM_COMBOS;
-        for (a, &child) in n.children.iter().enumerate() {
-            let (slab, from) = if mine {
-                (&mut self.own, own)
+        // If the actor still reads an earlier plane, this depth's plane
+        // is idle. Park the second reach there while visiting the first.
+        // Descendants only write at their own depth or below.
+        let from = if mine { own } else { opponent };
+        let paired = !MAPPING
+            && !UNIFORM
+            && k == 2
+            && from < at
+            && (!mine
+                || n.children
+                    .iter()
+                    .all(|&v| tree.nodes[v].actor.is_some() || tree.boundary(v).is_some()));
+        if paired {
+            let slab = if mine {
+                &mut self.own
             } else {
-                (&mut self.opponent, opponent)
+                &mut self.opponent
             };
+            let (inputs, outputs) = slab.split_at_mut(at);
+            let src = &inputs[from..from + NUM_COMBOS];
+            let (second, first) = outputs[..2 * NUM_COMBOS].split_at_mut(NUM_COMBOS);
             let map = if relative {
                 &self.mapped[at..at + NUM_COMBOS]
             } else {
                 &buckets[..]
             };
+            let pairs = rows[offset..].as_chunks::<2>().0;
             for &h in tracked {
-                slab[next + h] = slab[from + h] * rows[offset + map[h] as usize * k + a];
+                let [p, q] = pairs[map[h] as usize];
+                first[h] = src[h] * p;
+                second[h] = src[h] * q;
             }
-            if MAPPING {
-                let mapping_rows = mapping.as_ref().unwrap().rows;
-                let (slab, from) = if mine {
-                    (&mut self.map_own, own)
+        }
+        for (a, &child) in n.children.iter().enumerate() {
+            let out = children + a * NUM_COMBOS;
+            // A terminal consumes only the opponent's reach; no bucket or
+            // downstream average is computed for the hero after this action.
+            if mine && tree.nodes[child].actor.is_none() && tree.boundary(child).is_none() {
+                self.visit::<MAPPING, UNIFORM>(
+                    walk,
+                    updates,
+                    child,
+                    depth + 1,
+                    [opponent, own],
+                    out,
+                );
+                continue;
+            }
+            let next = if paired && a == 1 { at } else { next };
+            if !paired {
+                let map = if relative {
+                    &self.mapped[at..at + NUM_COMBOS]
                 } else {
-                    (&mut self.map_opponent, opponent)
+                    &buckets[..]
+                };
+                let slab = if mine {
+                    &mut self.own
+                } else {
+                    &mut self.opponent
                 };
                 for &h in tracked {
-                    slab[next + h] =
-                        slab[from + h] * mapping_rows[offset + map[h] as usize * k + a];
+                    slab[next + h] = slab[from + h] * rows[offset + map[h] as usize * k + a];
+                }
+                if MAPPING {
+                    let mapping_rows = mapping.as_ref().unwrap().rows;
+                    let slab = if mine {
+                        &mut self.map_own
+                    } else {
+                        &mut self.map_opponent
+                    };
+                    for &h in tracked {
+                        slab[next + h] =
+                            slab[from + h] * mapping_rows[offset + map[h] as usize * k + a];
+                    }
                 }
             }
             if !mine {
-                self.fresh[depth + 1] = false;
+                self.fresh[next / NUM_COMBOS] = false;
             }
             let reach = if mine { [opponent, next] } else { [next, own] };
-            let out = children + a * NUM_COMBOS;
             if let Some(boundary) = tree.boundary(child) {
                 let [opponent, own] = reach;
-                let range = out..out + NUM_COMBOS;
-                boundary.value(
-                    tree,
-                    board,
-                    (
-                        Some(&self.own[own..own + NUM_COMBOS]),
-                        &self.opponent[opponent..opponent + NUM_COMBOS],
-                    ),
-                    [walk.pass.hero, walk.payoff_seat],
-                    &mut self.values[range.clone()],
-                    auxiliary.then(|| &mut self.best[range]),
-                );
+                if walk.pass.ordered.is_some() {
+                    // Checkdown boundaries use the designated terminal's utility.
+                    self.settle_at(walk, opponent, &tree.nodes[boundary.terminal].payoffs, out);
+                } else {
+                    let range = out..out + NUM_COMBOS;
+                    boundary.value(
+                        tree,
+                        board,
+                        (
+                            Some(&self.own[own..own + NUM_COMBOS]),
+                            &self.opponent[opponent..opponent + NUM_COMBOS],
+                        ),
+                        [walk.pass.hero, walk.payoff_seat],
+                        &mut self.values[range.clone()],
+                        auxiliary.then(|| &mut self.best[range]),
+                    );
+                }
             } else {
-                self.visit::<MAPPING>(walk, updates, child, depth + 1, reach, out);
+                self.visit::<MAPPING, UNIFORM>(walk, updates, child, depth + 1, reach, out);
             }
         }
         let map = if relative {
@@ -1072,12 +1362,60 @@ impl Scratch {
         } else {
             &buckets[..]
         };
-        for &h in &board.sorted {
-            let row = offset + map[h] as usize * k;
-            let mut value = 0.0;
-            if mine {
+        if !mine {
+            // Child reaches already include the opponent's action weights.
+            // Dead entries are never read by a parent; run clears them at root.
+            let sum = |slab: &mut [f64]| {
+                let (parent, child) = slab.split_at_mut(children);
+                let dest = &mut parent[out..out + NUM_COMBOS];
+                dest.fill(0.0);
+                for src in child.chunks_exact(NUM_COMBOS).take(k) {
+                    for (d, s) in dest.iter_mut().zip(src) {
+                        *d += s;
+                    }
+                }
+            };
+            sum(&mut self.values);
+            if auxiliary {
+                sum(&mut self.best);
+            }
+            return;
+        }
+        let update_offset = walk.update_offsets[z];
+        if k == 2
+            && !auxiliary
+            && let Some((regrets, sums, weight)) = updates.as_mut()
+        {
+            // The strategy and update slabs can have different starting offsets.
+            // A pair is contiguous in either slab, but actions use separate
+            // combo planes. Keep the board's order for all bucket reductions.
+            let rows = rows[offset..].as_chunks::<2>().0;
+            let regrets = regrets[update_offset..].as_chunks_mut::<2>().0;
+            let sums = sums[update_offset..].as_chunks_mut::<2>().0;
+            let (parent, child) = self.values.split_at_mut(children);
+            let dest = &mut parent[out..out + NUM_COMBOS];
+            let (left, right) = child[..2 * NUM_COMBOS].split_at(NUM_COMBOS);
+            let own = &self.own[own..own + NUM_COMBOS];
+            for &h in &board.sorted {
+                let bucket = map[h] as usize;
+                dest[h] = update_pair(
+                    rows[bucket],
+                    [left[h], right[h]],
+                    &mut regrets[bucket],
+                    &mut sums[bucket],
+                    *weight * scale[h],
+                    *weight * own[h],
+                );
+            }
+            return;
+        }
+        let mut combine = |width: usize| {
+            for &h in &board.sorted {
+                let bucket = map[h] as usize * width;
+                let row = offset + bucket;
+                let mut value = 0.0;
                 let mut best = f64::NEG_INFINITY;
-                for a in 0..k {
+                for a in 0..width {
                     let child = children + a * NUM_COMBOS + h;
                     value += self.values[child] * rows[row + a];
                     if auxiliary {
@@ -1089,27 +1427,125 @@ impl Scratch {
                     self.best[out + h] = best;
                 }
                 if let Some((regrets, sums, weight)) = updates.as_mut() {
-                    for a in 0..k {
-                        regrets[row + a] += *weight
+                    for a in 0..width {
+                        let to = update_offset + bucket + a;
+                        regrets[to] += *weight
                             * scale[h]
                             * (self.values[children + a * NUM_COMBOS + h] - value);
-                        sums[row + a] += *weight * self.own[own + h] * rows[row + a];
+                        sums[to] += *weight * self.own[own + h] * rows[row + a];
                     }
-                }
-            } else {
-                let mut best = 0.0;
-                for a in 0..k {
-                    let child = children + a * NUM_COMBOS + h;
-                    value += self.values[child];
-                    if auxiliary {
-                        best += self.best[child];
-                    }
-                }
-                self.values[out + h] = value;
-                if auxiliary {
-                    self.best[out + h] = best;
                 }
             }
+        };
+        match k {
+            2 => combine(2),
+            3 => combine(3),
+            4 => combine(4),
+            _ => combine(k),
+        }
+    }
+
+    fn ordered_totals(&mut self, board: &Board, opponent: usize) {
+        let d = opponent / NUM_COMBOS;
+        if !self.fresh[d] {
+            let range = opponent..opponent + NUM_COMBOS;
+            self.matchups.outcomes(
+                board,
+                &self.opponent[range.clone()],
+                &mut self.compact_opponent,
+                &mut self.ordered_totals[range],
+            );
+            self.fresh[d] = true;
+        }
+    }
+
+    fn settle_at(
+        &mut self,
+        walk: &Walk<'_, '_>,
+        opponent: usize,
+        payoffs: &[Vec<f64>],
+        out: usize,
+    ) {
+        let board = walk.pass.board;
+        let reach = opponent..opponent + NUM_COMBOS;
+        let dest = out..out + NUM_COMBOS;
+        if walk.pass.ordered.is_some() {
+            self.ordered_totals(board, opponent);
+            settle_ordered(
+                board,
+                &self.ordered_totals[reach],
+                payoffs,
+                walk.payoff_seat,
+                walk.local,
+                &mut self.values[dest.clone()],
+            );
+        } else {
+            let catalog = Classes::get();
+            let slab = &self.opponent[reach];
+            let d = opponent / NUM_COMBOS;
+            if !self.fresh[d] {
+                self.totals[d] = Mass::of(board, catalog, slab);
+                self.fresh[d] = true;
+            }
+            settle(
+                board,
+                catalog,
+                &self.totals[d],
+                slab,
+                payoffs,
+                walk.payoff_seat,
+                walk.local,
+                &mut self.values[dest.clone()],
+            );
+        }
+        if walk.pass.auxiliary {
+            self.best[dest.clone()].copy_from_slice(&self.values[dest]);
+        }
+    }
+
+    /// Diagnostic checkdown/mass after running this pass on the same board.
+    #[cfg(any(test, feature = "research"))]
+    pub(super) fn settle_root(&mut self, pass: &Pass<'_>, payoffs: &[Vec<f64>], out: &mut [f64]) {
+        let local = usize::from(pass.tree.active[0] != pass.hero);
+        if pass.ordered.is_some() {
+            self.ordered_totals(pass.board, 0);
+            settle_ordered(
+                pass.board,
+                &self.ordered_totals,
+                payoffs,
+                pass.hero,
+                local,
+                out,
+            );
+        } else {
+            terminal_values(pass.board, pass.opponent, payoffs, pass.hero, local, out);
+        }
+    }
+}
+
+fn settle_ordered(
+    board: &Board,
+    totals: &[[f64; 3]],
+    payoffs: &[Vec<f64>],
+    hero: usize,
+    local: usize,
+    output: &mut [f64],
+) {
+    output.fill(0.0);
+    if payoffs.len() == 1 {
+        for &h in &board.sorted {
+            let [w, t, l] = totals[h];
+            output[h] = (w + t + l) * payoffs[0][hero];
+        }
+    } else {
+        let [win, tie, lose] = [
+            payoffs[2 * local][hero],
+            payoffs[1][hero],
+            payoffs[2 - 2 * local][hero],
+        ];
+        for &h in &board.sorted {
+            let [w, t, l] = totals[h];
+            output[h] = win * w + tie * t + lose * l;
         }
     }
 }
@@ -1129,21 +1565,42 @@ pub(crate) fn inputs(
 ) -> (Reused<Combos>, Reused<Combos>, Reused<Combos>) {
     let active = &tree.nodes[terminal].terminal.as_ref().unwrap().active;
     let opponent = *active.iter().find(|&&s| s != hero).unwrap();
-    let rho = |seat: usize, h: usize| reach.range(model, seat, class(h));
-    let folded: [f64; 169] = std::array::from_fn(|c| reach.folded(tree.seats, active, hero, c) / Q);
-    let mut opponent_input = Reused::take_with(&INPUTS, || Box::new([0.0; NUM_COMBOS]));
-    let mut own = Reused::take_with(&INPUTS, || Box::new([0.0; NUM_COMBOS]));
     let mut scale = Reused::take_with(&INPUTS, || Box::new([0.0; NUM_COMBOS]));
+    let (other, own) = if reach.ordered().is_some() {
+        scale.fill(1225_f64.powi((tree.seats - 2) as i32) / Q);
+        let raw = |seat: usize, c: usize| model.weights[seat][c] * reach.pi(seat, c);
+        (combo_reach(raw, opponent), combo_reach(raw, hero))
+    } else {
+        let folded: [f64; 169] =
+            std::array::from_fn(|c| reach.folded(tree.seats, active, hero, c) / Q);
+        for h in 0..NUM_COMBOS {
+            scale[h] = folded[class(h)];
+        }
+        mapping_inputs(model, reach, active, hero)
+    };
+    (other, own, scale)
+}
+
+/// Fixed preflop marginals for relative bucket decisions. In Ordered the
+/// actual matchup weights instead use raw action reaches and both hands plus
+/// the sampled board; they must never feed back into these information sets.
+pub(super) fn mapping_inputs(
+    model: &Model<'_>,
+    reach: &Reach,
+    active: &[usize],
+    hero: usize,
+) -> (Reused<Combos>, Reused<Combos>) {
+    let other = active[usize::from(active[0] == hero)];
+    let marginal = |seat, c| reach.range(model, seat, c);
+    (combo_reach(marginal, other), combo_reach(marginal, hero))
+}
+
+fn combo_reach(rho: impl Fn(usize, usize) -> f64, seat: usize) -> Reused<Combos> {
+    let mut combos = Reused::take_with(&INPUTS, || Box::new([0.0; NUM_COMBOS]));
     for h in 0..NUM_COMBOS {
-        opponent_input[h] = rho(opponent, h);
+        combos[h] = rho(seat, class(h));
     }
-    for h in 0..NUM_COMBOS {
-        own[h] = rho(hero, h);
-    }
-    for h in 0..NUM_COMBOS {
-        scale[h] = folded[class(h)];
-    }
-    (opponent_input, own, scale)
+    combos
 }
 
 /// What `folded_expectations` sums over the hands of the two seats left on one board.
@@ -1195,9 +1652,11 @@ pub(crate) fn folded_expectations(
         scale: &scale,
         auxiliary: false,
         mapping: None,
+        ordered: None,
     };
     let walk = Walk {
         pass: &pass,
+        update_offsets: &storage.offsets,
         local: 0,
         payoff_seat: subtree.active[0],
         width: 1,
@@ -1446,6 +1905,7 @@ pub(crate) fn folded_values(
         scale: &scale,
         auxiliary: false,
         mapping: None,
+        ordered: None,
     };
     scratch.pass_for_payoff(&pass, hero);
     let expected = board
@@ -1480,7 +1940,19 @@ pub(crate) fn informed_best_response(
     boards: &[Board],
     hero: usize,
     opponent: &[f64; NUM_COMBOS],
+    ordered: Option<(&Ordered, &[f64; NUM_COMBOS])>,
 ) -> Vec<f64> {
+    let matchups = ordered.map(|(folds, _)| {
+        boards
+            .iter()
+            .map(|board| {
+                let mut matchups = Matchups::default();
+                matchups.prepare(board, folds, opponent);
+                matchups
+            })
+            .collect::<Vec<_>>()
+    });
+    let fitted = ordered.map(|(_, fitted)| fitted);
     let walk = Informed {
         tree,
         storage,
@@ -1488,9 +1960,16 @@ pub(crate) fn informed_best_response(
         boards,
         hero,
         local: usize::from(tree.active[0] != hero),
+        matchups: matchups.as_deref(),
     };
     let group: Vec<usize> = (0..boards.len()).collect();
-    let reach: Vec<Vec<f64>> = group.iter().map(|_| opponent.to_vec()).collect();
+    let reach: Vec<_> = group
+        .iter()
+        .map(|_| InformedReach {
+            raw: opponent.to_vec(),
+            fitted: fitted.map(|f| f.to_vec()),
+        })
+        .collect();
     walk.value(0, &group, &reach)
 }
 
@@ -1502,6 +1981,14 @@ struct Informed<'a> {
     boards: &'a [Board],
     hero: usize,
     local: usize,
+    matchups: Option<&'a [Matchups]>,
+}
+
+#[cfg(any(test, feature = "research"))]
+#[derive(Clone)]
+struct InformedReach {
+    raw: Vec<f64>,
+    fitted: Option<Vec<f64>>,
 }
 
 #[cfg(any(test, feature = "research"))]
@@ -1517,28 +2004,41 @@ impl Informed<'_> {
         }
     }
 
+    fn terminal(&self, b: usize, opponent: &[f64], payoffs: &[Vec<f64>], values: &mut [f64]) {
+        let board = &self.boards[b];
+        if let Some(matchups) = self.matchups {
+            let mut worker = scratch();
+            let scratch = &mut *worker;
+            scratch.ordered_totals.resize(NUM_COMBOS, [0.0; 3]);
+            matchups[b].outcomes(
+                board,
+                opponent,
+                &mut scratch.compact_opponent,
+                &mut scratch.ordered_totals,
+            );
+            settle_ordered(
+                board,
+                &scratch.ordered_totals,
+                payoffs,
+                self.hero,
+                self.local,
+                values,
+            );
+        } else {
+            terminal_values(board, opponent, payoffs, self.hero, self.local, values);
+        }
+    }
+
     /// Node `z`'s value summed over `group`, boards that agree on the cards
     /// `z` sees, with the opponent's reach per board in `reach`.
-    fn value(&self, z: usize, group: &[usize], reach: &[Vec<f64>]) -> Vec<f64> {
-        let catalog = Classes::get();
+    fn value(&self, z: usize, group: &[usize], reach: &[InformedReach]) -> Vec<f64> {
         let n = &self.tree.nodes[z];
         let mut out = vec![0.0; NUM_COMBOS];
         if n.actor.is_none() {
             let mut values = vec![0.0; NUM_COMBOS];
             for (&b, slab) in group.iter().zip(reach) {
-                let board = &self.boards[b];
-                let total = Mass::of(board, catalog, slab);
-                settle(
-                    board,
-                    catalog,
-                    &total,
-                    slab,
-                    &n.payoffs,
-                    self.hero,
-                    self.local,
-                    &mut values,
-                );
-                for &h in &board.sorted {
+                self.terminal(b, &slab.raw, &n.payoffs, &mut values);
+                for &h in &self.boards[b].sorted {
                     out[h] += values[h];
                 }
             }
@@ -1564,7 +2064,7 @@ impl Informed<'_> {
                             relative_leaf_buckets(
                                 &strength[street],
                                 self.storage.variant,
-                                slab,
+                                slab.fitted.as_deref().unwrap_or(&slab.raw),
                                 None,
                                 &mut map,
                             );
@@ -1580,35 +2080,51 @@ impl Informed<'_> {
             .par_iter()
             .enumerate()
             .map(|(a, &child)| {
-                let child_reach: Vec<Vec<f64>> = if mine {
-                    reach.to_vec()
+                let next;
+                let child_reach = if mine {
+                    reach
                 } else {
-                    group
+                    next = group
                         .iter()
                         .zip(reach)
                         .zip(&maps)
                         .map(|((&b, slab), map)| {
-                            let mut next = vec![0.0; NUM_COMBOS];
+                            let mut raw = vec![0.0; NUM_COMBOS];
+                            let mut fitted = slab.fitted.as_ref().map(|_| vec![0.0; NUM_COMBOS]);
                             for &h in self.boards[b].tracked(street) {
-                                next[h] = slab[h] * self.rows[offset + map[h] as usize * k + a];
+                                let p = self.rows[offset + map[h] as usize * k + a];
+                                raw[h] = slab.raw[h] * p;
+                                if let (Some(next), Some(prev)) = (&mut fitted, &slab.fitted) {
+                                    next[h] = prev[h] * p;
+                                }
                             }
-                            next
+                            InformedReach { raw, fitted }
                         })
-                        .collect()
+                        .collect::<Vec<_>>();
+                    &next
                 };
                 if let Some(boundary) = self.tree.boundary(child) {
                     let mut values = vec![0.0; NUM_COMBOS];
                     let mut out = vec![0.0; NUM_COMBOS];
-                    for (&b, slab) in group.iter().zip(&child_reach) {
+                    for (&b, slab) in group.iter().zip(child_reach) {
                         let board = &self.boards[b];
-                        boundary.value(
-                            self.tree,
-                            board,
-                            (None, slab),
-                            [self.hero; 2],
-                            &mut values,
-                            None,
-                        );
+                        if self.matchups.is_some() {
+                            self.terminal(
+                                b,
+                                &slab.raw,
+                                &self.tree.nodes[boundary.terminal].payoffs,
+                                &mut values,
+                            );
+                        } else {
+                            boundary.value(
+                                self.tree,
+                                board,
+                                (None, &slab.raw),
+                                [self.hero; 2],
+                                &mut values,
+                                None,
+                            );
+                        }
                         for &h in &board.sorted {
                             out[h] += values[h];
                         }
@@ -1616,7 +2132,7 @@ impl Informed<'_> {
                     return out;
                 }
                 let seen = self.seen(child);
-                let mut parts: Vec<(Vec<usize>, Vec<Vec<f64>>)> = Vec::new();
+                let mut parts: Vec<(Vec<usize>, Vec<InformedReach>)> = Vec::new();
                 for (i, &b) in group.iter().enumerate() {
                     let cards = &self.boards[b].cards[..seen];
                     let part = parts
@@ -1672,6 +2188,7 @@ pub(crate) fn discount(
     storage: &mut LeafStrategy,
     tree: &Subtree,
     hero: usize,
+    update_offsets: &[usize],
     increments: &[f64],
     sums: &[f64],
     discount: &Discounts,
@@ -1686,14 +2203,16 @@ pub(crate) fn discount(
             .get(z + 1)
             .copied()
             .unwrap_or(storage.regrets.len());
+        let update = update_offsets[z];
         for i in start..end {
-            storage.regrets[i] += increments[i];
+            let j = update + (i - start);
+            storage.regrets[i] += increments[j];
             storage.regrets[i] *= if storage.regrets[i] > 0.0 {
                 discount.positive
             } else {
                 discount.nonpositive
             };
-            storage.sums[i] += discount.average * sums[i];
+            storage.sums[i] += discount.average * sums[j];
         }
     }
 }

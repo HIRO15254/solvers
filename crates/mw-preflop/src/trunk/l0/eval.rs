@@ -98,6 +98,9 @@ pub struct EvaluationOptions {
     /// two-player showdown either (`board_cards`). Needs `fold_cards` and tables with
     /// `Tables::board_ranks`.
     pub board_cards: bool,
+    /// Condition an informative-first fold walk jointly on live hands and public cards.
+    /// Requires full cash ranges and all three folded-card options.
+    pub ordered: bool,
     #[cfg(test)]
     pub(crate) sample_three_way: bool,
 }
@@ -111,8 +114,105 @@ impl Default for EvaluationOptions {
             fold_cards: false,
             disjoint_hands: false,
             board_cards: false,
+            ordered: false,
             #[cfg(test)]
             sample_three_way: false,
+        }
+    }
+}
+
+type RankGains = [[f32; 3]; 13];
+const BOARD_LANES: usize = 8;
+
+/// Full cash ranges can stream the same opponent against eight hero classes.
+/// Keep just one layout. Prize calculations also need individual class pairs.
+pub(super) enum BoardGains {
+    Off,
+    Pairs(Vec<RankGains>),
+    Stripes(Vec<[[f32; BOARD_LANES]; 39]>),
+}
+
+impl BoardGains {
+    pub(super) fn load(tables: &dyn Tables, striped: bool) -> Result<Self> {
+        let pair = |c, d| -> Result<RankGains> {
+            let ranks = tables.board_ranks(c, d)?.ok_or_else(|| {
+                invalid(
+                    "evaluation.board_cards",
+                    "board_cards needs a table of T2 by board rank",
+                )
+            })?;
+            Ok(ranks.map(|outcomes| outcomes.map(|x| x as f32)))
+        };
+        if !striped {
+            let mut pairs = Vec::with_capacity(169 * 169);
+            for c in 0..169 {
+                for d in 0..169 {
+                    pairs.push(pair(c, d)?);
+                }
+            }
+            return Ok(Self::Pairs(pairs));
+        }
+        let mut stripes = Vec::with_capacity(169usize.div_ceil(BOARD_LANES) * 169);
+        for start in (0..169).step_by(BOARD_LANES) {
+            for d in 0..169 {
+                let mut stripe = [[0.0; BOARD_LANES]; 39];
+                for c in start..(start + BOARD_LANES).min(169) {
+                    for (lane, gain) in stripe.iter_mut().zip(pair(c, d)?.as_flattened()) {
+                        lane[c - start] = *gain;
+                    }
+                }
+                stripes.push(stripe);
+            }
+        }
+        Ok(Self::Stripes(stripes))
+    }
+
+    pub(super) fn adjust(
+        &self,
+        values: &mut [f64; 169],
+        support: &[usize],
+        opponent: &[(usize, f64)],
+        tilt: &RankGains,
+    ) {
+        match self {
+            Self::Off => unreachable!("board adjustment without board gains"),
+            Self::Pairs(pairs) => {
+                for &c in support {
+                    for &(d, r) in opponent {
+                        let moved: f32 = tilt
+                            .as_flattened()
+                            .iter()
+                            .zip(pairs[c * 169 + d].as_flattened())
+                            .map(|(tilt, gain)| tilt * gain)
+                            .sum();
+                        values[c] += r * f64::from(moved);
+                    }
+                }
+            }
+            Self::Stripes(stripes) => {
+                debug_assert_eq!(support.len(), 169);
+                // Both reductions keep their original order and precision. Only
+                // the loop across independent hero hands is vectorized.
+                for (dst, block) in values
+                    .chunks_mut(BOARD_LANES)
+                    .zip(stripes.chunks_exact(169))
+                {
+                    let mut total = [0.0; BOARD_LANES];
+                    total[..dst.len()].copy_from_slice(dst);
+                    for &(d, r) in opponent {
+                        let mut moved = [-0.0f32; BOARD_LANES];
+                        for (&a, gains) in tilt.as_flattened().iter().zip(&block[d]) {
+                            for j in 0..BOARD_LANES {
+                                moved[j] += a * gains[j];
+                            }
+                        }
+                        for j in 0..BOARD_LANES {
+                            total[j] += r * f64::from(moved[j]);
+                        }
+                    }
+                    dst.copy_from_slice(&total[..dst.len()]);
+                }
+            }
         }
     }
 }
@@ -128,8 +228,8 @@ pub struct Model<'a> {
     pub(crate) normalizers: Vec<f64>,
     /// The starting ranges' share of disjoint deals; `Some` with `disjoint_hands`.
     pub(crate) joint: Option<super::joint::Roots>,
-    /// Per pair of classes, `Tables::board_ranks`; empty without `board_cards`.
-    pub(crate) board: Vec<[[f32; 3]; 13]>,
+    pub(super) board: BoardGains,
+    pub(super) ordered_pairs: Vec<super::ordered::Pair>,
 }
 
 impl<'a> Model<'a> {
@@ -206,6 +306,23 @@ impl<'a> Model<'a> {
             .map(|w| (0..169).filter(|&c| w[c] > 0.0).collect())
             .collect();
         let normalizers = deal_normalizers(&weights, &support)?;
+        ensure!(
+            !options.ordered
+                || (options.fold_cards
+                    && options.disjoint_hands
+                    && options.board_cards
+                    && game.is_chip_ev()
+                    && weights.iter().flatten().all(|&w| w == 1.0)),
+            invalid(
+                "evaluation.ordered",
+                "ordered requires full cash ranges and all folded-card options"
+            )
+        );
+        let ordered_pairs = if options.ordered {
+            super::ordered::tables(tables)?
+        } else {
+            Vec::new()
+        };
         let live = (0..169)
             .map(|c| {
                 let dead = catalog.combo_mask(catalog.representative(c));
@@ -224,21 +341,12 @@ impl<'a> Model<'a> {
         let joint = options
             .disjoint_hands
             .then(|| super::joint::Roots::new(&weights));
-        let mut board = Vec::new();
-        if options.board_cards {
-            board.reserve_exact(169 * 169);
-            for c in 0..169 {
-                for d in 0..169 {
-                    let ranks = tables.board_ranks(c, d)?.ok_or_else(|| {
-                        invalid(
-                            "evaluation.board_cards",
-                            "board_cards needs a table of T2 by board rank",
-                        )
-                    })?;
-                    board.push(ranks.map(|outcomes| outcomes.map(|x| x as f32)));
-                }
-            }
-        }
+        let board = if options.board_cards {
+            let striped = game.is_chip_ev() && support.iter().all(|s| s.len() == 169);
+            BoardGains::load(tables, striped)?
+        } else {
+            BoardGains::Off
+        };
         Ok(Self {
             game,
             tables,
@@ -250,6 +358,7 @@ impl<'a> Model<'a> {
             normalizers,
             joint,
             board,
+            ordered_pairs,
         })
     }
 
@@ -370,8 +479,16 @@ impl Reach {
     pub fn mass(&self, seat: usize, c: usize) -> f64 {
         self.mass[seat * 169 + c]
     }
+    pub(crate) fn ordered(&self) -> Option<&super::ordered::Ordered> {
+        self.cards.as_ref()?.ordered.as_deref()
+    }
     /// The reach of every seat but `hero`, for the hero's class.
     pub fn others(&self, seats: usize, hero: usize, c: usize) -> f64 {
+        if let Some(cards) = &self.cards
+            && cards.ordered.is_some()
+        {
+            return cards.others[hero][c];
+        }
         let mass: f64 = (0..seats)
             .filter(|&j| j != hero)
             .map(|j| self.mass(j, c))
@@ -383,6 +500,11 @@ impl Reach {
     }
     /// The reach of the seats outside `active`, for the class of `hero`, an active seat.
     pub fn folded(&self, seats: usize, active: &[usize], hero: usize, c: usize) -> f64 {
+        if let Some(cards) = &self.cards
+            && cards.ordered.is_some()
+        {
+            return cards.folded[c];
+        }
         let mass: f64 = (0..seats)
             .filter(|j| !active.contains(j))
             .map(|j| self.mass(j, c))
@@ -410,6 +532,54 @@ impl Reach {
             })
             .collect()
     }
+    /// The seat's mass next to each requested hero class, optionally tilted by
+    /// folded cards. Keep both the order of opponent classes and (K * rho) * fit.
+    pub(super) fn class_masses(
+        &self,
+        model: &Model<'_>,
+        seat: usize,
+        classes: &[usize],
+        fit: Option<&[f64; 169]>,
+    ) -> [f64; 169] {
+        use std::sync::LazyLock;
+        // Iterate contiguous hero classes inside each opponent class, so each
+        // lane is an independent sum. Do not substitute K(d,c): K is asymmetric.
+        static BY_OPPONENT: LazyLock<[[u8; 169]; 169]> = LazyLock::new(|| {
+            let catalog = Classes::get();
+            std::array::from_fn(|d| std::array::from_fn(|c| catalog.k(c, d)))
+        });
+        if classes.len() == 169 {
+            let counts = &*BY_OPPONENT;
+            // Preserve the sign of the iterator sum for unreachable lines.
+            let mut mass = [std::iter::empty::<f64>().sum::<f64>(); 169];
+            for &d in &model.support[seat] {
+                let r = model.weights[seat][d] * self.pi(seat, d);
+                if r > 0.0 {
+                    let factor = fit.map_or(1.0, |weights| weights[d]);
+                    for (m, &k) in mass.iter_mut().zip(&counts[d]) {
+                        *m += f64::from(k) * r * factor;
+                    }
+                }
+            }
+            return mass;
+        }
+        let mut mass = [0.0; 169];
+        let catalog = Classes::get();
+        let rho = self.rho(model, seat);
+        for &c in classes {
+            mass[c] = rho
+                .iter()
+                .map(|&(d, r)| f64::from(catalog.k(c, d)) * r * fit.map_or(1.0, |w| w[d]))
+                .sum();
+        }
+        mass
+    }
+
+    fn update_mass(&mut self, model: &Model<'_>, seat: usize, classes: &[usize]) {
+        let mass = self.class_masses(model, seat, classes, None);
+        self.mass[seat * 169..(seat + 1) * 169].copy_from_slice(&mass);
+    }
+
     /// The positive class weights of an active seat's range at a terminal.
     pub(crate) fn active_rho(&self, model: &Model<'_>, seat: usize) -> Vec<(usize, f64)> {
         model.support[seat]
@@ -447,13 +617,7 @@ pub fn reaches(tree: &Tree, profile: &Profile, model: &Model<'_>) -> Vec<Reach> 
         .collect();
     reaches.par_iter_mut().for_each(|reach| {
         for seat in 0..tree.seats {
-            let rho = reach.rho(model, seat);
-            for &c in &classes {
-                reach.mass[seat * 169 + c] = rho
-                    .iter()
-                    .map(|&(d, r)| f64::from(Classes::get().k(c, d)) * r)
-                    .sum();
-            }
+            reach.update_mass(model, seat, &classes);
         }
     });
     if model.options.fold_cards {
@@ -510,17 +674,33 @@ pub(crate) fn update_reach(
     let classes: Vec<_> = (0..169)
         .filter(|&c| model.weights.iter().any(|w| w[c] > 0.0))
         .collect();
-    reach.par_iter_mut().zip(&tree.nodes).for_each(|(r, node)| {
-        if node.terminal.is_some() {
-            let rho = r.rho(model, seat);
-            for &c in &classes {
-                r.mass[offset + c] = rho
-                    .iter()
-                    .map(|&(d, v)| f64::from(Classes::get().k(c, d)) * v)
-                    .sum();
+    // In DFS order, adjacent terminals often differ only in other seats'
+    // actions. The unconditioned mass depends only on this seat's pi.
+    // Keep a reference within each parallel chunk, not a per-node cache.
+    let chunk = reach
+        .len()
+        .div_ceil(4 * rayon::current_num_threads())
+        .clamp(8, 256);
+    reach
+        .par_chunks_mut(chunk)
+        .zip(tree.nodes.par_chunks(chunk))
+        .for_each(|(rows, nodes)| {
+            let range = offset..offset + 169;
+            let mut last: Option<&Reach> = None;
+            for (row, node) in rows.iter_mut().zip(nodes) {
+                if node.terminal.is_none() {
+                    continue;
+                }
+                if let Some(prev) = last
+                    && prev.pi[range.clone()] == row.pi[range.clone()]
+                {
+                    row.mass[range.clone()].copy_from_slice(&prev.mass[range.clone()]);
+                } else {
+                    row.update_mass(model, seat, &classes);
+                    last = Some(row);
+                }
             }
-        }
-    });
+        });
 }
 
 /// Counterfactual profile values at every node for one seat, using the same

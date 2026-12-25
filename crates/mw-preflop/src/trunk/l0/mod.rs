@@ -1,13 +1,14 @@
 //! Full-width best response in the hero-conditioned L0 model.
 //!
 //! The tree, class profile, model and evaluation are independent values. Core
-//! evaluation performs no I/O. Multiway deals ignore opponent/opponent overlap
-//! and folded cards; T3 and larger showdowns retain their sampling uncertainty.
+//! evaluation performs no I/O. Fold conditioning and disjoint deals depend on
+//! EvaluationOptions; sampled showdowns retain their sampling uncertainty.
 
 pub(crate) mod eval;
 pub(crate) mod fold_cards;
 pub(crate) mod joint;
 pub(crate) mod leaves;
+pub(crate) mod ordered;
 mod profile;
 #[cfg(any(test, feature = "research"))]
 pub(crate) mod real;

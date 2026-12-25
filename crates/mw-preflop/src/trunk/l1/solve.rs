@@ -4,7 +4,7 @@ use super::{
     eval::evaluate_with_action_values,
     pass::{
         CHUNK, FoldedSums, Mapping, Pass, class_values, discount, folded_expectations,
-        folded_seat_values, inputs, scratch,
+        folded_seat_values, inputs, mapping_inputs, scratch,
     },
 };
 #[cfg(any(test, feature = "research"))]
@@ -16,7 +16,7 @@ use crate::input::invalid;
 use crate::trunk::l0::{
     Model, Profile, SolveOptions, SolveTimings, Tree,
     eval::{Reach, solver_reaches, update_reach},
-    leaves::leaf_values,
+    leaves::training_leaves,
     solve::{Discounts, average_profile, backward_values, update_rows},
 };
 use anyhow::{Result, ensure};
@@ -90,8 +90,9 @@ fn updates(pool: &UpdatePool, size: usize) -> Vec<f64> {
         .map(|(i, _)| i);
     let mut values = index.map_or_else(Vec::new, |i| state.buffers.swap_remove(i));
     drop(state);
-    values.resize(size, 0.0);
+    values.truncate(size);
     values.fill(0.0);
+    values.resize(size, 0.0);
     values
 }
 
@@ -689,6 +690,7 @@ pub(crate) fn solve_observed(
         source.relative() && source.relative_reach() == super::RelativeReach::Average;
     let update_pool = UpdatePool::default();
     let solve_values = tree.solve_values();
+    let mut covered = Vec::new();
     for t in iterations.saturating_add(1)..=o.iterations {
         if stopped_before_iteration {
             break;
@@ -698,6 +700,7 @@ pub(crate) fn solve_observed(
                 solve.refresh_if_due(tree, model, &sums, &reach, t, stop_during_refresh)?
         {
             observe(Observation::Refresh(refresh))?;
+            covered.clear();
             if refresh.interrupted {
                 stopped_by_cancel = cancel_requested();
                 #[cfg(any(test, feature = "research"))]
@@ -706,6 +709,13 @@ pub(crate) fn solve_observed(
                 }
                 break;
             }
+        }
+        // Rebuild from the restored or newly installed tables, never from
+        // the strategy currently being updated. The mask is not solver state.
+        if let Some(solve) = solve_values
+            && covered.is_empty()
+        {
+            solve.mark_complete(tree, &mut covered);
         }
         let dcfr = Discounts::new(t, o)?;
         let postflop_dcfr = Discounts::new(
@@ -723,14 +733,23 @@ pub(crate) fn solve_observed(
         // Folded-seat expectations depend only on the two active reaches and
         // strategies. Reuse them until either active player is updated.
         let mut folded_cache = vec![None; postflop.leaves.len()];
-        if model.evaluation_options().fold_cards {
-            // Once per iteration: the seats updated below see factors of its start.
+        let evaluation = model.evaluation_options();
+        if evaluation.fold_cards && !evaluation.ordered {
+            // Native: the seats updated below see factors of the iteration's start.
             let phase = Instant::now();
             crate::trunk::l0::fold_cards::refresh(tree, model, &mut reach);
             timings.trunk.reaches += phase.elapsed().as_secs_f64();
         }
         for p in 0..tree.seats {
-            let mut leaves = leaf_values(tree, model, &reach, &[p], o.k4_plan(model, t))?;
+            if evaluation.ordered {
+                // Ordered likelihoods must match the same current trunk rows
+                // as the raw active reaches, including earlier seats' updates.
+                let phase = Instant::now();
+                crate::trunk::l0::fold_cards::refresh(tree, model, &mut reach);
+                timings.trunk.reaches += phase.elapsed().as_secs_f64();
+            }
+            let mut leaves =
+                training_leaves(tree, model, &reach, &[p], o.k4_plan(model, t), &covered)?;
             timings.trunk.t2 += leaves.t2;
             timings.trunk.t3 += leaves.t3;
             timings.trunk.k4 += leaves.k4;
@@ -785,8 +804,8 @@ pub(crate) fn solve_observed(
                         average_reach.as_deref(),
                         p,
                         &training_boards,
-                        train_control,
-                        train_regression,
+                        train_control && reach[z].ordered().is_none(),
+                        train_regression && reach[z].ordered().is_none(),
                         &postflop_dcfr,
                         &update_pool,
                     )?;
@@ -797,8 +816,9 @@ pub(crate) fn solve_observed(
             for (i, z, v, moments) in outputs.into_iter().flatten() {
                 if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
                     leaves.values[p][z].copy_from_slice(&v);
-                } else if train_control {
-                    // leaf_values left the exact checkdown value (T2) here.
+                } else if train_control && reach[z].ordered().is_none() {
+                    // With ordered folds, T2 is not the mean of the board
+                    // control and would bias the value of this leaf.
                     let past = &mut regression[i * tree.seats + p];
                     for (c, (value, mut correction)) in
                         leaves.values[p][z].iter_mut().zip(v).enumerate()
@@ -984,26 +1004,28 @@ fn train_leaf(
     }
     let phase = Instant::now();
     let rows = storage.profile(subtree, false);
-    let mapping = mapping.map(|reach| {
-        (
-            inputs(tree, model, &reach[z], z, p),
-            storage.profile(subtree, true),
-        )
+    let ordered = reach[z].ordered();
+    let average_rows = mapping.map(|_| storage.profile(subtree, true));
+    let map_reach = mapping.map(|r| &r[z]).or_else(|| {
+        (ordered.is_some() && boards.first().is_some_and(|b| b.relative.is_some()))
+            .then_some(&reach[z])
     });
+    let mapping = map_reach.map(|r| mapping_inputs(model, r, &subtree.active, p));
     let profile_seconds = phase.elapsed().as_secs_f64();
     let phase = Instant::now();
     let weight = 1.0 / boards.len() as f64;
     let shared = &*storage;
+    let (update_offsets, update_slots) = storage.update_offsets(subtree, p);
     let mut chunks = boards
         .par_chunks(CHUNK)
         .map_init(scratch, |scratch, chunk| {
-            let mut increments = updates(update_pool, rows.len());
-            let mut additions = updates(update_pool, rows.len());
+            let mut increments = updates(update_pool, update_slots);
+            let mut additions = updates(update_pool, update_slots);
             // On the heap like inputs().
             let mut values = vec![0.0; 169];
             let mut moments = vec![[0.0; 169]; 4];
             for board in chunk {
-                scratch.pass(
+                scratch.pass_with_offsets(
                     &Pass {
                         tree: subtree,
                         storage: shared,
@@ -1014,13 +1036,15 @@ fn train_leaf(
                         own: &own,
                         scale: &scale,
                         auxiliary: false,
-                        mapping: mapping.as_ref().map(|((opponent, own, _), rows)| Mapping {
+                        mapping: mapping.as_ref().map(|(opponent, own)| Mapping {
                             opponent,
                             own,
-                            rows,
+                            rows: average_rows.as_deref().unwrap_or(&rows),
                         }),
+                        ordered,
                     },
                     Some((&mut increments, &mut additions, weight)),
+                    &update_offsets,
                 );
                 let v = class_values(&scratch.values, &scale);
                 let checkdown = if control {
@@ -1079,7 +1103,15 @@ fn train_leaf(
     }
     let reduce_seconds = phase.elapsed().as_secs_f64();
     let phase = Instant::now();
-    discount(storage, subtree, p, &increments, &additions, dcfr);
+    discount(
+        storage,
+        subtree,
+        p,
+        &update_offsets,
+        &increments,
+        &additions,
+        dcfr,
+    );
     update_pool.put(increments);
     update_pool.put(additions);
     if trace_phases() {
