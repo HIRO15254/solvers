@@ -463,7 +463,7 @@ pub(super) fn factors(
         let pairs = background.pairs(&model.ordered_pairs);
         let factor = HANDS.powi(seats as i32 - 2);
         for (p, q) in [(live[0], live[1]), (live[1], live[0])] {
-            for c in 0..N {
+            for (c, other) in cards.others[p].iter_mut().enumerate() {
                 let mut mass = 0.;
                 for d in 0..N {
                     let weight = reach.pi(q, d);
@@ -472,7 +472,7 @@ pub(super) fn factors(
                             weight * f64::from(cat.k(c, d)) * row(pairs, c, d).iter().sum::<f64>();
                     }
                 }
-                cards.others[p][c] = factor * mass;
+                *other = factor * mass;
             }
         }
         if ctx.last_folder.is_some() {
@@ -482,7 +482,7 @@ pub(super) fn factors(
     // For each remaining hero, integrate every other line, including
     // active opponents, on the same deck. Never condition on hero's pi.
     let mut lines = Vec::with_capacity(seats - 1);
-    for p in 0..seats {
+    for (p, other) in cards.others.iter_mut().enumerate().take(seats) {
         if pair.is_some_and(|two| two.contains(&p)) {
             continue;
         }
@@ -497,11 +497,11 @@ pub(super) fn factors(
             // the case where the hero folded before either opponent acted.
             let both = Sums::new(std::array::from_fn(|c| a[c] * b[c]));
             let (a, b) = (Sums::new(*a), Sums::new(*b));
-            cards.others[p] = std::array::from_fn(|c| disjoint(&a, &b, &both, c) * HANDS / 1128.);
+            *other = std::array::from_fn(|c| disjoint(&a, &b, &both, c) * HANDS / 1128.);
         } else {
             let others = Ordered::new(&lines);
             let factor = HANDS.powi(seats as i32 - 1);
-            cards.others[p] = std::array::from_fn(|c| others.probability(hero_mask(c)) * factor);
+            *other = std::array::from_fn(|c| others.probability(hero_mask(c)) * factor);
         }
     }
     cards

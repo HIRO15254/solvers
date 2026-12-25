@@ -195,7 +195,7 @@ impl BoardGains {
                 // the loop across independent hero hands is vectorized.
                 for (dst, block) in values
                     .chunks_mut(BOARD_LANES)
-                    .zip(stripes.chunks_exact(169))
+                    .zip(stripes.as_chunks::<169>().0)
                 {
                     let mut total = [0.0; BOARD_LANES];
                     total[..dst.len()].copy_from_slice(dst);

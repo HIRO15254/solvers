@@ -167,7 +167,8 @@ impl HuCounts {
             Self::Stripes(stripes) => {
                 // Independent hero hands share the opponent scan. Do not
                 // change the order of either floating-point reduction.
-                for (block, out) in stripes.chunks_exact(169).zip(row.chunks_mut(HU_LANES)) {
+                let blocks = stripes.as_chunks::<169>().0;
+                for (block, out) in blocks.iter().zip(row.chunks_mut(HU_LANES)) {
                     let mut sums = [[0.0; HU_LANES]; 3];
                     for &(d, r) in rho {
                         for (sum, counts) in sums.iter_mut().zip(&block[d]) {
@@ -206,9 +207,8 @@ fn contract(
     es: &[usize],
 ) -> [f64; 16] {
     let mut out = [0.0; 16];
-    let mut chunks = ds.chunks_exact(2);
-    for pair in &mut chunks {
-        let [u, v] = [pair[0], pair[1]];
+    let (pairs, rest) = ds.as_chunks::<2>();
+    for &[u, v] in pairs {
         let a: &[f64; 169] = matrix[u * 169..][..169].try_into().unwrap();
         let b: &[f64; 169] = matrix[v * 169..][..169].try_into().unwrap();
         for col in [0, 8] {
@@ -229,7 +229,7 @@ fn contract(
             }
         }
     }
-    if let &[d] = chunks.remainder() {
+    if let &[d] = rest {
         let mut inner = [0.0; 16];
         for &e in es {
             let value = matrix[d * 169 + e];

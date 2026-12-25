@@ -1369,7 +1369,7 @@ impl Scratch {
                 let (parent, child) = slab.split_at_mut(children);
                 let dest = &mut parent[out..out + NUM_COMBOS];
                 dest.fill(0.0);
-                for src in child.chunks_exact(NUM_COMBOS).take(k) {
+                for src in child.as_chunks::<NUM_COMBOS>().0.iter().take(k) {
                     for (d, s) in dest.iter_mut().zip(src) {
                         *d += s;
                     }
