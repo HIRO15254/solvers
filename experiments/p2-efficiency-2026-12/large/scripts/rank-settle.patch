@@ -1,0 +1,139 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -598,10 +598,18 @@
+     // decoder once per sweep, not once per combo. Other class layouts keep the
+     // same integer division as before.
+     if levels.levels.is_power_of_two() && levels.stride.is_power_of_two() {
+-        equity_level_sweep::<true, RANK>(strength, levels, variant, reach, opponent, out);
++        equity_level_sweep::<true, RANK>(strength, levels, variant, reach, opponent, out, None);
+     } else {
+-        equity_level_sweep::<false, RANK>(strength, levels, variant, reach, opponent, out);
+-    }
++        equity_level_sweep::<false, RANK>(strength, levels, variant, reach, opponent, out, None);
++    }
++}
++
++struct RiverPayout<'a> {
++    win: f64,
++    tie: f64,
++    lose: f64,
++    output: &'a mut [f64],
++    total: &'a mut Mass,
+ }
+ 
+ // On the river the two ranks have identical tie groups. Sum the actor's
+@@ -614,6 +622,7 @@
+     reach: &[f64],
+     opponent: &[f64],
+     out: &mut [u32],
++    mut payout: Option<RiverPayout<'_>>,
+ ) {
+     let n = if variant > 0 {
+         levels.variants[variant - 1]
+@@ -645,6 +654,9 @@
+             total += reach[h];
+         }
+     }
++    if let Some(p) = &mut payout {
++        *p.total = all;
++    }
+     let live = order.len() as f64;
+     let prior = strength.prior / live;
+     let mut cumulative = 0.;
+@@ -679,9 +691,13 @@
+             } else {
+                 class / stride % base
+             };
++            let wins = below.disjoint(catalog, h);
++            let tied = tie.disjoint(catalog, h) + opponent[h];
++            if let Some(p) = &mut payout {
++                p.output[h] = p.win * wins + p.tie * tied + p.lose * (met - wins - tied);
++            }
+             let level = if met > 0.0 {
+-                let tied = tie.disjoint(catalog, h) + opponent[h];
+-                let equity = (below.disjoint(catalog, h) + 0.5 * tied) / met;
++                let equity = (wins + 0.5 * tied) / met;
+                 ((equity * n as f64) as usize).min(n - 1)
+             } else if PACKED {
+                 old >> variant_shift
+@@ -1123,6 +1139,8 @@
+         let street = n.street.index() - 1;
+         let tracked = board.tracked(street);
+         let at = depth * NUM_COMBOS;
++        let children = (depth + 1) * walk.width * NUM_COMBOS;
++        let mut settled = None;
+         let relative = if !UNIFORM && let Some(strength) = &board.relative {
+             let (own_slab, opponent_slab) = if MAPPING {
+                 (&self.map_own, &self.map_opponent)
+@@ -1141,13 +1159,52 @@
+                     &own_slab[own..own + NUM_COMBOS],
+                 )
+             };
+-            relative_leaf_buckets(
+-                &strength[street],
+-                storage.variant,
+-                reach,
+-                Some(other),
+-                &mut self.mapped[at..at + NUM_COMBOS],
+-            );
++            let rank = &strength[street];
++            let dst = &mut self.mapped[at..at + NUM_COMBOS];
++            // At our own river decisions a terminal child sees exactly the
++            // opponent reach used for these buckets. A separate mapping or
++            // a boundary breaks that equivalence.
++            if !MAPPING
++                && mine
++                && !auxiliary
++                && street == 2
++                && let Some(levels) = &rank.opponent
++                && levels.showdown.is_none()
++                && levels.levels.is_power_of_two()
++                && levels.stride.is_power_of_two()
++                && let Some((a, &child)) = n.children.iter().enumerate().find(|&(_, &u)| {
++                    tree.nodes[u].actor.is_none()
++                        && tree.nodes[u].payoffs.len() == 3
++                        && tree.boundary(u).is_none()
++                })
++            {
++                let p = &tree.nodes[child].payoffs;
++                let seat = walk.payoff_seat;
++                let start = children + a * NUM_COMBOS;
++                let output = &mut self.values[start..start + NUM_COMBOS];
++                output.fill(0.);
++                let d = opponent / NUM_COMBOS;
++                let payout = RiverPayout {
++                    win: p[2 * local][seat],
++                    tie: p[1][seat],
++                    lose: p[2 - 2 * local][seat],
++                    output,
++                    total: &mut self.totals[d],
++                };
++                equity_level_sweep::<true, true>(
++                    rank,
++                    levels,
++                    storage.variant,
++                    reach,
++                    other,
++                    dst,
++                    Some(payout),
++                );
++                self.fresh[d] = true;
++                settled = Some(a);
++            } else {
++                relative_leaf_buckets(rank, storage.variant, reach, Some(other), dst);
++            }
+             true
+         } else {
+             false
+@@ -1159,8 +1216,10 @@
+         };
+         let offset = storage.offsets[z];
+         let next = (depth + 1) * NUM_COMBOS;
+-        let children = (depth + 1) * walk.width * NUM_COMBOS;
+         for (a, &child) in n.children.iter().enumerate() {
++            if settled == Some(a) {
++                continue;
++            }
+             let out = children + a * NUM_COMBOS;
+             // A terminal consumes only the opponent's reach; no bucket or
+             // downstream average is computed for the hero after this action.

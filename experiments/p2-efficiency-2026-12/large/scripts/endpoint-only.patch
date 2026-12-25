@@ -1,0 +1,49 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -759,6 +759,12 @@
+         checkpoints.push(evaluation);
+         finished = reached_target || cancel_requested();
+         observe_boundary!(Progress, true, Some(&average), finished);
++    }
++    let endpoint_only =
++        options.state_phase == 2 && std::env::var_os("PROBE_ENDPOINT_ONLY").is_some();
++    if endpoint_only {
++        ensure!(arm != "base" && o.eval_every > 0 && o.target_nash_conv.is_none());
++        ensure!(iterations == 0 && options.max_seconds.is_none());
+     }
+     let mut stopped_by_stop_file = options.stop_file_requested();
+     let mut stopped_by_cancel = cancel_requested();
+@@ -1043,10 +1049,31 @@
+         };
+         let mut last = t == o.iterations || time_limit() || stopped_by_stop_file;
+         // L1's zero interval explicitly disables evaluation (B7 timing runs).
+-        let take = o.eval_every > 0 && (last || t.is_multiple_of(o.eval_every));
+-        if take || last {
++        let scheduled = o.eval_every > 0 && (last || t.is_multiple_of(o.eval_every));
++        let take = scheduled && (last || !endpoint_only);
++        if scheduled || last {
+             average = average_profile(tree, &sums, model);
+             average_iteration = iterations;
++        }
++        if scheduled && !take {
++            // Export the same strategy and table identities at a training
++            // boundary. Do not invent evaluations or run the expensive HU pass.
++            let seconds = start.elapsed().as_secs_f64() - timings.trunk.evaluation;
++            let dest = Path::new(&std::env::var("PROBE_DIR")?).join(format!("{t}.json"));
++            let mut out = std::io::BufWriter::new(std::fs::File::create_new(dest)?);
++            serde_json::to_writer(&mut out, &average.export(tree))?;
++            std::io::Write::flush(&mut out)?;
++            let actual = tree.solve_values().unwrap().encode_state()?;
++            let reference =
++                Path::new(&std::env::var("STANDARD_TABLES")?).join(format!("refresh-{t}.bin"));
++            eprintln!(
++                "SNAPSHOT {}",
++                serde_json::json!({
++                    "iteration": t, "seconds": seconds,
++                    "source": blake3::hash(&actual).to_hex().as_str(),
++                    "reference": blake3::hash(&std::fs::read(reference)?).to_hex().as_str(),
++                })
++            );
+         }
+         if take {
+             if cancel_requested() {

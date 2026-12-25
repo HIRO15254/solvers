@@ -1,0 +1,17 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -998,12 +998,8 @@
+             }
+             if split && p != 0 {
+                 let phase = Instant::now();
+-                let id = o
+-                    .iterations
+-                    .checked_mul(p as u64)
+-                    .and_then(|x| x.checked_add(t))
+-                    .unwrap();
+-                prepare_boards(source, options, id, &mut training_boards);
++                let l1_seed = options.l1_seed.checked_add(22200 + p as u64).unwrap();
++                prepare_boards(source, Options { l1_seed, ..options }, t, &mut training_boards);
+                 timings.board_preparation += phase.elapsed().as_secs_f64();
+             }
+             let mut leaves = leaf_values(tree, model, &reach, &[p], o.k4_plan(model, t))?;

@@ -1,0 +1,36 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -749,6 +749,9 @@
+         total
+     }
+     fn add(&mut self, catalog: &Classes, h: usize, value: f64) {
++        if value == 0.0 {
++            return;
++        }
+         self.total += value;
+         for c in catalog.cards(h) {
+             self.cards[c.index()] += value;
+@@ -759,6 +762,11 @@
+         self.total - self.cards[a.index()] - self.cards[b.index()]
+     }
+     fn absorb(&mut self, other: &Mass) {
++        // Reach is nonnegative. If this tie is empty, none of its 52
++        // card masses can contribute to later groups.
++        if other.total == 0.0 {
++            return;
++        }
+         self.total += other.total;
+         for (a, b) in self.cards.iter_mut().zip(&other.cards) {
+             *a += b;
+@@ -815,10 +823,7 @@
+             let l = total.disjoint(catalog, h) + opponent[h] - w - t;
+             output[h] = win * w + tie * t + lose * l;
+         }
+-        lower.total += equal.total;
+-        for (sum, &value) in lower.cards.iter_mut().zip(&equal.cards) {
+-            *sum += value;
+-        }
++        lower.absorb(&equal);
+     }
+ }
+ 

@@ -1,0 +1,17 @@
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -751,6 +751,14 @@
+                     );
+                 };
+                 log(0, &evaluation);
++                // Trusted paired states of the same fixture only. Re-evaluate
++                // the original unrounded strategy after changing the three-way
++                // continuation tables, not the learned HU state or the boards.
++                if let Some(path) = std::env::var_os("PANEL_THREE") {
++                    let solve = tree.solve_values().context("expected three-way solver")?;
++                    let tables = solve.decode_state(&std::fs::read(path)?)?;
++                    solve.set_tables(tables)?;
++                }
+                 let decisions = tree.nodes.iter().filter(|n| n.actor.is_some()).count();
+                 for (idx, path) in std::env::split_paths(&batch).enumerate() {
+                     let input = std::io::BufReader::new(File::open(path)?);

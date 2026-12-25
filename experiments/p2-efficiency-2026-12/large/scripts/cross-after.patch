@@ -1,0 +1,106 @@
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -506,7 +506,15 @@
+     let settings = &config.trunk;
+     let directory = request.directory;
+     let cache = require_cache(request.cache_root)?;
+-    let saved = checkpoint.map(TrunkCheckpoint::open).transpose()?;
++    ensure!(checkpoint.is_none() && checkpoint_output.is_none());
++    let origin = std::env::var_os("CROSS_CHECKPOINT").context("missing study checkpoint")?;
++    let original = TrunkCheckpoint::open(Path::new(&origin))?;
++    ensure!(
++        original.0.phase == TrunkCheckpointPhase::FinalPass
++            && original.0.pass1_iterations == settings.leaves.first_pass_iterations
++            && original.0.config_toml == request.raw_config
++    );
++    let saved = Some(original);
+     let pool = rayon::ThreadPoolBuilder::new()
+         .num_threads(config.run.threads)
+         .build()?;
+@@ -554,7 +562,10 @@
+         .as_ref()
+         .map_or(&dummy as &dyn l1::BucketSource, |table| table);
+     let mut options = l1::Options::default();
+-    options.trunk.iterations = settings.stop.max_iterations;
++    ensure!(settings.stop.max_iterations == 512 && settings.stop.check_every == 128);
++    options.trunk.iterations = 1024;
++    options.l1_seed = std::env::var("PROBE_SEED")?.parse()?;
++    options.l1_eval_seed = std::env::var("PROBE_EVAL_SEED")?.parse()?;
+     options.trunk.eval_every = settings.stop.check_every;
+     options.trunk.target_nash_conv = target_nash_conv(&tree, settings.stop.target);
+     options.trunk.k4_samples = Some(crate::trunk::K4_SAMPLES as u64);
+@@ -564,7 +575,6 @@
+     options.max_seconds = config.run.max_time_seconds;
+     options.cancel = request.cancel;
+     options.action_values = config.output.action_ev;
+-    let checkpoint_path = directory.join(runfiles::RUN_CHECKPOINT_FILE);
+     let profile_path = directory.join(runfiles::RUN_PASS1_PROFILE_FILE);
+     let t2_hash = tables.t2_hash;
+     let t3_hash = tables.t3_hash;
+@@ -577,7 +587,8 @@
+         first_pass_iterations: settings.leaves.first_pass_iterations,
+         own_leaf_groups: has_l1 && settings.leaves.leaf_groups == "own",
+         profile_path: &profile_path,
+-        checkpoint_path: Some(checkpoint_output.unwrap_or(&checkpoint_path)),
++        // Results from a changed continuation must not become resumable product runs.
++        checkpoint_path: None,
+         checkpoint_interval_secs: config.run.checkpoint_interval_seconds,
+         config_toml: request.raw_config,
+         t2_hash,
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -418,7 +418,7 @@
+     mut observe: impl FnMut(Observation<'_>) -> Result<()>,
+ ) -> Result<Solution> {
+     let arm = std::env::var("PROBE_ARM")?;
+-    ensure!(state.is_none() && options.l1_boards == 32);
++    ensure!(state.is_some() && options.l1_boards == 32 && arm == "base");
+     let mut options = options;
+     options.l1_seed = std::env::var("PROBE_SEED")?.parse()?;
+     if let Ok(seed) = std::env::var("PROBE_EVAL_SEED") {
+@@ -632,6 +632,25 @@
+         average_profile(tree, &sums, model)
+     };
+     let mut average_iteration = iterations;
++    ensure!(iterations == 512 && options.state_phase == 2 && tree.seats == 3);
++    let tables = tree
++        .solve_values()
++        .ok_or_else(|| anyhow::anyhow!("missing T3"))?;
++    ensure!(tables.options().until == Some(192));
++    let initial = tables.encode_state()?;
++    let profile_file = Path::new(&std::env::var("PROBE_DIR")?).join("512.json");
++    std::fs::write(profile_file, serde_json::to_vec(&average.export(tree))?)?;
++    let new = std::fs::read(std::env::var("CROSS_TABLE")?)?;
++    ensure!(
++        blake3::hash(&initial).to_hex().as_str() == std::env::var("SOURCE_HASH")?
++            && blake3::hash(&new).to_hex().as_str() == std::env::var("DEST_HASH")?
++    );
++    if initial != new {
++        tables.set_tables(tables.decode_state(&new)?)?;
++        ensure!(tables.encode_state()? == new);
++    }
++    eprintln!("CROSS {} {}", blake3::hash(&initial), blake3::hash(&new));
++    let prior_evaluation = timings.trunk.evaluation;
+     let checkpoint = |iteration,
+                       average: &Profile,
+                       postflop: &Strategies,
+@@ -654,7 +673,7 @@
+         if iteration > 0 {
+             let study = serde_json::json!({
+                 "iteration":iteration, "evaluation":&e, "timings":&timings,
+-                "seconds":start.elapsed().as_secs_f64()-timings.trunk.evaluation,
++                "seconds":start.elapsed().as_secs_f64()-(timings.trunk.evaluation-prior_evaluation),
+             });
+             eprintln!("PROBE {study}");
+             let root = std::path::PathBuf::from(std::env::var("PROBE_DIR")?);
+@@ -992,7 +1011,9 @@
+                 &reach,
+                 &dcfr,
+             );
+-            if t < launch && let Some(first) = &prior {
++            if t < launch
++                && let Some(first) = &prior
++            {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {
+                     if n.actor == Some(p) {

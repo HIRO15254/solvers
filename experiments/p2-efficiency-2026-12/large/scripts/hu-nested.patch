@@ -1,0 +1,168 @@
+--- a/crates/mw-preflop/src/trunk/l1/cards.rs
++++ b/crates/mw-preflop/src/trunk/l1/cards.rs
+@@ -910,6 +910,48 @@
+         .collect_into_vec(output);
+ }
+ 
++// A uniformly shifted, half-speed sequence on the coarse grid: each coarse
++// stratum selects one of two adjacent fine strata. Its fractional position
++// inside that fine stratum is the solver's original offset. A hashed bit
++// chooses the starting half; the complementary study takes the other half.
++pub(super) fn coarse_parity(seed: u64, t: u64) -> usize {
++    let domain = b"solvers.p2.trunk.l1.board.v1";
++    let mut hash = blake3::Hasher::new();
++    hash.update(domain);
++    hash.update(&seed.to_le_bytes());
++    let bit = usize::from(hash.finalize().as_bytes()[8] & 1);
++    let raw = stratified_offset(domain, seed, None) + t as f64 * 0.618_033_988_749_894_9;
++    (raw.floor() as usize & 1) ^ bit
++}
++
++#[test]
++fn nested_pair_covers_both_halves() {
++    let domain = b"solvers.p2.trunk.l1.board.v1";
++    let total = f64::from(*flops().ends.last().unwrap());
++    for seed in 0..32 {
++        let mut hits = 0;
++        for t in 1..=512 {
++            let parity = coarse_parity(seed, t);
++            hits += parity;
++            let offset = stratified_offset(domain, seed, Some(t));
++            for i in 0..16 {
++                for half in [parity, 1 - parity] {
++                    let pos = (offset + (2 * i + half) as f64) / 32.;
++                    assert_eq!((16. * pos).floor() as usize, i);
++                    let coarse = (offset + half as f64) / 2.;
++                    // Compare the runouts rather than differently associated
++                    // floating-point additions in the two coordinate systems.
++                    assert_eq!(
++                        board_at(pos * total),
++                        board_at((coarse + i as f64) / 16. * total)
++                    );
++                }
++            }
++        }
++        assert!((245..=267).contains(&hits));
++    }
++}
++
+ fn stratified_offset(domain: &[u8], seed: u64, iteration: Option<u64>) -> f64 {
+     let mut hash = blake3::Hasher::new();
+     hash.update(domain);
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -432,6 +432,7 @@
+     let mut hold = false;
+     let mut extra_fraction = 1.;
+     let mut price_by_cost = true;
++    let mut nested = None;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -461,6 +462,12 @@
+                 ensure!(model.game().is_chip_ev() && options.l1_boards == 32 && value <= 1.);
+                 extra_fraction = value;
+                 price_by_cost = name == "hu_budget";
++            }
++            "nest" | "complement" => {
++                ensure!(model.game().is_chip_ev() && options.l1_boards == 32 && value <= 1.);
++                ensure!(matches!(options.l1_sampling, Sampling::Stratified));
++                extra_fraction = value;
++                nested = Some(name == "complement");
+             }
+             "hu_beta" => options.l1_postflop_beta = value,
+             _ => anyhow::bail!("unknown arm"),
+@@ -919,7 +926,7 @@
+                         protected / total.max(f64::MIN_POSITIVE)
+                     );
+                 }
+-                if cheap.iter().any(|&b| b) {
++                if nested.is_none() && cheap.iter().any(|&b| b) {
+                     prepare_boards(
+                         source,
+                         Options {
+@@ -931,10 +938,33 @@
+                     );
+                 }
+             }
+-            if cheap.iter().any(|&b| !b) {
++            if nested.is_some() || cheap.iter().any(|&b| !b) {
+                 prepare_boards(source, options, t, &mut training_boards);
+             }
+         }
++        // Keep the full training grid and its reduction order. The cheap
++        // grid shares the same objects, not a second strategy-dependent draw.
++        let full: Vec<&Board> = training_boards.iter().collect();
++        let thin: Vec<&Board> = if let Some(flip) = nested
++            && cheap.iter().any(|&b| b)
++        {
++            let parity = super::cards::coarse_parity(options.l1_seed, t) ^ usize::from(flip);
++            ensure!(full.len() == 32);
++            let draw: Vec<_> = training_boards.iter().skip(parity).step_by(2).collect();
++            ensure!(
++                draw.len() == 16
++                    && draw
++                        .iter()
++                        .enumerate()
++                        .all(|(j, b)| std::ptr::eq(*b, full[2 * j + parity]))
++            );
++            if t.is_multiple_of(16) {
++                eprintln!("NEST {t} {parity} {}", draw.len());
++            }
++            draw
++        } else {
++            small.iter().collect()
++        };
+         timings.board_preparation += phase.elapsed().as_secs_f64();
+         // Folded-seat expectations depend only on the two active reaches and
+         // strategies. Reuse them until either active player is updated.
+@@ -969,7 +999,7 @@
+                         }
+                         let sums = cached.get_or_insert_with(|| {
+                             let rows = storage.profile(subtree, true);
+-                            let boards = if cheap[i] { &small } else { &training_boards };
++                            let boards = if cheap[i] { &thin } else { &full };
+                             let chunks: Vec<_> = boards
+                                 .par_chunks(CHUNK)
+                                 .map_init(scratch, |scratch, chunk| {
+@@ -1000,7 +1030,7 @@
+                         &reach,
+                         average_reach.as_deref(),
+                         p,
+-                        if cheap[i] { &small } else { &training_boards },
++                        if cheap[i] { &thin } else { &full },
+                         train_control,
+                         train_regression,
+                         &postflop_dcfr,
+@@ -1010,11 +1040,7 @@
+                 })
+                 .collect();
+             for (i, z, v, moments) in outputs.into_iter().flatten() {
+-                let n = if cheap[i] {
+-                    small.len()
+-                } else {
+-                    training_boards.len()
+-                } as f64;
++                let n = if cheap[i] { thin.len() } else { full.len() } as f64;
+                 if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
+                     leaves.values[p][z].copy_from_slice(&v);
+                 } else if train_control {
+@@ -1225,7 +1251,7 @@
+     reach: &[Reach],
+     mapping: Option<&[Reach]>,
+     p: usize,
+-    boards: &[Board],
++    boards: &[impl std::borrow::Borrow<Board> + Sync],
+     control: bool,
+     regression: bool,
+     dcfr: &Discounts,
+@@ -1262,7 +1288,8 @@
+             // On the heap like inputs().
+             let mut values = vec![0.0; 169];
+             let mut moments = vec![[0.0; 169]; 4];
+-            for board in chunk {
++            for item in chunk {
++                let board: &Board = std::borrow::Borrow::borrow(item);
+                 scratch.pass_with_offsets(
+                     &Pass {
+                         tree: subtree,

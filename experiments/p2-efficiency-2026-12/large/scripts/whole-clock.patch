@@ -1,0 +1,63 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -2001,6 +2001,10 @@
+     })
+ }
+ 
++// This scratch binary runs only the isolated comparison, once per process.
++pub(super) static VISIT_CLOCK: std::sync::atomic::AtomicBool =
++    std::sync::atomic::AtomicBool::new(false);
++
+ pub(crate) fn discount(
+     storage: &mut LeafStrategy,
+     tree: &Subtree,
+@@ -2010,6 +2014,7 @@
+     sums: &[f64],
+     discount: &Discounts,
+ ) {
++    let visit = VISIT_CLOCK.load(std::sync::atomic::Ordering::Relaxed);
+     for (z, n) in tree.nodes.iter().enumerate() {
+         if n.actor.map(|i| tree.active[i]) != Some(hero) || !tree.plays_street(n.street) {
+             continue;
+@@ -2021,6 +2026,27 @@
+             .copied()
+             .unwrap_or(storage.regrets.len());
+         let update = update_offsets[z];
++        if visit {
++            let k = n.children.len();
++            for first in (start..end).step_by(k) {
++                let u = update + first - start;
++                let idle = increments[u..u + k].iter().all(|&v| v == 0.);
++                // Maintain the relative magnitude of lost and profitable
++                // actions until there is a new contrast at this decision.
++                for i in first..first + k {
++                    let j = update + i - start;
++                    let value = storage.regrets[i] + increments[j];
++                    storage.regrets[i] = value
++                        * if idle || value > 0. {
++                            discount.positive
++                        } else {
++                            discount.nonpositive
++                        };
++                    storage.sums[i] += discount.average * sums[j];
++                }
++            }
++            continue;
++        }
+         for i in start..end {
+             let j = update + (i - start);
+             storage.regrets[i] += increments[j];
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -699,6 +699,11 @@
+         1
+     };
+     ensure!((1..=8).contains(&width) && iterations == 0 && model.game().is_chip_ev());
++    super::pass::VISIT_CLOCK.store(
++        options.state_phase == 2,
++        std::sync::atomic::Ordering::Relaxed,
++    );
++    ensure!(width == 1);
+     ensure!(o.iterations.is_multiple_of(width as u64) && source.relative());
+     let mut bank: Vec<Vec<Board>> = (0..width).map(|_| Vec::new()).collect();
+     let batch = options.l1_boards as usize;

@@ -1,0 +1,150 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -656,6 +656,11 @@
+ // MAX_NODES bounds node and edge indices, MAX_ACTIONS bounds the width.
+ #[derive(Clone, Copy)]
+ enum SharedStep {
++    Folded {
++        first: usize,
++        actor: u8,
++        street: u8,
++    },
+     Terminal {
+         node: u32,
+         payoff: usize,
+@@ -704,6 +709,7 @@
+ // Keep at most 416 KiB per leaf, for one requesting seat at a time.
+ struct SharedPlan {
+     edges: Vec<SharedStep>,
++    folded: Vec<f64>,
+     seat: Option<usize>,
+     values: Vec<[std::cell::Cell<f64>; Ordering3::ALL.len()]>,
+ }
+@@ -734,11 +740,86 @@
+         }
+         Self {
+             edges,
++            folded: Vec::new(),
+             seat: None,
+             values: vec![[const { std::cell::Cell::new(f64::NAN) }; Ordering3::ALL.len()]; rows],
+         }
+     }
+ 
++    fn collapse(&mut self, engine: &mut Engine<'_>, hero: usize, exact: bool) -> Result<usize> {
++        ensure!(engine.game.is_chip_ev());
++        self.folded.clear();
++        let id = SeatId(hero as u8);
++        let mut count = 0;
++        for i in (0..self.edges.len()).rev() {
++            let SharedStep::Choice {
++                first,
++                len,
++                row,
++                actor,
++                street,
++                ..
++            } = self.edges[i]
++            else {
++                continue;
++            };
++            let children = &self.edges[first as usize..first as usize + len as usize];
++            let SharedStep::Terminal { node, payoff, .. } = children[0] else {
++                continue;
++            };
++            let Node::Terminal { state, .. } = &engine.tree.nodes[node as usize] else {
++                unreachable!()
++            };
++            let stack = state.seats[id].remaining;
++            if !children.iter().all(|x| {
++                let SharedStep::Terminal { node, .. } = *x else {
++                    return false;
++                };
++                let Node::Terminal { state, .. } = &engine.tree.nodes[node as usize] else {
++                    unreachable!()
++                };
++                state.seats[id].status == SeatStatus::Folded && state.seats[id].remaining == stack
++            }) {
++                continue;
++            }
++            let mut step = children[0];
++            if exact {
++                let amount = engine.payoff(node as usize, payoff, Ordering3::ALL[0], hero)?;
++                let width = if row == 0 { 1 } else { engine.options.buckets };
++                let eval = |r: usize| {
++                    let mut sum = 0.;
++                    for a in 0..len as usize {
++                        let p = if r == 0 {
++                            1. / len as f64
++                        } else {
++                            engine.infos.averages[r][a]
++                        };
++                        if p > 0. {
++                            sum += p * amount;
++                        }
++                    }
++                    sum
++                };
++                if !(row..row + width).all(|r| eval(r).to_bits() == amount.to_bits()) {
++                    if self.folded.len() + engine.options.buckets > 8192 {
++                        continue;
++                    }
++                    let first = self.folded.len();
++                    self.folded
++                        .extend((0..engine.options.buckets).map(|b| eval(row + b % width)));
++                    step = SharedStep::Folded {
++                        first,
++                        actor,
++                        street,
++                    };
++                }
++            }
++            self.edges[i] = step;
++            count += 1;
++        }
++        Ok(count)
++    }
++
+     fn begin_seat(&mut self, seat: usize) {
+         if self.seat.replace(seat).is_some() {
+             for cell in self.values.iter_mut().flatten() {
+@@ -1070,6 +1151,11 @@
+         seat: usize,
+     ) -> Result<f64> {
+         match *step {
++            SharedStep::Folded {
++                first,
++                actor,
++                street,
++            } => Ok(steps.folded[first + deal.buckets[actor as usize][street as usize] as usize]),
+             SharedStep::Terminal {
+                 node,
+                 payoff,
+@@ -1468,8 +1554,16 @@
+     }
+     engine.infos.freeze(&engine.tree.nodes, options.buckets);
+     let (root, mut steps) = engine.shared_steps();
++    let mode = std::env::var("FOLD_PROBE").unwrap_or_default();
++    let saved =
++        (game.is_chip_ev() && matches!(mode.as_str(), "row" | "cash")).then(|| steps.edges.clone());
++    let mut collapsed = 0;
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+     for (s, values) in active.iter_mut().enumerate() {
++        if let Some(old) = &saved {
++            steps.edges.copy_from_slice(old);
++            collapsed += steps.collapse(&mut engine, terminal.active[s], mode == "row")?;
++        }
+         steps.begin_seat(terminal.active[s]);
+         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
+         'class: for (class, value) in values.iter_mut().enumerate() {
+@@ -1501,6 +1595,11 @@
+             *value = Some(sum / options.samples as f64);
+         }
+     }
++    if let Some(old) = saved {
++        steps.edges = old;
++        steps.begin_seat(usize::MAX);
++        eprintln!("FOLD_PROBE {collapsed}");
++    }
+     let folded_seats: Vec<_> = (0..seats)
+         .filter(|s| !terminal.active.contains(s))
+         .collect();

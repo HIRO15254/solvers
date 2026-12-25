@@ -1,0 +1,59 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -787,7 +787,7 @@
+     };
+     let mut training_boards = Vec::new();
+     if stages > 0 {
+-        ensure!(launch == 8 && o.iterations == 96 && iterations == 0);
++        ensure!(launch == 8 && o.iterations == 118 && iterations == 0);
+     }
+     let mut counts = [0u64; 2];
+     let average_mapping =
+@@ -806,7 +806,17 @@
+     } else {
+         None
+     };
++    let clock = |t: u64, edge: &str, preparation: f64, training: f64| -> Result<()> {
++        eprintln!("WINDOW {edge} {t} {preparation} {training}");
++        let mut ack = String::new();
++        std::io::stdin().read_line(&mut ack)?;
++        ensure!(ack.trim() == "continue", "timing reader lost");
++        Ok(())
++    };
+     for t in iterations.saturating_add(1)..=o.iterations {
++        if options.state_phase == 2 && (t - 1).is_multiple_of(16) {
++            clock(t, "begin", timings.board_preparation, timings.postflop)?;
++        }
+         if stopped_before_iteration {
+             break;
+         }
+@@ -876,8 +886,8 @@
+             // exactly in half; every leaf sees the same sample size.
+             let smaller = t > launch
+                 && match stages {
+-                    1 => t <= (launch + o.iterations) / 2,
+-                    2 => t > (launch + o.iterations) / 2,
++                    1 => t <= 52,
++                    2 => (53..=96).contains(&t),
+                     _ => false,
+                 };
+             let train = Options {
+@@ -887,7 +897,7 @@
+             prepare_boards(source, train, t, &mut training_boards);
+             counts[usize::from(smaller)] += training_boards.len() as u64;
+             if t == o.iterations && stages > 0 {
+-                ensure!(counts == [52 * 32, 44 * 16]);
++                ensure!(counts == [74 * 32, 44 * 16]);
+                 eprintln!("STAGES_DRAW {stages} {} {}", counts[0], counts[1]);
+             }
+         }
+@@ -1064,6 +1074,9 @@
+         if t == launch {
+             prior = None;
+         }
++        if options.state_phase == 2 && (t.is_multiple_of(16) || t == o.iterations) {
++            clock(t, "end", timings.board_preparation, timings.postflop)?;
++        }
+         iterations = t;
+         stopped_by_stop_file = options.stop_file_requested();
+         stopped_by_cancel = cancel_requested();

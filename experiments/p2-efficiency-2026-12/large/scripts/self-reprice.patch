@@ -1,0 +1,125 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut selfstep = false;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "selfstep" => {
++                ensure!(value == 0.0 || value == 1.0);
++                selfstep = value == 1.0;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -797,6 +802,28 @@
+     } else {
+         None
+     };
++    // An edge here means "next decision by that same seat". Opponents'
++    // paths are already weighted in the counterfactual terminal values.
++    let mut links = Vec::new();
++    let mut repeated = Vec::new();
++    if selfstep {
++        ensure!(launch > 1 && !hold);
++        links.resize_with(tree.nodes.len(), Vec::<(usize, usize)>::new);
++        repeated.resize(tree.nodes.len(), false);
++        let mut parent = vec![[None::<(usize, usize)>; 9]; tree.nodes.len()];
++        for (z, node) in tree.nodes.iter().enumerate() {
++            let Some(seat) = node.actor else { continue };
++            if let Some((ancestor, action)) = parent[z][seat] {
++                links[ancestor].push((action, z));
++                repeated[z] = true;
++            }
++            for (a, &child) in node.children.iter().enumerate() {
++                ensure!(child > z);
++                parent[child] = parent[z];
++                parent[child][seat] = Some((z, a));
++            }
++        }
++    }
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -998,7 +1025,73 @@
+                 &reach,
+                 &dcfr,
+             );
+-            if t < launch && let Some(first) = &prior {
++            if selfstep && t >= launch {
++                // Keep the original children's values until the parent's
++                // immediate advantage has been computed. The arena is preorder.
++                let direct = if t == launch {
++                    let mut check = values.to_vec();
++                    backward_values(tree, &profile, &model.support[p], p, &mut check);
++                    for (a, b) in check.iter_mut().zip(values.iter()) {
++                        for (x, y) in a.iter_mut().zip(b) {
++                            *x -= y;
++                        }
++                    }
++                    Some(check)
++                } else {
++                    None
++                };
++                for (z, node) in tree.nodes.iter().enumerate() {
++                    if node.actor != Some(p) || !repeated[z] {
++                        continue;
++                    }
++                    for &c in &model.support[p] {
++                        let row = profile.row(tree, z, c);
++                        let mut new = 0.;
++                        for (&weight, &child) in row.iter().zip(&node.children) {
++                            new += weight * values[child][c];
++                        }
++                        values[z][c] = new - values[z][c];
++                    }
++                }
++                let mut tmp = [0.; 254];
++                for (z, node) in tree.nodes.iter().enumerate().rev() {
++                    if node.actor != Some(p) || links[z].is_empty() {
++                        continue;
++                    }
++                    let tmp = &mut tmp[..node.children.len()];
++                    for &c in &model.support[p] {
++                        tmp.fill(0.);
++                        for &(action, next) in &links[z] {
++                            tmp[action] += values[next][c];
++                        }
++                        if let Some(delta) = &direct {
++                            for (&d, &child) in tmp.iter().zip(&node.children) {
++                                ensure!(
++                                    (d - delta[child][c]).abs() < 1e-8 * (1. + d.abs()),
++                                    "reprice mismatch {p}/{z}/{child}/{c}"
++                                );
++                            }
++                        }
++                        let row = profile.row_mut(tree, z, c);
++                        let mean: f64 = tmp.iter().zip(row.iter()).map(|(d, w)| d * w).sum();
++                        if repeated[z] {
++                            values[z][c] += mean;
++                        }
++                        // Correct only next play. Don't add a second observation
++                        // to regrets or sums; don't recurse on the predicted play.
++                        for (d, &r) in tmp.iter_mut().zip(regrets.row(tree, z, c)) {
++                            *d = r + (*d - mean);
++                        }
++                        crate::trunk::l0::solve::regret_matching(tmp, row);
++                    }
++                }
++                if direct.is_some() {
++                    eprintln!("REPRICE_VERIFIED {p}");
++                }
++            }
++            if t < launch
++                && let Some(first) = &prior
++            {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {
+                     if n.actor == Some(p) {

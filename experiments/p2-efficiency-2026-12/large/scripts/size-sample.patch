@@ -1,0 +1,61 @@
+--- a/crates/mw-preflop/src/trunk/l1/mod.rs
++++ b/crates/mw-preflop/src/trunk/l1/mod.rs
+@@ -113,7 +113,7 @@
+     let boards = cards::boards(
+         source,
+         b"real-sibling",
+-        13300,
++        14300,
+         Some(1),
+         8,
+         Sampling::default(),
+@@ -124,8 +124,8 @@
+     storage.regrets.copy_from_slice(&delta);
+     storage.sums.copy_from_slice(&sums);
+     let rows = storage.profile(subtree, false);
+-    for seed in [13301, 13302, 13601, 13602] {
+-        let count = if seed < 13600 { 8 } else { 32 };
++    for seed in [14301, 14302] {
++        let count = 32;
+         let boards = cards::boards(
+             source,
+             b"real-sibling",
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -337,10 +337,24 @@
+         })
+         .collect();
+     sizes.sort_unstable();
+-    let picks = (0..8)
+-        .map(|i| sizes[i * (sizes.len() - 1) / 7].1)
+-        .collect::<Vec<_>>();
+     println!("REAL_TREE {decisions} {} {}", tree.nodes.len(), sizes.len());
++    let mut picks = Vec::new();
++    for group in sizes.chunk_by(|a, b| a.0.next_power_of_two() == b.0.next_power_of_two()) {
++        let mut order = group.to_vec();
++        order.sort_by_cached_key(|&(_, z)| {
++            *blake3::hash(format!("panel143:{z}").as_bytes()).as_bytes()
++        });
++        let chosen = &order[..order.len().min(2)];
++        let mut census = std::collections::BTreeMap::new();
++        for &(n, _) in group {
++            *census.entry(n).or_insert(0usize) += 1;
++        }
++        println!(
++            "REAL_BIN {}",
++            serde_json::json!({"cap":group[0].0.next_power_of_two(),"sizes":census,"selected":chosen})
++        );
++        picks.extend(chosen.iter().map(|&(_, z)| z));
++    }
+     let features = l1::FlopFeatures::new(&strength);
+     let mut clusters = Vec::new();
+     for (z, w) in weights {
+@@ -366,7 +380,7 @@
+         }
+         selected
+     };
+-    ensure!(selected.len() == 8);
++    ensure!(selected.len() == picks.len());
+     for (z, reach) in selected {
+         l1::real_sibling_walk(&tree, &model, &source, z, &reach)?;
+     }

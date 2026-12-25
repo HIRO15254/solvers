@@ -1,0 +1,98 @@
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -108,6 +108,9 @@
+     static SAMPLE_SCRATCH: RefCell<Vec<SampleScratch>> = const { RefCell::new(Vec::new()) };
+ }
+ 
++#[cfg(test)]
++pub(crate) static SLOTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
+ /// Fixed-order bilinear forms, batched only with identical correction masks.
+ /// Independent item accumulators make grouping and class/thread order irrelevant.
+ fn three_values_into(
+@@ -160,12 +163,17 @@
+     let corrections = selected
+         .iter()
+         .fold(0, |mask, &(index, _)| mask | items[index].terms.mask);
++    #[cfg(test)]
++    let compact = SLOTS.load(Ordering::Relaxed);
++    #[cfg(not(test))]
++    let compact = true;
+     // Equal commitments need only the main pot and the constant. Compute
+     // pairwise contractions only when a side pot uses their coefficient.
+-    let side_pots = selected.iter().any(|&(index, _)| {
+-        let w = items[index].terms.weights;
+-        w[1] != 0.0 || w[2] != 0.0
+-    });
++    let side_pots = !compact
++        || selected.iter().any(|&(index, _)| {
++            let w = items[index].terms.weights;
++            w[1] != 0.0 || w[2] != 0.0
++        });
+     let basis = three_basis();
+     let catalog = Classes::get();
+     // Every entry read below (support × support, the four basis rows and the
+@@ -243,7 +251,8 @@
+             let es = &es[..count];
+             let mut total = [0.0; 16];
+             for k in (0..4).chain((0..13).filter(|&o| mask & (1 << o) != 0).map(|o| 4 + o)) {
+-                if (k == 1 || k == 2)
++                if compact
++                    && (k == 1 || k == 2)
+                     && (!side_pots || block.iter().all(|&(i, _)| items[i].terms.weights[k] == 0.0))
+                 {
+                     continue;
+@@ -855,6 +864,17 @@
+     heroes: &[usize],
+     plan: K4Plan,
+ ) -> Result<LeafValues> {
++    training_leaves(tree, model, reach, heroes, plan, &[])
++}
++
++pub(crate) fn training_leaves(
++    tree: &Tree,
++    model: &Model<'_>,
++    reach: &[Reach],
++    heroes: &[usize],
++    plan: K4Plan,
++    covered: &[u16],
++) -> Result<LeafValues> {
+     let n = tree.nodes.len();
+     let mut leaves: Vec<_> = (0..tree.seats)
+         .map(|p| {
+@@ -930,6 +950,9 @@
+                         return Some((z, None));
+                     }
+                     if t.active.len() == 3 && t.active.contains(&p) {
++                        if !covered.is_empty() && covered[z] & (1 << p) != 0 {
++                            return None;
++                        }
+                         let others: Vec<_> = t.active.iter().copied().filter(|&j| j != p).collect();
+                         return Some((
+                             z,
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1151,6 +1151,7 @@
+     let mut timings = Vec::new();
+     for s in 0..tree.seats {
+         let run = |skip| -> Result<_> {
++            super::super::leaves::SLOTS.store(skip, std::sync::atomic::Ordering::Relaxed);
+             // T3 is exact. The unrelated K4 kernel needs only a common
+             // prefix to check that the two implementations agree elsewhere.
+             let plan = K4Plan {
+@@ -1158,14 +1159,7 @@
+                 min_samples: None,
+                 seed: 12861,
+             };
+-            let mut e = training_leaves(
+-                &tree,
+-                &model,
+-                &reach,
+-                &[s],
+-                plan,
+-                if skip { &covered } else { &[] },
+-            )?;
++            let mut e = training_leaves(&tree, &model, &reach, &[s], plan, &covered)?;
+             solve.apply(&tree, &model, &reach, s, [&mut e.values[s]]);
+             Ok(e)
+         };

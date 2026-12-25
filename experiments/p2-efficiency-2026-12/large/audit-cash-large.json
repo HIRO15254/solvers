@@ -1,0 +1,181 @@
+{
+  "inputs": {
+    "hashes": {
+      "run.toml": "e60830bd26c010fa70f9d136bd96b5e712a88771ebbcf5b166ae9d72b3fee734",
+      "run.json": "c0f35886162013b7db1e0b5642dc985e3cc4193fad0577534e434a5a4116ae3c",
+      "solution.mwsol": "4b9118ab15009b7e3898982381e5f058bfd9fac12d446b8bc380855603d94392"
+    },
+    "profile": "fc457c7be7c609ec516be346552e41798b37fc0abf7f4b07eb2276b4a03d612d",
+    "solvers": "c12ec958559882df78c183d280af118031c6a81ae81df307b0686a36618f68f2"
+  },
+  "profile_vs_mwsol": {
+    "nodes": 60,
+    "max_abs_probability_error": 1.1444091796875e-05
+  },
+  "tree": {
+    "decision_nodes": 24764,
+    "terminals": 27586,
+    "kinds": {
+      "2way_allin": 9890,
+      "2way_joint": 2697,
+      "3way_allin": 6499,
+      "3way_solve": 2663,
+      "uncontested": 5837
+    }
+  },
+  "deals": 200000,
+  "seed": 201,
+  "summary": {
+    "total_probability": {
+      "no_removal": 1.0000000000000007,
+      "with_removal": 1.0
+    },
+    "solver_minus_sum_of_values": {
+      "value": 0.5296623771885767,
+      "value_a": 0.530529606252001,
+      "value_b": 0.5287951481251538
+    },
+    "floor": {
+      "no_removal": 0.4124711672186641,
+      "with_removal": 0.408755,
+      "se": 0.0017409686240351951
+    },
+    "ceiling": {
+      "no_removal": 1.1876645008301765,
+      "with_removal": 1.19008,
+      "se": 0.004089027753390774
+    },
+    "exact_5pct_no_rounding": {
+      "no_removal": 0.26022119931595633,
+      "with_removal": 0.255642
+    },
+    "within_bounds": true,
+    "postflop_added_rake": 0.12090737718857669,
+    "xx": {
+      "probability": 0.006385,
+      "floor": 0.006385
+    }
+  },
+  "by_kind": {
+    "2way_allin": {
+      "terminals": 9890,
+      "probability": {
+        "no_removal": 0.015413980907431403,
+        "with_removal": 0.013855000000000001
+      },
+      "floor": {
+        "no_removal": 0.06165592362972561,
+        "with_removal": 0.055420000000000004
+      },
+      "ceiling": {
+        "no_removal": 0.06165592362972561,
+        "with_removal": 0.055420000000000004
+      }
+    },
+    "2way_joint": {
+      "terminals": 2697,
+      "probability": {
+        "no_removal": 0.26992545932501294,
+        "with_removal": 0.27209
+      },
+      "floor": {
+        "no_removal": 0.33856149965220345,
+        "with_removal": 0.34115
+      },
+      "ceiling": {
+        "no_removal": 1.0797018373000518,
+        "with_removal": 1.08836
+      }
+    },
+    "3way_allin": {
+      "terminals": 6499,
+      "probability": {
+        "no_removal": 5.944022495331094e-05,
+        "with_removal": 5e-05
+      },
+      "floor": {
+        "no_removal": 0.00023776089981324377,
+        "with_removal": 0.0002
+      },
+      "ceiling": {
+        "no_removal": 0.00023776089981324377,
+        "with_removal": 0.0002
+      }
+    },
+    "3way_solve": {
+      "terminals": 2663,
+      "probability": {
+        "no_removal": 0.011517244750146472,
+        "with_removal": 0.011525
+      },
+      "floor": {
+        "no_removal": 0.012015983036921796,
+        "with_removal": 0.011985
+      },
+      "ceiling": {
+        "no_removal": 0.04606897900058589,
+        "with_removal": 0.0461
+      }
+    },
+    "uncontested": {
+      "terminals": 5837,
+      "probability": {
+        "no_removal": 0.7030838747924565,
+        "with_removal": 0.70248
+      },
+      "floor": {
+        "no_removal": 0.0,
+        "with_removal": 0.0
+      },
+      "ceiling": {
+        "no_removal": 0.0,
+        "with_removal": 0.0
+      }
+    }
+  },
+  "flop_rake_distribution_with_removal": {
+    "1": 0.23434500000000003,
+    "2": 0.038079999999999996,
+    "3": 0.00213,
+    "4": 0.022964999999999982
+  },
+  "boundary_pots": {
+    "20": {
+      "terminals": 0,
+      "with_removal": 0.0
+    },
+    "21": {
+      "terminals": 0,
+      "with_removal": 0.0
+    },
+    "40": {
+      "terminals": 120,
+      "with_removal": 2e-05
+    },
+    "41": {
+      "terminals": 0,
+      "with_removal": 0.0
+    },
+    "60": {
+      "terminals": 65,
+      "with_removal": 0.00086
+    },
+    "61": {
+      "terminals": 0,
+      "with_removal": 0.0
+    },
+    "80": {
+      "terminals": 126,
+      "with_removal": 0.00011
+    },
+    "81": {
+      "terminals": 60,
+      "with_removal": 0.00029
+    }
+  },
+  "fold_values": {
+    "nodes": 600,
+    "rows": 101400,
+    "max_abs_error": 0.0
+  }
+}

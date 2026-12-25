@@ -1,0 +1,31 @@
+{
+  "source": "cast-compare.json",
+  "script": "d443acdc69a3661017bc76650c1a2aca2d32087e5e745ed21af9b550a81201ff",
+  "newline": "CRLF",
+  "paired": {
+    "original": {
+      "seconds": 76.25821410003118,
+      "paths": 13,
+      "profiles": 11,
+      "rows": 13,
+      "banks": 1,
+      "sha256": "d07b9bbab4620c3feb4cfe4037bea32efdd44fe895d931640d92753bbfc479c4"
+    },
+    "both": {
+      "seconds": 257.5050396999577,
+      "paths": 56,
+      "profiles": 44,
+      "rows": 66,
+      "banks": 2,
+      "sha256": "57acec4f2f7b70fdde2e586ab9c8c49716a5f1780850f25172a4218ad5feef5d"
+    },
+    "second": {
+      "seconds": 68.28831760003231,
+      "paths": 13,
+      "profiles": 11,
+      "rows": 13,
+      "banks": 1,
+      "sha256": "8a17d379d3a216d47c42c34f61a3e28e039f4cb5cd5223bcd3a7c39f051f38ae"
+    }
+  }
+}

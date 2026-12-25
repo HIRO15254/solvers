@@ -1,0 +1,149 @@
+{
+  "binary": "d75f7d7f75ed5061b099d4e06154cb72ee75bf2c038cea165b1cda657b1b07ef",
+  "references": [
+    "ca00762ab4d33ecff341156399663a3e6f433c257bbb94c2c6809c516fa85854",
+    "759a4b403b36c8b82966ad982120758e83e07ab19203be2dd69af74573a420dd"
+  ],
+  "runs": [
+    {
+      "seed": 136,
+      "arm": "seed3+shallow+launch=8",
+      "capacity": [
+        [
+          1,
+          26743808,
+          427900928
+        ],
+        [
+          2,
+          26743808,
+          427900928
+        ]
+      ],
+      "peak_working_set": 1734017024,
+      "sampled_rss": 1733763072,
+      "wall": 326.4714211000828,
+      "sampled_cpu": 638.71875,
+      "training": 242.9217769,
+      "endpoint": {
+        "conv": 0.0942151409153534,
+        "held": 0.07508469537640834,
+        "aux": 0.8481213187689581,
+        "worst": 0.12731659210245638
+      },
+      "profiles": [
+        "0673c13eef0fddd2c582cebd0cd811dee778e064fc1c3d7d61e229326e5b816e",
+        "7dfa39b76866ce271aa66408c73016536eda4a3919edd3560805a3c446e615dc",
+        "78e0666822cf375e3cc3f4b3d456e157d8c1dcf01cf5f545347db785716acd78",
+        "2d8a9adbf129ec72d829b1f15d69fc804ac3494994c98d8e0110318ffa9b41b0",
+        "a1c6eebce8e39c5bad64419a1aac4617f0f4d590be7804cd7abbc142ca9039ee",
+        "de8aacfc32ec4c04c9a0e4b40025d1ad062ae9ab21d45a1e995ad9ef55c23408"
+      ]
+    },
+    {
+      "seed": 136,
+      "arm": "seed3+shallow+launch=8+resident",
+      "capacity": [
+        [
+          1,
+          26743808,
+          427900928
+        ],
+        [
+          2,
+          26743808,
+          320925696
+        ]
+      ],
+      "peak_working_set": 1618190336,
+      "sampled_rss": 1618190336,
+      "wall": 440.43149690004066,
+      "sampled_cpu": 864.1875,
+      "training": 325.6397377,
+      "endpoint": {
+        "conv": 0.09421514550282722,
+        "held": 0.07508469561043778,
+        "aux": 0.8481214249978265,
+        "worst": 0.1273165795379993
+      },
+      "profiles": [
+        "0673c13eef0fddd2c582cebd0cd811dee778e064fc1c3d7d61e229326e5b816e",
+        "7dfa39b76866ce271aa66408c73016536eda4a3919edd3560805a3c446e615dc",
+        "78e0666822cf375e3cc3f4b3d456e157d8c1dcf01cf5f545347db785716acd78",
+        "2d8a9adbf129ec72d829b1f15d69fc804ac3494994c98d8e0110318ffa9b41b0",
+        "a1c6eebce8e39c5bad64419a1aac4617f0f4d590be7804cd7abbc142ca9039ee",
+        "de8aacfc32ec4c04c9a0e4b40025d1ad062ae9ab21d45a1e995ad9ef55c23408"
+      ]
+    },
+    {
+      "seed": 137,
+      "arm": "seed3+shallow+launch=8+resident",
+      "capacity": [
+        [
+          1,
+          26743808,
+          427900928
+        ],
+        [
+          2,
+          26743808,
+          320925696
+        ]
+      ],
+      "peak_working_set": 1618206720,
+      "sampled_rss": 1618206720,
+      "wall": 466.1405720000621,
+      "sampled_cpu": 912.828125,
+      "training": 346.4000281,
+      "endpoint": {
+        "conv": 0.09538561872063255,
+        "held": 0.07991968115634394,
+        "aux": 0.8752493675364624,
+        "worst": 0.1253625117024429
+      },
+      "profiles": [
+        "6a46b4798932280995930ba3f41df691ae911e103f3bec1797f32a7efff3d61d",
+        "2f37bbf91a6bd4cb3c8394e493860f76af58f5705631456b3c8af3e1dbabdfb7",
+        "5753b2df1a5fc22a166e12e85048827e245c5cfb183fac3effd5744f95e3b302",
+        "3f788bfc07b41429650a45517cabf008b59654abdddcd275cd8af30aeaf4969e",
+        "3f88589d2b0ef74b1721d6641284b2afbfd10c42602c6b48b1f41545c24560c9",
+        "211af467602cdf62e7f43efd9189691714aececf8559d75355e804ecfe948f5f"
+      ]
+    },
+    {
+      "seed": 137,
+      "arm": "seed3+shallow+launch=8",
+      "capacity": [
+        [
+          1,
+          26743808,
+          427900928
+        ],
+        [
+          2,
+          26743808,
+          427900928
+        ]
+      ],
+      "peak_working_set": 1725407232,
+      "sampled_rss": 1725407232,
+      "wall": 354.76380369998515,
+      "sampled_cpu": 694.234375,
+      "training": 266.6656339,
+      "endpoint": {
+        "conv": 0.09538561877837748,
+        "held": 0.0799196812199205,
+        "aux": 0.8752493675272556,
+        "worst": 0.12536251193766657
+      },
+      "profiles": [
+        "6a46b4798932280995930ba3f41df691ae911e103f3bec1797f32a7efff3d61d",
+        "2f37bbf91a6bd4cb3c8394e493860f76af58f5705631456b3c8af3e1dbabdfb7",
+        "5753b2df1a5fc22a166e12e85048827e245c5cfb183fac3effd5744f95e3b302",
+        "3f788bfc07b41429650a45517cabf008b59654abdddcd275cd8af30aeaf4969e",
+        "3f88589d2b0ef74b1721d6641284b2afbfd10c42602c6b48b1f41545c24560c9",
+        "211af467602cdf62e7f43efd9189691714aececf8559d75355e804ecfe948f5f"
+      ]
+    }
+  ]
+}

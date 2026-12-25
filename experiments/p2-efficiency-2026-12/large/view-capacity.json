@@ -1,0 +1,17 @@
+{
+ "source": "e60830bd26c010fa70f9d136bd96b5e712a88771ebbcf5b166ae9d72b3fee734",
+ "config": "f0a3bb36034cf6e1de3b6511464cd2ad9db426f17a61304fe8c82bd29691bcb5",
+ "resources": {
+  "memoryEstimateBytes": 112703531336,
+  "memoryLimitBytes": 27420078899,
+  "nodes": 52350,
+  "slots": 3571562176,
+  "strategyBytes": 57144994816,
+  "tableBytes": 3102873520,
+  "trainingBufferSlots": 3909663744,
+  "treeBytes": 355978648,
+  "withinLimit": false,
+  "workspaceBytes": 52099684352
+ },
+ "one_f64_per_slot": 28572497408
+}

@@ -1,0 +1,89 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -428,6 +428,8 @@
+     let mut warm_beta = false;
+     let mut post_gamma = None;
+     let seed_three = arm.split('+').any(|term| term == "seed3");
++    let mut launch = 0;
++    let mut hold = false;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -448,6 +450,11 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "launch" | "hold" => {
++                ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
++                launch = value as u64;
++                hold = name == "hold";
++            }
+             "hu_beta" => options.l1_postflop_beta = value,
+             _ => anyhow::bail!("unknown arm"),
+         }
+@@ -772,13 +779,24 @@
+         source.relative() && source.relative_reach() == super::RelativeReach::Average;
+     let update_pool = UpdatePool::default();
+     let solve_values = tree.solve_values();
++    let mut prior = if launch > 0 {
++        ensure!(iterations == 0 && options.state_phase == 2 && prediction == 0.0);
++        let file = std::fs::File::open(std::env::var("FIRST_PROFILE")?)?;
++        let doc: crate::trunk::l0::ClassProfileDocument =
++            serde_json::from_reader(std::io::BufReader::new(file))?;
++        profile = Profile::from_json(tree, &doc)?;
++        reach = solver_reaches(tree, &profile, model);
++        eprintln!("PF_INIT {launch} {hold}");
++        (launch > 1 && !hold).then(|| profile.clone())
++    } else {
++        None
++    };
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+         }
+-        // Only the input to the first table changes. Both players' strategies,
+-        // regret, averaging, clocks and later refresh rules start as in base.
+-        let first_reach = if t == 1 && options.state_phase == 2 && seed_three {
++        // With a launch schedule the active PF already is this profile.
++        let first_reach = if t == 1 && options.state_phase == 2 && seed_three && launch == 0 {
+             let file = std::fs::File::open(std::env::var("FIRST_PROFILE")?)?;
+             let doc: crate::trunk::l0::ClassProfileDocument =
+                 serde_json::from_reader(std::io::BufReader::new(file))?;
+@@ -955,6 +973,10 @@
+                 }
+             }
+             timings.postflop += phase.elapsed().as_secs_f64();
++            // Train HU first, without touching the PF regret or average.
++            if hold && t < launch {
++                continue;
++            }
+             let phase = Instant::now();
+             if let Some(solve) = solve_values {
+                 solve.apply(tree, model, &reach, p, [&mut leaves.values[p]]);
+@@ -970,6 +992,16 @@
+                 &reach,
+                 &dcfr,
+             );
++            if t < launch && let Some(first) = &prior {
++                let share = 1.0 - t as f64 / launch as f64;
++                for (z, n) in tree.nodes.iter().enumerate() {
++                    if n.actor == Some(p) {
++                        for (x, y) in profile.rows[z].iter_mut().zip(&first.rows[z]) {
++                            *x += share * (y - *x);
++                        }
++                    }
++                }
++            }
+             if prediction > 0.0 {
+                 // Only the next policy gets the extrapolation. The actual
+                 // regret and strategy accumulators stay as just updated.
+@@ -994,6 +1026,9 @@
+             let phase = Instant::now();
+             update_reach(tree, &profile, model, &mut reach, p);
+             timings.trunk.reaches += phase.elapsed().as_secs_f64();
++        }
++        if t == launch {
++            prior = None;
+         }
+         iterations = t;
+         stopped_by_stop_file = options.stop_file_requested();

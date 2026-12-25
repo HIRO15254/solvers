@@ -1,0 +1,30 @@
+{
+ "case": "N3",
+ "seed": 13103,
+ "binary": "57f4e846d0d0c729d5efaba82685f416a6efe96dc86adea6ea395ce9c089e355",
+ "config": "d92360fad0d948ac253153a1bddf8396c44031caeb649dce34af7af9a8bae560",
+ "prefix": "a8016401721accb28198b351ee5e621a1c9f5c526d870aef911373aba0021343",
+ "wall": 49.03853080002591,
+ "control": "1663811c5bcfd1a728c9a6a184ba9aa85745a701841f7a9402cfc7ba5f0041f3",
+ "source": "25e56efa58ed8258b3e0d5567f303881c7aa16fb8c19ae7e972468e006e7deac",
+ "cut": 27,
+ "end": 81,
+ "capture": 4e-05,
+ "compute": 0.0003465,
+ "save": 0.0025674,
+ "cost": 0.0029539,
+ "extra": 0.4254094999999981,
+ "files": {
+  "cut": "74cebff1e4c33566e414dd06667e82ad4a40c552a550b39d106e78cc459595df",
+  "original": "3c3e798293d4c6ba79fabc121a35a414dd608c08acd757951359d2b046a05da0",
+  "all": "92ec7eb79bff1e0d1cb735bbeb6bae578038c4b7a31ab3a7258d6f212c78a2a8",
+  "first": "763ca21bc0e84e3442fb97bd011da2c9b2e8ccfbd1e2d543076d8a89e1cc343a"
+ },
+ "proof": {
+  "max_error": 1.765254609153999e-14,
+  "reconstruction": 3.3306690738754696e-16,
+  "drift": 1.2152723272151889e-11,
+  "initial": 7,
+  "entries": 33293
+ }
+}

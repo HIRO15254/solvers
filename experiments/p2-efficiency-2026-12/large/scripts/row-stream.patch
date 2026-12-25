@@ -1,0 +1,233 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -1043,91 +1043,154 @@
+     let weight = 1.0 / boards.len() as f64;
+     let shared = &*storage;
+     let (update_offsets, update_slots) = storage.update_offsets(subtree, p);
+-    let mut chunks = boards
+-        .par_chunks(CHUNK)
+-        .map_init(scratch, |scratch, chunk| {
+-            let mut increments = updates(update_pool, update_slots);
+-            let mut additions = updates(update_pool, update_slots);
+-            // On the heap like inputs().
+-            let mut values = vec![0.0; 169];
+-            let mut moments = vec![[0.0; 169]; 4];
+-            for board in chunk {
+-                scratch.pass_with_offsets(
+-                    &Pass {
+-                        tree: subtree,
+-                        storage: shared,
+-                        rows: &rows,
+-                        board,
+-                        hero: p,
+-                        opponent: &opponent,
+-                        own: &own,
+-                        scale: &scale,
+-                        auxiliary: false,
+-                        mapping: mapping.as_ref().map(|((opponent, own, _), rows)| Mapping {
+-                            opponent,
+-                            own,
+-                            rows,
+-                        }),
+-                    },
+-                    Some((&mut increments, &mut additions, weight)),
+-                    &update_offsets,
+-                );
+-                let v = class_values(&scratch.values, &scale);
+-                let checkdown = if control {
+-                    scratch.checkdown(board, terminal, p, &opponent, &scale)
+-                } else {
+-                    [0.0; 169]
+-                };
++    type Partial = (Vec<f64>, Vec<f64>, Vec<f64>, Vec<[f64; 169]>);
++    let make = || {
++        (
++            updates(update_pool, update_slots),
++            updates(update_pool, update_slots),
++            vec![0.; 169],
++            vec![[0.; 169]; 4],
++        )
++    };
++    let compute = |scratch: &mut super::pass::Scratch, chunk: &[Board], part: &mut Partial| {
++        let (increments, additions, values, moments) = part;
++        for board in chunk {
++            scratch.pass_with_offsets(
++                &Pass {
++                    tree: subtree,
++                    storage: shared,
++                    rows: &rows,
++                    board,
++                    hero: p,
++                    opponent: &opponent,
++                    own: &own,
++                    scale: &scale,
++                    auxiliary: false,
++                    mapping: mapping.as_ref().map(|((opponent, own, _), rows)| Mapping {
++                        opponent,
++                        own,
++                        rows,
++                    }),
++                },
++                Some((increments, additions, weight)),
++                &update_offsets,
++            );
++            let v = class_values(&scratch.values, &scale);
++            let checkdown = if control {
++                scratch.checkdown(board, terminal, p, &opponent, &scale)
++            } else {
++                [0.0; 169]
++            };
++            for c in 0..169 {
++                values[c] += weight * (v[c] - checkdown[c]);
++            }
++            if regression {
+                 for c in 0..169 {
+-                    values[c] += weight * (v[c] - checkdown[c]);
++                    let (x, d) = (checkdown[c], v[c] - checkdown[c]);
++                    moments[0][c] += x;
++                    moments[1][c] += x * x;
++                    moments[2][c] += d;
++                    moments[3][c] += d * x;
+                 }
+-                if regression {
+-                    for c in 0..169 {
+-                        let (x, d) = (checkdown[c], v[c] - checkdown[c]);
+-                        moments[0][c] += x;
+-                        moments[1][c] += x * x;
+-                        moments[2][c] += d;
+-                        moments[3][c] += d * x;
++            }
++        }
++    };
++    static STREAM: std::sync::LazyLock<bool> =
++        std::sync::LazyLock::new(|| std::env::var_os("STREAM_LEAF").is_some());
++    let (increments, additions, values, moments, pass_seconds, reduce_seconds) =
++        if *STREAM && boards.len() > 2 * CHUNK {
++            // Leave parallelism to the outer leaves. Each block starts at zero
++            // and is added in the same order as in the indexed parallel pass.
++            let mut scratch = scratch();
++            let mut blocks = boards.chunks(CHUNK);
++            let mut total = make();
++            compute(&mut scratch, blocks.next().unwrap(), &mut total);
++            let mut part = make();
++            let mut reduce_seconds = 0.;
++            for (i, chunk) in blocks.enumerate() {
++                if i != 0 {
++                    part.0.fill(0.);
++                    part.1.fill(0.);
++                    part.2.fill(0.);
++                    part.3.fill([0.; 169]);
++                }
++                compute(&mut scratch, chunk, &mut part);
++                let start = Instant::now();
++                for (a, b) in [
++                    (&mut total.0, &part.0),
++                    (&mut total.1, &part.1),
++                    (&mut total.2, &part.2),
++                ] {
++                    for (x, y) in a.iter_mut().zip(b) {
++                        *x += y;
+                     }
+                 }
+-            }
+-            (increments, additions, values, moments)
+-        })
+-        .collect::<Vec<_>>()
+-        .into_iter();
+-    let pass_seconds = phase.elapsed().as_secs_f64();
+-    let phase = Instant::now();
+-    let (mut increments, mut additions, mut values, mut moments) = chunks.next().unwrap();
+-    let chunks: Vec<_> = chunks.collect();
+-    // Each slot is independent, but its chunk additions must retain board
+-    // order. Partition slots rather than chunks to preserve that order.
+-    increments
+-        .par_chunks_mut(4096)
+-        .zip(additions.par_chunks_mut(4096))
+-        .enumerate()
+-        .for_each(|(block, (inc, add))| {
+-            let start = block * 4096;
+-            for (other_inc, other_add, _, _) in &chunks {
+-                let end = start + inc.len();
+-                for (x, y) in inc.iter_mut().zip(&other_inc[start..end]) {
++                for (x, y) in total.3.iter_mut().flatten().zip(part.3.iter().flatten()) {
+                     *x += y;
+                 }
+-                for (x, y) in add.iter_mut().zip(&other_add[start..end]) {
++                reduce_seconds += start.elapsed().as_secs_f64();
++            }
++            update_pool.put(part.0);
++            update_pool.put(part.1);
++            (
++                total.0,
++                total.1,
++                total.2,
++                total.3,
++                phase.elapsed().as_secs_f64() - reduce_seconds,
++                reduce_seconds,
++            )
++        } else {
++            let mut chunks = boards
++                .par_chunks(CHUNK)
++                .map_init(scratch, |scratch, chunk| {
++                    let mut part = make();
++                    compute(scratch, chunk, &mut part);
++                    part
++                })
++                .collect::<Vec<_>>()
++                .into_iter();
++            let pass_seconds = phase.elapsed().as_secs_f64();
++            let phase = Instant::now();
++            let (mut increments, mut additions, mut values, mut moments) = chunks.next().unwrap();
++            let chunks: Vec<_> = chunks.collect();
++            // Each slot is independent, but its chunk additions must retain board
++            // order. Partition slots rather than chunks to preserve that order.
++            increments
++                .par_chunks_mut(4096)
++                .zip(additions.par_chunks_mut(4096))
++                .enumerate()
++                .for_each(|(block, (inc, add))| {
++                    let start = block * 4096;
++                    for (other_inc, other_add, _, _) in &chunks {
++                        let end = start + inc.len();
++                        for (x, y) in inc.iter_mut().zip(&other_inc[start..end]) {
++                            *x += y;
++                        }
++                        for (x, y) in add.iter_mut().zip(&other_add[start..end]) {
++                            *x += y;
++                        }
++                    }
++                });
++            for (inc, add, v, m) in chunks {
++                for (x, y) in moments.iter_mut().flatten().zip(m.iter().flatten()) {
+                     *x += y;
+                 }
++                for (x, y) in values.iter_mut().zip(v) {
++                    *x += y;
++                }
++                update_pool.put(inc);
++                update_pool.put(add);
+             }
+-        });
+-    for (inc, add, v, m) in chunks {
+-        for (x, y) in moments.iter_mut().flatten().zip(m.iter().flatten()) {
+-            *x += y;
+-        }
+-        for (x, y) in values.iter_mut().zip(v) {
+-            *x += y;
+-        }
+-        update_pool.put(inc);
+-        update_pool.put(add);
+-    }
+-    let reduce_seconds = phase.elapsed().as_secs_f64();
++            (
++                increments,
++                additions,
++                values,
++                moments,
++                pass_seconds,
++                phase.elapsed().as_secs_f64(),
++            )
++        };
+     let phase = Instant::now();
+     discount(
+         storage,

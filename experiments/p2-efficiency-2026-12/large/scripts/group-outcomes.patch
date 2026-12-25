@@ -1,0 +1,70 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -1455,6 +1455,8 @@
+         .map(|&child| SharedStep::new(&engine, child))
+         .collect();
+     let mut steps = SharedPlan::new(steps, options.buckets);
++    const GROUP: usize = 128;
++    let mut deals = Vec::with_capacity(GROUP);
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+     for (s, values) in active.iter_mut().enumerate() {
+         steps.begin(terminal.active[s]);
+@@ -1472,18 +1474,46 @@
+             let own = response.as_ref().map(Own::Response);
+             let own = own.as_ref().map(|own| (s, own));
+             let mut sum = 0.0;
+-            for _ in 0..options.samples {
+-                let Some(deal) = engine.deal(&mut rng, 0, Some((s, class)))? else {
+-                    continue 'class;
+-                };
+-                let shared = engine.shared_value(&steps, &root, &deal, terminal.active[s])?;
+-                sum += match own {
+-                    Some(_) => {
+-                        share * shared
+-                            + (1.0 - share) * engine.evaluate(0, &deal, terminal.active[s], own)?
+-                    }
+-                    None => shared,
+-                };
++            // Group the traversal, not the draws or the floating-point reduction.
++            for first in (0..options.samples).step_by(GROUP) {
++                deals.clear();
++                let n = (options.samples - first).min(GROUP);
++                let mut counts = [0usize; 13];
++                for _ in 0..n {
++                    let Some(deal) = engine.deal(&mut rng, 0, Some((s, class)))? else {
++                        continue 'class;
++                    };
++                    counts[deal.ordering.index()] += 1;
++                    deals.push(deal);
++                }
++                let mut end = 0;
++                for k in &mut counts {
++                    end += *k;
++                    *k = end;
++                }
++                let mut order = [0u8; GROUP];
++                for (i, deal) in deals.iter().enumerate().rev() {
++                    let k = &mut counts[deal.ordering.index()];
++                    *k -= 1;
++                    order[*k] = i as u8;
++                }
++                let mut scored = [0.0; GROUP];
++                for &i in &order[..n] {
++                    let i = usize::from(i);
++                    let deal = &deals[i];
++                    let shared = engine.shared_value(&steps, &root, deal, terminal.active[s])?;
++                    scored[i] = match own {
++                        Some(_) => {
++                            share * shared
++                                + (1.0 - share)
++                                    * engine.evaluate(0, deal, terminal.active[s], own)?
++                        }
++                        None => shared,
++                    };
++                }
++                for &x in &scored[..n] {
++                    sum += x;
++                }
+             }
+             *value = Some(sum / options.samples as f64);
+         }

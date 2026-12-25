@@ -1,0 +1,20 @@
+--- a/crates/mw-preflop/src/trunk/l1/tests.rs
++++ b/crates/mw-preflop/src/trunk/l1/tests.rs
+@@ -4908,8 +4908,16 @@
+     let source = cards.source(&Buckets);
+     let board_set = super::cards::boards(&source, b"shape", 11, Some(2), 8, Sampling::default());
+     let weight = 1.0 / board_set.len() as f64;
++    let active:usize=std::env::var("ACTIVE_CLASSES").unwrap().parse().unwrap();
++    assert!(active<=169);
+     let ranges: [[f64; NUM_COMBOS]; 2] =
+-        std::array::from_fn(|i| std::array::from_fn(|h| ((class(h) + i) % 19) as f64 / 32.0));
++        std::array::from_fn(|i| std::array::from_fn(|h| {
++            // Vary the support at fixed nonzero weights. The affine map
++            // permutes all 169 classes, not individual suits within a class.
++            if (class(h)*41+59*i)%169<active {
++                (1+(class(h)+i)%19) as f64/32.0
++            } else {0.0}
++        }));
+     let scale = [1.0; NUM_COMBOS];
+     let mut sizes = tree.nodes.iter().enumerate().filter_map(|(z, n)| {
+         let t = n.terminal.as_ref()?.joint()?;

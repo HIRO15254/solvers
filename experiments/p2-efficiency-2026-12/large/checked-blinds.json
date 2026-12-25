@@ -1,0 +1,164 @@
+{
+  "140": {
+    "left": "81761fcb4f672d2cba9e3cbaf9037b3de7d36d7108c17aadda5eb7ea3f97f8b2",
+    "right": "b800b4bbc8037fc4f9ba435ee0922cb8fdbca19a5aeef2d5b25203f78ed8f09b",
+    "seats": 3,
+    "exact": true,
+    "count": 1326,
+    "seed": null,
+    "results": {
+      "from": {
+        "value": 5.2159761805795895e-05,
+        "se": 0.0
+      },
+      "to": {
+        "value": 0.04627107709458114,
+        "se": 0.0
+      },
+      "gap": {
+        "value": 0.04621891733277535,
+        "se": 0.0
+      },
+      "early": {
+        "value": 0.0004981812733824032,
+        "se": 0.0
+      },
+      "sb": {
+        "value": 0.01331772456235879,
+        "se": 0.0
+      },
+      "bb": {
+        "value": 0.03240301149703416,
+        "se": 0.0
+      },
+      "reach_from": {
+        "value": 0.40830161211074384,
+        "se": 0.0
+      },
+      "sb_check_from": {
+        "value": 0.1680852282116947,
+        "se": 0.0
+      },
+      "reach_to": {
+        "value": 0.4191797372360864,
+        "se": 0.0
+      },
+      "sb_check_to": {
+        "value": 0.405781336939573,
+        "se": 0.0
+      },
+      "fold_BTN": {
+        "value": 0.0004981812733824032,
+        "se": 0.0
+      }
+    }
+  },
+  "141": {
+    "left": "23689d10897183cb6e1680da9debf71d7581f4ccbed8bc743822d3b8da9f34ed",
+    "right": "ceb429189168796664c038399cc90d893aa7ca18119314c45675f20f80312d7e",
+    "seats": 3,
+    "exact": true,
+    "count": 1326,
+    "seed": null,
+    "results": {
+      "from": {
+        "value": 0.00021496989184520762,
+        "se": 0.0
+      },
+      "to": {
+        "value": 0.03404198040806456,
+        "se": 0.0
+      },
+      "gap": {
+        "value": 0.03382701051621935,
+        "se": 0.0
+      },
+      "early": {
+        "value": 0.0006233256923231668,
+        "se": 0.0
+      },
+      "sb": {
+        "value": 0.008070777501597978,
+        "se": 0.0
+      },
+      "bb": {
+        "value": 0.02513290732229821,
+        "se": 0.0
+      },
+      "reach_from": {
+        "value": 0.40061779821037813,
+        "se": 0.0
+      },
+      "sb_check_from": {
+        "value": 0.19336731697283133,
+        "se": 0.0
+      },
+      "reach_to": {
+        "value": 0.4185059454815112,
+        "se": 0.0
+      },
+      "sb_check_to": {
+        "value": 0.3822216720314344,
+        "se": 0.0
+      },
+      "fold_BTN": {
+        "value": 0.0006233256923231666,
+        "se": 0.0
+      }
+    }
+  },
+  "null": {
+    "left": "81761fcb4f672d2cba9e3cbaf9037b3de7d36d7108c17aadda5eb7ea3f97f8b2",
+    "right": "81761fcb4f672d2cba9e3cbaf9037b3de7d36d7108c17aadda5eb7ea3f97f8b2",
+    "seats": 3,
+    "exact": true,
+    "count": 1326,
+    "seed": null,
+    "results": {
+      "from": {
+        "value": 5.2159761805795895e-05,
+        "se": 0.0
+      },
+      "to": {
+        "value": 5.2159761805795895e-05,
+        "se": 0.0
+      },
+      "gap": {
+        "value": 0.0,
+        "se": 0.0
+      },
+      "early": {
+        "value": 0.0,
+        "se": 0.0
+      },
+      "sb": {
+        "value": 0.0,
+        "se": 0.0
+      },
+      "bb": {
+        "value": 0.0,
+        "se": 0.0
+      },
+      "reach_from": {
+        "value": 0.40830161211074384,
+        "se": 0.0
+      },
+      "sb_check_from": {
+        "value": 0.1680852282116947,
+        "se": 0.0
+      },
+      "reach_to": {
+        "value": 0.40830161211074384,
+        "se": 0.0
+      },
+      "sb_check_to": {
+        "value": 0.1680852282116947,
+        "se": 0.0
+      },
+      "fold_BTN": {
+        "value": 0.0,
+        "se": 0.0
+      }
+    }
+  }
+}

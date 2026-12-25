@@ -1,0 +1,29 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -1859,15 +1859,18 @@
+             .copied()
+             .unwrap_or(storage.regrets.len());
+         let update = update_offsets[z];
+-        for i in start..end {
+-            let j = update + (i - start);
+-            storage.regrets[i] += increments[j];
+-            storage.regrets[i] *= if storage.regrets[i] > 0.0 {
++        let past = &mut storage.regrets[start..end];
++        let input = update..update + past.len();
++        for (x, delta) in past.iter_mut().zip(&increments[input.clone()]) {
++            *x += delta;
++            *x *= if *x > 0.0 {
+                 discount.positive
+             } else {
+                 discount.nonpositive
+             };
+-            storage.sums[i] += discount.average * sums[j];
+-        }
+-    }
+-}
++        }
++        for (old, delta) in storage.sums[start..end].iter_mut().zip(&sums[input]) {
++            *old += discount.average * delta;
++        }
++    }
++}

@@ -1,0 +1,45 @@
+{
+  "absolute": 17,
+  "excess": 0,
+  "hash": [
+    "0847b240107eb351d1a1acf3eacbe0018a18c1be3d57a880592d880cfbaa06ae",
+    "97e25f2533fcf045f3848ebe777a0c12482a614e315870aa8674c65c01956d85"
+  ],
+  "leaves": 17,
+  "rows": [
+    [
+      false,
+      0.0012508
+    ],
+    [
+      true,
+      0.0006921
+    ],
+    [
+      true,
+      0.0006914
+    ],
+    [
+      false,
+      0.0012408
+    ],
+    [
+      true,
+      0.0006974
+    ],
+    [
+      false,
+      0.0012444
+    ],
+    [
+      false,
+      0.0012547
+    ],
+    [
+      true,
+      0.0007011
+    ]
+  ],
+  "profile": "41767c269885a95821a5b901635dd2e01f8e07190a06f6e04bd64a8f5c74e711",
+  "tables": "0dc485780df342c3d74928a63aafdb834e8101431218a5f5a51d0c7bd1e3b3a8"
+}

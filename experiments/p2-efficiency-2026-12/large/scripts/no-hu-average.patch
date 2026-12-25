@@ -1,0 +1,230 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -133,12 +133,15 @@
+     ) -> Result<Self> {
+         let mut leaves = Vec::new();
+         let layout = Self::plan(tree, source, Some(&mut leaves))?;
++        let pf_only = std::env::var_os("PF_ONLY").is_some();
+         let mut slots = 0;
+         for (leaf, size) in leaves.iter_mut().zip(layout.leaf_slots) {
+             if keep.is_none_or(|k| k.contains(&leaf.terminal)) {
+                 slots += size;
+                 leaf.regrets.resize(size, 0.0);
+-                leaf.sums.resize(size, 0.0);
++                if !pf_only {
++                    leaf.sums.resize(size, 0.0);
++                }
+             }
+         }
+         Ok(Self {
+@@ -611,15 +614,17 @@
+     [p, q]: [f64; 2],
+     [left, right]: [f64; 2],
+     regret: &mut [f64; 2],
+-    sum: &mut [f64; 2],
++    sum: Option<&mut [f64; 2]>,
+     cf: f64,
+     avg: f64,
+ ) -> f64 {
+     let value = (0.0 + left * p) + right * q;
+     regret[0] += cf * (left - value);
+     regret[1] += cf * (right - value);
+-    sum[0] += avg * p;
+-    sum[1] += avg * q;
++    if let Some(sum) = sum {
++        sum[0] += avg * p;
++        sum[1] += avg * q;
++    }
+     value
+ }
+ 
+@@ -740,7 +745,7 @@
+                     pair.rows[i],
+                     [fold, call],
+                     &mut pair.regrets[i],
+-                    &mut pair.sums[i],
++                    pair.sums.get_mut(i),
+                     pair.weight * pair.scale[h],
+                     pair.weight * reach[h],
+                 );
+@@ -1220,7 +1225,11 @@
+                 let pair = RiverPair {
+                     rows: rows[storage.offsets[z]..].as_chunks::<2>().0,
+                     regrets: regrets[start..].as_chunks_mut::<2>().0,
+-                    sums: sums[start..].as_chunks_mut::<2>().0,
++                    sums: if sums.is_empty() {
++                        &mut []
++                    } else {
++                        sums[start..].as_chunks_mut::<2>().0
++                    },
+                     scale,
+                     dest: &mut self.values[out..out + NUM_COMBOS],
+                     weight: *weight,
+@@ -1391,7 +1400,11 @@
+             // combo planes. Keep the board's order for all bucket reductions.
+             let rows = rows[offset..].as_chunks::<2>().0;
+             let regrets = regrets[update_offset..].as_chunks_mut::<2>().0;
+-            let sums = sums[update_offset..].as_chunks_mut::<2>().0;
++            let sums = if sums.is_empty() {
++                &mut [][..]
++            } else {
++                sums[update_offset..].as_chunks_mut::<2>().0
++            };
+             let (parent, child) = self.values.split_at_mut(children);
+             let dest = &mut parent[out..out + NUM_COMBOS];
+             let (left, right) = child[..2 * NUM_COMBOS].split_at(NUM_COMBOS);
+@@ -1402,7 +1415,7 @@
+                     rows[bucket],
+                     [left[h], right[h]],
+                     &mut regrets[bucket],
+-                    &mut sums[bucket],
++                    sums.get_mut(bucket),
+                     *weight * scale[h],
+                     *weight * own[h],
+                 );
+@@ -1432,7 +1445,9 @@
+                         regrets[to] += *weight
+                             * scale[h]
+                             * (self.values[children + a * NUM_COMBOS + h] - value);
+-                        sums[to] += *weight * self.own[own + h] * rows[row + a];
++                        if !sums.is_empty() {
++                            sums[to] += *weight * self.own[own + h] * rows[row + a];
++                        }
+                     }
+                 }
+             }
+@@ -2029,7 +2044,9 @@
+             } else {
+                 discount.nonpositive
+             };
+-            storage.sums[i] += discount.average * sums[j];
++            if !sums.is_empty() {
++                storage.sums[i] += discount.average * sums[j];
++            }
+         }
+     }
+ }
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -1012,7 +1012,11 @@
+         .par_chunks(CHUNK)
+         .map_init(scratch, |scratch, chunk| {
+             let mut increments = updates(update_pool, update_slots);
+-            let mut additions = updates(update_pool, update_slots);
++            let mut additions = if shared.sums.is_empty() {
++                Vec::new()
++            } else {
++                updates(update_pool, update_slots)
++            };
+             // On the heap like inputs().
+             let mut values = vec![0.0; 169];
+             let mut moments = vec![[0.0; 169]; 4];
+@@ -1066,22 +1070,37 @@
+     let chunks: Vec<_> = chunks.collect();
+     // Each slot is independent, but its chunk additions must retain board
+     // order. Partition slots rather than chunks to preserve that order.
+-    increments
+-        .par_chunks_mut(4096)
+-        .zip(additions.par_chunks_mut(4096))
+-        .enumerate()
+-        .for_each(|(block, (inc, add))| {
+-            let start = block * 4096;
+-            for (other_inc, other_add, _, _) in &chunks {
++    if additions.is_empty() {
++        increments
++            .par_chunks_mut(4096)
++            .enumerate()
++            .for_each(|(block, inc)| {
++                let start = block * 4096;
+                 let end = start + inc.len();
+-                for (x, y) in inc.iter_mut().zip(&other_inc[start..end]) {
+-                    *x += y;
++                for (other, _, _, _) in &chunks {
++                    for (x, y) in inc.iter_mut().zip(&other[start..end]) {
++                        *x += y;
++                    }
+                 }
+-                for (x, y) in add.iter_mut().zip(&other_add[start..end]) {
+-                    *x += y;
++            });
++    } else {
++        increments
++            .par_chunks_mut(4096)
++            .zip(additions.par_chunks_mut(4096))
++            .enumerate()
++            .for_each(|(block, (inc, add))| {
++                let start = block * 4096;
++                for (other_inc, other_add, _, _) in &chunks {
++                    let end = start + inc.len();
++                    for (x, y) in inc.iter_mut().zip(&other_inc[start..end]) {
++                        *x += y;
++                    }
++                    for (x, y) in add.iter_mut().zip(&other_add[start..end]) {
++                        *x += y;
++                    }
+                 }
+-            }
+-        });
++            });
++    }
+     for (inc, add, v, m) in chunks {
+         for (x, y) in moments.iter_mut().flatten().zip(m.iter().flatten()) {
+             *x += y;
+@@ -1090,7 +1109,9 @@
+             *x += y;
+         }
+         update_pool.put(inc);
+-        update_pool.put(add);
++        if !add.is_empty() {
++            update_pool.put(add);
++        }
+     }
+     let reduce_seconds = phase.elapsed().as_secs_f64();
+     let phase = Instant::now();
+@@ -1104,7 +1125,9 @@
+         dcfr,
+     );
+     update_pool.put(increments);
+-    update_pool.put(additions);
++    if !additions.is_empty() {
++        update_pool.put(additions);
++    }
+     if trace_phases() {
+         eprintln!(
+             "l1_phase terminal={z} player={p} profile={profile_seconds:.6} pass={pass_seconds:.6} reduce={reduce_seconds:.6} update={:.6}",
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -326,6 +326,12 @@
+         return Ok(());
+     }
+     ensure!(count <= number("MAX_SLOTS") as usize);
++    // No evaluator or checkpoint writer runs on the PF-only branch.
++    let pf_only = std::env::var_os("PF_ONLY").is_some();
++    if pf_only {
++        ensure!(source.relative_reach() == l1::RelativeReach::Current);
++        ensure!(std::env::var_os("ORACLE").is_none());
++    }
+     let mut hu = Strategies::new_for(tree, &source, Some(&keep));
+     hu.leaves.retain(|l| keep.contains(&l.terminal));
+     ensure!(
+@@ -365,6 +371,7 @@
+     let mut sums = regret.clone();
+     let mut reach = focus.reach(&pf);
+     ensure!(hu.slots == count);
++    ensure!(hu.leaves.iter().all(|s| s.sums.is_empty() == pf_only));
+     let mut past = vec![
+         Moments {
+             weight: 0.,
+@@ -591,9 +598,10 @@
+     let hu_state = hu
+         .leaves
+         .iter()
+-        .map(|s| (s.terminal, digest_rows([&s.regrets[..], &s.sums[..]])))
++        .map(|s| (s.terminal, digest_rows([&s.regrets[..]])))
+         .collect::<Vec<_>>();
+-    let report = json!({"seats":tree.seats,"part":part,"iteration":limit,"start":initial,"nodes":tree.nodes.len(),"focus":end-root,"slots":hu.slots,"seed":opt.l1_seed,"batch":opt.l1_boards,"train":train,"refresh":refresh,"pf":pf_state,"hu":hu_state});
++    let mean_slots: usize = hu.leaves.iter().map(|s| s.sums.len()).sum();
++    let report = json!({"seats":tree.seats,"part":part,"iteration":limit,"start":initial,"nodes":tree.nodes.len(),"focus":end-root,"slots":hu.slots,"mean_slots":mean_slots,"seed":opt.l1_seed,"batch":opt.l1_boards,"train":train,"refresh":refresh,"pf":pf_state,"hu_regret":hu_state});
+     serde_json::to_writer(fs::File::create_new(folder.join("result.json"))?, &report)?;
+     Ok(())
+ }

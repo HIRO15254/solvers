@@ -1,0 +1,40 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -608,6 +608,9 @@
+             options.action_values,
+         )?;
+         timings.trunk.evaluation += e.seconds;
++        if std::env::var_os("LARGE_TELEMETRY").is_some() {
++            eprintln!("QUALITY {}", serde_json::json!({"t":iteration,"phase":options.state_phase,"eval":&e}));
++        }
+         *action_values = values;
+         Ok(Checkpoint {
+             iteration,
+@@ -854,6 +857,27 @@
+             timings.trunk.reaches += phase.elapsed().as_secs_f64();
+         }
+         iterations = t;
++        if let Ok(dir) = std::env::var("LARGE_TELEMETRY") {
++            let root = Path::new(&dir);
++            let phase = options.state_phase;
++            let save = matches!(t, 1 | 5 | 10 | 25 | 50 | 150 | 250 | 350 | 750)
++                || t.is_multiple_of(100) || t == o.iterations;
++            let stats = serde_json::json!({
++                "t": t, "phase": phase, "target": o.iterations, "s": elapsed + start.elapsed().as_secs_f64(),
++                "times": &timings, "save": save
++            });
++            eprintln!("COMPUTE {stats}");
++            if save {
++                let dest = root.join(format!("{phase}-{t}.json"));
++                let avg = average_profile(tree, &sums, model);
++                let file = std::fs::File::create(dest.with_extension("part"))?;
++                let mut buf = std::io::BufWriter::with_capacity(1024*1024, file);
++                serde_json::to_writer(&mut buf, &avg.export(tree))?;
++                std::io::Write::flush(&mut buf)?;
++                drop(buf);
++                std::fs::rename(dest.with_extension("part"), dest)?;
++            }
++        }
+         stopped_by_stop_file = options.stop_file_requested();
+         stopped_by_cancel = cancel_requested();
+         if stopped_by_cancel {

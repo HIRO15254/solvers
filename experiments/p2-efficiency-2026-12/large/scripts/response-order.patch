@@ -1,0 +1,115 @@
+--- a/response_envelope.rs
++++ b/response_envelope.rs
+@@ -83,6 +83,7 @@
+     solve: &SolveValues,
+     old: &[Option<ThreeTable>],
+     test: Option<&[Option<ThreeTable>]>,
++    order: Option<&std::collections::HashMap<usize, usize>>,
+ ) -> Result<Vec<Site>> {
+     let unit = ThreeTable {
+         active: vec![vec![Some(1.); 169]; 3],
+@@ -94,6 +95,9 @@
+     let mut items = Vec::new();
+     let mut sites = Vec::new();
+     for (i, &z) in solve.leaves.iter().enumerate() {
++        if order.is_some_and(|selected| !selected.contains_key(&z)) {
++            continue;
++        }
+         if old[i].as_ref().is_some_and(|t| t.active.is_empty()) {
+             continue;
+         }
+@@ -336,44 +340,57 @@
+     let mut q = read_values(&tree, &profile, &folder, &run)?;
+     let checks = recover(&tree, &model, &profile, &mut q, &run, None)?;
+     ensure!(checks.iter().all(|r| r["absent"] == 0));
+-    let mut sites = bounds_at_sites(
+-        &tree,
+-        &model,
+-        &profile,
+-        stack,
+-        &solve,
+-        &old,
+-        test.as_deref(),
+-    )?;
+-    sites.sort_by(|a, b| {
+-        b.missing
+-            .cmp(&a.missing)
+-            .then(a.risk.total_cmp(&b.risk))
+-            .then(a.node.cmp(&b.node))
+-    });
+-    let curve = sweep_sites(&tree, &profile, &q, &checks, &sites)?;
+-    let mut total = 0.;
+-    let mut previous = 0.;
+-    let mut rows = Vec::new();
+-    for (site, e) in sites.iter().zip(curve) {
+-        total += site.risk / tree.seats as f64;
+-        let bound = e.iter().map(|&[a, b]| a.abs().max(b.abs())).sum::<f64>() / tree.seats as f64;
+-        ensure!(bound <= total + 1e-8);
+-        if test.is_none() {
+-            ensure!(bound >= previous - 1e-8 && e.iter().all(|&[a, b]| a <= 1e-8 && b >= -1e-8));
+-        } else {
+-            ensure!(e.iter().all(|&[a, b]| (a - b).abs() < 1e-8));
++    let keys: Vec<usize> =
++        serde_json::from_reader(BufReader::new(std::fs::File::open(path("PLAN_ORDER"))?))?;
++    let order: std::collections::HashMap<_, _> =
++        keys.iter().enumerate().map(|(i, &z)| (z, i)).collect();
++    ensure!(
++        !keys.is_empty() && keys.len() == order.len(),
++        "empty or repeated candidate"
++    );
++    let replacements = test.context("need prior values for replay")?;
++    for mode in [None, Some(replacements.as_slice())] {
++        let mut sites = bounds_at_sites(
++            &tree,
++            &model,
++            &profile,
++            stack,
++            &solve,
++            &old,
++            mode,
++            Some(&order),
++        )?;
++        ensure!(sites.len() == order.len(), "unknown or relative candidate");
++        sites.sort_by_key(|site| order[&site.node]);
++        ensure!(sites.iter().map(|s| s.node).eq(keys.iter().copied()));
++        let curve = sweep_sites(&tree, &profile, &q, &checks, &sites)?;
++        let mut total = 0.;
++        let mut previous = 0.;
++        let mut rows = Vec::new();
++        for (site, e) in sites.iter().zip(curve) {
++            total += site.risk / tree.seats as f64;
++            let bound =
++                e.iter().map(|&[a, b]| a.abs().max(b.abs())).sum::<f64>() / tree.seats as f64;
++            ensure!(bound <= total + 1e-8);
++            if mode.is_none() {
++                ensure!(
++                    bound >= previous - 1e-8 && e.iter().all(|&[a, b]| a <= 1e-8 && b >= -1e-8)
++                );
++            } else {
++                ensure!(e.iter().all(|&[a, b]| (a - b).abs() < 1e-8));
++            }
++            previous = bound;
++            rows.push(json!({"node":site.node,"naive":total,"bound":bound,"changes":e}));
+         }
+-        previous = bound;
+-        rows.push(json!({"node":site.node,"naive":total,"bound":bound,"changes":e}));
++        let missing = sites.iter().filter(|x| x.missing).count();
++        let output = if mode.is_some() { "REPORT" } else { "INTERVAL" };
++        let mut file = std::io::BufWriter::new(std::fs::File::create_new(path(output))?);
++        serde_json::to_writer(
++            &mut file,
++            &json!({"count":old.len(),"checks":checks,"missing":missing,"exact":mode.is_some(),"rows":rows}),
++        )?;
++        file.flush()?;
++        eprintln!("CASH_ENVELOPE {} {} {missing}", old.len(), sites.len());
+     }
+-    let missing = sites.iter().filter(|x| x.missing).count();
+-    let mut file = std::io::BufWriter::new(std::fs::File::create_new(path("REPORT"))?);
+-    serde_json::to_writer(
+-        &mut file,
+-        &json!({"count":old.len(),"checks":checks,"missing":missing,"exact":test.is_some(),"rows":rows}),
+-    )?;
+-    file.flush()?;
+-    eprintln!("CASH_ENVELOPE {} {} {missing}", old.len(), sites.len());
+     Ok(())
+ }

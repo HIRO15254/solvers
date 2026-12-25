@@ -1,0 +1,42 @@
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -160,6 +160,12 @@
+     let corrections = selected
+         .iter()
+         .fold(0, |mask, &(index, _)| mask | items[index].terms.mask);
++    // Equal commitments need only the main pot and the constant. Compute
++    // pairwise contractions only when a side pot uses their coefficient.
++    let side_pots = selected.iter().any(|&(index, _)| {
++        let w = items[index].terms.weights;
++        w[1] != 0.0 || w[2] != 0.0
++    });
+     let basis = three_basis();
+     let catalog = Classes::get();
+     // Every entry read below (support × support, the four basis rows and the
+@@ -179,9 +185,12 @@
+             };
+             for o in 0..13 {
+                 let value = deals * p[o];
+-                for k in 0..4 {
+-                    sums[k] += basis[k][o] * value;
++                sums[0] += basis[0][o] * value;
++                if side_pots {
++                    sums[1] += basis[1][o] * value;
++                    sums[2] += basis[2][o] * value;
+                 }
++                sums[3] += value;
+                 if corrections & (1 << o) != 0 {
+                     slab[((4 + o) * 169 + d) * 169 + e] = value;
+                 }
+@@ -234,6 +243,11 @@
+             let es = &es[..count];
+             let mut total = [0.0; 16];
+             for k in (0..4).chain((0..13).filter(|&o| mask & (1 << o) != 0).map(|o| 4 + o)) {
++                if (k == 1 || k == 2)
++                    && (!side_pots || block.iter().all(|&(i, _)| items[i].terms.weights[k] == 0.0))
++                {
++                    continue;
++                }
+                 let mut outcome = [0.0; 16];
+                 for &d in ds {
+                     let mut inner = [0.0; 16];

@@ -1,0 +1,106 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut leader = 0;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "leader" => {
++                ensure!(leader == 0 && matches!(value, 1.0 | 2.0));
++                leader = value as u8;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -791,6 +796,24 @@
+     } else {
+         None
+     };
++    let mut leaders = if leader != 0 {
++        ensure!(launch == 8 && !hold && prediction == 0.0 && iterations == 0);
++        let history: Vec<_> = tree
++            .nodes
++            .iter()
++            .map(|n| {
++                if n.children.len() > 1 {
++                    vec![(0u8, 0.0f64); 169]
++                } else {
++                    Vec::new()
++                }
++            })
++            .collect();
++        Some(history)
++    } else {
++        None
++    };
++    let mut used = [0u64; 2];
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -1002,6 +1025,59 @@
+                     }
+                 }
+             }
++            if t >= launch && let Some(last) = &mut leaders {
++                let mut tmp = [0.0; 254];
++                for (z, node) in tree.nodes.iter().enumerate() {
++                    if node.actor != Some(p) || node.children.len() < 2 {
++                        continue;
++                    }
++                    let out = &mut tmp[..node.children.len()];
++                    for &c in &model.support[p] {
++                        let mut best = f64::NEG_INFINITY;
++                        let mut second = f64::NEG_INFINITY;
++                        let mut winner = 0;
++                        for (a, &child) in node.children.iter().enumerate() {
++                            let x = values[child][c];
++                            if x > best {
++                                second = best;
++                                best = x;
++                                winner = a;
++                            } else {
++                                second = second.max(x);
++                            }
++                        }
++                        let gap = best - second;
++                        let (prev, old) = last[z][c];
++                        last[z][c] = (winner as u8, gap);
++                        if gap == 0.0 || old == 0.0 || winner != usize::from(prev) {
++                            used[1] += 1;
++                            continue;
++                        }
++                        // A near-tie or a transient spike should not provide a
++                        // full extra step. Never write a forecast to regrets.
++                        let r = old.min(gap) / old.max(gap);
++                        let k = 2.0 * r / (1.0 + r * r);
++                        used[0] += 1;
++                        let saved = regrets.row(tree, z, c);
++                        let row = profile.row_mut(tree, z, c);
++                        let center = row[winner] * gap;
++                        for (a, &child) in node.children.iter().enumerate() {
++                            let change = if leader == 1 {
++                                values[child][c] - values[z][c]
++                            } else if a == winner {
++                                gap - center
++                            } else {
++                                -center
++                            };
++                            out[a] = saved[a] + k * change;
++                        }
++                        crate::trunk::l0::solve::regret_matching(out, row);
++                    }
++                }
++                if t == o.iterations && p + 1 == tree.seats {
++                    eprintln!("LEADER_POLICY {leader} {} {}", used[0], used[1]);
++                }
++            }
+             if prediction > 0.0 {
+                 // Only the next policy gets the extrapolation. The actual
+                 // regret and strategy accumulators stay as just updated.

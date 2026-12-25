@@ -1,0 +1,130 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -474,6 +474,62 @@
+     }
+ 
+     pub(crate) fn profile(&self, tree: &Subtree, average: bool) -> Reused<Vec<f64>> {
++        self.profile_mode::<0>(tree, average)
++    }
++
++    pub(super) fn trial_rows(&self, tree: &Subtree) {
++        use std::hint::black_box;
++        use std::time::Instant;
++
++        for average in [false, true] {
++            let src = if average { &self.sums } else { &self.regrets };
++            let mut counts = [0usize; 3];
++            for (z, node) in tree.nodes.iter().enumerate() {
++                if node.children.len() == 2 && tree.plays_street(node.street) {
++                    let start = self.offsets[z];
++                    let end = self.offsets.get(z + 1).copied().unwrap_or(src.len());
++                    for &[a, b] in src[start..end].as_chunks::<2>().0 {
++                        counts[usize::from(a > 0.) + usize::from(b > 0.)] += 1;
++                    }
++                }
++            }
++            let reference = self.profile(tree, average);
++            let mut hash = blake3::Hasher::new();
++            for x in reference.iter() {
++                hash.update(&x.to_bits().to_le_bytes());
++            }
++            let mut times = [0u128; 8];
++            for (i, mode) in [0, 0, 1, 2, 3, 3, 2, 1, 0].into_iter().enumerate() {
++                let start = Instant::now();
++                let rows = black_box(match mode {
++                    0 => self.profile(tree, average),
++                    1 => self.profile_mode::<1>(tree, average),
++                    2 => self.profile_mode::<2>(tree, average),
++                    _ => self.profile_mode::<3>(tree, average),
++                });
++                if i > 0 {
++                    times[i - 1] = start.elapsed().as_nanos();
++                }
++                assert_eq!(rows.len(), reference.len());
++                assert!(
++                    rows.iter()
++                        .zip(&*reference)
++                        .all(|(a, b)| a.to_bits() == b.to_bits())
++                );
++            }
++            eprintln!(
++                "PROFILE_COST {} {} {} {:?} {:?} {}",
++                self.terminal,
++                usize::from(average),
++                src.len(),
++                counts,
++                times,
++                hash.finalize()
++            );
++        }
++    }
++
++    fn profile_mode<const MODE: usize>(&self, tree: &Subtree, average: bool) -> Reused<Vec<f64>> {
+         let mut rows = Reused::take_bounded(&ROWS, LEAF_POOL, Vec::new);
+         rows.resize(self.regrets.len(), 0.0);
+         let source = if average { &self.sums } else { &self.regrets };
+@@ -490,6 +546,7 @@
+             }
+             let input = &source[start..end];
+             match n.children.len() {
++                2 if MODE != 0 => normalize_pairs::<MODE>(input, out),
+                 2 => normalize_rows(input, out, 2),
+                 3 => normalize_rows(input, out, 3),
+                 4 => normalize_rows(input, out, 4),
+@@ -497,6 +554,44 @@
+             }
+         }
+         rows
++    }
++}
++
++#[inline(always)]
++fn normalize_pairs<const MODE: usize>(source: &[f64], rows: &mut [f64]) {
++    let (pairs, tail) = source.as_chunks::<2>();
++    let (out, _) = rows.as_chunks_mut::<2>();
++    debug_assert!(tail.is_empty());
++    if MODE == 3 {
++        for (block, dst) in pairs.chunks(16).zip(out.chunks_mut(16)) {
++            if block.iter().all(|&[x, y]| x <= 0.0 && y <= 0.0) {
++                dst.fill([0.5, 0.5]);
++            } else {
++                for (&[x, y], to) in block.iter().zip(dst) {
++                    *to = normalize_pair::<1>(x, y);
++                }
++            }
++        }
++    } else {
++        for (&[x, y], to) in pairs.iter().zip(out) {
++            *to = normalize_pair::<MODE>(x, y);
++        }
++    }
++}
++
++#[inline(always)]
++fn normalize_pair<const MODE: usize>(x: f64, y: f64) -> [f64; 2] {
++    let x = x.max(0.0);
++    let y = y.max(0.0);
++    let sum = x + y;
++    if sum == 0.0 {
++        [0.5, 0.5]
++    } else if MODE == 2 && x == 0.0 && y.is_finite() {
++        [x, 1.0]
++    } else if MODE == 2 && y == 0.0 && x.is_finite() {
++        [1.0, y]
++    } else {
++        [x / sum, y / sum]
+     }
+ }
+ 
+--- a/crates/mw-preflop/src/trunk/l1/eval.rs
++++ b/crates/mw-preflop/src/trunk/l1/eval.rs
+@@ -449,6 +449,9 @@
+                 let z = storage.terminal;
+                 let terminal = tree.nodes[z].terminal.as_ref().unwrap();
+                 let subtree = terminal.joint().unwrap();
++                if p == subtree.active[0] && std::env::var_os("TRIAL_PROFILE_ROWS").is_some() {
++                    storage.trial_rows(subtree);
++                }
+                 if !subtree.active.contains(&p) {
+                     let Some(folded) = &folded[index] else {
+                         return None;

@@ -1,0 +1,47 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -429,6 +429,7 @@
+     let mut prediction = 0.0;
+     let mut warm_beta = false;
+     let mut blind_beta = false;
++    let mut blind_actor = None;
+     let mut post_gamma = None;
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+@@ -438,8 +439,14 @@
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+             continue;
+         }
+-        if term == "blinds" {
++        if matches!(term, "blinds" | "sb" | "bb") {
++            ensure!(!blind_beta);
+             blind_beta = true;
++            blind_actor = match term {
++                "sb" => Some(1),
++                "bb" => Some(2),
++                _ => None,
++            };
+             continue;
+         }
+         if term == "warm" {
+@@ -797,12 +804,20 @@
+                 }
+             }
+         }
++        if let Some(actor) = blind_actor {
++            ensure!(tree.nodes[z].actor == Some(1));
++            ensure!(tree.nodes[tree.nodes[z].children[0]].actor == Some(2));
++            for (flag, node) in blind_rows.iter_mut().zip(&tree.nodes) {
++                *flag &= node.actor == Some(actor);
++            }
++        }
+         let count = tree
+             .nodes
+             .iter()
+             .enumerate()
+             .filter(|(i, node)| blind_rows[*i] && node.actor.is_some())
+             .count();
++        ensure!(count > 0);
+         eprintln!("BLIND_ROWS {count}");
+     }
+     let mut study = if options.state_phase == 2 {

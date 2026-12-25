@@ -1,0 +1,46 @@
+--- a/crates/mw-preflop/src/trunk/l0/fold_cards.rs
++++ b/crates/mw-preflop/src/trunk/l0/fold_cards.rs
+@@ -132,21 +132,29 @@
+             // cannot be taken, for the walks of the classes that can take it.
+             let mut held = [0.0; 52];
+             let range = &self.weights[seat];
+-            for (combo, &d) in self.classes.iter().enumerate() {
+-                let weight = range[usize::from(d)];
+-                if weight == 0.0 {
+-                    continue;
++            let mut cursor = 0;
++            for hi in 1..decks.lines.len() {
++                let mut line_sum = 0.0;
++                let mut range_sum = 0.0;
++                let classes = &self.classes[cursor..cursor + hi];
++                for lo in 0..hi {
++                    let d = usize::from(classes[lo]);
++                    let weight = range[d];
++                    if weight == 0.0 {
++                        continue;
++                    }
++                    let y = decks.ranges[hi] * decks.ranges[lo] * weight;
++                    total += y;
++                    range_sum += y;
++                    held[lo] += y;
++                    let x = decks.lines[hi] * decks.lines[lo] * line[d];
++                    taken += x;
++                    line_sum += x;
++                    used[lo] += x;
+                 }
+-                let (hi, lo) = nlh::combo_cards(combo);
+-                let (a, b) = (hi.index(), lo.index());
+-                let y = decks.ranges[a] * decks.ranges[b] * weight;
+-                total += y;
+-                held[a] += y;
+-                held[b] += y;
+-                let x = decks.lines[a] * decks.lines[b] * line[usize::from(d)];
+-                taken += x;
+-                used[a] += x;
+-                used[b] += x;
++                used[hi] = line_sum;
++                held[hi] = range_sum;
++                cursor += hi;
+             }
+             if total == 0.0 {
+                 return [0.0; 3];

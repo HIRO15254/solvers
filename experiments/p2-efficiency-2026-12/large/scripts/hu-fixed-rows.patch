@@ -1,0 +1,66 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -1063,6 +1063,46 @@
+         }
+         if walk.pass.auxiliary && self.best.len() < values {
+             self.best.resize(values, 0.0);
++        }
++    }
++
++    // Group complete action rows before entering the traversal's hot loop.
++    // Only the row for a given bucket needs to be looked up per combo.
++    #[allow(clippy::too_many_arguments)]
++    fn update_rows<const K: usize>(
++        values: &mut [f64],
++        walk: &Walk<'_, '_>,
++        updates: &mut (&mut [f64], &mut [f64], f64),
++        map: &[u32],
++        z: usize,
++        own: &[f64],
++        children: usize,
++        out: usize,
++    ) {
++        let pass = walk.pass;
++        let offset = walk.update_offsets[z];
++        let rows = pass.rows[pass.storage.offsets[z]..].as_chunks::<K>().0;
++        let regrets = updates.0[offset..].as_chunks_mut::<K>().0;
++        let sums = updates.1[offset..].as_chunks_mut::<K>().0;
++        let (parent, child) = values.split_at_mut(children);
++        let dest = &mut parent[out..out + NUM_COMBOS];
++        let actions = &child.as_chunks::<NUM_COMBOS>().0[..K];
++        for &h in &pass.board.sorted {
++            let bucket = map[h] as usize;
++            let p = &rows[bucket];
++            let mut value = 0.;
++            for a in 0..K {
++                value += actions[a][h] * p[a];
++            }
++            dest[h] = value;
++            let cf = updates.2 * pass.scale[h];
++            let avg = updates.2 * own[h];
++            let regret = &mut regrets[bucket];
++            let sum = &mut sums[bucket];
++            for a in 0..K {
++                regret[a] += cf * (actions[a][h] - value);
++                sum[a] += avg * p[a];
++            }
+         }
+     }
+ 
+@@ -1245,6 +1285,16 @@
+                 sum(&mut self.best);
+             }
+             return;
++        }
++        if !auxiliary && let Some(u) = updates.as_mut() {
++            let own = &self.own[own..own + NUM_COMBOS];
++            let values = &mut self.values;
++            match k {
++                2 => return Self::update_rows::<2>(values, walk, u, map, z, own, children, out),
++                3 => return Self::update_rows::<3>(values, walk, u, map, z, own, children, out),
++                4 => return Self::update_rows::<4>(values, walk, u, map, z, own, children, out),
++                _ => (),
++            }
+         }
+         let update_offset = walk.update_offsets[z];
+         let mut combine = |width: usize| {

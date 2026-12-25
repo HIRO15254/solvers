@@ -1,0 +1,162 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -450,7 +450,7 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
+-            "triad" => ensure!(matches!(value, 0.0 | 1.0 | 2.0)),
++            "bands" => ensure!(matches!(value, 0.0 | 1.0 | 2.0)),
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -1289,7 +1289,9 @@
+     engine.infos.freeze(&engine.tree.nodes, options.buckets);
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+     let arm = std::env::var("PROBE_ARM")?;
+-    let correction = arm.split('+').find(|term| matches!(*term, "excess" | "half" | "shallow"));
++    let correction = arm
++        .split('+')
++        .find(|term| matches!(*term, "excess" | "half" | "shallow"));
+     let checkdown_weight = match correction.unwrap_or("none") {
+         "excess" => 1.0,
+         "half" => 0.5,
+@@ -1310,7 +1312,7 @@
+     anyhow::ensure!(game.is_chip_ev());
+     let dual = if paired && checkdown_weight == 0.0 {
+         arm.split('+')
+-            .find_map(|x| x.strip_prefix("triad="))
++            .find_map(|x| x.strip_prefix("bands="))
+             .unwrap_or("0")
+             .parse::<u8>()?
+     } else {
+@@ -1326,6 +1328,12 @@
+         _ => n,
+     };
+     let mut cheap_rng = ChaCha8Rng::seed_from_u64(seed ^ 0x6475616c5f706169);
++    let mut selector = ChaCha8Rng::seed_from_u64(seed ^ 0x7365_6c65_6374);
++    let count = if dual == 0 { 0 } else { 3 * full };
++    ensure!(dual == 0 || (n <= count && options.own == 0 && full.is_multiple_of(2)));
++    let mut pool = Vec::with_capacity(count);
++    let mut labels = vec![0usize; count / 2];
++    let mut take = vec![false; count];
+     for (s, values) in active.iter_mut().enumerate() {
+         // The opposite half estimates one coefficient per seat, centered
+         // separately within each class. Never use that half to score itself.
+@@ -1360,21 +1368,75 @@
+             let mut unpaired = [[0.0; 2]; 2];
+             // Preserve the main random stream for later classes and seats,
+             // including when only part of it gets a full traversal.
+-            for i in 0..n {
+-                let Some(deal) = engine.deal(&mut rng, 0, Some((s, class)))? else {
+-                    continue 'class;
++            if dual != 0 {
++                pool.clear();
++                take.fill(false);
++                for i in 0..count {
++                    let source = if i < n { &mut rng } else { &mut cheap_rng };
++                    let Some(d) = engine.deal(source, 0, Some((s, class)))? else {
++                        continue 'class;
++                    };
++                    pool.push(d);
++                }
++                // Sort within a half only. Every complete triple supplies
++                // one uniformly random expensive traversal.
++                let stratum = |d: &Deal| {
++                    let x = terminal.payoffs[d.ordering.index()][terminal.active[s]];
++                    let outcome = usize::from(x >= 0.) + usize::from(x > 0.);
++                    let strength = (0..2)
++                        .map(|j| {
++                            let other = d.buckets[(s + 1) % 3][j].max(d.buckets[(s + 2) % 3][j]);
++                            usize::from(d.buckets[s][j]) + usize::from(other)
++                        })
++                        .sum::<usize>();
++                    16 * outcome + strength * 4 / options.buckets
+                 };
+-                if i >= full {
+-                    let [x, z] = controls(&deal);
++                for parity in 0..2 {
++                    let mut start = [0usize; 48];
++                    for d in pool.iter().skip(parity).step_by(2) {
++                        start[stratum(d)] += 1;
++                    }
++                    let mut offset = 0;
++                    for len in &mut start {
++                        let n = *len;
++                        *len = offset;
++                        offset += n;
++                    }
++                    for i in (parity..count).step_by(2) {
++                        let pos = &mut start[stratum(&pool[i])];
++                        labels[*pos] = i;
++                        *pos += 1;
++                    }
++                    for group in labels.chunks_exact(3) {
++                        take[group[selector.gen_range(0..3)]] = true;
++                    }
++                    ensure!(
++                        take.iter().skip(parity).step_by(2).filter(|&&b| b).count() == full / 2
++                    );
++                }
++            }
++            for i in 0..n.max(count) {
++                let fresh;
++                let deal = if dual == 0 {
++                    let Some(d) = engine.deal(&mut rng, 0, Some((s, class)))? else {
++                        continue 'class;
++                    };
++                    fresh = d;
++                    &fresh
++                } else {
++                    &pool[i]
++                };
++                if dual != 0 && !take[i] {
++                    let [x, z] = controls(deal);
+                     unpaired[i % 2][0] += x;
+                     unpaired[i % 2][1] += z;
+                     continue;
+                 }
+-                let shared = engine.evaluate(0, &deal, terminal.active[s], None)?;
++                let shared = engine.evaluate(0, deal, terminal.active[s], None)?;
+                 let utility = match own {
+                     Some(_) => {
+                         share * shared
+-                            + (1.0 - share) * engine.evaluate(0, &deal, terminal.active[s], own)?
++                            + (1.0 - share) * engine.evaluate(0, deal, terminal.active[s], own)?
+                     }
+                     None => shared,
+                 };
+@@ -1384,7 +1446,7 @@
+                 sum += utility - checkdown_weight * showdown;
+                 if dual != 0 {
+                     let m = &mut moments[i % 2];
+-                    let [x, z] = controls(&deal);
++                    let [x, z] = controls(deal);
+                     m[0] += x;
+                     m[1] += z;
+                     m[2] += utility;
+@@ -1396,14 +1458,6 @@
+                 }
+             }
+             if dual != 0 {
+-                for i in n..3 * full {
+-                    let Some(deal) = engine.deal(&mut cheap_rng, 0, Some((s, class)))? else {
+-                        continue 'class;
+-                    };
+-                    let [x, z] = controls(&deal);
+-                    unpaired[i % 2][0] += x;
+-                    unpaired[i % 2][1] += z;
+-                }
+                 for j in 0..2 {
+                     let [x, z, y, xx, xz, zz, xy, zy] = moments[j];
+                     let a = x / (full / 2) as f64;
+@@ -1442,7 +1496,7 @@
+                 }
+             }
+             eprintln!(
+-                "TRIAD_DRAW {dual} {full} {n} {s} {} {} {} {}",
++                "BANDS_DRAW {dual} {full} {n} {s} {} {} {} {}",
+                 slope[0][0], slope[0][1], slope[1][0], slope[1][1]
+             );
+         }

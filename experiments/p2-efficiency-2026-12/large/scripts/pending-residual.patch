@@ -1,0 +1,103 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -885,12 +885,29 @@
+             }
+             let computation = start.elapsed().as_secs_f64();
+             let path = std::path::PathBuf::from(std::env::var_os("PROBE_DIR").unwrap());
+-            let mut out =
+-                std::io::BufWriter::new(std::fs::File::create_new(path.join("pf-next.json"))?);
+-            serde_json::to_writer(&mut out, &next.export(tree))?;
+-            std::io::Write::flush(&mut out)?;
+-            let save = start.elapsed().as_secs_f64() - computation;
+-            eprintln!("NEXT_PROFILE {t} {computation} {save}");
++            let save = |name: &str, pf: &Profile| -> Result<()> {
++                let mut out = std::io::BufWriter::new(std::fs::File::create_new(path.join(name))?);
++                serde_json::to_writer(&mut out, &pf.export(tree))?;
++                std::io::Write::flush(&mut out)?;
++                Ok(())
++            };
++            save("pf-next.json", &next)?;
++            save("pf-live.json", &profile)?;
++            let control = start.elapsed().as_secs_f64() - computation;
++            let adjust = Instant::now();
++            ensure!(o.gamma == 2.);
++            let changed = sync_study::Study::residual(
++                tree,
++                &sums,
++                &regrets,
++                &mut next,
++                (&reach, &profile, weight),
++                t - 1,
++            )?;
++            let cost = adjust.elapsed().as_secs_f64();
++            save("pf-residual.json", &next)?;
++            let output = adjust.elapsed().as_secs_f64() - cost;
++            eprintln!("RESIDUAL {t} {changed} {computation} {cost} {output} {control}");
+         }
+         if let Some(s) = &mut study {
+             s.before(
+--- a/crates/mw-preflop/src/trunk/l1/sync_study.rs
++++ b/crates/mw-preflop/src/trunk/l1/sync_study.rs
+@@ -145,7 +145,7 @@
+         regrets: &Profile,
+         pf: &mut Profile,
+         weight: f64,
+-        pure: bool,
++        pending: Option<(&[Reach], &Profile, f64)>,
+     ) -> usize {
+         fn eligible(tree: &Tree, z: usize, seen: u64, raises: usize, later: &mut Vec<usize>) {
+             let node = &tree.nodes[z];
+@@ -180,13 +180,17 @@
+                         a = i;
+                     }
+                 }
+-                if (pure && dcfr[a] <= 0.)
+-                    || (0..k).any(|i| i != a && (dcfr[i] >= dcfr[a] || (pure && dcfr[i] > 0.)))
+-                {
++                if dcfr[a] <= 0. || (0..k).any(|i| i != a && dcfr[i] > 0.) {
+                     continue;
+                 }
+-                let mass = sums.row(tree, z, c).iter().sum::<f64>();
+-                let alpha = weight / (mass + weight);
++                let added = pending.map_or(0., |(reaches, current, next)| {
++                    assert_eq!(current.row(tree, z, c)[a], 1.);
++                    next * reaches[z].pi(tree.nodes[z].actor.unwrap(), c)
++                });
++                let prior = sums.row(tree, z, c).iter().sum::<f64>();
++                let mass = prior + added;
++                // The next average already contains this much of the same pure action.
++                let alpha = (weight - added).max(0.) / (prior + weight);
+                 let scale = classes.n(c) as f64 * mass * alpha;
+                 *slot = Some((a, alpha));
+                 for (j, &p) in pf.row(tree, z, c).iter().enumerate() {
+@@ -218,6 +222,21 @@
+         }
+         count
+     }
++    pub(super) fn residual(
++        tree: &Tree,
++        sums: &Profile,
++        regrets: &Profile,
++        pf: &mut Profile,
++        pending: (&[Reach], &Profile, f64),
++        t: u64,
++    ) -> Result<usize> {
++        let weight = 4. * (t as f64).powi(2);
++        let count = Self::matched(tree, sums, regrets, pf, weight, Some(pending));
++        let classes = crate::trunk::classes::Classes::get();
++        let mut reach = vec![std::array::from_fn(|c| classes.n(c) as f64); tree.seats];
++        Self::redistribute(tree, 0, pf, &mut reach, &mut Vec::new())?;
++        Ok(count)
++    }
+     // Postorder: a child must see the matched but not yet redistributed probabilities.
+     fn redistribute(
+         tree: &Tree,
+@@ -620,7 +639,7 @@
+                         &r,
+                         &mut pf,
+                         4. * ((self.limit - 1) as f64).powi(2),
+-                        true,
++                        None,
+                     );
+                     ensure!(changed > 0);
+                 }

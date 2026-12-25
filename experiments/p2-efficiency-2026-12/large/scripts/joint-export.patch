@@ -1,0 +1,175 @@
+--- a/crates/mw-preflop/src/trunk/l1/sync_study.rs
++++ b/crates/mw-preflop/src/trunk/l1/sync_study.rs
+@@ -117,6 +117,10 @@
+     mode: String,
+     tracked: Vec<Vec<Track>>,
+     reduced: bool,
++    limit: u64,
++    mark: f64,
++    marked: Option<(Profile, Profile, f64)>,
++    next: f64,
+     mass: Vec<[f64; 169]>,
+     early: Option<Profile>,
+     middle: Option<Profile>,
+@@ -214,6 +218,60 @@
+         }
+         count
+     }
++    // Postorder: a child must see the matched but not yet redistributed probabilities.
++    fn redistribute(
++        tree: &Tree,
++        z: usize,
++        pf: &mut Profile,
++        reach: &mut [[f64; 169]],
++        scratch: &mut Vec<f64>,
++    ) -> Result<()> {
++        let node = &tree.nodes[z];
++        let Some(actor) = node.actor else {
++            return Ok(());
++        };
++        let original = reach[actor];
++        let k = node.children.len();
++        for (a, &child) in node.children.iter().enumerate() {
++            if tree.nodes[child].actor.is_none() {
++                continue;
++            }
++            for ((v, &w), p) in reach[actor]
++                .iter_mut()
++                .zip(&original)
++                .zip(pf.rows[z].chunks_exact(k))
++            {
++                *v = w * p[a];
++            }
++            Self::redistribute(tree, child, pf, reach, scratch)?;
++        }
++        reach[actor] = original;
++        if k < 2 {
++            return Ok(());
++        }
++        let dst = &mut pf.rows[z];
++        scratch.clear();
++        scratch.extend_from_slice(dst);
++        for j in 1..k {
++            for i in 0..j {
++                let mut total = 0.;
++                let mut diff = 0.;
++                for (row, &w) in scratch.chunks_exact(k).zip(&original) {
++                    let weight = w * row[i] * row[j];
++                    total += weight;
++                    diff += weight * (row[i] - row[j]);
++                }
++                ensure!(total > 0.);
++                let center = diff / total;
++                for (row, q) in scratch.chunks_exact(k).zip(dst.chunks_exact_mut(k)) {
++                    let flow = 0.25 * row[i] * row[j] * (row[i] - row[j] - center);
++                    q[i] += flow;
++                    q[j] -= flow;
++                }
++            }
++        }
++        Ok(())
++    }
+     pub(super) fn new(tree: &Tree, hu: &Strategies, opts: Options) -> Result<Self> {
+         let limit = opts.trunk.iterations;
+         let window: u64 = std::env::var("SYNC_WINDOW")?.parse()?;
+@@ -254,6 +312,10 @@
+             mode,
+             tracked,
+             reduced,
++            limit,
++            mark: 0.,
++            marked: None,
++            next: 0.,
+             mass: vec![[0.; 169]; tree.nodes.len()],
+             early: None,
+             middle: None,
+@@ -274,6 +336,14 @@
+     }
+ 
+     pub(super) fn clock(&mut self, t: u64, sums: &Profile) {
++        if self.reduced {
++            if t + 1 == self.limit {
++                self.mark = self.started.elapsed().as_secs_f64();
++            }
++            if t == self.limit {
++                self.next = self.started.elapsed().as_secs_f64();
++            }
++        }
+         if let Some(limit) = self.budget_seconds
+             && !self.crossed
+         {
+@@ -346,6 +416,11 @@
+         regrets: &Profile,
+         boards: usize,
+     ) -> Result<()> {
++        if self.reduced && t == self.limit {
++            ensure!(self.mark > 0. && self.mode == "single" && self.budget_seconds.is_none());
++            let start = Instant::now();
++            self.marked = Some((sums.clone(), regrets.clone(), start.elapsed().as_secs_f64()));
++        }
+         if self.mode != "single" && t == self.cut + 1 {
+             self.early = Some(sums.clone());
+             self.old_hu = hu.leaves.iter().map(|l| l.sums.clone()).collect();
+@@ -519,26 +594,45 @@
+                     .flatten()
+                     .all(|r| r.all.is_empty() && r.tail.is_empty())
+             );
+-            for (name, pure) in [("max", false), ("pure", true)] {
++            let (s, r, copy) = self
++                .marked
++                .take()
++                .ok_or_else(|| anyhow::anyhow!("missing previous iteration"))?;
++            let base = average_profile(tree, &s, model);
++            let extra = self.next - self.mark - copy;
++            ensure!(extra > 0.);
++            eprintln!("JOINT_STEP {} {} {copy} {extra}", self.limit - 1, self.mark);
++            let save = |name: &str, pf: &Profile| -> Result<()> {
++                let mut w =
++                    BufWriter::new(File::create_new(self.dir.join(format!("pf-{name}.json")))?);
++                serde_json::to_writer(&mut w, &pf.export(tree))?;
++                w.flush()?;
++                Ok(())
++            };
++            save("original", &base)?;
++            for name in ["both", "pure", "adjusted"] {
+                 let start = Instant::now();
+-                let mut copy = full.clone();
+-                let changed = Self::matched(
+-                    tree,
+-                    sums,
+-                    regrets,
+-                    &mut copy,
+-                    4.0 * (opt.trunk.iterations as f64).powi(2),
+-                    pure,
+-                );
++                let mut pf = base.clone();
++                if name != "adjusted" {
++                    let changed = Self::matched(
++                        tree,
++                        &s,
++                        &r,
++                        &mut pf,
++                        4. * ((self.limit - 1) as f64).powi(2),
++                        true,
++                    );
++                    ensure!(changed > 0);
++                }
++                if name != "pure" {
++                    let classes = crate::trunk::classes::Classes::get();
++                    let mut reach = vec![std::array::from_fn(|c| classes.n(c) as f64); tree.seats];
++                    Self::redistribute(tree, 0, &mut pf, &mut reach, &mut Vec::new())?;
++                }
+                 let elapsed = start.elapsed().as_secs_f64();
+-                ensure!(changed > 0);
+-                let mut w = BufWriter::new(File::create_new(
+-                    self.dir.join(format!("pf-match-{name}.json")),
+-                )?);
+-                serde_json::to_writer(&mut w, &copy.export(tree))?;
+-                w.flush()?;
++                save(name, &pf)?;
+                 eprintln!(
+-                    "MATCH_REPLY {name} {changed} {elapsed} {}",
++                    "JOINT_COST {name} {elapsed} {}",
+                     start.elapsed().as_secs_f64() - elapsed
+                 );
+             }

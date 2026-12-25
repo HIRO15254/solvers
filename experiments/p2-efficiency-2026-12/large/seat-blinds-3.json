@@ -1,0 +1,3416 @@
+{
+ "training": {
+  "a3-ref": {
+   "case": "a3-ref",
+   "seats": 3,
+   "steps": 80,
+   "window": 20,
+   "boards": 8,
+   "eval_boards": 16,
+   "seed": 136,
+   "eval_seed": 20171,
+   "first": 8,
+   "prefix": "ee9e566f19558b0044110b3d1aa8ad7392c8b40d8d4dc0fe71af5849edcf3ee3",
+   "variant": "native",
+   "arm": "seed3+shallow",
+   "config": "54f2b249a12ccbd326acdcae1d05b58ef2a2311ac3b932e0d52dd1b39c28a2a5",
+   "binary": "90e5dcf7847a1ceaf908f60e43ad6c023ef8c8e8e43bcb705cb3add0a45aa2a1",
+   "mode": "single",
+   "threads": 3,
+   "compare": [],
+   "dense": false,
+   "complete": false,
+   "table_experiment": false,
+   "time": {
+    "end": 80,
+    "seconds": 15.6554445,
+    "slots": 412384,
+    "start": 61
+   },
+   "prefix_seconds": 1.9546509999999997,
+   "wall": 25.05140640004538,
+   "tables": [
+    "TABLE 2 1 7 0 0.1117486",
+    "TABLE 2 8 7 0 0.1275594",
+    "TABLE 2 16 7 0 0.1138502"
+   ],
+   "training": {
+    "all_ev": -0.03910119499257367,
+    "recent_ev": 0.11936704262413518,
+    "all_regret_positive_mass": 0.28601451367709524,
+    "recent_regret_positive_mass": 0.8264036739552852,
+    "dcfr_positive_mass": 0.5286926575867437
+   },
+   "scores": {
+    "all-all": {
+     "conv": [
+      0.285554,
+      0.2836208
+     ],
+     "held": [
+      0.0420778,
+      0.0202222
+     ],
+     "worst": [
+      0.4491526,
+      0.4563912
+     ],
+     "signed": [
+      0.0871437,
+      0.0435006
+     ],
+     "absolute": [
+      0.1708979,
+      0.2066814
+     ],
+     "median": [
+      0.1181767,
+      0.1872723
+     ],
+     "fixed_signed": [
+      0.0871437,
+      0.0435006
+     ],
+     "fixed_absolute": [
+      0.1708979,
+      0.2066814
+     ],
+     "fixed_median": [
+      0.1181767,
+      0.1872723
+     ],
+     "fixed_board_delta": [
+      0.1977741,
+      0.1977741
+     ],
+     "positive": [
+      39,
+      32
+     ],
+     "noise": [
+      0,
+      0
+     ],
+     "mixed": 53,
+     "by_seat": {
+      "BTN": [
+       0.0871437,
+       0.0435006
+      ]
+     },
+     "other": {
+      "3bet_vs_fold": {
+       "signed": [
+        0.4748825,
+        0.3561029
+       ],
+       "absolute": [
+        0.626417,
+        0.5389738
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_open": {
+       "signed": [
+        0.5915501,
+        0.3952572
+       ],
+       "absolute": [
+        0.9347231,
+        0.7866224
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "3bet_vs_call": {
+       "signed": [
+        -0.2429505,
+        -0.0500262
+       ],
+       "absolute": [
+        0.4926829,
+        0.533633
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_fold": {
+       "signed": [
+        0.4969553,
+        0.4741996
+       ],
+       "absolute": [
+        0.9665275,
+        0.9187852
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_3bet": {
+       "signed": [
+        0.4444272,
+        0.4630734
+       ],
+       "absolute": [
+        2.2473018,
+        2.0427273
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_call": {
+       "signed": [
+        0.5883928,
+        0.6288772
+       ],
+       "absolute": [
+        2.7931482,
+        2.1977253
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "sb_raise_vs_check": {
+       "signed": [
+        0.0872623,
+        0.0250827
+       ],
+       "absolute": [
+        0.1497059,
+        0.148289
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "bb_raise_vs_check": {
+       "signed": [
+        0.5111375,
+        0.592656
+       ],
+       "absolute": [
+        0.5360176,
+        0.595322
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      }
+     }
+    }
+   },
+   "hu_coverage": {
+    "all": [
+     10292,
+     206192
+    ]
+   },
+   "over": {
+    "step": 61,
+    "seconds": 12.0096668
+   },
+   "clock": {
+    "step": 60,
+    "seconds": 11.8189225,
+    "budget": 12.0
+   }
+  },
+  "a3-sb": {
+   "case": "a3-sb",
+   "seats": 3,
+   "steps": 80,
+   "window": 20,
+   "boards": 8,
+   "eval_boards": 16,
+   "seed": 136,
+   "eval_seed": 20171,
+   "first": 8,
+   "prefix": "ee9e566f19558b0044110b3d1aa8ad7392c8b40d8d4dc0fe71af5849edcf3ee3",
+   "variant": "native",
+   "arm": "seed3+shallow+sb",
+   "config": "54f2b249a12ccbd326acdcae1d05b58ef2a2311ac3b932e0d52dd1b39c28a2a5",
+   "binary": "90e5dcf7847a1ceaf908f60e43ad6c023ef8c8e8e43bcb705cb3add0a45aa2a1",
+   "mode": "single",
+   "threads": 3,
+   "compare": [],
+   "dense": false,
+   "complete": false,
+   "table_experiment": false,
+   "time": {
+    "end": 80,
+    "seconds": 15.7325163,
+    "slots": 412384,
+    "start": 61
+   },
+   "prefix_seconds": 2.0081803999999996,
+   "wall": 24.865204200032167,
+   "tables": [
+    "TABLE 2 1 7 0 0.1151492",
+    "TABLE 2 8 7 0 0.1299735",
+    "TABLE 2 16 7 0 0.1191691"
+   ],
+   "training": {
+    "all_ev": -0.03910119499257367,
+    "recent_ev": 0.11936704262413518,
+    "all_regret_positive_mass": 0.28601451367709524,
+    "recent_regret_positive_mass": 0.8264036739552852,
+    "dcfr_positive_mass": 0.5286926575867437
+   },
+   "scores": {
+    "all-all": {
+     "conv": [
+      0.282473,
+      0.2820565
+     ],
+     "held": [
+      0.035247,
+      0.0237513
+     ],
+     "worst": [
+      0.4759271,
+      0.4786475
+     ],
+     "signed": [
+      0.0871437,
+      0.0435006
+     ],
+     "absolute": [
+      0.1708979,
+      0.2066814
+     ],
+     "median": [
+      0.1181767,
+      0.1872723
+     ],
+     "fixed_signed": [
+      0.0871437,
+      0.0435006
+     ],
+     "fixed_absolute": [
+      0.1708979,
+      0.2066814
+     ],
+     "fixed_median": [
+      0.1181767,
+      0.1872723
+     ],
+     "fixed_board_delta": [
+      0.1977741,
+      0.1977741
+     ],
+     "positive": [
+      39,
+      32
+     ],
+     "noise": [
+      0,
+      0
+     ],
+     "mixed": 53,
+     "by_seat": {
+      "BTN": [
+       0.0871437,
+       0.0435006
+      ]
+     },
+     "other": {
+      "3bet_vs_fold": {
+       "signed": [
+        0.2143878,
+        0.1476687
+       ],
+       "absolute": [
+        0.4867441,
+        0.483231
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_open": {
+       "signed": [
+        0.5291783,
+        0.2686391
+       ],
+       "absolute": [
+        0.728225,
+        0.6428313
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "3bet_vs_call": {
+       "signed": [
+        -0.4931941,
+        -0.3012473
+       ],
+       "absolute": [
+        0.6530609,
+        0.6505051
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_fold": {
+       "signed": [
+        0.4930594,
+        0.3792789
+       ],
+       "absolute": [
+        1.1421385,
+        1.102559
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_3bet": {
+       "signed": [
+        0.4806676,
+        0.3310146
+       ],
+       "absolute": [
+        2.5203464,
+        2.2420203
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_call": {
+       "signed": [
+        0.668227,
+        0.3478938
+       ],
+       "absolute": [
+        3.3664034,
+        2.4561012
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "sb_raise_vs_check": {
+       "signed": [
+        0.0992911,
+        0.0187133
+       ],
+       "absolute": [
+        0.192512,
+        0.1927926
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "bb_raise_vs_check": {
+       "signed": [
+        0.6974645,
+        0.7713276
+       ],
+       "absolute": [
+        0.7022198,
+        0.7715669
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      }
+     }
+    }
+   },
+   "hu_coverage": {
+    "all": [
+     9718,
+     206192
+    ]
+   },
+   "over": {
+    "step": 61,
+    "seconds": 12.1138137
+   },
+   "clock": {
+    "step": 60,
+    "seconds": 11.9220052,
+    "budget": 12.0
+   }
+  },
+  "a3-bb": {
+   "case": "a3-bb",
+   "seats": 3,
+   "steps": 80,
+   "window": 20,
+   "boards": 8,
+   "eval_boards": 16,
+   "seed": 136,
+   "eval_seed": 20171,
+   "first": 8,
+   "prefix": "ee9e566f19558b0044110b3d1aa8ad7392c8b40d8d4dc0fe71af5849edcf3ee3",
+   "variant": "native",
+   "arm": "seed3+shallow+bb",
+   "config": "54f2b249a12ccbd326acdcae1d05b58ef2a2311ac3b932e0d52dd1b39c28a2a5",
+   "binary": "90e5dcf7847a1ceaf908f60e43ad6c023ef8c8e8e43bcb705cb3add0a45aa2a1",
+   "mode": "single",
+   "threads": 3,
+   "compare": [],
+   "dense": false,
+   "complete": false,
+   "table_experiment": false,
+   "time": {
+    "end": 80,
+    "seconds": 15.9382705,
+    "slots": 412384,
+    "start": 61
+   },
+   "prefix_seconds": 1.9457261000000001,
+   "wall": 25.239324699970894,
+   "tables": [
+    "TABLE 2 1 7 0 0.1091855",
+    "TABLE 2 8 7 0 0.1291426",
+    "TABLE 2 16 7 0 0.1152758"
+   ],
+   "training": {
+    "all_ev": -0.03910119499257367,
+    "recent_ev": 0.11936704262413518,
+    "all_regret_positive_mass": 0.28601451367709524,
+    "recent_regret_positive_mass": 0.8264036739552852,
+    "dcfr_positive_mass": 0.5286926575867437
+   },
+   "scores": {
+    "all-all": {
+     "conv": [
+      0.258034,
+      0.2552732
+     ],
+     "held": [
+      0.007694,
+      -0.0154945
+     ],
+     "worst": [
+      0.3891403,
+      0.3950722
+     ],
+     "signed": [
+      0.0871437,
+      0.0435006
+     ],
+     "absolute": [
+      0.1708979,
+      0.2066814
+     ],
+     "median": [
+      0.1181767,
+      0.1872723
+     ],
+     "fixed_signed": [
+      0.0871437,
+      0.0435006
+     ],
+     "fixed_absolute": [
+      0.1708979,
+      0.2066814
+     ],
+     "fixed_median": [
+      0.1181767,
+      0.1872723
+     ],
+     "fixed_board_delta": [
+      0.1977741,
+      0.1977741
+     ],
+     "positive": [
+      39,
+      32
+     ],
+     "noise": [
+      0,
+      0
+     ],
+     "mixed": 53,
+     "by_seat": {
+      "BTN": [
+       0.0871437,
+       0.0435006
+      ]
+     },
+     "other": {
+      "3bet_vs_fold": {
+       "signed": [
+        0.1793831,
+        0.152497
+       ],
+       "absolute": [
+        0.4284264,
+        0.4576426
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_open": {
+       "signed": [
+        0.6321538,
+        0.4478608
+       ],
+       "absolute": [
+        0.7879362,
+        0.7204274
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "3bet_vs_call": {
+       "signed": [
+        -0.3086119,
+        -0.1280736
+       ],
+       "absolute": [
+        0.5013357,
+        0.5182355
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_fold": {
+       "signed": [
+        0.2848019,
+        0.2042831
+       ],
+       "absolute": [
+        0.9452168,
+        0.9440625
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_3bet": {
+       "signed": [
+        0.4616476,
+        0.2308935
+       ],
+       "absolute": [
+        2.2415313,
+        2.0034717
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_call": {
+       "signed": [
+        -0.0411202,
+        0.1739909
+       ],
+       "absolute": [
+        2.4396946,
+        1.7969515
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "sb_raise_vs_check": {
+       "signed": [
+        0.0371543,
+        -0.0327732
+       ],
+       "absolute": [
+        0.1676048,
+        0.1623896
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "bb_raise_vs_check": {
+       "signed": [
+        0.4501219,
+        0.4411066
+       ],
+       "absolute": [
+        0.4527784,
+        0.4447993
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      }
+     }
+    }
+   },
+   "hu_coverage": {
+    "all": [
+     9959,
+     206192
+    ]
+   },
+   "over": {
+    "step": 61,
+    "seconds": 12.199794
+   },
+   "clock": {
+    "step": 60,
+    "seconds": 11.9926813,
+    "budget": 12.0
+   }
+  },
+  "b3-ref": {
+   "case": "b3-ref",
+   "seats": 3,
+   "steps": 80,
+   "window": 20,
+   "boards": 8,
+   "eval_boards": 16,
+   "seed": 163,
+   "eval_seed": 20171,
+   "first": 8,
+   "prefix": "ffe093eb9aaec52cc6fa466cd165ec2790654f5b761a458cb26f49654757f996",
+   "variant": "native",
+   "arm": "seed3+shallow",
+   "config": "27018c71ecf204155912af967e99ded9d659cdca2fcd7c71b9c833a358cf6091",
+   "binary": "90e5dcf7847a1ceaf908f60e43ad6c023ef8c8e8e43bcb705cb3add0a45aa2a1",
+   "mode": "single",
+   "threads": 3,
+   "compare": [],
+   "dense": false,
+   "complete": false,
+   "table_experiment": false,
+   "time": {
+    "end": 80,
+    "seconds": 16.0612101,
+    "slots": 412384,
+    "start": 61
+   },
+   "prefix_seconds": 1.9934313000000001,
+   "wall": 25.412745199981146,
+   "tables": [
+    "TABLE 2 1 7 0 0.113905",
+    "TABLE 2 8 7 0 0.1153094",
+    "TABLE 2 16 7 0 0.1188573"
+   ],
+   "training": {
+    "all_ev": -0.03239712173926407,
+    "recent_ev": 0.024152862819332415,
+    "all_regret_positive_mass": 0.36347687641571796,
+    "recent_regret_positive_mass": 0.5249776487399892,
+    "dcfr_positive_mass": 0.5177219318286026
+   },
+   "scores": {
+    "all-all": {
+     "conv": [
+      0.2465742,
+      0.2477839
+     ],
+     "held": [
+      0.0003071,
+      -0.0616286
+     ],
+     "worst": [
+      0.396105,
+      0.3694202
+     ],
+     "signed": [
+      0.0510523,
+      0.0898893
+     ],
+     "absolute": [
+      0.1849772,
+      0.1839349
+     ],
+     "median": [
+      0.1344862,
+      0.1119722
+     ],
+     "fixed_signed": [
+      0.0510523,
+      0.0898893
+     ],
+     "fixed_absolute": [
+      0.1849772,
+      0.1839349
+     ],
+     "fixed_median": [
+      0.1344862,
+      0.1119722
+     ],
+     "fixed_board_delta": [
+      0.2348119,
+      0.2348119
+     ],
+     "positive": [
+      40,
+      40
+     ],
+     "noise": [
+      2,
+      4
+     ],
+     "mixed": 61,
+     "by_seat": {
+      "BTN": [
+       0.0510523,
+       0.0898893
+      ]
+     },
+     "other": {
+      "3bet_vs_fold": {
+       "signed": [
+        0.179072,
+        0.2342696
+       ],
+       "absolute": [
+        0.4038319,
+        0.4524944
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_open": {
+       "signed": [
+        0.5755474,
+        0.5040596
+       ],
+       "absolute": [
+        0.7543559,
+        0.6975419
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "3bet_vs_call": {
+       "signed": [
+        -0.2440732,
+        -0.1574255
+       ],
+       "absolute": [
+        0.5002489,
+        0.4896463
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_fold": {
+       "signed": [
+        -0.0574749,
+        -0.0289443
+       ],
+       "absolute": [
+        0.8934253,
+        0.8944826
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_3bet": {
+       "signed": [
+        1.0592622,
+        0.2309091
+       ],
+       "absolute": [
+        2.2157286,
+        2.3571279
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_call": {
+       "signed": [
+        0.4269108,
+        0.4804853
+       ],
+       "absolute": [
+        2.602673,
+        2.5578217
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "sb_raise_vs_check": {
+       "signed": [
+        0.1931662,
+        0.0140857
+       ],
+       "absolute": [
+        0.2198063,
+        0.1241304
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "bb_raise_vs_check": {
+       "signed": [
+        0.7887324,
+        0.8776826
+       ],
+       "absolute": [
+        0.7887324,
+        0.8802876
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      }
+     }
+    }
+   },
+   "hu_coverage": {
+    "all": [
+     5160,
+     206192
+    ]
+   },
+   "over": {
+    "step": 59,
+    "seconds": 12.0547778
+   },
+   "clock": {
+    "step": 58,
+    "seconds": 11.8577828,
+    "budget": 12.0
+   }
+  },
+  "b3-sb": {
+   "case": "b3-sb",
+   "seats": 3,
+   "steps": 80,
+   "window": 20,
+   "boards": 8,
+   "eval_boards": 16,
+   "seed": 163,
+   "eval_seed": 20171,
+   "first": 8,
+   "prefix": "ffe093eb9aaec52cc6fa466cd165ec2790654f5b761a458cb26f49654757f996",
+   "variant": "native",
+   "arm": "seed3+shallow+sb",
+   "config": "27018c71ecf204155912af967e99ded9d659cdca2fcd7c71b9c833a358cf6091",
+   "binary": "90e5dcf7847a1ceaf908f60e43ad6c023ef8c8e8e43bcb705cb3add0a45aa2a1",
+   "mode": "single",
+   "threads": 3,
+   "compare": [],
+   "dense": false,
+   "complete": false,
+   "table_experiment": false,
+   "time": {
+    "end": 80,
+    "seconds": 16.0637378,
+    "slots": 412384,
+    "start": 61
+   },
+   "prefix_seconds": 1.9603493,
+   "wall": 25.39988879999146,
+   "tables": [
+    "TABLE 2 1 7 0 0.1226775",
+    "TABLE 2 8 7 0 0.1262276",
+    "TABLE 2 16 7 0 0.1216496"
+   ],
+   "training": {
+    "all_ev": -0.03239712173926407,
+    "recent_ev": 0.024152862819332415,
+    "all_regret_positive_mass": 0.36347687641571796,
+    "recent_regret_positive_mass": 0.5249776487399892,
+    "dcfr_positive_mass": 0.5177219318286026
+   },
+   "scores": {
+    "all-all": {
+     "conv": [
+      0.2246709,
+      0.2616842
+     ],
+     "held": [
+      -0.0510809,
+      -0.042746
+     ],
+     "worst": [
+      0.3334509,
+      0.3757195
+     ],
+     "signed": [
+      0.0510523,
+      0.0898893
+     ],
+     "absolute": [
+      0.1849772,
+      0.1839349
+     ],
+     "median": [
+      0.1344862,
+      0.1119722
+     ],
+     "fixed_signed": [
+      0.0510523,
+      0.0898893
+     ],
+     "fixed_absolute": [
+      0.1849772,
+      0.1839349
+     ],
+     "fixed_median": [
+      0.1344862,
+      0.1119722
+     ],
+     "fixed_board_delta": [
+      0.2348119,
+      0.2348119
+     ],
+     "positive": [
+      40,
+      40
+     ],
+     "noise": [
+      2,
+      4
+     ],
+     "mixed": 61,
+     "by_seat": {
+      "BTN": [
+       0.0510523,
+       0.0898893
+      ]
+     },
+     "other": {
+      "3bet_vs_fold": {
+       "signed": [
+        0.2911418,
+        0.2774616
+       ],
+       "absolute": [
+        0.403347,
+        0.4501481
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_open": {
+       "signed": [
+        0.6303999,
+        0.4206054
+       ],
+       "absolute": [
+        0.7918834,
+        0.660627
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "3bet_vs_call": {
+       "signed": [
+        -0.1907502,
+        -0.1049332
+       ],
+       "absolute": [
+        0.4333268,
+        0.4718539
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_fold": {
+       "signed": [
+        -0.0720576,
+        -0.0999321
+       ],
+       "absolute": [
+        0.8250593,
+        0.8365975
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_3bet": {
+       "signed": [
+        1.3198587,
+        0.1441832
+       ],
+       "absolute": [
+        2.450387,
+        2.5105449
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_call": {
+       "signed": [
+        -0.1079578,
+        0.0093611
+       ],
+       "absolute": [
+        2.7182038,
+        2.6467536
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "sb_raise_vs_check": {
+       "signed": [
+        0.1577129,
+        0.0528634
+       ],
+       "absolute": [
+        0.1977302,
+        0.1630344
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "bb_raise_vs_check": {
+       "signed": [
+        0.4871982,
+        0.5670299
+       ],
+       "absolute": [
+        0.4876437,
+        0.5670299
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      }
+     }
+    }
+   },
+   "hu_coverage": {
+    "all": [
+     4520,
+     206192
+    ]
+   },
+   "over": {
+    "step": 59,
+    "seconds": 12.0511415
+   },
+   "clock": {
+    "step": 58,
+    "seconds": 11.8592294,
+    "budget": 12.0
+   }
+  },
+  "b3-bb": {
+   "case": "b3-bb",
+   "seats": 3,
+   "steps": 80,
+   "window": 20,
+   "boards": 8,
+   "eval_boards": 16,
+   "seed": 163,
+   "eval_seed": 20171,
+   "first": 8,
+   "prefix": "ffe093eb9aaec52cc6fa466cd165ec2790654f5b761a458cb26f49654757f996",
+   "variant": "native",
+   "arm": "seed3+shallow+bb",
+   "config": "27018c71ecf204155912af967e99ded9d659cdca2fcd7c71b9c833a358cf6091",
+   "binary": "90e5dcf7847a1ceaf908f60e43ad6c023ef8c8e8e43bcb705cb3add0a45aa2a1",
+   "mode": "single",
+   "threads": 3,
+   "compare": [],
+   "dense": false,
+   "complete": false,
+   "table_experiment": false,
+   "time": {
+    "end": 80,
+    "seconds": 16.0873454,
+    "slots": 412384,
+    "start": 61
+   },
+   "prefix_seconds": 1.9355329000000001,
+   "wall": 25.673403799999505,
+   "tables": [
+    "TABLE 2 1 7 0 0.1208799",
+    "TABLE 2 8 7 0 0.1217443",
+    "TABLE 2 16 7 0 0.1183324"
+   ],
+   "training": {
+    "all_ev": -0.03239712173926407,
+    "recent_ev": 0.024152862819332415,
+    "all_regret_positive_mass": 0.36347687641571796,
+    "recent_regret_positive_mass": 0.5249776487399892,
+    "dcfr_positive_mass": 0.5177219318286026
+   },
+   "scores": {
+    "all-all": {
+     "conv": [
+      0.2523538,
+      0.2415688
+     ],
+     "held": [
+      -0.0049229,
+      -0.0437509
+     ],
+     "worst": [
+      0.404397,
+      0.3661812
+     ],
+     "signed": [
+      0.0510523,
+      0.0898893
+     ],
+     "absolute": [
+      0.1849772,
+      0.1839349
+     ],
+     "median": [
+      0.1344862,
+      0.1119722
+     ],
+     "fixed_signed": [
+      0.0510523,
+      0.0898893
+     ],
+     "fixed_absolute": [
+      0.1849772,
+      0.1839349
+     ],
+     "fixed_median": [
+      0.1344862,
+      0.1119722
+     ],
+     "fixed_board_delta": [
+      0.2348119,
+      0.2348119
+     ],
+     "positive": [
+      40,
+      40
+     ],
+     "noise": [
+      2,
+      4
+     ],
+     "mixed": 61,
+     "by_seat": {
+      "BTN": [
+       0.0510523,
+       0.0898893
+      ]
+     },
+     "other": {
+      "3bet_vs_fold": {
+       "signed": [
+        0.2520254,
+        0.3247709
+       ],
+       "absolute": [
+        0.4845747,
+        0.5203121
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_open": {
+       "signed": [
+        0.5958378,
+        0.420328
+       ],
+       "absolute": [
+        0.7677067,
+        0.6610993
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "3bet_vs_call": {
+       "signed": [
+        -0.2664026,
+        -0.0365881
+       ],
+       "absolute": [
+        0.5848001,
+        0.4716262
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_fold": {
+       "signed": [
+        -0.1412395,
+        -0.128357
+       ],
+       "absolute": [
+        0.8572188,
+        0.8586929
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "call_vs_fold_vs_3bet": {
+       "signed": [
+        1.2435469,
+        -0.0281334
+       ],
+       "absolute": [
+        2.4898961,
+        2.5328204
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "4bet_vs_call": {
+       "signed": [
+        0.1809845,
+        0.2736564
+       ],
+       "absolute": [
+        2.6838467,
+        2.6853315
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "sb_raise_vs_check": {
+       "signed": [
+        0.3132789,
+        0.1286016
+       ],
+       "absolute": [
+        0.3401199,
+        0.1799757
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      },
+      "bb_raise_vs_check": {
+       "signed": [
+        0.5361628,
+        0.5577411
+       ],
+       "absolute": [
+        0.5418174,
+        0.5603704
+       ],
+       "pure_reversals": [
+        0,
+        0
+       ]
+      }
+     }
+    }
+   },
+   "hu_coverage": {
+    "all": [
+     5377,
+     206192
+    ]
+   },
+   "over": {
+    "step": 59,
+    "seconds": 12.076082
+   },
+   "clock": {
+    "step": 58,
+    "seconds": 11.885616,
+    "budget": 12.0
+   }
+  }
+ },
+ "banks": {
+  "frozen": {
+   "bank": "frozen3-handoff",
+   "sha256": {
+    "prefix-8.json": "ec92b340c01ca833c34f47a6a6deca97b28f5e41348a86f8ad90ec8e8948b781",
+    "input.toml": "d3be8ca4edfa18e0225d617849ee54162b5cfce0b82d880165b157057d5bc1d8",
+    "hu-all.bin.zst": "792e33324657d6d48e51234afa8abe78fd7839cbcf7ddd29c71e4e48606ddc90",
+    "frozen-tables.bin": "5379a5c00070741c9585b03242cb25c41539d3482d02037fbf93bd3263fc3e28",
+    "pf-all.json": "7586c2622f546a6eb07ed69c818735810f23283d511407aef1782ab543c32854"
+   },
+   "binary": "3cd39ae2f25941c6dbd5fb286827fa2549e44b902b4f7943021f0e020ea7e3b6",
+   "profiles": [
+    "1cb27603291bad44d4e66dd3ddda831532109001cb2f97bd9ceb453e595e2b93",
+    "39ec828e5cdba8981536f4146353336d1c9a42c3978811f5265414939931bc41",
+    "20ab1a2468d5d26562ebd54a422948699967d5ff59415ef6d84f11470db6bbaf",
+    "1daa93352ed1e86743a132683ca5ea2c86b71a6c3d77ad298eac36fe27990bb8",
+    "145b39c5c9678d0e72e7bd846a1563758ba44d113789e1a55722436e111131a1",
+    "b304cc23625c0efb65e54bd9d8f7e276868500c8561f83d3d4fb29645571228d",
+    "6ca12afb93524ccb18615f092178e417ec40e5fe761ea08d4eed955af493fd24",
+    "396ae31119c4b09cf08af94b2623da139042906dc8e3e0afef83848f3660b911",
+    "288cd747ce707983cc63eee55e7c95f1a9374aab4dc4b3d217037af5c71ef730",
+    "c4dde1f398eff2c004e8394ccaafb9234806b7fb3aa3b8e649442422df4d6c5b",
+    "99a7d09500c04700bc06a385e6e60db44800e6ae772341e90b4e9d21b46725b8",
+    "8beac62597dc05ccc6565cd6ccda78b71df3a80dffbddb8d98e99e36aee218fd"
+   ],
+   "wall": 36.78173250006512,
+   "eval_seed": 35251,
+   "eval_boards": 32,
+   "threads": 3,
+   "paired": {
+    "a-ref/all": [
+     {
+      "conv": 0.3334271814077172,
+      "held": 0.20040845044402525,
+      "worst": 0.4927203052268342,
+      "gains": {
+       "0": 0.19993669553469606,
+       "1": 0.30762454346162127,
+       "2": 0.4927203052268342
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.07289590163877627,
+        "absolute": 0.11535299676411477
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6138465760269446,
+        "absolute": 0.6143984387923936
+       }
+      },
+      "absolute": 0.22682124739951628,
+      "signed": 0.17565019011035168,
+      "seat_bias": 0.17565019011035168,
+      "by_seat": {
+       "0": 0.17565019011035168
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.09915903828444682,
+        "absolute": 0.13475956534964945
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5242534133384174,
+        "absolute": 0.5246496405794617
+       }
+      }
+     },
+     {
+      "conv": 0.3423859719028415,
+      "held": 0.19100319415066322,
+      "worst": 0.5049098584108579,
+      "gains": {
+       "0": 0.19687035222634797,
+       "1": 0.32537770507131875,
+       "2": 0.5049098584108579
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.12209175113083164,
+        "absolute": 0.14003218032572157
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6020085000201614,
+        "absolute": 0.6078013839565216
+       }
+      },
+      "absolute": 0.1957292219860208,
+      "signed": 0.1523903696653401,
+      "seat_bias": 0.1523903696653401,
+      "by_seat": {
+       "0": 0.1523903696653401
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.1387086303677421,
+        "absolute": 0.15204560047465793
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5109261023321463,
+        "absolute": 0.5195034729399521
+       }
+      }
+     }
+    ],
+    "a-sb/all": [
+     {
+      "conv": 0.30860164029972986,
+      "held": 0.17721229387996518,
+      "worst": 0.4502661446776709,
+      "gains": {
+       "0": 0.19993669553469606,
+       "1": 0.2756020806868227,
+       "2": 0.4502661446776709
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.07658932869296275,
+        "absolute": 0.1231087171485467
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6934214754303971,
+        "absolute": 0.6934214754303971
+       }
+      },
+      "absolute": 0.22682124739951628,
+      "signed": 0.17565019011035168,
+      "seat_bias": 0.17565019011035168,
+      "by_seat": {
+       "0": 0.17565019011035168
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.09166252934214197,
+        "absolute": 0.13661526962240458
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.6182704352506038,
+        "absolute": 0.6182704352506038
+       }
+      }
+     },
+     {
+      "conv": 0.3120692796833147,
+      "held": 0.1518202282854442,
+      "worst": 0.45038819364213556,
+      "gains": {
+       "0": 0.19687035222634797,
+       "1": 0.2889492931814607,
+       "2": 0.45038819364213556
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.12695525478901937,
+        "absolute": 0.1696594485695741
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6594818464693839,
+        "absolute": 0.6595312759045207
+       }
+      },
+      "absolute": 0.1957292219860208,
+      "signed": 0.1523903696653401,
+      "seat_bias": 0.1523903696653401,
+      "by_seat": {
+       "0": 0.1523903696653401
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.13789841262227734,
+        "absolute": 0.17151479152790214
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.583696376163875,
+        "absolute": 0.583759314188233
+       }
+      }
+     }
+    ],
+    "a-bb/all": [
+     {
+      "conv": 0.3140746142782944,
+      "held": 0.17727885289883885,
+      "worst": 0.44899275630568547,
+      "gains": {
+       "0": 0.19993669553469606,
+       "1": 0.2932943909945018,
+       "2": 0.44899275630568547
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.09470621115767974,
+        "absolute": 0.12907120737926758
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6443763442287817,
+        "absolute": 0.6443763442287817
+       }
+      },
+      "absolute": 0.22682124739951628,
+      "signed": 0.17565019011035168,
+      "seat_bias": 0.17565019011035168,
+      "by_seat": {
+       "0": 0.17565019011035168
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.08640924259537433,
+        "absolute": 0.13270989471712474
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5436310197351297,
+        "absolute": 0.5436310197351297
+       }
+      }
+     },
+     {
+      "conv": 0.3079302802862916,
+      "held": 0.14425472192469546,
+      "worst": 0.42736361368065356,
+      "gains": {
+       "0": 0.19687035222634797,
+       "1": 0.2995568749518733,
+       "2": 0.42736361368065356
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.12565183008214556,
+        "absolute": 0.15112438284254343
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6470182188326982,
+        "absolute": 0.6474785552302873
+       }
+      },
+      "absolute": 0.1957292219860208,
+      "signed": 0.1523903696653401,
+      "seat_bias": 0.1523903696653401,
+      "by_seat": {
+       "0": 0.1523903696653401
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.12503656198709476,
+        "absolute": 0.14958804947706988
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5397114301955535,
+        "absolute": 0.5402698419685138
+       }
+      }
+     }
+    ],
+    "b-ref/all": [
+     {
+      "conv": 0.34383230738914033,
+      "held": 0.19639180011936933,
+      "worst": 0.46778193545057256,
+      "gains": {
+       "0": 0.2019755053075013,
+       "1": 0.36173948140934714,
+       "2": 0.46778193545057256
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.08186924088972644,
+        "absolute": 0.11674048624857604
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.6875664155262473,
+        "absolute": 0.6875664155262473
+       }
+      },
+      "absolute": 0.22245357290801787,
+      "signed": 0.07505028630289984,
+      "seat_bias": 0.07505028630289984,
+      "by_seat": {
+       "0": 0.07505028630289984
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.09147427254541134,
+        "absolute": 0.11922234701075084
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.7763435439259798,
+        "absolute": 0.7763435439259798
+       }
+      }
+     },
+     {
+      "conv": 0.34578726714326385,
+      "held": 0.18759724632333485,
+      "worst": 0.45848999505571386,
+      "gains": {
+       "0": 0.19093417666000267,
+       "1": 0.3879376297140751,
+       "2": 0.45848999505571386
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.11986223211964948,
+        "absolute": 0.1417080006106284
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.6812389953266983,
+        "absolute": 0.6812389953266983
+       }
+      },
+      "absolute": 0.18849671538981985,
+      "signed": 0.11046988316853369,
+      "seat_bias": 0.11046988316853369,
+      "by_seat": {
+       "0": 0.11046988316853369
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.13362215917863,
+        "absolute": 0.15753021972032566
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.7703031557666193,
+        "absolute": 0.7703031557666193
+       }
+      }
+     }
+    ],
+    "b-sb/all": [
+     {
+      "conv": 0.32964944017030096,
+      "held": 0.1749571107698402,
+      "worst": 0.4287532083297302,
+      "gains": {
+       "0": 0.2019755053075013,
+       "1": 0.3582196068736714,
+       "2": 0.4287532083297302
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.04702360339095405,
+        "absolute": 0.0971879092135805
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5387492061767877,
+        "absolute": 0.5387492061767877
+       }
+      },
+      "absolute": 0.22245357290801787,
+      "signed": 0.07505028630289984,
+      "seat_bias": 0.07505028630289984,
+      "by_seat": {
+       "0": 0.07505028630289984
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.04571062128715912,
+        "absolute": 0.10055761728153442
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6249554635308002,
+        "absolute": 0.6249554635308002
+       }
+      }
+     },
+     {
+      "conv": 0.3211054436850908,
+      "held": 0.15529831044603007,
+      "worst": 0.40088602152348407,
+      "gains": {
+       "0": 0.19093417666000267,
+       "1": 0.3714961328717856,
+       "2": 0.40088602152348407
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.10481660305005581,
+        "absolute": 0.1427677483083063
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.4943556994544731,
+        "absolute": 0.4996867194099063
+       }
+      },
+      "absolute": 0.18849671538981985,
+      "signed": 0.11046988316853369,
+      "seat_bias": 0.11046988316853369,
+      "by_seat": {
+       "0": 0.11046988316853369
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.10086000750517533,
+        "absolute": 0.15037778123236475
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5884155044739441,
+        "absolute": 0.5937263585726938
+       }
+      }
+     }
+    ],
+    "b-bb/all": [
+     {
+      "conv": 0.3220305036686854,
+      "held": 0.17632832390665776,
+      "worst": 0.41457916396837347,
+      "gains": {
+       "0": 0.2019755053075013,
+       "1": 0.34953684173018146,
+       "2": 0.41457916396837347
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.13247756166254135,
+        "absolute": 0.15598400101761456
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.4884920385525052,
+        "absolute": 0.48993180076842896
+       }
+      },
+      "absolute": 0.22245357290801787,
+      "signed": 0.07505028630289984,
+      "seat_bias": 0.07505028630289984,
+      "by_seat": {
+       "0": 0.07505028630289984
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.13165537759195986,
+        "absolute": 0.14873302106818212
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5894980009555257,
+        "absolute": 0.5915742585364862
+       }
+      }
+     },
+     {
+      "conv": 0.32967282928145036,
+      "held": 0.1750254648595995,
+      "worst": 0.4121493156252424,
+      "gains": {
+       "0": 0.19093417666000267,
+       "1": 0.38593499555910604,
+       "2": 0.4121493156252424
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.17491879976626598,
+        "absolute": 0.1896617372167077
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.4572728575281795,
+        "absolute": 0.4616803837098365
+       }
+      },
+      "absolute": 0.18849671538981985,
+      "signed": 0.11046988316853369,
+      "seat_bias": 0.11046988316853369,
+      "by_seat": {
+       "0": 0.11046988316853369
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.17790927679975863,
+        "absolute": 0.19392523466832404
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5634570892854689,
+        "absolute": 0.5663208652319206
+       }
+      }
+     }
+    ],
+    "a-ref/clock": [
+     {
+      "conv": 0.4424204076693788,
+      "held": 0.31480631670017006,
+      "worst": 0.6828087630683518,
+      "gains": {
+       "0": 0.22670441264453967,
+       "1": 0.41774804729524484,
+       "2": 0.6828087630683518
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.45923429676039557,
+        "absolute": 0.4602724604404185
+       },
+       "2": {
+        "count": 48,
+        "signed": 0.8513373638705247,
+        "absolute": 1.020740039048538
+       }
+      },
+      "absolute": 0.20940299743666638,
+      "signed": 0.10487449146746144,
+      "seat_bias": 0.10487449146746144,
+      "by_seat": {
+       "0": 0.10487449146746144
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.49841139636021764,
+        "absolute": 0.49841139636021764
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.1813913941166838,
+        "absolute": 0.48439378989267523
+       }
+      }
+     },
+     {
+      "conv": 0.4580205156161163,
+      "held": 0.31713305261017427,
+      "worst": 0.701764085214748,
+      "gains": {
+       "0": 0.21838236513389675,
+       "1": 0.45391509649970413,
+       "2": 0.701764085214748
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.5247983648892431,
+        "absolute": 0.5247983648892431
+       },
+       "2": {
+        "count": 48,
+        "signed": 0.7668800891457463,
+        "absolute": 0.913603794944774
+       }
+      },
+      "absolute": 0.1682412145653313,
+      "signed": 0.09015636137555785,
+      "seat_bias": 0.09015636137555785,
+      "by_seat": {
+       "0": 0.09015636137555785
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.5551680078250409,
+        "absolute": 0.5551680078250409
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.19567227930939501,
+        "absolute": 0.4419632670713654
+       }
+      }
+     }
+    ],
+    "a-sb/clock": [
+     {
+      "conv": 0.3698099549185579,
+      "held": 0.23410768764969345,
+      "worst": 0.5301617286910778,
+      "gains": {
+       "0": 0.22670441264453967,
+       "1": 0.35256372342005626,
+       "2": 0.5301617286910778
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.17455335732979255,
+        "absolute": 0.1962733492662163
+       },
+       "2": {
+        "count": 48,
+        "signed": 1.149360726940506,
+        "absolute": 1.161137519968455
+       }
+      },
+      "absolute": 0.20940299743666638,
+      "signed": 0.10487449146746144,
+      "seat_bias": 0.10487449146746144,
+      "by_seat": {
+       "0": 0.10487449146746144
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.20899340668316374,
+        "absolute": 0.2214140608522305
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5712077713157312,
+        "absolute": 0.5925893370876096
+       }
+      }
+     },
+     {
+      "conv": 0.37025790864203606,
+      "held": 0.2163643469473501,
+      "worst": 0.5111375507757865,
+      "gains": {
+       "0": 0.21838236513389675,
+       "1": 0.381253810016425,
+       "2": 0.5111375507757865
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.21810497169248305,
+        "absolute": 0.25179844967665194
+       },
+       "2": {
+        "count": 48,
+        "signed": 1.1371173304459423,
+        "absolute": 1.1543231650008219
+       }
+      },
+      "absolute": 0.1682412145653313,
+      "signed": 0.09015636137555785,
+      "seat_bias": 0.09015636137555785,
+      "by_seat": {
+       "0": 0.09015636137555785
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.25599875461944627,
+        "absolute": 0.27276260515673084
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5378633914239461,
+        "absolute": 0.5656413353754837
+       }
+      }
+     }
+    ],
+    "a-bb/clock": [
+     {
+      "conv": 0.382166470539294,
+      "held": 0.2466757031253093,
+      "worst": 0.5437328757015802,
+      "gains": {
+       "0": 0.22670441264453967,
+       "1": 0.376062123271762,
+       "2": 0.5437328757015802
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.2289996325309586,
+        "absolute": 0.23275897649836483
+       },
+       "2": {
+        "count": 48,
+        "signed": 1.0712313764016586,
+        "absolute": 1.0712313764016586
+       }
+      },
+      "absolute": 0.20940299743666638,
+      "signed": 0.10487449146746144,
+      "seat_bias": 0.10487449146746144,
+      "by_seat": {
+       "0": 0.10487449146746144
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.23500048739846646,
+        "absolute": 0.23928074972157745
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.622632281830593,
+        "absolute": 0.622632281830593
+       }
+      }
+     },
+     {
+      "conv": 0.3735843858817968,
+      "held": 0.22392824473209647,
+      "worst": 0.5064137168488676,
+      "gains": {
+       "0": 0.21838236513389675,
+       "1": 0.395957075662626,
+       "2": 0.5064137168488676
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.25536152562953945,
+        "absolute": 0.26470744601430546
+       },
+       "2": {
+        "count": 48,
+        "signed": 1.059401078336562,
+        "absolute": 1.059401078336562
+       }
+      },
+      "absolute": 0.1682412145653313,
+      "signed": 0.09015636137555785,
+      "seat_bias": 0.09015636137555785,
+      "by_seat": {
+       "0": 0.09015636137555785
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.2702127653405646,
+        "absolute": 0.27489832945042947
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.6192384240287699,
+        "absolute": 0.6192384240287699
+       }
+      }
+     }
+    ],
+    "b-ref/clock": [
+     {
+      "conv": 0.5041895214233235,
+      "held": 0.375137380558861,
+      "worst": 0.8144182339022876,
+      "gains": {
+       "0": 0.23779355828590265,
+       "1": 0.46035677208178016,
+       "2": 0.8144182339022876
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.1647617067406914,
+        "absolute": 0.16753947866779284
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.7004831081372932,
+        "absolute": 0.7013659846028325
+       }
+      },
+      "absolute": 0.256173376684395,
+      "signed": 0.17705901368757113,
+      "seat_bias": 0.17705901368757113,
+      "by_seat": {
+       "0": 0.17705901368757113
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.18092738010760934,
+        "absolute": 0.18317052890595856
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.72485694784979,
+        "absolute": 0.7259303319282387
+       }
+      }
+     },
+     {
+      "conv": 0.5189196591690016,
+      "held": 0.3734591719497741,
+      "worst": 0.8515041775437012,
+      "gains": {
+       "0": 0.23435202933029586,
+       "1": 0.4709027706330078,
+       "2": 0.8515041775437012
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.2020753852317253,
+        "absolute": 0.20697390632844914
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.6941950710711383,
+        "absolute": 0.7000392142073045
+       }
+      },
+      "absolute": 0.2394755495528211,
+      "signed": 0.19378124835931718,
+      "seat_bias": 0.19378124835931718,
+      "by_seat": {
+       "0": 0.19378124835931718
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.23267367960703383,
+        "absolute": 0.2378697999713013
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.7141709869866261,
+        "absolute": 0.7183189819020886
+       }
+      }
+     }
+    ],
+    "b-sb/clock": [
+     {
+      "conv": 0.42110045576957145,
+      "held": 0.2853864982397881,
+      "worst": 0.5796028837943213,
+      "gains": {
+       "0": 0.23779355828590265,
+       "1": 0.4459049252284904,
+       "2": 0.5796028837943213
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.18379884286157092,
+        "absolute": 0.19693032782005604
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.4935243282554186,
+        "absolute": 0.50435441879729
+       }
+      },
+      "absolute": 0.256173376684395,
+      "signed": 0.17705901368757113,
+      "seat_bias": 0.17705901368757113,
+      "by_seat": {
+       "0": 0.17705901368757113
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.20604115184876776,
+        "absolute": 0.22116035327172937
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5470806698224302,
+        "absolute": 0.5597447875262904
+       }
+      }
+     },
+     {
+      "conv": 0.40871996700738183,
+      "held": 0.2501202252700782,
+      "worst": 0.5329433157189277,
+      "gains": {
+       "0": 0.23435202933029586,
+       "1": 0.458864555972922,
+       "2": 0.5329433157189277
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.23651658521164648,
+        "absolute": 0.25588798029600607
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.45736234199934367,
+        "absolute": 0.4842959713902919
+       }
+      },
+      "absolute": 0.2394755495528211,
+      "signed": 0.19378124835931718,
+      "seat_bias": 0.19378124835931718,
+      "by_seat": {
+       "0": 0.19378124835931718
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.2661341851369527,
+        "absolute": 0.2869086747290535
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.525092108795649,
+        "absolute": 0.544613294339062
+       }
+      }
+     }
+    ],
+    "b-bb/clock": [
+     {
+      "conv": 0.4216952608139417,
+      "held": 0.2880003901520752,
+      "worst": 0.570319116888826,
+      "gains": {
+       "0": 0.23779355828590265,
+       "1": 0.45697310726709656,
+       "2": 0.570319116888826
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.2480473199548454,
+        "absolute": 0.248644408064991
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.4214275221792953,
+        "absolute": 0.48991498903432235
+       }
+      },
+      "absolute": 0.256173376684395,
+      "signed": 0.17705901368757113,
+      "seat_bias": 0.17705901368757113,
+      "by_seat": {
+       "0": 0.17705901368757113
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.23115507472057825,
+        "absolute": 0.23226950153714446
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.44842912077469843,
+        "absolute": 0.5339145150708151
+       }
+      }
+     },
+     {
+      "conv": 0.4364312935988526,
+      "held": 0.28770004764421436,
+      "worst": 0.5947607615108297,
+      "gains": {
+       "0": 0.23435202933029586,
+       "1": 0.4801810899554322,
+       "2": 0.5947607615108297
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.26609015380157536,
+        "absolute": 0.26910187746970127
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.40327758418251747,
+        "absolute": 0.47715047427705937
+       }
+      },
+      "absolute": 0.2394755495528211,
+      "signed": 0.19378124835931718,
+      "seat_bias": 0.19378124835931718,
+      "by_seat": {
+       "0": 0.19378124835931718
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.2687991089706756,
+        "absolute": 0.27148007971926097
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.45305285363480335,
+        "absolute": 0.5304300204099025
+       }
+      }
+     }
+    ]
+   }
+  },
+  "dense": {
+   "bank": "dense3-handoff",
+   "sha256": {
+    "prefix-8.json": "8ed01f0faedebd5bee8c898def7f928884aba389d58d1aa45eac88b59966dd11",
+    "input.toml": "a5e0b8a13f74ebff26cd47042d2c672257bd72af475d1589edbc7c272d95d605",
+    "hu-all.bin.zst": "e7b1c730a50d02c452ed8eaff3d1739cbd226825094a19e3115289cc8cfff360",
+    "frozen-tables.bin": "29f1ab7eaf11a0ec770d02badfa7b96f8b13e6a3e55b6418100fe2fe91415b09",
+    "pf-all.json": "6658b40fc26f36c64c246dc7aeac64fd81bd68d171e3b427a47b5b18ed7264eb"
+   },
+   "binary": "3cd39ae2f25941c6dbd5fb286827fa2549e44b902b4f7943021f0e020ea7e3b6",
+   "profiles": [
+    "1cb27603291bad44d4e66dd3ddda831532109001cb2f97bd9ceb453e595e2b93",
+    "39ec828e5cdba8981536f4146353336d1c9a42c3978811f5265414939931bc41",
+    "20ab1a2468d5d26562ebd54a422948699967d5ff59415ef6d84f11470db6bbaf",
+    "1daa93352ed1e86743a132683ca5ea2c86b71a6c3d77ad298eac36fe27990bb8",
+    "145b39c5c9678d0e72e7bd846a1563758ba44d113789e1a55722436e111131a1",
+    "b304cc23625c0efb65e54bd9d8f7e276868500c8561f83d3d4fb29645571228d",
+    "6ca12afb93524ccb18615f092178e417ec40e5fe761ea08d4eed955af493fd24",
+    "396ae31119c4b09cf08af94b2623da139042906dc8e3e0afef83848f3660b911",
+    "288cd747ce707983cc63eee55e7c95f1a9374aab4dc4b3d217037af5c71ef730",
+    "c4dde1f398eff2c004e8394ccaafb9234806b7fb3aa3b8e649442422df4d6c5b",
+    "99a7d09500c04700bc06a385e6e60db44800e6ae772341e90b4e9d21b46725b8",
+    "8beac62597dc05ccc6565cd6ccda78b71df3a80dffbddb8d98e99e36aee218fd"
+   ],
+   "wall": 36.87639670004137,
+   "eval_seed": 35351,
+   "eval_boards": 32,
+   "threads": 3,
+   "paired": {
+    "a-ref/all": [
+     {
+      "conv": 0.23689135659812063,
+      "held": 0.01703320604146812,
+      "worst": 0.3733486349869354,
+      "gains": {
+       "0": 0.12426612937371095,
+       "1": 0.21305930543371557,
+       "2": 0.3733486349869354
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.022516989412343397,
+        "absolute": 0.10499404635832801
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.658382415170918,
+        "absolute": 0.658382415170918
+       }
+      },
+      "absolute": 0.16001000332452092,
+      "signed": 0.09452161310834645,
+      "seat_bias": 0.09452161310834645,
+      "by_seat": {
+       "0": 0.09452161310834645
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.04147226119443548,
+        "absolute": 0.1141183032554489
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5512369913104452,
+        "absolute": 0.5512369913104452
+       }
+      }
+     },
+     {
+      "conv": 0.3111661482878519,
+      "held": 0.08945933253260756,
+      "worst": 0.46494527184034806,
+      "gains": {
+       "0": 0.16130861162257415,
+       "1": 0.3072445614006335,
+       "2": 0.46494527184034806
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.018045810784467656,
+        "absolute": 0.0885502514893551
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5724646001299066,
+        "absolute": 0.5747649743305966
+       }
+      },
+      "absolute": 0.20773377096040857,
+      "signed": 0.20242044300366954,
+      "seat_bias": 0.20242044300366954,
+      "by_seat": {
+       "0": 0.20242044300366954
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.03731313562246508,
+        "absolute": 0.09494906030374602
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.4738087567842976,
+        "absolute": 0.47628338033541145
+       }
+      }
+     }
+    ],
+    "a-sb/all": [
+     {
+      "conv": 0.20501478980948437,
+      "held": -0.021754427647274588,
+      "worst": 0.3024573492902479,
+      "gains": {
+       "0": 0.12426612937371095,
+       "1": 0.1883208907644942,
+       "2": 0.3024573492902479
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.05330016559052798,
+        "absolute": 0.12026340531741701
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.7110281326869938,
+        "absolute": 0.7110281326869938
+       }
+      },
+      "absolute": 0.16001000332452092,
+      "signed": 0.09452161310834645,
+      "seat_bias": 0.09452161310834645,
+      "by_seat": {
+       "0": 0.09452161310834645
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.06753223094294004,
+        "absolute": 0.1312118079645289
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.6230949860122481,
+        "absolute": 0.6230949860122481
+       }
+      }
+     },
+     {
+      "conv": 0.28312450566682146,
+      "held": 0.03938162751928222,
+      "worst": 0.41239589648803,
+      "gains": {
+       "0": 0.16130861162257415,
+       "1": 0.27566900888986023,
+       "2": 0.41239589648803
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.047382163710301364,
+        "absolute": 0.12978976746841542
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6521178301655303,
+        "absolute": 0.6521178301655303
+       }
+      },
+      "absolute": 0.20773377096040857,
+      "signed": 0.20242044300366954,
+      "seat_bias": 0.20242044300366954,
+      "by_seat": {
+       "0": 0.20242044300366954
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.06547443607071154,
+        "absolute": 0.14204203458148748
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5631507785879277,
+        "absolute": 0.5631507785879277
+       }
+      }
+     }
+    ],
+    "a-bb/all": [
+     {
+      "conv": 0.2092344756321747,
+      "held": -0.026973411736351316,
+      "worst": 0.3035770296021052,
+      "gains": {
+       "0": 0.12426612937371095,
+       "1": 0.199860267920708,
+       "2": 0.3035770296021052
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.04627595385329774,
+        "absolute": 0.1076349403793794
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6662024783303152,
+        "absolute": 0.6662024783303152
+       }
+      },
+      "absolute": 0.16001000332452092,
+      "signed": 0.09452161310834645,
+      "seat_bias": 0.09452161310834645,
+      "by_seat": {
+       "0": 0.09452161310834645
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.04786701724202046,
+        "absolute": 0.11380057109659876
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5539797281941862,
+        "absolute": 0.5539797281941862
+       }
+      }
+     },
+     {
+      "conv": 0.2759862195212554,
+      "held": 0.013120265589341512,
+      "worst": 0.376014399417409,
+      "gains": {
+       "0": 0.16130861162257415,
+       "1": 0.29063564752378296,
+       "2": 0.376014399417409
+      },
+      "blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.04529977924873544,
+        "absolute": 0.11942367149530535
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6127607380128364,
+        "absolute": 0.6127607380128364
+       }
+      },
+      "absolute": 0.20773377096040857,
+      "signed": 0.20242044300366954,
+      "seat_bias": 0.20242044300366954,
+      "by_seat": {
+       "0": 0.20242044300366954
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.04183167459507046,
+        "absolute": 0.11623680701386684
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.500152245379713,
+        "absolute": 0.500152245379713
+       }
+      }
+     }
+    ],
+    "b-ref/all": [
+     {
+      "conv": 0.23442288380135445,
+      "held": -0.0017024072763814901,
+      "worst": 0.3377119018895248,
+      "gains": {
+       "0": 0.09709732105208835,
+       "1": 0.26845942846245013,
+       "2": 0.3377119018895248
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.0363800203007213,
+        "absolute": 0.08969699433632371
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.721997121635791,
+        "absolute": 0.721997121635791
+       }
+      },
+      "absolute": 0.1719004542293724,
+      "signed": 0.07427404190660271,
+      "seat_bias": 0.07427404190660271,
+      "by_seat": {
+       "0": 0.07427404190660271
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.05082162061982829,
+        "absolute": 0.0995452944800592
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.8238934496525737,
+        "absolute": 0.8238934496525737
+       }
+      }
+     },
+     {
+      "conv": 0.2962823504157372,
+      "held": 0.048669741814196275,
+      "worst": 0.4326578085237882,
+      "gains": {
+       "0": 0.12163279496079038,
+       "1": 0.33455644776263294,
+       "2": 0.4326578085237882
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.04766032469283376,
+        "absolute": 0.10651932077698807
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.6369570057596265,
+        "absolute": 0.6369570057596265
+       }
+      },
+      "absolute": 0.14866074903577126,
+      "signed": 0.12463546207595806,
+      "seat_bias": 0.12463546207595806,
+      "by_seat": {
+       "0": 0.12463546207595806
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.04885303868745042,
+        "absolute": 0.11459406118498197
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.7345061156105382,
+        "absolute": 0.7345061156105382
+       }
+      }
+     }
+    ],
+    "b-sb/all": [
+     {
+      "conv": 0.21903703557018295,
+      "held": -0.025849604408321198,
+      "worst": 0.2918038119953047,
+      "gains": {
+       "0": 0.09709732105208835,
+       "1": 0.2682099736631558,
+       "2": 0.2918038119953047
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.02184805184788407,
+        "absolute": 0.10488520881261924
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5252038482264152,
+        "absolute": 0.5252038482264152
+       }
+      },
+      "absolute": 0.1719004542293724,
+      "signed": 0.07427404190660271,
+      "seat_bias": 0.07427404190660271,
+      "by_seat": {
+       "0": 0.07427404190660271
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.018455208054537993,
+        "absolute": 0.1067293842453638
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6316912454203207,
+        "absolute": 0.6316912454203207
+       }
+      }
+     },
+     {
+      "conv": 0.2795686980605114,
+      "held": 0.01198875021635619,
+      "worst": 0.3898772890365839,
+      "gains": {
+       "0": 0.12163279496079038,
+       "1": 0.3271960101841598,
+       "2": 0.3898772890365839
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.013379310817502226,
+        "absolute": 0.11096117480073824
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.4793513582708057,
+        "absolute": 0.4793513582708057
+       }
+      },
+      "absolute": 0.14866074903577126,
+      "signed": 0.12463546207595806,
+      "seat_bias": 0.12463546207595806,
+      "by_seat": {
+       "0": 0.12463546207595806
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.007020668102908523,
+        "absolute": 0.12088963244105237
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5774317782564682,
+        "absolute": 0.5774317782564682
+       }
+      }
+     }
+    ],
+    "b-bb/all": [
+     {
+      "conv": 0.2158024934682774,
+      "held": -0.017280724821878108,
+      "worst": 0.2839172798416518,
+      "gains": {
+       "0": 0.09709732105208835,
+       "1": 0.2663928795110921,
+       "2": 0.2839172798416518
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.10202996102251082,
+        "absolute": 0.13467928591595166
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5257099635681365,
+        "absolute": 0.5257099635681365
+       }
+      },
+      "absolute": 0.1719004542293724,
+      "signed": 0.07427404190660271,
+      "seat_bias": 0.07427404190660271,
+      "by_seat": {
+       "0": 0.07427404190660271
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.1070508285108471,
+        "absolute": 0.13483074508707624
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6474540424688869,
+        "absolute": 0.6474540424688869
+       }
+      }
+     },
+     {
+      "conv": 0.2707533352226265,
+      "held": 0.03029804260259633,
+      "worst": 0.3651554537243037,
+      "gains": {
+       "0": 0.12163279496079038,
+       "1": 0.32547175698278535,
+       "2": 0.3651554537243037
+      },
+      "blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.0976757098693592,
+        "absolute": 0.13604034349033817
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.4288670894903608,
+        "absolute": 0.43414086286977643
+       }
+      },
+      "absolute": 0.14866074903577126,
+      "signed": 0.12463546207595806,
+      "seat_bias": 0.12463546207595806,
+      "by_seat": {
+       "0": 0.12463546207595806
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.09837998297124984,
+        "absolute": 0.13635691001039665
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5404582540356099,
+        "absolute": 0.5459641608530853
+       }
+      }
+     }
+    ],
+    "a-ref/clock": [
+     {
+      "conv": 0.3675712978041165,
+      "held": 0.16727679761322578,
+      "worst": 0.6338364971422439,
+      "gains": {
+       "0": 0.1483438158253778,
+       "1": 0.3205335804447277,
+       "2": 0.6338364971422439
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.4189423168293321,
+        "absolute": 0.4197419713513184
+       },
+       "2": {
+        "count": 48,
+        "signed": 0.8441165866492161,
+        "absolute": 1.0314441856026926
+       }
+      },
+      "absolute": 0.1721247388983287,
+      "signed": 0.04601996398299138,
+      "seat_bias": 0.04601996398299138,
+      "by_seat": {
+       "0": 0.04601996398299138
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.4466351914754948,
+        "absolute": 0.4466351914754948
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.19438405817930143,
+        "absolute": 0.48786607805961196
+       }
+      }
+     },
+     {
+      "conv": 0.44932219096267806,
+      "held": 0.26477493502240484,
+      "worst": 0.7237446474319871,
+      "gains": {
+       "0": 0.1788159074206067,
+       "1": 0.4454060180354403,
+       "2": 0.7237446474319871
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.40881741180099096,
+        "absolute": 0.40993634876888274
+       },
+       "2": {
+        "count": 48,
+        "signed": 0.8254670941381754,
+        "absolute": 0.9777863767235343
+       }
+      },
+      "absolute": 0.16268955535942925,
+      "signed": 0.1321304335920362,
+      "seat_bias": 0.1321304335920362,
+      "by_seat": {
+       "0": 0.1321304335920362
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.433805014259177,
+        "absolute": 0.433805014259177
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.182191837300397,
+        "absolute": 0.46024056233687716
+       }
+      }
+     }
+    ],
+    "a-sb/clock": [
+     {
+      "conv": 0.2668809147779353,
+      "held": 0.042491098791227255,
+      "worst": 0.3964874762332339,
+      "gains": {
+       "0": 0.1483438158253778,
+       "1": 0.2558114522751942,
+       "2": 0.3964874762332339
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.14367780067012728,
+        "absolute": 0.18223754223801233
+       },
+       "2": {
+        "count": 48,
+        "signed": 1.1685586233692005,
+        "absolute": 1.1858545372164573
+       }
+      },
+      "absolute": 0.1721247388983287,
+      "signed": 0.04601996398299138,
+      "seat_bias": 0.04601996398299138,
+      "by_seat": {
+       "0": 0.04601996398299138
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.17226355177599018,
+        "absolute": 0.1991963171157641
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.564216876226402,
+        "absolute": 0.5847320148922939
+       }
+      }
+     },
+     {
+      "conv": 0.35314294877771807,
+      "held": 0.13053983145362927,
+      "worst": 0.5076316443912443,
+      "gains": {
+       "0": 0.1788159074206067,
+       "1": 0.37298129452130335,
+       "2": 0.5076316443912443
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.09981434943193761,
+        "absolute": 0.1614693219137021
+       },
+       "2": {
+        "count": 48,
+        "signed": 1.07845510486077,
+        "absolute": 1.0829946890936317
+       }
+      },
+      "absolute": 0.16268955535942925,
+      "signed": 0.1321304335920362,
+      "seat_bias": 0.1321304335920362,
+      "by_seat": {
+       "0": 0.1321304335920362
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.12492029734634633,
+        "absolute": 0.1709123833281272
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5079767669629076,
+        "absolute": 0.5133424902834997
+       }
+      }
+     }
+    ],
+    "a-bb/clock": [
+     {
+      "conv": 0.2736248550523485,
+      "held": 0.04679816047006491,
+      "worst": 0.4026064395020038,
+      "gains": {
+       "0": 0.1483438158253778,
+       "1": 0.269924309829664,
+       "2": 0.4026064395020038
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.17765020443548438,
+        "absolute": 0.18770934949590998
+       },
+       "2": {
+        "count": 48,
+        "signed": 1.0629980505359575,
+        "absolute": 1.0629980505359575
+       }
+      },
+      "absolute": 0.1721247388983287,
+      "signed": 0.04601996398299138,
+      "seat_bias": 0.04601996398299138,
+      "by_seat": {
+       "0": 0.04601996398299138
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.18989994452875278,
+        "absolute": 0.20137578426918726
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.6202109208596936,
+        "absolute": 0.6202109208596936
+       }
+      }
+     },
+     {
+      "conv": 0.3510296291782356,
+      "held": 0.11501500931063324,
+      "worst": 0.4848760407731507,
+      "gains": {
+       "0": 0.1788159074206067,
+       "1": 0.38939693934094954,
+       "2": 0.4848760407731507
+      },
+      "blinds": {
+       "1": {
+        "count": 134,
+        "signed": 0.1614071904620743,
+        "absolute": 0.18601962433324867
+       },
+       "2": {
+        "count": 48,
+        "signed": 1.025561233035587,
+        "absolute": 1.025561233035587
+       }
+      },
+      "absolute": 0.16268955535942925,
+      "signed": 0.1321304335920362,
+      "seat_bias": 0.1321304335920362,
+      "by_seat": {
+       "0": 0.1321304335920362
+      },
+      "other_blinds": {
+       "1": {
+        "count": 127,
+        "signed": 0.16565865153524478,
+        "absolute": 0.19404869023913884
+       },
+       "2": {
+        "count": 156,
+        "signed": 0.5686927044452593,
+        "absolute": 0.5686927044452593
+       }
+      }
+     }
+    ],
+    "b-ref/clock": [
+     {
+      "conv": 0.4211297709303199,
+      "held": 0.22629304570047135,
+      "worst": 0.8054607318446079,
+      "gains": {
+       "0": 0.13839555435725337,
+       "1": 0.3195330265890985,
+       "2": 0.8054607318446079
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.12700370488360702,
+        "absolute": 0.1345598659342282
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.7765191715744666,
+        "absolute": 0.7765191715744666
+       }
+      },
+      "absolute": 0.214413605540101,
+      "signed": 0.17575066355721816,
+      "seat_bias": 0.17575066355721816,
+      "by_seat": {
+       "0": 0.17575066355721816
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.15109359241555304,
+        "absolute": 0.15748058020975594
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.7871323701246846,
+        "absolute": 0.7871323701246846
+       }
+      }
+     },
+     {
+      "conv": 0.4695853537140831,
+      "held": 0.26351804252251837,
+      "worst": 0.8771471159432389,
+      "gains": {
+       "0": 0.15997985428157258,
+       "1": 0.3716290909174379,
+       "2": 0.8771471159432389
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.11337583184561126,
+        "absolute": 0.13049163590167762
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.6360578202327216,
+        "absolute": 0.63670582975266
+       }
+      },
+      "absolute": 0.2063997228019714,
+      "signed": 0.19726649235806126,
+      "seat_bias": 0.19726649235806126,
+      "by_seat": {
+       "0": 0.19726649235806126
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.13823619346268143,
+        "absolute": 0.153716190725321
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.6596855478516963,
+        "absolute": 0.6602102483365556
+       }
+      }
+     }
+    ],
+    "b-sb/clock": [
+     {
+      "conv": 0.3038021898862964,
+      "held": 0.08874292678864193,
+      "worst": 0.46107460100119113,
+      "gains": {
+       "0": 0.13839555435725337,
+       "1": 0.31193641430044483,
+       "2": 0.46107460100119113
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.1416286765818863,
+        "absolute": 0.16387232015120784
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.4840916035712139,
+        "absolute": 0.4932608863105273
+       }
+      },
+      "absolute": 0.214413605540101,
+      "signed": 0.17575066355721816,
+      "seat_bias": 0.17575066355721816,
+      "by_seat": {
+       "0": 0.17575066355721816
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.1721345573623798,
+        "absolute": 0.19194847325929812
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5588750342790553,
+        "absolute": 0.5697207037753438
+       }
+      }
+     },
+     {
+      "conv": 0.3690700274505249,
+      "held": 0.12386675844534704,
+      "worst": 0.5924485436075979,
+      "gains": {
+       "0": 0.15997985428157258,
+       "1": 0.3547816844624043,
+       "2": 0.5924485436075979
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.14134901140447576,
+        "absolute": 0.1760818358679253
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.4466635386557584,
+        "absolute": 0.4624374508455999
+       }
+      },
+      "absolute": 0.2063997228019714,
+      "signed": 0.19726649235806126,
+      "seat_bias": 0.19726649235806126,
+      "by_seat": {
+       "0": 0.19726649235806126
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.1631047255732563,
+        "absolute": 0.19477333031572336
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5113591392188183,
+        "absolute": 0.5287029969667553
+       }
+      }
+     }
+    ],
+    "b-bb/clock": [
+     {
+      "conv": 0.31529900428315033,
+      "held": 0.10775892281881032,
+      "worst": 0.48465454127774277,
+      "gains": {
+       "0": 0.13839555435725337,
+       "1": 0.32284691721445485,
+       "2": 0.48465454127774277
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.21585598241495388,
+        "absolute": 0.21777549388174888
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.5265955743351713,
+        "absolute": 0.5595098153079727
+       }
+      },
+      "absolute": 0.214413605540101,
+      "signed": 0.17575066355721816,
+      "seat_bias": 0.17575066355721816,
+      "by_seat": {
+       "0": 0.17575066355721816
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.20615499891495714,
+        "absolute": 0.2075222360766438
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.5753039027219785,
+        "absolute": 0.6182780751294744
+       }
+      }
+     },
+     {
+      "conv": 0.368377038618717,
+      "held": 0.1503224504574083,
+      "worst": 0.5702431139164477,
+      "gains": {
+       "0": 0.15997985428157258,
+       "1": 0.37490814765813074,
+       "2": 0.5702431139164477
+      },
+      "blinds": {
+       "1": {
+        "count": 111,
+        "signed": 0.18728007877027641,
+        "absolute": 0.1945863294759421
+       },
+       "2": {
+        "count": 132,
+        "signed": 0.36351349459510934,
+        "absolute": 0.488671314184906
+       }
+      },
+      "absolute": 0.2063997228019714,
+      "signed": 0.19726649235806126,
+      "seat_bias": 0.19726649235806126,
+      "by_seat": {
+       "0": 0.19726649235806126
+      },
+      "other_blinds": {
+       "1": {
+        "count": 129,
+        "signed": 0.18997741927619105,
+        "absolute": 0.19604699293117592
+       },
+       "2": {
+        "count": 124,
+        "signed": 0.41742443927501416,
+        "absolute": 0.5458507480998811
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

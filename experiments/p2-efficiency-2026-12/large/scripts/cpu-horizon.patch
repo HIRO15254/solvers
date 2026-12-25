@@ -1,0 +1,32 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -815,9 +815,19 @@
+     } else {
+         None
+     };
++    let clock = |t: u64, edge: &str, preparation: f64, training: f64| -> Result<()> {
++        eprintln!("WINDOW {edge} {t} {preparation} {training}");
++        let mut ack = String::new();
++        std::io::stdin().read_line(&mut ack)?;
++        ensure!(ack.trim() == "continue", "timing reader lost");
++        Ok(())
++    };
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
++        }
++        if options.state_phase == 2 && matches!(t, 1 | 33 | 65 | 97 | 129) {
++            clock(t, "begin", timings.board_preparation, timings.postflop)?;
+         }
+         // With a launch schedule the active PF already is this profile.
+         let first_reach = if t == 1 && options.state_phase == 2 && seed_three && launch == 0 {
+@@ -1131,6 +1141,9 @@
+         if t == launch {
+             prior = None;
+         }
++        if options.state_phase == 2 && matches!(t, 32 | 64 | 96 | 128 | 144) {
++            clock(t, "end", timings.board_preparation, timings.postflop)?;
++        }
+         iterations = t;
+         stopped_by_stop_file = options.stop_file_requested();
+         stopped_by_cancel = cancel_requested();

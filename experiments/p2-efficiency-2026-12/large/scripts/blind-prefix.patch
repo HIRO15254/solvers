@@ -1,0 +1,54 @@
+--- a/crates/mw-preflop/src/trunk/l0/eval.rs
++++ b/crates/mw-preflop/src/trunk/l0/eval.rs
+@@ -535,7 +535,7 @@
+     seat: usize,
+ ) {
+     let offset = seat * 169;
+-    for (z, node) in tree.nodes.iter().enumerate() {
++    for (z, node) in tree.nodes[..reach.len()].iter().enumerate() {
+         if let Some((parent, action)) = node.parent {
+             let (before, after) = reach.split_at_mut(z);
+             after[0].pi[offset..offset + 169]
+--- a/crates/mw-preflop/src/trunk/l0/fold_cards.rs
++++ b/crates/mw-preflop/src/trunk/l0/fold_cards.rs
+@@ -195,6 +195,9 @@
+             .iter()
+             .zip(&tree.nodes[node].children)
+         {
++            if child >= self.reach.len() {
++                continue;
++            }
+             if label != "fold" {
+                 self.visit(child, decks, state, folded, acted | 1 << actor);
+                 continue;
+@@ -406,13 +409,14 @@
+     let order: Vec<usize> = (0..seats).map(|i| (first + i) % seats).collect();
+     // Per node: the latest fold on its path, and each seat's own fold.
+     let prizes = !model.game().is_chip_ev();
+-    let mut edge = vec![usize::MAX; tree.nodes.len()];
+-    let mut latest = vec![usize::MAX; tree.nodes.len()];
+-    let mut own = vec![usize::MAX; tree.nodes.len() * seats];
++    assert!(!prizes || reach.len() == tree.nodes.len());
++    let mut edge = vec![usize::MAX; reach.len()];
++    let mut latest = vec![usize::MAX; reach.len()];
++    let mut own = vec![usize::MAX; reach.len() * seats];
+     let mut edges = 0;
+     let mut slots = Vec::new();
+     let mut kept = 0;
+-    for (z, node) in tree.nodes.iter().enumerate() {
++    for (z, node) in tree.nodes[..reach.len()].iter().enumerate() {
+         let Some((parent, action)) = node.parent else {
+             continue;
+         };
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -841,7 +841,8 @@
+     heroes: &[usize],
+     plan: K4Plan,
+ ) -> Result<LeafValues> {
+-    let n = tree.nodes.len();
++    let n = reach.len();
++    assert!(model.game().is_chip_ev() || n == tree.nodes.len());
+     let mut leaves: Vec<_> = (0..tree.seats)
+         .map(|p| {
+             if heroes.contains(&p) {

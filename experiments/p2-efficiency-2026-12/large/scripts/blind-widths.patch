@@ -1,0 +1,42 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -297,21 +297,31 @@
+                 if p == 1
+                     && let Some((folder, 0)) = save
+                 {
+-                    // Record coverage before testing pair-only archival on a new game.
+-                    let mut pairs = 0;
++                    let mut widths: Vec<(usize, usize)> = vec![];
++                    let mut covered = 0;
+                     for (i, node) in subtree.nodes.iter().enumerate() {
+-                        if node.children.len() == 2 && subtree.plays_street(node.street) {
+-                            let end = storage.offsets.get(i + 1).copied().unwrap_or(rows.len());
+-                            let n = end - storage.offsets[i];
+-                            ensure!(n % 2 == 0);
+-                            pairs += n / 2;
++                        if node.actor.is_none() {
++                            continue;
+                         }
++                        let end = storage.offsets.get(i + 1).copied().unwrap_or(rows.len());
++                        ensure!(covered == storage.offsets[i] && end >= covered);
++                        let k = node.children.len();
++                        let n = end - covered;
++                        if n > 0 {
++                            ensure!(subtree.plays_street(node.street) && k >= 2 && n % k == 0);
++                            match widths.last_mut() {
++                                Some((last, count)) if *last == k => *count += n / k,
++                                _ => widths.push((k, n / k)),
++                            }
++                        }
++                        covered = end;
+                     }
++                    ensure!(covered == rows.len());
+                     let mut h = blake3::Hasher::new();
+                     for v in rows.iter() {
+                         h.update(&v.to_le_bytes());
+                     }
+-                    let description = json!({"leaf":z, "slots":rows.len(), "pairs":pairs,
++                    let description = json!({"leaf":z, "slots":rows.len(), "widths":widths,
+                         "digest":h.finalize().to_hex().to_string()});
+                     fs::write(
+                         folder.join(format!("layout-{z}.json")),

@@ -1,0 +1,55 @@
+{
+  "binary": "c05b97538bc5d04e297c96abd74be236c0d47c7e353f66cd335f3ea9e96fd8b8",
+  "source": "cc0b33e20427bfaa8a1ae21b9415efa8fb0d69b6749998fb1b3fc97f4f645113",
+  "seed": 39911,
+  "boards": 64,
+  "checkpoint": "87ca35f58ab1ad6f5b31d5409820af336383abfcc7af01b21512049e5abedf63",
+  "reference": {
+    "conv": 0.04968910967055238,
+    "held": 0.019896661083852813,
+    "worst": 0.06374804385615912,
+    "aux": 0.8457997594997319
+  },
+  "cases": [
+    {
+      "training_seed": 484,
+      "width": 1,
+      "t": 64,
+      "profile": "e19e19f67a976a86b6c2860e01b7de28ed0d3ba6d06cb037ba98d4b3af960e8f",
+      "conv": 0.21332053092460326,
+      "held": 0.18639107230126503,
+      "worst": 0.23048813375264265,
+      "aux": 1.1024801632845576
+    },
+    {
+      "training_seed": 484,
+      "width": 8,
+      "t": 64,
+      "profile": "9954854e4d968cec3498fc3ac2a002f7fc1e5117129c6a4ce530acac05f28527",
+      "conv": 0.21475514374589966,
+      "held": 0.18913329845337637,
+      "worst": 0.2308737266676528,
+      "aux": 1.06551888397773
+    },
+    {
+      "training_seed": 485,
+      "width": 1,
+      "t": 64,
+      "profile": "034e81cb6e3dcc0c0927ddc44e951cbf0fab8ae5fc1ea8c6f3eb3e0e23dbf1fe",
+      "conv": 0.23409877756406025,
+      "held": 0.20705201039785712,
+      "worst": 0.25350626680194466,
+      "aux": 1.1192839461458826
+    },
+    {
+      "training_seed": 485,
+      "width": 8,
+      "t": 64,
+      "profile": "ec38dbc1252802ffba574e9cd254b4d3b1983a056a42e0165e9536bc78f99a64",
+      "conv": 0.22238848289191612,
+      "held": 0.1955273397799674,
+      "worst": 0.24698931755751527,
+      "aux": 1.077371825446815
+    }
+  ]
+}

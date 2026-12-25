@@ -1,0 +1,175 @@
+--- a/crates/mw-preflop/src/trunk/l0/eval.rs
++++ b/crates/mw-preflop/src/trunk/l0/eval.rs
+@@ -130,6 +130,7 @@
+     pub(crate) joint: Option<super::joint::Roots>,
+     /// Per pair of classes, `Tables::board_ranks`; empty without `board_cards`.
+     pub(crate) board: Vec<[[f32; 3]; 13]>,
++    pub(crate) basis: Vec<std::sync::OnceLock<(u16, Box<[f64]>)>>,
+ }
+ 
+ impl<'a> Model<'a> {
+@@ -250,6 +251,7 @@
+             normalizers,
+             joint,
+             board,
++            basis: (0..169).map(|_| std::sync::OnceLock::new()).collect(),
+         })
+     }
+ 
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -164,50 +164,78 @@
+         .iter()
+         .fold(0, |mask, &(index, _)| mask | items[index].terms.mask);
+     #[cfg(test)]
+-    let compact = SLOTS.load(Ordering::Relaxed);
++    let cache = SLOTS.load(Ordering::Relaxed);
+     #[cfg(not(test))]
+-    let compact = true;
++    let cache = true;
++    let offsets = |mask: u16| -> [usize; 17] {
++        std::array::from_fn(|k| {
++            if k < 4 {
++                k
++            } else {
++                4 + (mask & ((1 << (k - 4)) - 1)).count_ones() as usize
++            }
++        })
++    };
++    let layout = offsets(corrections);
++    let len = (4 + corrections.count_ones() as usize) * 169 * 169;
+     // Equal commitments need only the main pot and the constant. Compute
+     // pairwise contractions only when a side pot uses their coefficient.
+-    let side_pots = !compact
+-        || selected.iter().any(|&(index, _)| {
+-            let w = items[index].terms.weights;
+-            w[1] != 0.0 || w[2] != 0.0
+-        });
+-    let basis = three_basis();
+-    let catalog = Classes::get();
+-    // Every entry read below (support × support, the four basis rows and the
+-    // masked corrections) is written first, so a reused slab is not cleared.
+-    let mut slab = Reused::take(&THREE_SLAB);
+-    slab.resize(17 * 169 * 169, 0.0);
+-    for &d in support {
+-        for &e in support {
+-            let p = model.tables.p3(c, d, e)?;
+-            let mut sums = [0.0; 4];
+-            // The model's deals of the two opponents, or with `disjoint_hands` those that
+-            // share no card (and a table of them).
+-            let deals = if model.joint.is_some() {
+-                f64::from(catalog.k3(c, d, e))
+-            } else {
+-                f64::from(catalog.k(c, d)) * f64::from(catalog.k(c, e))
+-            };
+-            for o in 0..13 {
+-                let value = deals * p[o];
+-                sums[0] += basis[0][o] * value;
+-                if side_pots {
+-                    sums[1] += basis[1][o] * value;
+-                    sums[2] += basis[2][o] * value;
++    let side_pots = selected.iter().any(|&(index, _)| {
++        let w = items[index].terms.weights;
++        w[1] != 0.0 || w[2] != 0.0
++    });
++    let fill = |slab: &mut [f64]| -> Result<()> {
++        let basis = three_basis();
++        let catalog = Classes::get();
++        for &d in support {
++            for &e in support {
++                let p = model.tables.p3(c, d, e)?;
++                let mut sums = [0.0; 4];
++                // The model's deals of the two opponents, or with `disjoint_hands` those that
++                // share no card (and a table of them).
++                let deals = if model.joint.is_some() {
++                    f64::from(catalog.k3(c, d, e))
++                } else {
++                    f64::from(catalog.k(c, d)) * f64::from(catalog.k(c, e))
++                };
++                for o in 0..13 {
++                    let value = deals * p[o];
++                    sums[0] += basis[0][o] * value;
++                    if side_pots || cache {
++                        sums[1] += basis[1][o] * value;
++                        sums[2] += basis[2][o] * value;
++                    }
++                    sums[3] += value;
++                    if corrections & (1 << o) != 0 {
++                        slab[(layout[4 + o] * 169 + d) * 169 + e] = value;
++                    }
+                 }
+-                sums[3] += value;
+-                if corrections & (1 << o) != 0 {
+-                    slab[((4 + o) * 169 + d) * 169 + e] = value;
++                for k in 0..4 {
++                    slab[(k * 169 + d) * 169 + e] = sums[k];
+                 }
+             }
+-            for k in 0..4 {
+-                slab[(k * 169 + d) * 169 + e] = sums[k];
+-            }
+         }
++        Ok(())
++    };
++    let slot = &model.basis[c];
++    if cache && slot.get().is_none() {
++        let mut data = vec![0.; len].into_boxed_slice();
++        fill(&mut data)?;
++        let _ = slot.set((corrections, data));
+     }
++    let mut scratch;
++    // Use the stored offsets, not those for the narrower current mask.
++    let (slab, layout): (&[f64], _) = if let Some((mask, data)) = slot.get()
++        && cache
++        && corrections & !mask == 0
++    {
++        (data, offsets(*mask))
++    } else {
++        scratch = Reused::take(&THREE_SLAB);
++        scratch.resize(len, 0.);
++        fill(&mut scratch)?;
++        (&scratch, layout)
++    };
+     output.reserve(selected.len());
+     let mut remaining = selected.as_slice();
+     while let Some(&(first, _)) = remaining.first() {
+@@ -251,8 +279,7 @@
+             let es = &es[..count];
+             let mut total = [0.0; 16];
+             for k in (0..4).chain((0..13).filter(|&o| mask & (1 << o) != 0).map(|o| 4 + o)) {
+-                if compact
+-                    && (k == 1 || k == 2)
++                if (k == 1 || k == 2)
+                     && (!side_pots || block.iter().all(|&(i, _)| items[i].terms.weights[k] == 0.0))
+                 {
+                     continue;
+@@ -261,7 +288,7 @@
+                 for &d in ds {
+                     let mut inner = [0.0; 16];
+                     for &e in es {
+-                        let value = slab[(k * 169 + d) * 169 + e];
++                        let value = slab[(layout[k] * 169 + d) * 169 + e];
+                         for i in 0..16 {
+                             inner[i] += value * r[e][i];
+                         }
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1180,8 +1180,17 @@
+     solve.reset();
+     solve.mark_complete(&tree, &mut covered);
+     ensure!(covered.iter().all(|&m| m == 0));
++    let bytes = model
++        .basis
++        .iter()
++        .filter_map(|r| r.get())
++        .map(|(_, r)| std::mem::size_of_val(&**r))
++        .sum::<usize>();
++    eprintln!("BASIS_BYTES {bytes}");
+     let report = json!({"absolute":absolute, "excess":excess, "locations":solve.leaves.len(),
+-        "rows":accepted, "t3":timings, "checked":tree.nodes.len()*169*tree.seats});
++        "rows":accepted, "t3":timings, "bytes":bytes,
++        "masks":model.basis.iter().filter_map(|b|b.get().map(|x|x.0)).collect::<Vec<_>>(),
++        "checked":tree.nodes.len()*169*tree.seats});
+     serde_json::to_writer(std::fs::File::create_new(path("REPORT"))?, &report)?;
+     Ok(())
+ }

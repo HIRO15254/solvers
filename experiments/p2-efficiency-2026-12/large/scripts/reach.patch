@@ -1,0 +1,65 @@
+--- a/crates/mw-preflop/src/trunk/l1/cards.rs
++++ b/crates/mw-preflop/src/trunk/l1/cards.rs
+@@ -480,6 +480,8 @@
+     pub ranks: [u16; NUM_COMBOS],
+     /// Live combos ordered by (rank, combo), independent of thread scheduling.
+     pub sorted: Vec<usize>,
++    /// Only independent reach updates may use this order.
++    pub(crate) live: Vec<usize>,
+     pub(crate) groups: Vec<(usize, usize)>,
+     /// Relative buckets only: per street, the bucket count and the live combos
+     /// in ascending strength with the ranges of equal strength.
+@@ -531,7 +533,7 @@
+         let ranked = list + 2 * list;
+         let showdown = usize::from(opponent[0]) + usize::from(opponent[1]);
+         let fixed = size_of::<Self>()
+-            + 2 * list
++            + 3 * list
+             + (4 + showdown) * ranked
+             + 3 * NUM_COMBOS * size_of::<u32>();
+         let variant = 3 * (size_of::<(usize, usize, isize)>() + size_of::<usize>());
+@@ -550,6 +552,7 @@
+                 sorted.push(h);
+             }
+         }
++        let live = sorted.clone();
+         sorted.sort_unstable_by_key(|&h| (ranks[h], h));
+         let groups = equal_runs(&sorted, |h| ranks[h]);
+         let buckets: [[u32; NUM_COMBOS]; 3] = std::array::from_fn(|i| source.row(&cards[..i + 3]));
+@@ -756,6 +759,7 @@
+             buckets,
+             ranks,
+             sorted,
++            live,
+             groups,
+             relative,
+             public,
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -1078,7 +1078,11 @@
+         let mine = n.actor == Some(local);
+         let k = n.children.len();
+         let street = n.street.index() - 1;
+-        let tracked = board.tracked(street);
++        let tracked = if street < 2 && board.public.is_some() {
++            board.tracked(street)
++        } else {
++            &board.live
++        };
+         let at = depth * NUM_COMBOS;
+         let relative = if !UNIFORM && let Some(strength) = &board.relative {
+             let (own_slab, opponent_slab) = if MAPPING {
+@@ -1142,8 +1146,12 @@
+             } else {
+                 &buckets[..]
+             };
++            let (before, after) = slab.split_at_mut(next);
++            let parent = &before[from..from + NUM_COMBOS];
++            let child_reach = &mut after[..NUM_COMBOS];
++            let column = &rows[offset + a..];
+             for &h in tracked {
+-                slab[next + h] = slab[from + h] * rows[offset + map[h] as usize * k + a];
++                child_reach[h] = parent[h] * column[map[h] as usize * k];
+             }
+             if MAPPING {
+                 let mapping_rows = mapping.as_ref().unwrap().rows;

@@ -1,0 +1,85 @@
+--- a/crates/mw-preflop/src/trunk/l1/own.rs
++++ b/crates/mw-preflop/src/trunk/l1/own.rs
+@@ -219,9 +219,20 @@
+     let catalog = Classes::get();
+     let files: Vec<_> = std::env::split_paths(&std::env::var_os("SNAPSHOTS").unwrap()).collect();
+     assert!(files.len() >= 2);
++    let times: Vec<u64> = std::env::var("SLICE_TIMES")
++        .unwrap()
++        .split(',')
++        .map(|v| v.parse().unwrap())
++        .collect();
++    assert_eq!(files.len(), times.len());
++    assert!(times[0] > 0 && times.windows(2).all(|w| w[0] < w[1]));
++    let factor: f64 = std::env::var("SLICE_PREFIX").unwrap().parse().unwrap();
++    assert!((0.0..=1.0).contains(&factor));
++    let weight = |t: u64| (t * (t + 1) * (2 * t + 1) / 6) as f64;
+     let mut snapshots = Vec::new();
+     let mut priority = Vec::new();
+-    for path in &files {
++    let mut previous: Option<Profile> = None;
++    for (j, path) in files.iter().enumerate() {
+         let profile = {
+             let doc: ClassProfileDocument = serde_json::from_reader(std::io::BufReader::new(
+                 std::fs::File::open(path).unwrap(),
+@@ -229,7 +240,51 @@
+             .unwrap();
+             Profile::from_json(&tree, &doc).unwrap()
+         };
+-        let ranges = leaf_weights(&tree, &model, &profile);
++        let mut ranges = leaf_weights(&tree, &model, &profile);
++        if j > 0 && j + 1 < files.len() {
++            let fraction = weight(times[j - 1]) / weight(times[j]);
++            let prior = previous.as_ref().unwrap();
++            for (z, entry) in &mut ranges {
++                let subtree = tree.nodes[*z].terminal.as_ref().unwrap().joint().unwrap();
++                let mut weights = [0.0; 169];
++                let mut seats = 0;
++                for &seat in &subtree.active {
++                    let mut own: [f64; 169] =
++                        std::array::from_fn(|c| model.weights[seat][c] * catalog.n(c) as f64);
++                    let mut past = own;
++                    let mut at = *z;
++                    while let Some((p, a)) = tree.nodes[at].parent {
++                        if tree.nodes[p].actor == Some(seat) {
++                            for c in 0..169 {
++                                own[c] *= profile.row(&tree, p, c)[a];
++                                past[c] *= prior.row(&tree, p, c)[a];
++                            }
++                        }
++                        at = p;
++                    }
++                    for c in 0..169 {
++                        assert!(own[c] - fraction * past[c] >= -1e-10);
++                        own[c] = (own[c] - (1.0 - factor) * fraction * past[c]).max(0.0);
++                    }
++                    let total: f64 = own.iter().sum();
++                    if total < 1e-12 {
++                        // Retain the ordinary cumulative group for the leaf.
++                        break;
++                    }
++                    for c in 0..169 {
++                        weights[c] += own[c] / total;
++                    }
++                    seats += 1;
++                }
++                if seats == 2 {
++                    let next = Some(weights.map(|v| v / 2.0));
++                    if factor == 1.0 {
++                        assert_eq!(*entry, next);
++                    }
++                    *entry = next;
++                }
++            }
++        }
+         if path == files.last().unwrap() {
+             // Ranking proxy only, independent seats and no card removal.
+             for (i, &(z, _)) in ranges.iter().enumerate() {
+@@ -257,6 +312,7 @@
+                 }
+             }
+         }
++        previous = Some(profile);
+         snapshots.push(ranges);
+     }
+     priority.sort_by(|a, b| b.1.total_cmp(&a.1));

@@ -1,0 +1,45 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -429,6 +429,7 @@
+     let mut post_gamma = None;
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
++    let mut ramp = 0;
+     let mut hold = false;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "ramp" => {
++                ensure!(value.fract() == 0.0 && value >= 1.0);
++                ramp = value as u64;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -836,7 +841,7 @@
+                 break;
+             }
+         }
+-        let dcfr = Discounts::new(
++        let mut dcfr = Discounts::new(
+             t,
+             SolveOptions {
+                 beta: if warm_beta {
+@@ -847,6 +852,14 @@
+                 ..o
+             },
+         )?;
++        // After adding regret, scale both signs. The product from s to
++        // ramp - 1 telescopes to s/ramp. Policy normalization and the
++        // actual average weights are unchanged by this common factor.
++        if t < ramp {
++            let weight = t as f64 / (t + 1) as f64;
++            dcfr.positive *= weight;
++            dcfr.nonpositive *= weight;
++        }
+         let postflop_dcfr = Discounts::new(
+             t,
+             SolveOptions {

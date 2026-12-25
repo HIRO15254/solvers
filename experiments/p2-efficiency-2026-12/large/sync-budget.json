@@ -1,0 +1,2780 @@
+{
+ "rep-predict": {
+  "case": "rep-predict",
+  "seats": 3,
+  "steps": 48,
+  "window": 12,
+  "boards": 8,
+  "eval_boards": 32,
+  "seed": 163,
+  "eval_seed": 20171,
+  "first": 8,
+  "prefix": "ffe093eb9aaec52cc6fa466cd165ec2790654f5b761a458cb26f49654757f996",
+  "variant": "native",
+  "arm": "seed3+shallow+predict=0.25",
+  "config": "dac785960f1d9052ec8fd85ea50ece81788d5425560204c98003e3ab26b44ed4",
+  "binary": "0402b17288809189fcb533631375a2046d2c0f794161ca71329cc6ca7d401d9f",
+  "mode": "single",
+  "threads": 3,
+  "compare": [],
+  "time": {
+   "end": 48,
+   "seconds": 21.6083466,
+   "slots": 412384,
+   "start": 37
+  },
+  "prefix_seconds": 3.8816665,
+  "wall": 34.47227270004805,
+  "tables": [
+   "TABLE 2 1 7 0 0.1125886",
+   "TABLE 2 8 7 0 0.1197849",
+   "TABLE 2 16 7 0 0.1222983"
+  ],
+  "training": {
+   "all_ev": -0.0513242499939028,
+   "recent_ev": 0.10416540976391549,
+   "all_regret_positive_mass": 0.2937287175063175,
+   "recent_regret_positive_mass": 0.6636958752133597,
+   "dcfr_positive_mass": 0.5461228069830638
+  },
+  "scores": {
+   "all-all": {
+    "conv": [
+     0.4278891,
+     0.4062593
+    ],
+    "held": [
+     0.2419336,
+     0.2161903
+    ],
+    "worst": [
+     0.728891,
+     0.7201178
+    ],
+    "signed": [
+     0.1854188,
+     0.1936449
+    ],
+    "absolute": [
+     0.2316584,
+     0.2437273
+    ],
+    "median": [
+     0.2116558,
+     0.210964
+    ],
+    "fixed_signed": [
+     0.1854188,
+     0.1936449
+    ],
+    "fixed_absolute": [
+     0.2316584,
+     0.2437273
+    ],
+    "fixed_median": [
+     0.2116558,
+     0.210964
+    ],
+    "fixed_board_delta": [
+     0.1229643,
+     0.1229643
+    ],
+    "positive": [
+     64,
+     60
+    ],
+    "noise": [
+     0,
+     1
+    ],
+    "mixed": 74,
+    "by_seat": {
+     "BTN": [
+      0.1854188,
+      0.1936449
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.7630957,
+       0.7380762
+      ],
+      "absolute": [
+       0.8026639,
+       0.7668414
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.7031874,
+       0.7422805
+      ],
+      "absolute": [
+       1.1100516,
+       1.1577218
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       -0.1013145,
+       -0.0765466
+      ],
+      "absolute": [
+       0.8569748,
+       0.8092173
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       0.8395694,
+       0.8912744
+      ],
+      "absolute": [
+       1.101178,
+       1.1600414
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       -0.3001832,
+       0.2274628
+      ],
+      "absolute": [
+       2.4559187,
+       2.1794858
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       1.9363124,
+       1.1238381
+      ],
+      "absolute": [
+       2.7949847,
+       2.1731573
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.1711071,
+       0.0506594
+      ],
+      "absolute": [
+       0.216136,
+       0.1850545
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.2083563,
+       0.3867248
+      ],
+      "absolute": [
+       0.3946577,
+       0.4784079
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   }
+  },
+  "hu_coverage": {
+   "all": [
+    20236,
+    206192
+   ]
+  },
+  "over": {
+   "step": 31,
+   "seconds": 14.1403705
+  },
+  "clock": {
+   "step": 30,
+   "seconds": 13.6995966,
+   "budget": 14.0
+  },
+  "distance": {}
+ },
+ "rep-acc": {
+  "case": "rep-acc",
+  "seats": 3,
+  "steps": 48,
+  "window": 12,
+  "boards": 8,
+  "eval_boards": 32,
+  "seed": 163,
+  "eval_seed": 20171,
+  "first": 8,
+  "prefix": "ffe093eb9aaec52cc6fa466cd165ec2790654f5b761a458cb26f49654757f996",
+  "variant": "native",
+  "arm": "seed3+shallow",
+  "config": "dac785960f1d9052ec8fd85ea50ece81788d5425560204c98003e3ab26b44ed4",
+  "binary": "0402b17288809189fcb533631375a2046d2c0f794161ca71329cc6ca7d401d9f",
+  "mode": "cross",
+  "threads": 3,
+  "compare": [],
+  "time": {
+   "end": 48,
+   "seconds": 22.0900091,
+   "slots": 412384,
+   "start": 37
+  },
+  "prefix_seconds": 3.881121,
+  "wall": 38.71667380002327,
+  "tables": [
+   "TABLE 2 1 7 0 0.1138886",
+   "TABLE 2 8 7 0 0.1215085",
+   "TABLE 2 16 7 0 0.1190433"
+  ],
+  "training": {
+   "all_ev": -0.03830975427285574,
+   "recent_ev": 0.11905278147638908,
+   "all_regret_positive_mass": 0.30522750418250755,
+   "recent_regret_positive_mass": 0.7204732418128832,
+   "dcfr_positive_mass": 0.6537616939556515
+  },
+  "scores": {
+   "all-all": {
+    "conv": [
+     0.4467045,
+     0.3966071
+    ],
+    "held": [
+     0.3185991,
+     0.2222396
+    ],
+    "worst": [
+     0.8178597,
+     0.7118614
+    ],
+    "signed": [
+     0.2454805,
+     0.242307
+    ],
+    "absolute": [
+     0.2650594,
+     0.2593072
+    ],
+    "median": [
+     0.2688402,
+     0.2597399
+    ],
+    "fixed_signed": [
+     0.2454805,
+     0.242307
+    ],
+    "fixed_absolute": [
+     0.2650594,
+     0.2593072
+    ],
+    "fixed_median": [
+     0.2688402,
+     0.2597399
+    ],
+    "fixed_board_delta": [
+     0.1245874,
+     0.1245874
+    ],
+    "positive": [
+     79,
+     82
+    ],
+    "noise": [
+     1,
+     2
+    ],
+    "mixed": 86,
+    "by_seat": {
+     "BTN": [
+      0.2454805,
+      0.242307
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.7737567,
+       0.7702899
+      ],
+      "absolute": [
+       0.8682242,
+       0.8372097
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.8475117,
+       1.0040336
+      ],
+      "absolute": [
+       1.1180127,
+       1.2175584
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       0.0254574,
+       -0.015587
+      ],
+      "absolute": [
+       0.6559173,
+       0.5983685
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -0.7240782,
+       -0.6512845
+      ],
+      "absolute": [
+       1.9925712,
+       1.9551856
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       0.154033,
+       0.6586603
+      ],
+      "absolute": [
+       2.1005303,
+       2.1398285
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       0.3982398,
+       -0.47183
+      ],
+      "absolute": [
+       3.4261565,
+       2.8977793
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.2868337,
+       0.1203089
+      ],
+      "absolute": [
+       0.2931594,
+       0.1860417
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.7717346,
+       0.7640283
+      ],
+      "absolute": [
+       0.9307685,
+       0.8579962
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   },
+   "recent-all": {
+    "conv": [
+     0.6298713,
+     0.6278595
+    ],
+    "held": [
+     0.5275869,
+     0.4922556
+    ],
+    "worst": [
+     1.1827637,
+     1.2183046
+    ],
+    "signed": [
+     0.2178283,
+     0.2147356
+    ],
+    "absolute": [
+     0.2375223,
+     0.2242401
+    ],
+    "median": [
+     0.2575382,
+     0.2231443
+    ],
+    "fixed_signed": [
+     0.186978,
+     0.1814468
+    ],
+    "fixed_absolute": [
+     0.3369473,
+     0.3349642
+    ],
+    "fixed_median": [
+     0.2822298,
+     0.2621556
+    ],
+    "fixed_board_delta": [
+     0.1373327,
+     0.1373327
+    ],
+    "positive": [
+     62,
+     64
+    ],
+    "noise": [
+     0,
+     0
+    ],
+    "mixed": 68,
+    "by_seat": {
+     "BTN": [
+      0.2178283,
+      0.2147356
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.7544959,
+       0.7609499
+      ],
+      "absolute": [
+       0.8571244,
+       0.8486385
+      ],
+      "pure_reversals": [
+       2,
+       4
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.8478113,
+       1.022662
+      ],
+      "absolute": [
+       0.9787894,
+       1.0760867
+      ],
+      "pure_reversals": [
+       18,
+       18
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       -0.4531403,
+       -0.4790758
+      ],
+      "absolute": [
+       1.0341933,
+       0.9367858
+      ],
+      "pure_reversals": [
+       4,
+       3
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -0.0463544,
+       -0.0787234
+      ],
+      "absolute": [
+       1.5660641,
+       1.6407868
+      ],
+      "pure_reversals": [
+       101,
+       104
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       0.0322171,
+       0.6432867
+      ],
+      "absolute": [
+       1.8238654,
+       1.8043473
+      ],
+      "pure_reversals": [
+       48,
+       44
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       -0.6997144,
+       -1.5705532
+      ],
+      "absolute": [
+       3.9858351,
+       3.9320935
+      ],
+      "pure_reversals": [
+       8,
+       8
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.2076845,
+       0.0612321
+      ],
+      "absolute": [
+       0.2283835,
+       0.1578436
+      ],
+      "pure_reversals": [
+       2,
+       3
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.9218332,
+       0.9921226
+      ],
+      "absolute": [
+       0.9227546,
+       0.9941772
+      ],
+      "pure_reversals": [
+       48,
+       48
+      ]
+     }
+    }
+   },
+   "all-recent": {
+    "conv": [
+     0.5887358,
+     0.5333251
+    ],
+    "held": [
+     0.4157195,
+     0.3664388
+    ],
+    "worst": [
+     1.183092,
+     1.0675567
+    ],
+    "signed": [
+     0.1885666,
+     0.1682887
+    ],
+    "absolute": [
+     0.2117455,
+     0.2105454
+    ],
+    "median": [
+     0.2106265,
+     0.2046738
+    ],
+    "fixed_signed": [
+     0.1885666,
+     0.1682887
+    ],
+    "fixed_absolute": [
+     0.2117455,
+     0.2105454
+    ],
+    "fixed_median": [
+     0.2106265,
+     0.2046738
+    ],
+    "fixed_board_delta": [
+     0.1135305,
+     0.1135305
+    ],
+    "positive": [
+     79,
+     74
+    ],
+    "noise": [
+     3,
+     0
+    ],
+    "mixed": 86,
+    "by_seat": {
+     "BTN": [
+      0.1885666,
+      0.1682887
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.9634047,
+       0.9461751
+      ],
+      "absolute": [
+       1.0398268,
+       1.0042542
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       1.0271277,
+       1.2122064
+      ],
+      "absolute": [
+       1.2649429,
+       1.4059194
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       0.114226,
+       0.0050227
+      ],
+      "absolute": [
+       0.6560497,
+       0.5917339
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -0.8404646,
+       -0.7940517
+      ],
+      "absolute": [
+       2.0879407,
+       2.1302453
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       -0.3735271,
+       -0.0786537
+      ],
+      "absolute": [
+       1.9997636,
+       1.9576209
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       0.7547105,
+       -0.0097798
+      ],
+      "absolute": [
+       3.2902914,
+       3.1536018
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.6189367,
+       0.3890238
+      ],
+      "absolute": [
+       0.6189367,
+       0.3896007
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.6869122,
+       0.7525386
+      ],
+      "absolute": [
+       0.9583801,
+       0.9699851
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   },
+   "recent-recent": {
+    "conv": [
+     0.7310223,
+     0.7089474
+    ],
+    "held": [
+     0.580309,
+     0.5724694
+    ],
+    "worst": [
+     1.4498453,
+     1.4353369
+    ],
+    "signed": [
+     0.1656299,
+     0.1511477
+    ],
+    "absolute": [
+     0.1895397,
+     0.1804628
+    ],
+    "median": [
+     0.1826124,
+     0.1666177
+    ],
+    "fixed_signed": [
+     0.1318354,
+     0.1083807
+    ],
+    "fixed_absolute": [
+     0.2892929,
+     0.2886982
+    ],
+    "fixed_median": [
+     0.2191943,
+     0.2047185
+    ],
+    "fixed_board_delta": [
+     0.1238008,
+     0.1238008
+    ],
+    "positive": [
+     61,
+     57
+    ],
+    "noise": [
+     0,
+     0
+    ],
+    "mixed": 68,
+    "by_seat": {
+     "BTN": [
+      0.1656299,
+      0.1511477
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.9104787,
+       0.925433
+      ],
+      "absolute": [
+       0.9863869,
+       0.9925516
+      ],
+      "pure_reversals": [
+       12,
+       9
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.993475,
+       1.2046309
+      ],
+      "absolute": [
+       1.1396191,
+       1.2749949
+      ],
+      "pure_reversals": [
+       18,
+       20
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       -0.3653211,
+       -0.470497
+      ],
+      "absolute": [
+       1.0281961,
+       0.9216922
+      ],
+      "pure_reversals": [
+       6,
+       4
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -0.1659589,
+       -0.1679084
+      ],
+      "absolute": [
+       1.6597707,
+       1.7332553
+      ],
+      "pure_reversals": [
+       102,
+       106
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       -0.5465459,
+       -0.2788317
+      ],
+      "absolute": [
+       1.9353861,
+       1.8873832
+      ],
+      "pure_reversals": [
+       66,
+       47
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       -0.0653757,
+       -0.7846306
+      ],
+      "absolute": [
+       3.8133688,
+       3.9451689
+      ],
+      "pure_reversals": [
+       8,
+       5
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.5404094,
+       0.3240573
+      ],
+      "absolute": [
+       0.5485182,
+       0.3342326
+      ],
+      "pure_reversals": [
+       1,
+       2
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.7670331,
+       0.8801782
+      ],
+      "absolute": [
+       0.8081787,
+       0.9275869
+      ],
+      "pure_reversals": [
+       48,
+       48
+      ]
+     }
+    }
+   }
+  },
+  "hu_coverage": {
+   "all": [
+    17373,
+    206192
+   ],
+   "recent": [
+    71518,
+    206192
+   ]
+  },
+  "over": {
+   "step": 31,
+   "seconds": 14.3210019
+  },
+  "clock": {
+   "step": 30,
+   "seconds": 13.8787489,
+   "budget": 14.0
+  },
+  "distance": {
+   "recent": {
+    "tv": 0.060988746081576645,
+    "first_max": 0.05919374250996723
+   }
+  }
+ },
+ "rep-alternate": {
+  "case": "rep-alternate",
+  "seats": 3,
+  "steps": 48,
+  "window": 12,
+  "boards": 8,
+  "eval_boards": 32,
+  "seed": 163,
+  "eval_seed": 20171,
+  "first": 8,
+  "prefix": "ffe093eb9aaec52cc6fa466cd165ec2790654f5b761a458cb26f49654757f996",
+  "variant": "alternate",
+  "arm": "seed3+shallow",
+  "config": "dac785960f1d9052ec8fd85ea50ece81788d5425560204c98003e3ab26b44ed4",
+  "binary": "0402b17288809189fcb533631375a2046d2c0f794161ca71329cc6ca7d401d9f",
+  "mode": "single",
+  "threads": 3,
+  "compare": [],
+  "time": {
+   "end": 48,
+   "seconds": 21.6410941,
+   "slots": 412384,
+   "start": 37
+  },
+  "prefix_seconds": 4.0970693,
+  "wall": 34.62434229999781,
+  "tables": [
+   "TABLE 2 1 7 0 0.128407",
+   "TABLE 2 8 7 0 0.1176922",
+   "TABLE 2 16 7 0 0.1261991"
+  ],
+  "training": {
+   "all_ev": -0.045418726199859,
+   "recent_ev": 0.09771492693749619,
+   "all_regret_positive_mass": 0.3605922847312933,
+   "recent_regret_positive_mass": 0.6994897037649876,
+   "dcfr_positive_mass": 0.5458498312232999
+  },
+  "scores": {
+   "all-all": {
+    "conv": [
+     0.3775353,
+     0.346016
+    ],
+    "held": [
+     0.1713339,
+     0.1570678
+    ],
+    "worst": [
+     0.6559091,
+     0.4872642
+    ],
+    "signed": [
+     0.1614987,
+     0.1844863
+    ],
+    "absolute": [
+     0.2325888,
+     0.250206
+    ],
+    "median": [
+     0.1878087,
+     0.1996063
+    ],
+    "fixed_signed": [
+     0.1614987,
+     0.1844863
+    ],
+    "fixed_absolute": [
+     0.2325888,
+     0.250206
+    ],
+    "fixed_median": [
+     0.1878087,
+     0.1996063
+    ],
+    "fixed_board_delta": [
+     0.1857788,
+     0.1857788
+    ],
+    "positive": [
+     43,
+     44
+    ],
+    "noise": [
+     1,
+     3
+    ],
+    "mixed": 57,
+    "by_seat": {
+     "BTN": [
+      0.1614987,
+      0.1844863
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.7410764,
+       0.7222519
+      ],
+      "absolute": [
+       0.7728054,
+       0.7373783
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.5811418,
+       0.6055766
+      ],
+      "absolute": [
+       0.9025812,
+       0.9108437
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       0.0804092,
+       0.1223559
+      ],
+      "absolute": [
+       0.7279671,
+       0.6795547
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -1.3871278,
+       -1.0630664
+      ],
+      "absolute": [
+       1.7348364,
+       1.6371514
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       -0.8198708,
+       -0.2427333
+      ],
+      "absolute": [
+       2.4271242,
+       2.5544578
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       0.2229735,
+       -0.5581255
+      ],
+      "absolute": [
+       2.1155095,
+       2.6020037
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.0436311,
+       0.1487774
+      ],
+      "absolute": [
+       0.145976,
+       0.2130874
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.3529375,
+       0.3340696
+      ],
+      "absolute": [
+       0.4879011,
+       0.3645712
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   }
+  },
+  "hu_coverage": {
+   "all": [
+    35879,
+    206192
+   ]
+  },
+  "over": {
+   "step": 31,
+   "seconds": 14.0258256
+  },
+  "clock": {
+   "step": 30,
+   "seconds": 13.5465635,
+   "budget": 14.0
+  },
+  "distance": {}
+ },
+ "rep-fixed": {
+  "case": "rep-fixed",
+  "seats": 3,
+  "steps": 48,
+  "window": 12,
+  "boards": 8,
+  "eval_boards": 32,
+  "seed": 163,
+  "eval_seed": 20171,
+  "first": 8,
+  "prefix": "ffe093eb9aaec52cc6fa466cd165ec2790654f5b761a458cb26f49654757f996",
+  "variant": "fixed",
+  "arm": "seed3+shallow",
+  "config": "dac785960f1d9052ec8fd85ea50ece81788d5425560204c98003e3ab26b44ed4",
+  "binary": "0402b17288809189fcb533631375a2046d2c0f794161ca71329cc6ca7d401d9f",
+  "mode": "single",
+  "threads": 3,
+  "compare": [],
+  "time": {
+   "end": 48,
+   "seconds": 23.0575191,
+   "slots": 412384,
+   "start": 37
+  },
+  "prefix_seconds": 3.9628046,
+  "wall": 35.98688300000504,
+  "tables": [
+   "TABLE 2 1 7 0 0.1146173",
+   "TABLE 2 8 7 0 0.1237366",
+   "TABLE 2 16 7 0 0.1289076"
+  ],
+  "training": {
+   "all_ev": -0.0662946837032195,
+   "recent_ev": -0.029430064075139224,
+   "all_regret_positive_mass": 0.24388317964581624,
+   "recent_regret_positive_mass": 0.47762668103542055,
+   "dcfr_positive_mass": 0.5063735470727194
+  },
+  "scores": {
+   "all-all": {
+    "conv": [
+     0.4026429,
+     0.3656896
+    ],
+    "held": [
+     0.215183,
+     0.1642573
+    ],
+    "worst": [
+     0.7575416,
+     0.7007171
+    ],
+    "signed": [
+     0.1263733,
+     0.1009841
+    ],
+    "absolute": [
+     0.2060997,
+     0.1873798
+    ],
+    "median": [
+     0.1618567,
+     0.1436197
+    ],
+    "fixed_signed": [
+     0.1263733,
+     0.1009841
+    ],
+    "fixed_absolute": [
+     0.2060997,
+     0.1873798
+    ],
+    "fixed_median": [
+     0.1618567,
+     0.1436197
+    ],
+    "fixed_board_delta": [
+     0.1328469,
+     0.1328469
+    ],
+    "positive": [
+     55,
+     53
+    ],
+    "noise": [
+     1,
+     1
+    ],
+    "mixed": 75,
+    "by_seat": {
+     "BTN": [
+      0.1263733,
+      0.1009841
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.5472952,
+       0.6019765
+      ],
+      "absolute": [
+       0.6036717,
+       0.628019
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.7624373,
+       0.8764722
+      ],
+      "absolute": [
+       0.9704943,
+       1.0554458
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       -0.0814931,
+       -0.0136777
+      ],
+      "absolute": [
+       0.7433204,
+       0.6737856
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -0.3583485,
+       -0.364073
+      ],
+      "absolute": [
+       1.6472984,
+       1.626003
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       0.5337004,
+       0.7581057
+      ],
+      "absolute": [
+       2.2093884,
+       2.0085019
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       0.3307646,
+       -0.4854222
+      ],
+      "absolute": [
+       3.2075855,
+       2.81791
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.1840475,
+       0.0916525
+      ],
+      "absolute": [
+       0.1965839,
+       0.1433956
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.6407338,
+       0.920755
+      ],
+      "absolute": [
+       0.6417257,
+       0.9207928
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   }
+  },
+  "hu_coverage": {
+   "all": [
+    16872,
+    206192
+   ]
+  },
+  "over": {
+   "step": 29,
+   "seconds": 14.0629544
+  },
+  "clock": {
+   "step": 28,
+   "seconds": 13.6105806,
+   "budget": 14.0
+  },
+  "distance": {}
+ },
+ "rep-priority": {
+  "case": "rep-priority",
+  "seats": 3,
+  "steps": 48,
+  "window": 12,
+  "boards": 8,
+  "eval_boards": 32,
+  "seed": 163,
+  "eval_seed": 20171,
+  "first": 8,
+  "prefix": "ffe093eb9aaec52cc6fa466cd165ec2790654f5b761a458cb26f49654757f996",
+  "variant": "priority",
+  "arm": "seed3+shallow",
+  "config": "dac785960f1d9052ec8fd85ea50ece81788d5425560204c98003e3ab26b44ed4",
+  "binary": "0402b17288809189fcb533631375a2046d2c0f794161ca71329cc6ca7d401d9f",
+  "mode": "single",
+  "threads": 3,
+  "compare": [],
+  "time": {
+   "end": 48,
+   "seconds": 22.0565405,
+   "slots": 412384,
+   "start": 37
+  },
+  "prefix_seconds": 4.114855800000001,
+  "wall": 35.22039210004732,
+  "tables": [
+   "TABLE 2 1 7 0 0.1178062",
+   "TABLE 2 8 7 0 0.1216119",
+   "TABLE 2 16 7 0 0.1234727"
+  ],
+  "training": {
+   "all_ev": -0.047210355604857854,
+   "recent_ev": 0.13866226040053353,
+   "all_regret_positive_mass": 0.33623405603993134,
+   "recent_regret_positive_mass": 0.8200361733239206,
+   "dcfr_positive_mass": 0.6530953601051169
+  },
+  "scores": {
+   "all-all": {
+    "conv": [
+     0.4848854,
+     0.4751474
+    ],
+    "held": [
+     0.2848314,
+     0.2891717
+    ],
+    "worst": [
+     0.8002465,
+     0.8268674
+    ],
+    "signed": [
+     0.2137658,
+     0.2319853
+    ],
+    "absolute": [
+     0.2469232,
+     0.2750796
+    ],
+    "median": [
+     0.2045707,
+     0.2278576
+    ],
+    "fixed_signed": [
+     0.2137658,
+     0.2319853
+    ],
+    "fixed_absolute": [
+     0.2469232,
+     0.2750796
+    ],
+    "fixed_median": [
+     0.2045707,
+     0.2278576
+    ],
+    "fixed_board_delta": [
+     0.1291568,
+     0.1291568
+    ],
+    "positive": [
+     65,
+     62
+    ],
+    "noise": [
+     0,
+     0
+    ],
+    "mixed": 74,
+    "by_seat": {
+     "BTN": [
+      0.2137658,
+      0.2319853
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.9122782,
+       0.9266289
+      ],
+      "absolute": [
+       1.001895,
+       0.9784499
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.7847854,
+       0.8688351
+      ],
+      "absolute": [
+       1.0945952,
+       1.1560765
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       -0.0419872,
+       0.0457096
+      ],
+      "absolute": [
+       0.7017529,
+       0.7151338
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       0.4682131,
+       0.5736718
+      ],
+      "absolute": [
+       1.3516129,
+       1.4075172
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       -0.0316267,
+       0.4461087
+      ],
+      "absolute": [
+       2.2002544,
+       1.8435468
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       1.5195782,
+       0.9348132
+      ],
+      "absolute": [
+       3.2153155,
+       2.4210494
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.4445125,
+       0.3470402
+      ],
+      "absolute": [
+       0.4445125,
+       0.3485362
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.6691343,
+       0.6568048
+      ],
+      "absolute": [
+       0.7270053,
+       0.700306
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   }
+  },
+  "hu_coverage": {
+   "all": [
+    23045,
+    206192
+   ]
+  },
+  "over": {
+   "step": 31,
+   "seconds": 14.1304497
+  },
+  "clock": {
+   "step": 30,
+   "seconds": 13.6847483,
+   "budget": 14.0
+  },
+  "distance": {}
+ },
+ "rep-long": {
+  "case": "rep-long",
+  "seats": 3,
+  "steps": 176,
+  "window": 44,
+  "boards": 8,
+  "eval_boards": 32,
+  "seed": 164,
+  "eval_seed": 25193,
+  "first": 8,
+  "prefix": "55bdf7f9b20ddcf15082ad8f2651fc26fbdff000c2fc3ee63c905f0e053f698d",
+  "variant": "native",
+  "arm": "base",
+  "config": "071bd4f1b154a458303e6b42b8b5cc3978fc649ffde31307d14e3488a42c89ce",
+  "binary": "0402b17288809189fcb533631375a2046d2c0f794161ca71329cc6ca7d401d9f",
+  "mode": "single",
+  "threads": 3,
+  "compare": [
+   [
+    "rep-acc",
+    "clock"
+   ],
+   [
+    "rep-predict",
+    "clock"
+   ],
+   [
+    "rep-alternate",
+    "clock"
+   ],
+   [
+    "rep-fixed",
+    "clock"
+   ],
+   [
+    "rep-priority",
+    "clock"
+   ]
+  ],
+  "time": {
+   "end": 176,
+   "seconds": 81.1809102,
+   "slots": 412384,
+   "start": 133
+  },
+  "prefix_seconds": 4.0728456,
+  "wall": 101.10746840003412,
+  "tables": [
+   "TABLE 2 1 7 0 0.1149826",
+   "TABLE 2 8 7 0 0.1192059",
+   "TABLE 2 16 7 0 0.1256904"
+  ],
+  "training": {
+   "all_ev": 0.09617271137041901,
+   "recent_ev": 0.10534211374229885,
+   "all_regret_positive_mass": 0.6629654067871961,
+   "recent_regret_positive_mass": 0.6753137401051121,
+   "dcfr_positive_mass": 0.6993321840592145
+  },
+  "scores": {
+   "all-all": {
+    "conv": [
+     0.1049181,
+     0.0993707
+    ],
+    "held": [
+     -0.0838989,
+     -0.0384804
+    ],
+    "worst": [
+     0.167014,
+     0.1515018
+    ],
+    "signed": [
+     0.1196617,
+     0.0839722
+    ],
+    "absolute": [
+     0.2066803,
+     0.2277962
+    ],
+    "median": [
+     0.168638,
+     0.1306997
+    ],
+    "fixed_signed": [
+     0.1196617,
+     0.0839722
+    ],
+    "fixed_absolute": [
+     0.2066803,
+     0.2277962
+    ],
+    "fixed_median": [
+     0.168638,
+     0.1306997
+    ],
+    "fixed_board_delta": [
+     0.1965213,
+     0.1965213
+    ],
+    "positive": [
+     14,
+     12
+    ],
+    "noise": [
+     0,
+     0
+    ],
+    "mixed": 18,
+    "by_seat": {
+     "BTN": [
+      0.1196617,
+      0.0839722
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.1958542,
+       0.072368
+      ],
+      "absolute": [
+       0.4427542,
+       0.4078742
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.4328658,
+       0.3351514
+      ],
+      "absolute": [
+       0.5463141,
+       0.5090557
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       -0.0554305,
+       -0.1856359
+      ],
+      "absolute": [
+       0.2403723,
+       0.2838497
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -0.0718272,
+       -0.0535624
+      ],
+      "absolute": [
+       0.6356137,
+       0.6269725
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       0.2902249,
+       -0.1746704
+      ],
+      "absolute": [
+       1.6473939,
+       1.7976244
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       -0.5239443,
+       -0.2581697
+      ],
+      "absolute": [
+       2.1375497,
+       2.2423437
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       -0.0370346,
+       -0.0650402
+      ],
+      "absolute": [
+       0.1354082,
+       0.1316988
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.1768181,
+       0.17689
+      ],
+      "absolute": [
+       0.1927146,
+       0.1955809
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   },
+   "rep-acc/clock": {
+    "conv": [
+     0.8846408,
+     0.8435909
+    ],
+    "held": [
+     0.7172948,
+     0.7163875
+    ],
+    "worst": [
+     1.5771659,
+     1.5300964
+    ],
+    "signed": [
+     0.2441966,
+     0.2215162
+    ],
+    "absolute": [
+     0.2701365,
+     0.2715964
+    ],
+    "median": [
+     0.2523272,
+     0.2269661
+    ],
+    "fixed_signed": [
+     0.1645361,
+     0.1609726
+    ],
+    "fixed_absolute": [
+     0.1928184,
+     0.174762
+    ],
+    "fixed_median": [
+     0.1417383,
+     0.1544574
+    ],
+    "fixed_board_delta": [
+     0.0941922,
+     0.0941922
+    ],
+    "positive": [
+     96,
+     87
+    ],
+    "noise": [
+     0,
+     1
+    ],
+    "mixed": 105,
+    "by_seat": {
+     "BTN": [
+      0.2441966,
+      0.2215162
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       1.3965198,
+       1.3643414
+      ],
+      "absolute": [
+       1.4520272,
+       1.4527137
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.4964576,
+       0.5164029
+      ],
+      "absolute": [
+       1.2124002,
+       1.22949
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       0.9790547,
+       0.8283808
+      ],
+      "absolute": [
+       1.3869279,
+       1.226874
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -0.4924535,
+       -0.6554377
+      ],
+      "absolute": [
+       4.4244619,
+       4.2955542
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       -0.1113356,
+       0.0005353
+      ],
+      "absolute": [
+       2.2319653,
+       2.4027066
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       0.1797427,
+       0.5240913
+      ],
+      "absolute": [
+       3.8111332,
+       4.2172158
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.8198455,
+       0.7968481
+      ],
+      "absolute": [
+       0.8198455,
+       0.7968481
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.0820007,
+       0.096105
+      ],
+      "absolute": [
+       2.1516196,
+       2.1074481
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   },
+   "rep-predict/clock": {
+    "conv": [
+     0.8901776,
+     0.8477186
+    ],
+    "held": [
+     0.7072148,
+     0.7233371
+    ],
+    "worst": [
+     1.4398548,
+     1.3762957
+    ],
+    "signed": [
+     0.3113111,
+     0.2977055
+    ],
+    "absolute": [
+     0.3277237,
+     0.3324398
+    ],
+    "median": [
+     0.3037294,
+     0.2751083
+    ],
+    "fixed_signed": [
+     0.267023,
+     0.2563355
+    ],
+    "fixed_absolute": [
+     0.267027,
+     0.2603548
+    ],
+    "fixed_median": [
+     0.2372459,
+     0.1885192
+    ],
+    "fixed_board_delta": [
+     0.0971295,
+     0.0971295
+    ],
+    "positive": [
+     91,
+     88
+    ],
+    "noise": [
+     0,
+     3
+    ],
+    "mixed": 99,
+    "by_seat": {
+     "BTN": [
+      0.3113111,
+      0.2977055
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       1.4800056,
+       1.4247981
+      ],
+      "absolute": [
+       1.4966007,
+       1.4562913
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.3051398,
+       0.3536427
+      ],
+      "absolute": [
+       1.1935882,
+       1.2328902
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       0.7283528,
+       0.6073571
+      ],
+      "absolute": [
+       2.0103725,
+       1.9683528
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       0.6522578,
+       0.5199532
+      ],
+      "absolute": [
+       2.6622248,
+       2.5432223
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       0.2477422,
+       0.3502656
+      ],
+      "absolute": [
+       2.0233485,
+       2.3120291
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       1.5802287,
+       1.816217
+      ],
+      "absolute": [
+       2.8298559,
+       2.8569913
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.9277913,
+       0.9313121
+      ],
+      "absolute": [
+       0.9277913,
+       0.9313121
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.7426975,
+       0.7229526
+      ],
+      "absolute": [
+       2.8603919,
+       2.8119577
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   },
+   "rep-alternate/clock": {
+    "conv": [
+     0.6534163,
+     0.632862
+    ],
+    "held": [
+     0.4852885,
+     0.5165837
+    ],
+    "worst": [
+     0.9215424,
+     0.8846803
+    ],
+    "signed": [
+     0.4551707,
+     0.4349403
+    ],
+    "absolute": [
+     0.4838473,
+     0.4665699
+    ],
+    "median": [
+     0.5087856,
+     0.460952
+    ],
+    "fixed_signed": [
+     0.4026516,
+     0.3806936
+    ],
+    "fixed_absolute": [
+     0.4108021,
+     0.3829077
+    ],
+    "fixed_median": [
+     0.4000771,
+     0.3540505
+    ],
+    "fixed_board_delta": [
+     0.1447032,
+     0.1447032
+    ],
+    "positive": [
+     76,
+     73
+    ],
+    "noise": [
+     2,
+     0
+    ],
+    "mixed": 78,
+    "by_seat": {
+     "BTN": [
+      0.4551707,
+      0.4349403
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.4741011,
+       0.4463851
+      ],
+      "absolute": [
+       0.9103053,
+       0.9141365
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.27168,
+       0.3069028
+      ],
+      "absolute": [
+       1.0961842,
+       1.1392711
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       0.2357451,
+       0.1211454
+      ],
+      "absolute": [
+       1.6072515,
+       1.571343
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -2.9811078,
+       -3.1431537
+      ],
+      "absolute": [
+       3.8092546,
+       3.9517894
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       -0.8853207,
+       -0.9500421
+      ],
+      "absolute": [
+       2.1267211,
+       2.236392
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       1.4270523,
+       1.3656055
+      ],
+      "absolute": [
+       4.294222,
+       4.4232115
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       1.032556,
+       1.0120284
+      ],
+      "absolute": [
+       1.032556,
+       1.0120284
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.4637824,
+       0.4986304
+      ],
+      "absolute": [
+       1.8746103,
+       1.8566293
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   },
+   "rep-fixed/clock": {
+    "conv": [
+     0.8433286,
+     0.8016795
+    ],
+    "held": [
+     0.6863629,
+     0.6910777
+    ],
+    "worst": [
+     1.1220154,
+     1.0602432
+    ],
+    "signed": [
+     0.1830426,
+     0.1603169
+    ],
+    "absolute": [
+     0.2648046,
+     0.2854037
+    ],
+    "median": [
+     0.1972571,
+     0.2072341
+    ],
+    "fixed_signed": [
+     0.0353617,
+     0.0290143
+    ],
+    "fixed_absolute": [
+     0.1879475,
+     0.1689748
+    ],
+    "fixed_median": [
+     0.1786041,
+     0.1299812
+    ],
+    "fixed_board_delta": [
+     0.124769,
+     0.124769
+    ],
+    "positive": [
+     73,
+     65
+    ],
+    "noise": [
+     3,
+     2
+    ],
+    "mixed": 100,
+    "by_seat": {
+     "BTN": [
+      0.1830426,
+      0.1603169
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       1.3538472,
+       1.2872049
+      ],
+      "absolute": [
+       1.4536983,
+       1.4071684
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.4581333,
+       0.4874026
+      ],
+      "absolute": [
+       1.2614679,
+       1.2842511
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       0.8763384,
+       0.7237868
+      ],
+      "absolute": [
+       1.4563657,
+       1.3193559
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       1.2333778,
+       1.1076757
+      ],
+      "absolute": [
+       3.7569109,
+       3.6369683
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       -0.1660473,
+       -0.1330796
+      ],
+      "absolute": [
+       2.0116286,
+       2.046822
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       0.8060694,
+       0.9281215
+      ],
+      "absolute": [
+       2.6500452,
+       3.0659177
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       0.7523909,
+       0.7446332
+      ],
+      "absolute": [
+       0.7523909,
+       0.7446332
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       0.3160671,
+       0.2692039
+      ],
+      "absolute": [
+       1.1788803,
+       1.1066457
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   },
+   "rep-priority/clock": {
+    "conv": [
+     0.832594,
+     0.8050437
+    ],
+    "held": [
+     0.6653987,
+     0.6799679
+    ],
+    "worst": [
+     1.3917025,
+     1.3355629
+    ],
+    "signed": [
+     0.3704098,
+     0.3727269
+    ],
+    "absolute": [
+     0.3794035,
+     0.3913703
+    ],
+    "median": [
+     0.3585859,
+     0.3344188
+    ],
+    "fixed_signed": [
+     0.265192,
+     0.2700223
+    ],
+    "fixed_absolute": [
+     0.2900715,
+     0.2762709
+    ],
+    "fixed_median": [
+     0.2728374,
+     0.2529516
+    ],
+    "fixed_board_delta": [
+     0.1405493,
+     0.1405493
+    ],
+    "positive": [
+     104,
+     101
+    ],
+    "noise": [
+     2,
+     1
+    ],
+    "mixed": 109,
+    "by_seat": {
+     "BTN": [
+      0.3704098,
+      0.3727269
+     ]
+    },
+    "other": {
+     "3bet_vs_fold": {
+      "signed": [
+       0.9615916,
+       0.8751207
+      ],
+      "absolute": [
+       1.0920166,
+       1.0600265
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_open": {
+      "signed": [
+       0.3877265,
+       0.3943049
+      ],
+      "absolute": [
+       1.2900446,
+       1.3147106
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "3bet_vs_call": {
+      "signed": [
+       0.0242967,
+       -0.1533729
+      ],
+      "absolute": [
+       1.7331745,
+       1.7123914
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_fold": {
+      "signed": [
+       -1.7745519,
+       -1.8410882
+      ],
+      "absolute": [
+       4.650972,
+       4.6472423
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "call_vs_fold_vs_3bet": {
+      "signed": [
+       -0.3640559,
+       -0.3517994
+      ],
+      "absolute": [
+       2.2660798,
+       2.310606
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "4bet_vs_call": {
+      "signed": [
+       1.5857927,
+       1.7575411
+      ],
+      "absolute": [
+       4.5786675,
+       5.1334161
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "sb_raise_vs_check": {
+      "signed": [
+       1.5776613,
+       1.5875122
+      ],
+      "absolute": [
+       1.5776613,
+       1.5875122
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     },
+     "bb_raise_vs_check": {
+      "signed": [
+       5.2653032,
+       5.6893594
+      ],
+      "absolute": [
+       7.1751918,
+       7.3408139
+      ],
+      "pure_reversals": [
+       0,
+       0
+      ]
+     }
+    }
+   }
+  },
+  "hu_coverage": {
+   "all": [
+    1084,
+    206192
+   ]
+  },
+  "distance": {
+   "rep-acc/clock": {
+    "tv": 0.44257653463829955,
+    "first_max": 0.5896001086257665
+   },
+   "rep-predict/clock": {
+    "tv": 0.42497208247946305,
+    "first_max": 0.6280980971134205
+   },
+   "rep-alternate/clock": {
+    "tv": 0.4131244014763816,
+    "first_max": 0.627198069927716
+   },
+   "rep-fixed/clock": {
+    "tv": 0.43908250278295885,
+    "first_max": 0.6128252301171259
+   },
+   "rep-priority/clock": {
+    "tv": 0.4276478066664209,
+    "first_max": 0.6271547163641071
+   }
+  }
+ }
+}

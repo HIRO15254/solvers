@@ -1,0 +1,236 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -1062,24 +1062,52 @@
+     let phase = Instant::now();
+     let (mut increments, mut additions, mut values, mut moments) = chunks.next().unwrap();
+     let chunks: Vec<_> = chunks.collect();
+-    // Each slot is independent, but its chunk additions must retain board
+-    // order. Partition slots rather than chunks to preserve that order.
+-    increments
+-        .par_chunks_mut(4096)
+-        .zip(additions.par_chunks_mut(4096))
+-        .enumerate()
+-        .for_each(|(block, (inc, add))| {
+-            let start = block * 4096;
+-            for (other_inc, other_add, _, _) in &chunks {
+-                let end = start + inc.len();
+-                for (x, y) in inc.iter_mut().zip(&other_inc[start..end]) {
+-                    *x += y;
+-                }
+-                for (x, y) in add.iter_mut().zip(&other_add[start..end]) {
+-                    *x += y;
+-                }
++    // The usual 32 boards make four chunks. Consume those directly in
++    // order, without three read/modify/write passes through chunk zero.
++    let merged = if let [b, c, d] = chunks.as_slice()
++        && std::env::var_os("MERGE_HU").is_some()
++    {
++        for (z, node) in subtree.nodes.iter().enumerate() {
++            if node.actor.map(|i| subtree.active[i]) != Some(p)
++                || !subtree.plays_street(node.street)
++            {
++                continue;
+             }
+-        });
++            let first = storage.offsets[z];
++            let last = storage
++                .offsets
++                .get(z + 1)
++                .copied()
++                .unwrap_or(storage.regrets.len());
++            let src = update_offsets[z]..update_offsets[z] + last - first;
++            reduce_four(
++                &mut storage.regrets[first..last],
++                &mut storage.sums[first..last],
++                [&increments, &b.0, &c.0, &d.0].map(|r| &r[src.clone()]),
++                [&additions, &b.1, &c.1, &d.1].map(|s| &s[src.clone()]),
++                dcfr,
++            );
++        }
++        true
++    } else {
++        increments
++            .par_chunks_mut(4096)
++            .zip(additions.par_chunks_mut(4096))
++            .enumerate()
++            .for_each(|(block, (inc, add))| {
++                let start = block * 4096;
++                for (other_inc, other_add, _, _) in &chunks {
++                    let end = start + inc.len();
++                    for (x, y) in inc.iter_mut().zip(&other_inc[start..end]) {
++                        *x += y;
++                    }
++                    for (x, y) in add.iter_mut().zip(&other_add[start..end]) {
++                        *x += y;
++                    }
++                }
++            });
++        false
++    };
+     for (inc, add, v, m) in chunks {
+         for (x, y) in moments.iter_mut().flatten().zip(m.iter().flatten()) {
+             *x += y;
+@@ -1092,15 +1120,17 @@
+     }
+     let reduce_seconds = phase.elapsed().as_secs_f64();
+     let phase = Instant::now();
+-    discount(
+-        storage,
+-        subtree,
+-        p,
+-        &update_offsets,
+-        &increments,
+-        &additions,
+-        dcfr,
+-    );
++    if !merged {
++        discount(
++            storage,
++            subtree,
++            p,
++            &update_offsets,
++            &increments,
++            &additions,
++            dcfr,
++        );
++    }
+     update_pool.put(increments);
+     update_pool.put(additions);
+     if trace_phases() {
+@@ -1112,6 +1142,136 @@
+     Some((values, Some(moments)))
+ }
+ 
++fn reduce_four(
++    regrets: &mut [f64],
++    sums: &mut [f64],
++    increments: [&[f64]; 4],
++    additions: [&[f64]; 4],
++    dcfr: &Discounts,
++) {
++    const BLOCK: usize = 8192;
++    if regrets.len() <= BLOCK || rayon::current_num_threads() == 1 {
++        reduce_block(regrets, sums, increments, additions, dcfr);
++        return;
++    }
++    regrets
++        .par_chunks_mut(BLOCK)
++        .zip(sums.par_chunks_mut(BLOCK))
++        .enumerate()
++        .for_each(|(i, (r, s))| {
++            let start = i * BLOCK;
++            let range = start..start + r.len();
++            reduce_block(
++                r,
++                s,
++                increments.map(|p| &p[range.clone()]),
++                additions.map(|p| &p[range.clone()]),
++                dcfr,
++            );
++        });
++}
++
++fn reduce_block(
++    regrets: &mut [f64],
++    sums: &mut [f64],
++    [a, b, c, d]: [&[f64]; 4],
++    [e, f, g, h]: [&[f64]; 4],
++    dcfr: &Discounts,
++) {
++    let n = regrets.len();
++    let (a, b, c, d) = (&a[..n], &b[..n], &c[..n], &d[..n]);
++    for i in 0..n {
++        let r = regrets[i] + (a[i] + b[i] + c[i] + d[i]);
++        regrets[i] = r * if r > 0.0 {
++            dcfr.positive
++        } else {
++            dcfr.nonpositive
++        };
++    }
++    let n = sums.len();
++    let (e, f, g, h) = (&e[..n], &f[..n], &g[..n], &h[..n]);
++    for i in 0..n {
++        sums[i] += dcfr.average * (e[i] + f[i] + g[i] + h[i]);
++    }
++}
++
++#[test]
++#[ignore = "merge kernel differential and bandwidth test"]
++fn merged_bandwidth() {
++    use rand::{Rng, SeedableRng};
++    let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(137);
++    let dcfr = Discounts::new(63, SolveOptions::default()).unwrap();
++    for n in [3, 4097, 8192, 8193, 32_769, 65_536, 524_288, 1_048_576] {
++        let mut random = || {
++            (0..n)
++                .map(|_| rng.gen_range(-4.0..4.0))
++                .collect::<Vec<f64>>()
++        };
++        let base = random();
++        let r: [_; 4] = std::array::from_fn(|_| random());
++        let s: [_; 4] = std::array::from_fn(|_| random());
++        let mut old_r = base.clone();
++        let mut old_s = base.clone();
++        let mut x = r[0].clone();
++        let mut y = s[0].clone();
++        let mut new_r = base.clone();
++        let mut new_s = base.clone();
++        for k in 0..12 {
++            let run = |old: bool, xr: &mut [f64], xs: &mut [f64], x: &mut [f64], y: &mut [f64]| {
++                let start = Instant::now();
++                if old {
++                    x.par_chunks_mut(4096)
++                        .zip(y.par_chunks_mut(4096))
++                        .enumerate()
++                        .for_each(|(block, (u, v))| {
++                            let first = block * 4096;
++                            for j in 1..4 {
++                                for (a, b) in u.iter_mut().zip(&r[j][first..]) {
++                                    *a += b;
++                                }
++                                for (a, b) in v.iter_mut().zip(&s[j][first..]) {
++                                    *a += b;
++                                }
++                            }
++                        });
++                    for i in 0..n {
++                        xr[i] += x[i];
++                        xr[i] *= if xr[i] > 0.0 {
++                            dcfr.positive
++                        } else {
++                            dcfr.nonpositive
++                        };
++                        xs[i] += dcfr.average * y[i];
++                    }
++                } else {
++                    reduce_four(
++                        xr,
++                        xs,
++                        r.each_ref().map(|v| v.as_slice()),
++                        s.each_ref().map(|v| v.as_slice()),
++                        &dcfr,
++                    );
++                }
++                start.elapsed().as_secs_f64() * 1e6
++            };
++            x.copy_from_slice(&r[0]);
++            y.copy_from_slice(&s[0]);
++            let mut times = [0.0; 2];
++            for i in 0..2 {
++                if (i + k) % 2 == 0 {
++                    times[0] = run(true, &mut old_r, &mut old_s, &mut x, &mut y);
++                } else {
++                    times[1] = run(false, &mut new_r, &mut new_s, &mut x, &mut y);
++                }
++            }
++            for (a, b) in old_r.iter().chain(&old_s).zip(new_r.iter().chain(&new_s)) {
++                assert_eq!(a.to_bits(), b.to_bits());
++            }
++            println!("merge_us {n} {k} {} {}", times[0], times[1]);
++        }
++    }
++}
++
+ fn prepare_boards(
+     source: &dyn BucketSource,
+     options: Options,

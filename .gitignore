@@ -45,6 +45,9 @@ __pycache__/
 /experiments/p1-efficiency-2026-10/templates-20261009/results/raw/gw_range_x.csv
 /experiments/p1-efficiency-2026-10/templates-20261009/results/raw/gw_strategy_*.csv
 
+# GTO Wizard values quoted by a 2026-12 P2 efficiency report generator: local only.
+/experiments/p2-efficiency-2026-12/large/scripts/seat_similarity_report.py
+
 # GTO Wizard copied/derived values of the 2026-10 P2 method campaigns (goal/efficiency-2026-10-08): local only.
 /docs/research/2026-10-13-p2-accuracy-survey.jp.md
 /docs/research/2026-10-13-p2-accuracy-survey/abstraction.md

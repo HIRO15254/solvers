@@ -1,0 +1,20 @@
+{
+  "binary": "44ef041be60647d334f24339b05dda61980b3028bf1dc52bc8f87f78922b760e",
+  "other_reader": "82532546dd6b264cf82146bc48384509b2106a763630afcbbe35f0062d6a1e59",
+  "original": "6d1adc1e09ad07670eb59ab4e3de853ed3f6c659159b7c526bf64a3860fe42ac",
+  "packed": "5dbf6396bacdd5d0d980fec4862e6a3c126f99ab3d2c3f9c0678c3bf7b343643",
+  "alternative": "0f68604af23ccb778c2f768846d07c3e87c8b9e6aa0f5eb247fd24384c883acb",
+  "max_error": 0.0,
+  "paired_error": 0.0,
+  "wrong_format_rejected": true,
+  "scores": [
+    [
+      0.4539231753275604,
+      0.4531361111010976
+    ],
+    [
+      1.2920270256534387,
+      1.2913405363323864
+    ]
+  ]
+}

@@ -1,0 +1,172 @@
+--- a/crates/mw-preflop/src/trunk/l0/eval.rs
++++ b/crates/mw-preflop/src/trunk/l0/eval.rs
+@@ -523,6 +523,94 @@
+     });
+ }
+ 
++#[cfg(test)]
++pub(super) fn trial_mass<const TRANSPOSE: bool, const SHARE: bool>(
++    tree: &Tree,
++    profile: &Profile,
++    model: &Model<'_>,
++    reach: &mut [Reach],
++    seat: usize,
++) {
++    use std::sync::LazyLock;
++    static COUNTS: LazyLock<[[u8; 169]; 169]> = LazyLock::new(|| {
++        let catalog = Classes::get();
++        std::array::from_fn(|d| std::array::from_fn(|c| catalog.k(c, d)))
++    });
++    let catalog = Classes::get();
++    let transposed = &*COUNTS;
++    let offset = seat * 169;
++    let mut source = if SHARE {
++        vec![0usize; tree.nodes.len()]
++    } else {
++        Vec::new()
++    };
++    for (z, node) in tree.nodes.iter().enumerate() {
++        if let Some((parent, action)) = node.parent {
++            let (before, after) = reach.split_at_mut(z);
++            after[0].pi[offset..offset + 169]
++                .copy_from_slice(&before[parent].pi[offset..offset + 169]);
++            let acts = tree.nodes[parent].actor == Some(seat);
++            if SHARE {
++                source[z] = if acts { z } else { source[parent] };
++            }
++            if acts {
++                for &d in &model.support[seat] {
++                    after[0].pi[offset + d] *= profile.row(tree, parent, d)[action];
++                }
++            }
++        } else {
++            reach[z].pi[offset..offset + 169].fill(1.0);
++        }
++    }
++    let classes: Vec<_> = (0..169)
++        .filter(|&c| model.weights.iter().any(|w| w[c] > 0.0))
++        .collect();
++    reach
++        .par_iter_mut()
++        .zip(&tree.nodes)
++        .enumerate()
++        .for_each(|(z, (r, node))| {
++            if if SHARE {
++                source[z] != z
++            } else {
++                node.terminal.is_none()
++            } {
++                return;
++            }
++            if TRANSPOSE && classes.len() == 169 {
++                let pi = &r.pi[offset..offset + 169];
++                let dst = &mut r.mass[offset..offset + 169];
++                // Match f64::sum for an empty conditioned range, including -0.0.
++                dst.fill(std::iter::empty::<f64>().sum());
++                for &d in &model.support[seat] {
++                    let w = pi[d] * model.weights[seat][d];
++                    if w > 0.0 {
++                        for (m, &k) in dst.iter_mut().zip(&transposed[d]) {
++                            *m += f64::from(k) * w;
++                        }
++                    }
++                }
++            } else {
++                let rho = r.rho(model, seat);
++                for &c in &classes {
++                    r.mass[offset + c] = rho
++                        .iter()
++                        .map(|&(d, v)| f64::from(catalog.k(c, d)) * v)
++                        .sum();
++                }
++            }
++        });
++    if SHARE {
++        for (z, node) in tree.nodes.iter().enumerate() {
++            if node.terminal.is_some() && z != source[z] {
++                let (before, after) = reach.split_at_mut(z);
++                after[0].mass[offset..offset + 169]
++                    .copy_from_slice(&before[source[z]].mass[offset..offset + 169]);
++            }
++        }
++    }
++}
++
+ /// Counterfactual profile values at every node for one seat, using the same
+ /// terminal contractions and backward pass as the trunk solver. Supplied L1
+ /// values replace the checkdown baseline; they exclude the hero's own reach
+--- a/crates/mw-preflop/src/trunk/l0/tests.rs
++++ b/crates/mw-preflop/src/trunk/l0/tests.rs
+@@ -2433,6 +2433,72 @@
+ }
+ 
+ #[test]
++#[ignore = "same pi and terminal masses, three alternatives"]
++fn mass_trial() {
++    use super::eval::{solver_reaches, trial_mass, update_reach};
++    use std::time::Instant;
++    let file = std::path::PathBuf::from(std::env::var_os("GAME_FILE").unwrap());
++    let game = game_from_config(&std::fs::read_to_string(&file).unwrap(), &file).unwrap();
++    let tree = Tree::build_with(&game, FlopValues::CHECKDOWN).unwrap();
++    let model = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
++    let mut profile = random_profile(&tree, 912);
++    let mut arena = solver_reaches(&tree, &profile, &model);
++    for pure in [false, true] {
++        if pure {
++            for (z, node) in tree.nodes.iter().enumerate() {
++                if node.actor.is_none() {
++                    continue;
++                }
++                for c in 0..169 {
++                    let x = profile.row_mut(&tree, z, c);
++                    x.fill(0.0);
++                    x[c % x.len()] = 1.0;
++                }
++            }
++        }
++        let digest = |rows: &[super::eval::Reach]| {
++            let mut hash = blake3::Hasher::new();
++            for (row, node) in rows.iter().zip(&tree.nodes) {
++                for &x in &row.pi {
++                    hash.update(&x.to_bits().to_le_bytes());
++                }
++                if node.terminal.is_some() {
++                    for &x in &row.mass {
++                        hash.update(&x.to_bits().to_le_bytes());
++                    }
++                }
++            }
++            hash.finalize()
++        };
++        for p in 0..tree.seats {
++            update_reach(&tree, &profile, &model, &mut arena, p);
++        }
++        let expected = digest(&arena);
++        println!("mass_digest {} {pure} {expected}", tree.nodes.len());
++        for rep in 0..4 {
++            for j in 0..4 {
++                let mode = (j + rep) % 4;
++                for r in &mut arena {
++                    r.mass.fill(0.0);
++                }
++                let start = Instant::now();
++                for p in 0..tree.seats {
++                    match mode {
++                        0 => update_reach(&tree, &profile, &model, &mut arena, p),
++                        1 => trial_mass::<true, false>(&tree, &profile, &model, &mut arena, p),
++                        2 => trial_mass::<false, true>(&tree, &profile, &model, &mut arena, p),
++                        _ => trial_mass::<true, true>(&tree, &profile, &model, &mut arena, p),
++                    }
++                }
++                let ms = start.elapsed().as_secs_f64() * 1000.0;
++                assert_eq!(expected, digest(&arena));
++                println!("mass_trial {pure} {mode} {rep} {ms:.5}");
++            }
++        }
++    }
++}
++
++#[test]
+ fn incremental_reaches_match_full_rebuild_bitwise() {
+     use super::eval::{reaches, solver_reaches, update_reach};
+     for players in [3, 4] {

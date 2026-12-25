@@ -1,0 +1,123 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -855,6 +855,60 @@
+         if stopped_before_iteration {
+             break;
+         }
++        if study.is_some() && t == o.iterations {
++            // No new boards, gradients or opponent strategies have been consumed.
++            let start = Instant::now();
++            let weight = Discounts::new(t, o)?.average;
++            let mut next = Profile::uniform(tree);
++            for (z, node) in tree.nodes.iter().enumerate() {
++                let Some(p) = node.actor else { continue };
++                for &c in &model.support[p] {
++                    let w = weight * reach[z].pi(p, c);
++                    let row = next.row_mut(tree, z, c);
++                    let mut total = 0.;
++                    for ((x, &past), &now) in row
++                        .iter_mut()
++                        .zip(sums.row(tree, z, c))
++                        .zip(profile.row(tree, z, c))
++                    {
++                        *x = past + w * now;
++                        total += *x;
++                    }
++                    if total > 0. {
++                        for x in row {
++                            *x /= total;
++                        }
++                    } else {
++                        row.fill(1. / row.len() as f64);
++                    }
++                }
++            }
++            let computation = start.elapsed().as_secs_f64();
++            let path = std::path::PathBuf::from(std::env::var_os("PROBE_DIR").unwrap());
++            let save = |name: &str, pf: &Profile| -> Result<()> {
++                let mut out = std::io::BufWriter::new(std::fs::File::create_new(path.join(name))?);
++                serde_json::to_writer(&mut out, &pf.export(tree))?;
++                std::io::Write::flush(&mut out)?;
++                Ok(())
++            };
++            save("pf-next.json", &next)?;
++            save("pf-live.json", &profile)?;
++            let control = start.elapsed().as_secs_f64() - computation;
++            let adjust = Instant::now();
++            ensure!(o.gamma == 2.);
++            let changed = sync_study::Study::adjust_next(
++                tree,
++                &sums,
++                &regrets,
++                &mut next,
++                (&reach, weight),
++                t - 1,
++            )?;
++            let cost = adjust.elapsed().as_secs_f64();
++            save("pf-combined.json", &next)?;
++            let output = adjust.elapsed().as_secs_f64() - cost;
++            eprintln!("COMBINED {t} {changed} {computation} {cost} {output} {control}");
++        }
+         if let Some(s) = &mut study {
+             s.before(
+                 t,
+--- a/crates/mw-preflop/src/trunk/l1/sync_study.rs
++++ b/crates/mw-preflop/src/trunk/l1/sync_study.rs
+@@ -145,7 +145,7 @@
+         regrets: &Profile,
+         pf: &mut Profile,
+         weight: f64,
+-        pure: bool,
++        pending: Option<(&[Reach], f64)>,
+     ) -> usize {
+         fn eligible(tree: &Tree, z: usize, seen: u64, raises: usize, later: &mut Vec<usize>) {
+             let node = &tree.nodes[z];
+@@ -180,12 +180,13 @@
+                         a = i;
+                     }
+                 }
+-                if (pure && dcfr[a] <= 0.)
+-                    || (0..k).any(|i| i != a && (dcfr[i] >= dcfr[a] || (pure && dcfr[i] > 0.)))
+-                {
++                if dcfr[a] <= 0. || (0..k).any(|i| i != a && dcfr[i] > 0.) {
+                     continue;
+                 }
+-                let mass = sums.row(tree, z, c).iter().sum::<f64>();
++                let added = pending.map_or(0., |(reaches, next)| {
++                    next * reaches[z].pi(tree.nodes[z].actor.unwrap(), c)
++                });
++                let mass = sums.row(tree, z, c).iter().sum::<f64>() + added;
+                 let alpha = weight / (mass + weight);
+                 let scale = classes.n(c) as f64 * mass * alpha;
+                 *slot = Some((a, alpha));
+@@ -218,6 +219,21 @@
+         }
+         count
+     }
++    pub(super) fn adjust_next(
++        tree: &Tree,
++        sums: &Profile,
++        regrets: &Profile,
++        pf: &mut Profile,
++        pending: (&[Reach], f64),
++        t: u64,
++    ) -> Result<usize> {
++        let weight = 4. * (t as f64).powi(2);
++        let count = Self::matched(tree, sums, regrets, pf, weight, Some(pending));
++        let classes = crate::trunk::classes::Classes::get();
++        let mut reach = vec![std::array::from_fn(|c| classes.n(c) as f64); tree.seats];
++        Self::redistribute(tree, 0, pf, &mut reach, &mut Vec::new())?;
++        Ok(count)
++    }
+     // Postorder: a child must see the matched but not yet redistributed probabilities.
+     fn redistribute(
+         tree: &Tree,
+@@ -620,7 +636,7 @@
+                         &r,
+                         &mut pf,
+                         4. * ((self.limit - 1) as f64).powi(2),
+-                        true,
++                        None,
+                     );
+                     ensure!(changed > 0);
+                 }

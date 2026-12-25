@@ -1,0 +1,181 @@
+--- a/crates/mw-preflop/src/trunk/l0/eval.rs
++++ b/crates/mw-preflop/src/trunk/l0/eval.rs
+@@ -225,6 +225,7 @@
+     /// The starting ranges' share of disjoint deals; `Some` with `disjoint_hands`.
+     pub(crate) joint: Option<super::joint::Roots>,
+     pub(super) board: BoardGains,
++    pub(super) planes: Vec<std::sync::OnceLock<super::leaves::Planes>>,
+ }
+ 
+ impl<'a> Model<'a> {
+@@ -336,6 +337,7 @@
+             normalizers,
+             joint,
+             board,
++            planes: Vec::new(),
+         })
+     }
+ 
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -198,8 +198,8 @@
+     }
+ }
+ 
+-fn contract(
+-    matrix: &[f64],
++fn contract<T: Copy + Into<f64>>(
++    matrix: &[T],
+     q: &TerminalRows,
+     r: &TerminalRows,
+     ds: &[usize],
+@@ -209,18 +209,18 @@
+     let mut chunks = ds.chunks_exact(2);
+     for pair in &mut chunks {
+         let [u, v] = [pair[0], pair[1]];
+-        let a: &[f64; 169] = matrix[u * 169..][..169].try_into().unwrap();
+-        let b: &[f64; 169] = matrix[v * 169..][..169].try_into().unwrap();
++        let a: &[T; 169] = matrix[u * 169..][..169].try_into().unwrap();
++        let b: &[T; 169] = matrix[v * 169..][..169].try_into().unwrap();
+         for col in [0, 8] {
+             let mut left = [0.0; 8];
+             let mut right = [0.0; 8];
+             if es.len() == 169 {
+                 for e in 0..169 {
+-                    add_pair(&mut left, &mut right, a[e], b[e], &r[e], col);
++                    add_pair(&mut left, &mut right, a[e].into(), b[e].into(), &r[e], col);
+                 }
+             } else {
+                 for &e in es {
+-                    add_pair(&mut left, &mut right, a[e], b[e], &r[e], col);
++                    add_pair(&mut left, &mut right, a[e].into(), b[e].into(), &r[e], col);
+                 }
+             }
+             for j in 0..8 {
+@@ -232,7 +232,7 @@
+     if let &[d] = chunks.remainder() {
+         let mut inner = [0.0; 16];
+         for &e in es {
+-            let value = matrix[d * 169 + e];
++            let value = matrix[d * 169 + e].into();
+             for i in 0..16 {
+                 inner[i] += value * r[e][i];
+             }
+@@ -274,6 +274,8 @@
+     }
+ }
+ 
++include!("plane_replay.rs");
++
+ /// Fixed-order bilinear forms, batched only with identical correction masks.
+ /// Independent item accumulators make grouping and class/thread order irrelevant.
+ fn three_values_into(
+@@ -335,39 +337,67 @@
+         let w = items[i].terms.weights;
+         w[1] != 0.0 || w[2] != 0.0
+     });
+-    let basis = three_basis();
+-    let catalog = Classes::get();
+-    // Every entry read below is written first, so a reused slab is not cleared.
++    const N: usize = 169 * 169;
++    let slot = model
++        .planes
++        .get(c)
++        .filter(|_| support.len() == 169 && corrections.count_ones() <= 3);
++    let lookup = || {
++        slot.and_then(|s| s.get())
++            .filter(|p| corrections & !p.mask == 0 && (!side_pots || p.sides))
++    };
+     let mut slab = Reused::take(&THREE_SLAB);
+-    slab.resize(17 * 169 * 169, 0.0);
+-    for &d in support {
+-        for &e in support {
+-            let p = model.tables.p3(c, d, e)?;
+-            let mut sums = [0.0; 4];
+-            // The model's deals of the two opponents, or with `disjoint_hands` those that
+-            // share no card (and a table of them).
+-            let deals = if model.joint.is_some() {
+-                f64::from(catalog.k3(c, d, e))
+-            } else {
+-                f64::from(catalog.k(c, d)) * f64::from(catalog.k(c, e))
+-            };
+-            for o in 0..13 {
+-                let value = deals * p[o];
+-                sums[0] += basis[0][o] * value;
+-                if side_pots {
+-                    sums[1] += basis[1][o] * value;
+-                    sums[2] += basis[2][o] * value;
++    if lookup().is_none() {
++        let basis = three_basis();
++        let catalog = Classes::get();
++        slab.resize(17 * N, 0.0);
++        for &d in support {
++            for &e in support {
++                let p = model.tables.p3(c, d, e)?;
++                let mut sums = [0.0; 4];
++                // The model's deals of the two opponents, or with `disjoint_hands` those that
++                // share no card (and a table of them).
++                let deals = if model.joint.is_some() {
++                    f64::from(catalog.k3(c, d, e))
++                } else {
++                    f64::from(catalog.k(c, d)) * f64::from(catalog.k(c, e))
++                };
++                for o in 0..13 {
++                    let value = deals * p[o];
++                    sums[0] += basis[0][o] * value;
++                    if side_pots {
++                        sums[1] += basis[1][o] * value;
++                        sums[2] += basis[2][o] * value;
++                    }
++                    sums[3] += value;
++                    if corrections & (1 << o) != 0 {
++                        slab[((4 + o) * 169 + d) * 169 + e] = value;
++                    }
+                 }
+-                sums[3] += value;
+-                if corrections & (1 << o) != 0 {
+-                    slab[((4 + o) * 169 + d) * 169 + e] = value;
++                for k in 0..4 {
++                    slab[(k * 169 + d) * 169 + e] = sums[k];
+                 }
+             }
+-            for k in 0..4 {
+-                slab[(k * 169 + d) * 169 + e] = sums[k];
+-            }
+         }
++        if let Some(slot) = slot
++            && slot.get().is_none()
++        {
++            let data = std::array::from_fn(|k| {
++                let needed = match k {
++                    0 | 3 => true,
++                    1 | 2 => side_pots,
++                    _ => corrections & (1 << (k - 4)) != 0,
++                };
++                needed.then(|| Plane::pack(k, &slab[k * N..][..N]))
++            });
++            let _ = slot.set(Planes {
++                data,
++                sides: side_pots,
++                mask: corrections,
++            });
++        }
+     }
++    let cached = lookup();
+     output.reserve(selected.len());
+     let mut remaining = selected.as_slice();
+     while let Some(&(first, _)) = remaining.first() {
+@@ -415,7 +445,12 @@
+                 {
+                     continue;
+                 }
+-                let outcome = contract(&slab[k * 169 * 169..][..169 * 169], &q, &r, ds, es);
++                let outcome = match cached.map(|p| p.data[k].as_ref().unwrap()) {
++                    Some(Plane::Byte(m)) => contract(m, &q, &r, ds, es),
++                    Some(Plane::Single(m)) => contract(m, &q, &r, ds, es),
++                    Some(Plane::Double(m)) => contract(m, &q, &r, ds, es),
++                    None => contract(&slab[k * N..][..N], &q, &r, ds, es),
++                };
+                 for (i, &(index, _)) in block.iter().enumerate() {
+                     let item = &items[index];
+                     let weight = if k < 4 {

@@ -1,0 +1,156 @@
+--- a/crates/mw-preflop/src/trunk/l0/eval.rs
++++ b/crates/mw-preflop/src/trunk/l0/eval.rs
+@@ -226,6 +226,7 @@
+     pub(crate) joint: Option<super::joint::Roots>,
+     pub(super) board: BoardGains,
+     pub(super) planes: Vec<std::sync::OnceLock<super::leaves::Planes>>,
++    pub(super) storage: char,
+ }
+ 
+ impl<'a> Model<'a> {
+@@ -338,6 +339,7 @@
+             joint,
+             board,
+             planes: Vec::new(),
++            storage: 'A',
+         })
+     }
+ 
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -388,7 +388,14 @@
+                     1 | 2 => side_pots,
+                     _ => corrections & (1 << (k - 4)) != 0,
+                 };
+-                needed.then(|| Plane::pack(k, &slab[k * N..][..N]))
++                needed.then(|| {
++                    let values = &slab[k * N..][..N];
++                    if model.storage == 'C' {
++                        Plane::Double(values.into())
++                    } else {
++                        Plane::pack(k, values)
++                    }
++                })
+             });
+             let _ = slot.set(Planes {
+                 data,
+@@ -398,6 +405,31 @@
+         }
+     }
+     let cached = lookup();
++    // D uses the same format as B. Expand once per hero class, not
++    // once per pair of opponent classes for every block of 16 terminals.
++    let direct = if let Some(planes) = cached
++        && model.storage == 'D'
++    {
++        slab.resize(17 * N, 0.0);
++        for (k, source) in planes.data.iter().enumerate() {
++            let dst = &mut slab[k * N..][..N];
++            match source {
++                Some(Plane::Byte(src)) => dst
++                    .iter_mut()
++                    .zip(src.iter())
++                    .for_each(|(d, &s)| *d = f64::from(s)),
++                Some(Plane::Single(src)) => dst
++                    .iter_mut()
++                    .zip(src.iter())
++                    .for_each(|(d, &s)| *d = f64::from(s)),
++                Some(Plane::Double(src)) => dst.copy_from_slice(src),
++                None => {}
++            }
++        }
++        None
++    } else {
++        cached
++    };
+     output.reserve(selected.len());
+     let mut remaining = selected.as_slice();
+     while let Some(&(first, _)) = remaining.first() {
+@@ -445,7 +477,7 @@
+                 {
+                     continue;
+                 }
+-                let outcome = match cached.map(|p| p.data[k].as_ref().unwrap()) {
++                let outcome = match direct.map(|p| p.data[k].as_ref().unwrap()) {
+                     Some(Plane::Byte(m)) => contract(m, &q, &r, ds, es),
+                     Some(Plane::Single(m)) => contract(m, &q, &r, ds, es),
+                     Some(Plane::Double(m)) => contract(m, &q, &r, ds, es),
+--- a/crates/mw-preflop/src/trunk/l0/plane_replay.rs
++++ b/crates/mw-preflop/src/trunk/l0/plane_replay.rs
+@@ -109,7 +109,16 @@
+     let stride: usize = std::env::var("STRIDE")?.parse()?;
+     ensure!((1..=169).contains(&stride));
+     let classes: Vec<_> = (0..169).step_by(stride).collect();
+-    let mut slots: Vec<_> = (0..169).map(|_| std::sync::OnceLock::new()).collect();
++    let storage = || {
++        (0..169)
++            .map(|_| std::sync::OnceLock::new())
++            .collect::<Vec<_>>()
++    };
++    let mut slots = storage();
++    let mut doubles = storage();
++    let mut expanded = storage();
++    let layouts = std::env::var("LAYOUTS")?;
++    ensure!(layouts == "ABCD" || layouts == "DCBA");
+     let mut ledger = Vec::new();
+     let mut digest = blake3::Hasher::new();
+     for seat in 0..tree.seats {
+@@ -134,10 +143,18 @@
+         let mut rows = vec![Vec::new(); classes.len()];
+         let mut reference = Vec::new();
+         let mut times = Vec::new();
+-        let order = if seat % 2 == 0 { "ABBA" } else { "BAAB" };
++        let (left, right) = layouts.split_at(seat % layouts.len());
++        let forward = format!("{right}{left}");
++        let order = format!("{forward}{}", forward.chars().rev().collect::<String>());
+         for mode in order.chars() {
+-            if mode == 'B' {
+-                std::mem::swap(&mut slots, &mut model.planes);
++            model.storage = mode;
++            let buffer = match mode {
++                'C' => &mut doubles,
++                'D' => &mut expanded,
++                _ => &mut slots,
++            };
++            if mode != 'A' {
++                std::mem::swap(buffer, &mut model.planes);
+             }
+             let remaining = AtomicUsize::new(classes.len());
+             let start = Instant::now();
+@@ -150,8 +167,8 @@
+                     result
+                 })?;
+             times.push(start.elapsed().as_secs_f64());
+-            if mode == 'B' {
+-                std::mem::swap(&mut slots, &mut model.planes);
++            if mode != 'A' {
++                std::mem::swap(buffer, &mut model.planes);
+             }
+             if reference.is_empty() {
+                 reference = rows.clone();
+@@ -177,14 +194,18 @@
+         ledger.push(json!({"seat":seat,"items":items.len(),"checked":checked,"order":order,"seconds":times}));
+         eprintln!("REPLAY {seat} {} {checked} {times:?}", items.len());
+     }
+-    let bytes = slots
+-        .iter()
+-        .filter_map(|s| s.get())
+-        .flat_map(|p| p.data.iter().flatten())
+-        .map(Plane::bytes)
+-        .sum::<usize>();
+-    ensure!(bytes > 0);
++    let size = |v: &[std::sync::OnceLock<Planes>]| {
++        v.iter()
++            .filter_map(|s| s.get())
++            .flat_map(|p| p.data.iter().flatten())
++            .map(Plane::bytes)
++            .sum::<usize>()
++    };
++    let bytes = size(&slots);
++    let wide = size(&doubles);
++    ensure!(bytes > 0 && wide >= bytes && size(&expanded) == bytes);
+     let report = json!({"seats":tree.seats,"nodes":tree.nodes.len(),"classes":classes,"rows":ledger,"bytes":bytes,
++        "wide_bytes":wide,"layouts":layouts,
+         "tables":tables_seen,"covered":covered.iter().map(|m|m.count_ones()).sum::<u32>(),
+         "threads":rayon::current_num_threads(),"blake3":digest.finalize().to_hex().as_str(),"reach_seconds":seconds});
+     serde_json::to_writer_pretty(File::create_new(path("REPORT"))?, &report)?;

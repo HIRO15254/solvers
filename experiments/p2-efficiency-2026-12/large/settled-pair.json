@@ -1,0 +1,243 @@
+{
+  "binary": {
+    "inline": "215fcae4e7069c7e1774d15a705f96ce3d02772a86373274fb9b9b544e17d20d",
+    "settled": "fa80ee18893093f17000cade700c0228f10204dbc81883d6e0fac81ef930a1a0",
+    "settledpair": "f1e32d91d1be6c1bcf0838c37f6a0b976ffb7acaaa8f77f07e0a66e2510d2388"
+  },
+  "patch": {
+    "settled-choice": "84a4b61f449269de5e7f319427d7e9b2bb0510b0791780755cbf12852b545aff",
+    "settled-pair": "85d3234cf163f506ff3846cc6427b22abf4756707d580002c27b4b33b21b6ada"
+  },
+  "cases": {
+    "regular": {
+      "hashes": {
+        "21": "50733f75715a11c7cbac95b4782622dd2ac9ba16e6ee2db247dfb8a98f0e2b25",
+        "22": "27b2f921ff78d51291c7da70836bfac0f2bba0df8933507b813fc8e4e6851bc5",
+        "23": "6c07e9f0bcfde87e25ffb3a62014cc6df14e20927223f581e3c0015e62b1bbb2"
+      },
+      "timings": {
+        "control": [
+          1.122179,
+          1.115756,
+          1.105989,
+          1.087844,
+          1.122156,
+          1.160909
+        ],
+        "settled": [
+          0.889433,
+          0.956342,
+          0.853262,
+          0.879884,
+          0.804553,
+          0.824188
+        ],
+        "settledpair": [
+          0.967126,
+          0.955041,
+          0.988849,
+          0.620988,
+          0.984777,
+          0.944759
+        ]
+      },
+      "median": {
+        "control": 1.1189559999999998,
+        "settled": 0.866573,
+        "settledpair": 0.9610835
+      },
+      "speed": {
+        "settled": 1.2912426304535218,
+        "settledpair": 1.1642651236859232
+      },
+      "paired_wins": {
+        "settled": 6,
+        "settledpair": 6
+      }
+    },
+    "narrow": {
+      "hashes": {
+        "21": "435f0edcd822e02bd243c0b69827d80c7d9ee6361bb22cb27c47e2af74ab4842",
+        "22": "7f5ab2cb238ec504f6b70465698ccf3b47145429ce48f9002be7ea322dfa2e1b",
+        "23": "4ea4c160b3dfccfcb31d00dc90b05594b1627e6d2b9b4d220b32979748986f45"
+      },
+      "timings": {
+        "control": [
+          0.919081,
+          0.898033,
+          0.892819,
+          0.901814,
+          0.881627,
+          0.907158
+        ],
+        "settled": [
+          0.697206,
+          0.741519,
+          0.729208,
+          0.713489,
+          0.699638,
+          0.69794
+        ],
+        "settledpair": [
+          0.784618,
+          0.701201,
+          0.856763,
+          0.724958,
+          0.680207,
+          0.679041
+        ]
+      },
+      "median": {
+        "control": 0.8999235,
+        "settled": 0.7065635,
+        "settledpair": 0.7130795
+      },
+      "speed": {
+        "settled": 1.2736625936663866,
+        "settledpair": 1.2620240800640041
+      },
+      "paired_wins": {
+        "settled": 6,
+        "settledpair": 6
+      }
+    },
+    "asymmetric": {
+      "hashes": {
+        "21": "b574027b82ec16bfa7f4c7fdd3d717fdc0c4e64b4418e46d545d2d0765bbb5c6",
+        "22": "1cb15715951a94ac67be7266b2f3cbbdf2f231c0588d9ee49fcddd7fa8259120",
+        "23": "bad17aa835edbb82a0320d9fab441b85be9380004bb2f5a75df7b44ff1f96020"
+      },
+      "timings": {
+        "control": [
+          0.920943,
+          0.927956,
+          0.853962,
+          0.87795,
+          0.873815,
+          0.837807
+        ],
+        "settled": [
+          0.772242,
+          0.682589,
+          0.682718,
+          0.633315,
+          0.68931,
+          0.713929
+        ],
+        "settledpair": [
+          0.791124,
+          0.756251,
+          0.725325,
+          0.783714,
+          0.724814,
+          0.863657
+        ]
+      },
+      "median": {
+        "control": 0.8758825,
+        "settled": 0.686014,
+        "settledpair": 0.7699825
+      },
+      "speed": {
+        "settled": 1.2767705906876536,
+        "settledpair": 1.137535593341407
+      },
+      "paired_wins": {
+        "settled": 6,
+        "settledpair": 5
+      }
+    },
+    "response": {
+      "hashes": {
+        "21": "7f674986d9afa54569accbb8d7501f035b5c8d02d9301bf9523c1cd2d307a304",
+        "22": "7e8894234e4e9112dff5729c99d6b0751b0a9730279d22346ad90e57769bb698",
+        "23": "21c6c4bed42012c7f3f6c45dd3ddfed9aeda9aebe8cc575f54bc7df575ad6e80"
+      },
+      "timings": {
+        "control": [
+          0.614126,
+          0.601788,
+          0.586952,
+          0.607448,
+          0.591808,
+          0.569017
+        ],
+        "settled": [
+          0.560052,
+          0.505846,
+          0.49766,
+          0.527743,
+          0.54644,
+          0.513327
+        ],
+        "settledpair": [
+          0.555569,
+          0.548622,
+          0.504234,
+          0.50832,
+          0.500848,
+          0.526328
+        ]
+      },
+      "median": {
+        "control": 0.5967979999999999,
+        "settled": 0.520535,
+        "settledpair": 0.517324
+      },
+      "speed": {
+        "settled": 1.1465088802866281,
+        "settledpair": 1.1536251942689686
+      },
+      "paired_wins": {
+        "settled": 6,
+        "settledpair": 6
+      }
+    },
+    "forced": {
+      "hashes": {
+        "21": "0d27a403be1d19d49a56e23c053b40155e43986b3dfda3a6442e5b672eb0b7b4",
+        "22": "f3874a56530b60776ad0bef31d1e3a6cd24d8a5b8dd8bfeb8e28658d4b66853a",
+        "23": "1e0bccf1e2e2cf3a9f1152dcfb886211ac9ae1845ac5c8379d97a78523ab7d5e"
+      },
+      "timings": {
+        "control": [
+          0.116652,
+          0.103977,
+          0.097331,
+          0.109979,
+          0.114919,
+          0.119334
+        ],
+        "settled": [
+          0.105079,
+          0.102067,
+          0.113716,
+          0.104848,
+          0.100648,
+          0.110217
+        ],
+        "settledpair": [
+          0.113434,
+          0.106671,
+          0.107906,
+          0.110454,
+          0.098033,
+          0.105555
+        ]
+      },
+      "median": {
+        "control": 0.112449,
+        "settled": 0.1049635,
+        "settledpair": 0.10728850000000001
+      },
+      "speed": {
+        "settled": 1.0713152667355794,
+        "settledpair": 1.0480992837070142
+      },
+      "paired_wins": {
+        "settled": 5,
+        "settledpair": 3
+      }
+    }
+  }
+}

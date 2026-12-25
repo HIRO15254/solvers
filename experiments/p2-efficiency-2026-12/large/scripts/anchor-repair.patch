@@ -1,0 +1,157 @@
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1161,7 +1161,16 @@
+     }
+ 
+     impl Anchor<'_> {
+-        fn evaluate(&self, p: &Profile, mut immediate: Edges) -> Result<(Edges, Vec<f64>)> {
++        fn evaluate(&self, p: &Profile, immediate: Edges) -> Result<(Edges, Vec<f64>)> {
++            self.respond(p, immediate, None)
++        }
++
++        fn respond(
++            &self,
++            p: &Profile,
++            mut immediate: Edges,
++            mut action: Option<&mut [[usize; 169]]>,
++        ) -> Result<(Edges, Vec<f64>)> {
+             let tree = self.tree;
+             for (z, row) in immediate.iter_mut().enumerate() {
+                 for (c, x) in row.iter_mut().enumerate() {
+@@ -1188,12 +1197,20 @@
+                     let mut value = 0.;
+                     let mut mass = 0.;
+                     let mut br = f64::NEG_INFINITY;
+-                    for (&v, &w) in node.children.iter().zip(p.row(tree, z, c)) {
++                    let mut index = 0;
++                    for (a, (&v, &w)) in node.children.iter().zip(p.row(tree, z, c)).enumerate() {
+                         let x = immediate[v][c];
+                         value += x.value * w;
+                         mass += x.mass * w;
+-                        br = br.max(x.value + best[v][c]);
++                        let alt = x.value + best[v][c];
++                        if alt > br {
++                            br = alt;
++                            index = a;
++                        }
+                     }
++                    if let Some(out) = &mut action {
++                        out[z][c] = index;
++                    }
+                     ensure!(br.is_finite() && value.is_finite() && mass > 0.);
+                     if let Some(v) = dest {
+                         immediate[v][c].value += value;
+@@ -1210,6 +1227,44 @@
+         }
+     }
+ 
++    // Mix whole plans, not each action independently. At a later decision
++    // the response is still possible only if all our own earlier actions
++    // match it. The posterior then divides by our last mixed probability.
++    fn compensate(
++        tree: &Tree,
++        mut profile: Profile,
++        action: &[[usize; 169]],
++        fraction: &[f64],
++    ) -> Result<Profile> {
++        let mut weight = vec![[0.; 169]; tree.nodes.len()];
++        for (z, node) in tree.nodes.iter().enumerate() {
++            let Some(s) = node.actor else { continue };
++            if fraction[s] == 0. {
++                continue;
++            }
++            let prior = edge(tree, z, s).map(|v| tree.nodes[v].parent.unwrap());
++            for c in 0..169 {
++                let w = if let Some((parent, a)) = prior {
++                    if a != action[parent][c] || weight[parent][c] == 0. {
++                        continue;
++                    }
++                    weight[parent][c] / profile.row(tree, parent, c)[a]
++                } else {
++                    fraction[s]
++                };
++                ensure!((0.0..=1.0).contains(&w));
++                weight[z][c] = w;
++                let row = profile.row_mut(tree, z, c);
++                for prob in &mut *row {
++                    *prob *= 1. - w;
++                }
++                row[action[z][c]] += w;
++                ensure!((row.iter().sum::<f64>() - 1.).abs() < 1e-10);
++            }
++        }
++        Ok(profile)
++    }
++
+     // KL step centered on p. A common denominator preserves the ranking of
+     // counterfactual values. Use evaluation strategy e for centering only.
+     fn step(tree: &Tree, p: &Profile, e: &Profile, values: &Edges, eta: f64) -> Result<Profile> {
+@@ -1283,7 +1338,7 @@
+             cd,
+             residual,
+         };
+-        let (mut values, gaps) = anchor.evaluate(&base, anchor.cd.clone())?;
++        let (values, gaps) = anchor.evaluate(&base, anchor.cd.clone())?;
+         let mut error = 0f64;
+         for (z, node) in tree.nodes.iter().enumerate() {
+             let Some(s) = node.actor else { continue };
+@@ -1338,29 +1393,39 @@
+             writer.flush()?;
+             Ok(())
+         };
+-        let mut point = base.clone();
+-        let mut trials = Vec::new();
+-        let eta = 0.125;
+-        for i in 1..=16 {
+-            let probe = step(&tree, &point, &point, &values, eta)?;
+-            let (second, naive) = anchor.evaluate(&probe, settle(&tree, &model, &probe)?)?;
+-            if i == 1 {
+-                save("naive", &probe)?;
+-            }
+-            point = step(&tree, &point, &probe, &second, eta)?;
+-            let (next, gain) = anchor.evaluate(&point, settle(&tree, &model, &point)?)?;
+-            values = next;
+-            if [1, 4, 16].contains(&i) {
+-                save(&format!("extra{i}"), &point)?;
+-            }
+-            trials.push(
+-                json!({"t":i,"seconds":start.elapsed().as_secs_f64(),"naive":naive,"gain":gain}),
+-            );
++        let point = if std::env::var_os("REPAIR_PF").is_some() {
++            read_profile(&tree, &path("REPAIR_PF"))?
++        } else {
++            let probe = step(&tree, &base, &base, &values, 0.125)?;
++            let second = anchor.evaluate(&probe, settle(&tree, &model, &probe)?)?.0;
++            step(&tree, &base, &probe, &second, 0.125)?
++        };
++        drop(values);
++        let mut action = vec![[0usize; 169]; tree.nodes.len()];
++        let terms = settle(&tree, &model, &point)?;
++        let gain = anchor.respond(&point, terms.clone(), Some(&mut action))?.1;
++        let fraction: Vec<_> = gaps
++            .iter()
++            .zip(&gain)
++            .map(|(&old, &now)| if now > old { (now - old) / now } else { 0. })
++            .collect();
++        save("extra1", &point)?;
++        let adjusted = compensate(&tree, point, &action, &fraction)?;
++        let fixed = anchor.evaluate(&adjusted, terms)?.1;
++        for (s, &v) in fixed.iter().enumerate() {
++            ensure!((v - gaps[s].min(gain[s])).abs() < 1e-10);
+         }
++        let joint = anchor
++            .evaluate(&adjusted, settle(&tree, &model, &adjusted)?)?
++            .1;
++        save("repaired", &adjusted)?;
++        let mut writer = std::fs::File::create_new(out.join("audit.json"))?;
+         serde_json::to_writer(
+-            std::fs::File::create_new(out.join("audit.json"))?,
+-            &json!({"eta":eta,"checks":checks,"error":error,"gaps":gaps,"steps":trials}),
++            &mut writer,
++            &json!({"gaps":gaps,"checks":checks,"error":error,"gain":gain,
++            "fraction":fraction,"fixed":fixed,"joint":joint,"seconds":start.elapsed().as_secs_f64()}),
+         )?;
++        eprintln!("COMPENSATED {fraction:?} {joint:?}");
+         Ok(())
+     }
+ }

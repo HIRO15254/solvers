@@ -1,0 +1,49 @@
+{
+  "shape": {
+    "nodes": 352,
+    "slots": 14789376,
+    "seats": 3,
+    "hu": 29,
+    "three": 17
+  },
+  "source": "1c07e64c625f2ba45453a4f54fbbd82a40fc71a84321c0e0ed4aa74cbb692577",
+  "iteration": 4,
+  "header": [
+    5184286,
+    236630016
+  ],
+  "parts": 16,
+  "passes": 3,
+  "results": [
+    {
+      "mode": "copy",
+      "input": 33554432,
+      "payload": 33554432,
+      "capacity": 33566720,
+      "chunks": 256,
+      "dense": 256,
+      "encode": 0.00408431,
+      "decode": 0.00389987
+    },
+    {
+      "mode": "scalar",
+      "input": 33554432,
+      "payload": 2286456,
+      "capacity": 2298744,
+      "chunks": 256,
+      "dense": 0,
+      "encode": 0.00408736,
+      "decode": 0.00441721
+    },
+    {
+      "mode": "vector",
+      "input": 33554432,
+      "payload": 2286456,
+      "capacity": 2298744,
+      "chunks": 256,
+      "dense": 0,
+      "encode": 0.00239998,
+      "decode": 0.00267154
+    }
+  ]
+}

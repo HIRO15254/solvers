@@ -1,0 +1,171 @@
+{
+ "case": "P3",
+ "learner": "b",
+ "order": [
+  "reuse",
+  "base"
+ ],
+ "proof": {
+  "sha256": {
+   "input.toml": "f3fda1f5545191625a857a34fabe4a83e8b8cfaba91d166eb2633bb2235eeaeb",
+   "prefix-2.json": "ce0d7a395caf51ce2d28db68f258b83a1642bdebc964954c44334867698b6416",
+   "pf-all.json": "8b9c7940225e27d99807cbbd7393697f3c492f3797182e806fa1238551cd72f1",
+   "training.jsonl.zst": "fd04cf63ffd788953ebdbf2ce52644e9c7e051a2b64a1ebfdf9e1a1261c9294f",
+   "frozen-tables.bin": "ecd615adc985e79094afb52e3e4b359e17b66a2a1273415fe54f9ddd0f9bd81b",
+   "hu-all.bin.zst": "7c16f7ca522dc7d4cd0e1a5c22fcdba6abe88b6788d97ec9efa1959af7a5b137",
+   "all-all-73100.jsonl.zst": "4b46ae6509cec112a2213f1338a43fd34e37bb1fd33ff6d3cd7547ad20cd7114",
+   "all-all-73101.jsonl.zst": "a9a0df01184ea3fe5fc51e93d94ad377449e8d710502d26018f94891db900ee6"
+  },
+  "scores": [
+   {
+    "nash_conv": 1.5327095162353266,
+    "held_nash_conv": 1.313781579076005,
+    "seats": [
+     {
+      "auxiliary_best_response": 2.6872754167586166,
+      "auxiliary_gain": 2.4019791533164065,
+      "auxiliary_held_a_to_b": 2.2976908247415517,
+      "auxiliary_held_b_to_a": 2.5042581101794057,
+      "auxiliary_held_gain": 2.400974467460479,
+      "auxiliary_telescoping_residual": 0.0,
+      "best_response": 0.4248938709043487,
+      "gain": 0.13959760746213878,
+      "held_a_to_b": 0.09475322268249292,
+      "held_b_to_a": 0.10267867275911197,
+      "held_gain": 0.09871594772080244,
+      "l1_reach_share": 0.0953504017441466,
+      "seat": 0,
+      "telescoping_residual": 5.551115123125783e-17,
+      "value": 0.28529626344220993,
+      "value_a": 0.28848307134369316,
+      "value_b": 0.28210945554072714
+     },
+     {
+      "auxiliary_best_response": 3.378254085931734,
+      "auxiliary_gain": 2.701306267774174,
+      "auxiliary_held_a_to_b": 2.717375936835584,
+      "auxiliary_held_b_to_a": 2.683350947111047,
+      "auxiliary_held_gain": 2.700363441973315,
+      "auxiliary_telescoping_residual": 1.7763568394002505e-15,
+      "best_response": 1.438502028084653,
+      "gain": 0.7615542099270931,
+      "held_a_to_b": 0.7951433661812659,
+      "held_b_to_a": 0.6982267049866956,
+      "held_gain": 0.7466850355839807,
+      "l1_reach_share": 0.09569337628849194,
+      "seat": 1,
+      "telescoping_residual": 4.440892098500626e-16,
+      "value": 0.6769478181575599,
+      "value_a": 0.6746085594027788,
+      "value_b": 0.6792870769123411
+     },
+     {
+      "auxiliary_best_response": 8.957647622820007,
+      "auxiliary_gain": 9.714357732066697,
+      "auxiliary_held_a_to_b": 9.619732762419845,
+      "auxiliary_held_b_to_a": 9.680220365612573,
+      "auxiliary_held_gain": 9.64997656401621,
+      "auxiliary_telescoping_residual": -8.881784197001252e-15,
+      "best_response": -0.12515241040059474,
+      "gain": 0.6315576988460947,
+      "held_a_to_b": 0.4569187324943938,
+      "held_b_to_a": 0.47984245904805,
+      "held_gain": 0.46838059577122193,
+      "l1_reach_share": 0.09544752092195284,
+      "seat": 2,
+      "telescoping_residual": 5.551115123125783e-16,
+      "value": -0.7567101092466895,
+      "value_a": -0.7458918210914051,
+      "value_b": -0.7675283974019733
+     }
+    ]
+   },
+   {
+    "nash_conv": 1.6076607469097548,
+    "held_nash_conv": 1.5106208251984683,
+    "seats": [
+     {
+      "auxiliary_best_response": 2.8419237953788112,
+      "auxiliary_gain": 2.586328102331957,
+      "auxiliary_held_a_to_b": 2.2472822473293252,
+      "auxiliary_held_b_to_a": 2.9022075746322002,
+      "auxiliary_held_gain": 2.5747449109807627,
+      "auxiliary_telescoping_residual": -8.881784197001252e-16,
+      "best_response": 0.40103738027810754,
+      "gain": 0.14544168723125334,
+      "held_a_to_b": 0.14100046797944626,
+      "held_b_to_a": 0.1334982642764376,
+      "held_gain": 0.13724936612794192,
+      "l1_reach_share": 0.0953504017441466,
+      "seat": 0,
+      "telescoping_residual": -1.3877787807814457e-16,
+      "value": 0.2555956930468542,
+      "value_a": 0.22571382267357834,
+      "value_b": 0.28547756342013014
+     },
+     {
+      "auxiliary_best_response": 3.4692141557635265,
+      "auxiliary_gain": 2.7510847301943064,
+      "auxiliary_held_a_to_b": 2.6306897000327623,
+      "auxiliary_held_b_to_a": 2.8707184466887776,
+      "auxiliary_held_gain": 2.7507040733607697,
+      "auxiliary_telescoping_residual": 3.552713678800501e-15,
+      "best_response": 1.4560695434222692,
+      "gain": 0.7379401178530492,
+      "held_a_to_b": 0.5634285263695215,
+      "held_b_to_a": 0.8837486080503195,
+      "held_gain": 0.7235885672099205,
+      "l1_reach_share": 0.09569337628849194,
+      "seat": 1,
+      "telescoping_residual": -1.3322676295501878e-15,
+      "value": 0.71812942556922,
+      "value_a": 0.7403214209826162,
+      "value_b": 0.695937430155824
+     },
+     {
+      "auxiliary_best_response": 9.143454152375735,
+      "auxiliary_gain": 9.8904847807258,
+      "auxiliary_held_a_to_b": 9.578365827780717,
+      "auxiliary_held_b_to_a": 10.114402314327743,
+      "auxiliary_held_gain": 9.84638407105423,
+      "auxiliary_telescoping_residual": 8.881784197001252e-15,
+      "best_response": -0.022751686524612093,
+      "gain": 0.7242789418254523,
+      "held_a_to_b": 0.5270605559266517,
+      "held_b_to_a": 0.77250522779456,
+      "held_gain": 0.6497828918606059,
+      "l1_reach_share": 0.09544752092195284,
+      "seat": 2,
+      "telescoping_residual": -1.2212453270876722e-15,
+      "value": -0.7470306283500644,
+      "value_a": -0.7406350618999562,
+      "value_b": -0.7534261948001728
+     }
+    ]
+   }
+  ]
+ },
+ "time": {
+  "reuse": {
+   "hu": 1.2286884,
+   "train": 2.8503985999999997,
+   "wall": 10.489939099992625
+  },
+  "base": {
+   "hu": 1.2562667,
+   "train": 2.9391093,
+   "wall": 10.578138999990188
+  }
+ },
+ "ratio": {
+  "hu": 1.022445316485449,
+  "train": 1.0311222086623255,
+  "wall": 1.0084080469063565
+ },
+ "seed": 13113,
+ "steps": 12,
+ "boards": 6,
+ "eval_boards": 16,
+ "eval_seed": 73100,
+ "binary": "6fb2d6dbcf8788849fedd134e2bf4f39bb2d676cda8beea4b9cf28403e8f29d3"
+}

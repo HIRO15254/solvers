@@ -1,0 +1,12 @@
+--- a/jam_step.rs
++++ b/jam_step.rs
+@@ -282,6 +282,9 @@
+     )?;
+     ensure!(model.weights.iter().flatten().all(|&v| v == 1.));
+     let base = read_profile(&tree, &path("REFERENCE"))?;
++    if let Ok(n) = std::env::var("HAND_LIMIT") {
++        return jam_hands(&tree, &model, &base, &sites, n.parse()?);
++    }
+     let folder = path("RUN_DIR");
+     let run: Value = serde_json::from_reader(std::fs::File::open(folder.join("run.json"))?)?;
+     let mut q = read_values(&tree, &base, &folder, &run)?;

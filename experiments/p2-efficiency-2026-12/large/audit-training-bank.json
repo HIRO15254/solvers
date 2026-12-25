@@ -1,0 +1,42 @@
+[
+ {
+  "name": "bank",
+  "mode": "standard",
+  "steps": 256,
+  "seed": 22039,
+  "trial": "556dffac9e2428b4e6aaabd290211c9de1aceb8f78a96b54b60ba703ca8a660e",
+  "prefix": "5189d5f6d878dd86fe2ee2fa8c53e25b15390dab30bed9a02eea65eb98a8205f",
+  "binary": "d562c3d932ba32f7aecb240e0508dd54e8a7f295b57598903b41852cf573b7a8",
+  "config": "aeb3b69a41e91ed36f2de329fced3d25bd3e277ab317525c105b51fc7ae9324b",
+  "clock": null,
+  "seconds": 128.5770216,
+  "wall": 142.98807929991744,
+  "peak": 1079848960,
+  "refresh": [
+   [
+    1,
+    7
+   ],
+   [
+    8,
+    7
+   ],
+   [
+    16,
+    7
+   ]
+  ],
+  "conv": 0.11482328720112078,
+  "held": -0.1396562144103107,
+  "endpoint": {
+   "input.toml": "aeb3b69a41e91ed36f2de329fced3d25bd3e277ab317525c105b51fc7ae9324b",
+   "prefix-8.json": "5189d5f6d878dd86fe2ee2fa8c53e25b15390dab30bed9a02eea65eb98a8205f",
+   "pf-all.json": "c93e6a088f59382e96a36f28ce092bb2a863c159fd5b254261d8e99436832c77",
+   "training.jsonl.zst": "2b55218347110f8410b375de55a650f163501383dee35d5cb6fb4a0eafd72fdf",
+   "frozen-tables.bin": "26480c2601c47b308a8ce57aae8872b460f1a7552cc60bd4cd08b7a8f2cec572",
+   "hu-all.bin.zst": "fa980cccd735bb911c8d44e73cbb388962903199fee14f5c6b6fd65cbfae51be",
+   "all-all-82130.jsonl.zst": "9723be542992a8313d68ff6fa55fffd99b6eb7ec894956ca2cfc7a32633837e7",
+   "all-all-82131.jsonl.zst": "f85199981f82584834c4a399725c4cdd2871089e3a712ca7a4677bcd842d0ff1"
+  }
+ }
+]

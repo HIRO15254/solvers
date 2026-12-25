@@ -1,0 +1,13 @@
+{
+ "binary": "27d33cfad7b7d1686e8f81c67e424dabbe22d534aadba5a05e5f50d4917930a3",
+ "seed": 1503,
+ "steps": 80,
+ "training": 13.1999442,
+ "seconds": 7.61e-05,
+ "save": 0.002413,
+ "changed": 854,
+ "error": 2.6645352591003757e-15,
+ "pure": "389734667f1f33b6ef98b93efc41055ea853e2173f230a318f8b2c3a2c1d6fc9",
+ "original": "e274040eb2c625068d58900b42a90a38de1188f5e884b42eba30b85932e38d0d",
+ "extra": 0.15726230000000108
+}

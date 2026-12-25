@@ -1,0 +1,130 @@
+--- a/crates/mw-preflop/src/trunk/l0/values.rs
++++ b/crates/mw-preflop/src/trunk/l0/values.rs
+@@ -84,6 +84,127 @@
+ pub trait FlopTable {
+     fn active(&self) -> &[Vec<Option<f64>>];
+     fn folded(&self) -> &[(usize, f64)];
++}
++
++#[test]
++#[ignore = "compare alternative priors without running the entire solver"]
++fn prior_tables() -> Result<()> {
++    use super::ClassProfileDocument;
++    let file = |key| PathBuf::from(std::env::var_os(key).unwrap());
++    let count = |key| -> Result<usize> { Ok(std::env::var(key)?.parse()?) };
++    let path = file("GAME_FILE");
++    let game = super::game_from_config(&std::fs::read_to_string(&path)?, &path)?;
++    let tree = Tree::build_with(
++        &game,
++        FlopValues {
++            three_way: FlopProvider::Solve,
++            ..FlopValues::CHECKDOWN
++        },
++    )?;
++    ensure!(game.is_chip_ev());
++    let options = ThreeOptions {
++        iterations: count("TRAIN")?,
++        samples: count("SAMPLES")?,
++        buckets: 16,
++        flops: 128,
++        seed: 0,
++        ..Default::default()
++    };
++    let boards = ThreeBoards::new(&options)?;
++    let provider = super::three::ThreeProvider {
++        boards: &boards,
++        options: &options,
++    };
++    let catalog = Classes::get();
++    let limit = count("LEAVES")?;
++    let mut selected: Vec<(usize, f64)> = Vec::new();
++    if let Some(order) = std::env::var_os("SAMPLE_NODES") {
++        selected = serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(order)?))?;
++        ensure!(selected.len()==limit);
++        for &(z,_) in &selected {
++            ensure!(tree.nodes[z].terminal.as_ref().unwrap().provider==Some(FlopProvider::Solve));
++        }
++    }
++    let mut out = std::io::BufWriter::new(std::fs::File::create(file("REPORT"))?);
++    // The last named snapshot selects the sample. Score it first to reuse
++    // its already decoded rows; do not retain multiple full PF profiles.
++    let paths: Vec<_> = std::env::split_paths(&std::env::var_os("PRIORS").unwrap()).collect();
++    ensure!(!paths.is_empty());
++    for source in paths.iter().rev().map(Some).chain([None]) {
++        let (name, profile) = if let Some(path) = source {
++            let doc: ClassProfileDocument =
++                serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path)?))?;
++            (
++                path.file_stem().unwrap().to_str().unwrap(),
++                Profile::from_json(&tree, &doc)?,
++            )
++        } else {
++            ("uniform", Profile::uniform(&tree))
++        };
++        let reaches = |z: usize| {
++            let mut w = vec![[1.0; 169]; tree.seats];
++            let mut at = z;
++            let mut path = Vec::new();
++            while let Some(edge) = tree.nodes[at].parent {
++                path.push(edge);
++                at = edge.0;
++            }
++            for (parent, a) in path.into_iter().rev() {
++                let seat = tree.nodes[parent].actor.unwrap();
++                for (c, m) in w[seat].iter_mut().enumerate() {
++                    *m *= profile.row(&tree, parent, c)[a];
++                }
++            }
++            w
++        };
++        if selected.is_empty() {
++            for (z, n) in tree.nodes.iter().enumerate() {
++                let Some(leaf) = n.terminal.as_ref() else {
++                    continue;
++                };
++                if leaf.provider != Some(FlopProvider::Solve) {
++                    continue;
++                }
++                let line = reaches(z)
++                    .iter()
++                    .map(|weights| {
++                        weights
++                            .iter()
++                            .enumerate()
++                            .map(|(c, x)| x * catalog.n(c) as f64)
++                            .sum::<f64>()
++                            / 1326.0
++                    })
++                    .product::<f64>();
++                let score = line * leaf.state.pot_size().raw() as f64;
++                selected.push((z, score));
++            }
++            selected.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
++            let total = selected.iter().map(|r| r.1).sum::<f64>();
++            ensure!(limit > 0 && selected.len() >= limit && total > 0.0);
++            eprintln!(
++                "PRIORS sample={} total={} share={}",
++                limit,
++                selected.len(),
++                selected[..limit].iter().map(|r| r.1).sum::<f64>() / total
++            );
++            selected.truncate(limit);
++        }
++        let results=selected.par_iter().map(|&(z,score)| -> Result<_>{
++            let leaf=tree.nodes[z].terminal.as_ref().unwrap();
++            let weights=reaches(z);
++            let active:Vec<_>=leaf.active.iter().map(|&s|weights[s]).collect();
++            let table=provider.value(&game,leaf,z,&active)?;
++            Ok(serde_json::json!({"source":name,"node":z,"path":tree.path(z),"active":leaf.active,"pot":leaf.state.pot_size().raw(),"priority":score,"table":table}))
++        }).collect::<Result<Vec<_>>>()?;
++        for row in results {
++            serde_json::to_writer(&mut out, &row)?;
++            writeln!(out)?;
++        }
++        out.flush()?;
++        eprintln!("PRIOR {name} {}", selected.len());
++    }
++    Ok(())
+ }
+ 
+ #[test]

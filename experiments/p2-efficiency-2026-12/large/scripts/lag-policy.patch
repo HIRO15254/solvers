@@ -1,0 +1,82 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut lag = 0;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "lag" => {
++                ensure!(lag == 0 && (value == 1.0 || value == 2.0));
++                lag = value as u8;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -791,6 +796,13 @@
+     } else {
+         None
+     };
++    let mut history = if lag != 0 {
++        ensure!(prediction == 0.0 && launch == 8 && !hold && iterations == 0);
++        Some((regrets.clone(), vec![[[0.0; 2]; 169]; tree.nodes.len()]))
++    } else {
++        None
++    };
++    let mut used = [0_u64; 2];
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -1002,6 +1014,46 @@
+                     }
+                 }
+             }
++            if t >= launch && let Some((last, stats)) = &mut history {
++                // Estimate lag-one correlation per infoset across actions.
++                // Predict only the next policy, never the cumulative updates.
++                let mut tmp = [0.0; 254];
++                for (z, n) in tree.nodes.iter().enumerate() {
++                    if n.actor != Some(p) {
++                        continue;
++                    }
++                    let buf = &mut tmp[..n.children.len()];
++                    for &c in &model.support[p] {
++                        let before = last.row_mut(tree, z, c);
++                        let [cross, power] = &mut stats[z][c];
++                        *cross *= 0.875;
++                        *power *= 0.875;
++                        for (a, &child) in n.children.iter().enumerate() {
++                            let x = before[a];
++                            let y = values[child][c] - values[z][c];
++                            if t > launch {
++                                *cross += 2.0 * x * y;
++                                *power += x * x + y * y;
++                            }
++                            before[a] = y;
++                        }
++                        if *power == 0.0 || *cross == 0.0 || (lag == 1 && *cross < 0.0) {
++                            continue;
++                        }
++                        let k = (*cross / *power).clamp(-1.0, 1.0);
++                        ensure!(k.is_finite());
++                        used[usize::from(k < 0.0)] += 1;
++                        let saved = regrets.row(tree, z, c);
++                        for (a, v) in buf.iter_mut().enumerate() {
++                            *v = saved[a] + k * before[a];
++                        }
++                        crate::trunk::l0::solve::regret_matching(buf, profile.row_mut(tree, z, c));
++                    }
++                }
++                if t == o.iterations && p + 1 == tree.seats {
++                    eprintln!("LAG_POLICY {lag} {} {}", used[0], used[1]);
++                }
++            }
+             if prediction > 0.0 {
+                 // Only the next policy gets the extrapolation. The actual
+                 // regret and strategy accumulators stay as just updated.

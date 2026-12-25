@@ -1,0 +1,51 @@
+{
+  "initial": 0.1638975,
+  "records": [
+    {
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "mode": 0,
+      "nodes": 334,
+      "refresh": 0.1578311,
+      "values": 171600
+    },
+    {
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "mode": 1,
+      "nodes": 334,
+      "refresh": 0.1112548,
+      "values": 171600
+    },
+    {
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "mode": 2,
+      "nodes": 334,
+      "refresh": 0.1031139,
+      "values": 171600
+    },
+    {
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "mode": 2,
+      "nodes": 334,
+      "refresh": 0.0832936,
+      "values": 171600
+    },
+    {
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "mode": 1,
+      "nodes": 334,
+      "refresh": 0.0736772,
+      "values": 171600
+    },
+    {
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "mode": 0,
+      "nodes": 334,
+      "refresh": 0.1117563,
+      "values": 171600
+    }
+  ],
+  "config": "05c2305e4a6e2312c6b9d3d8399f7f104b71099683309f80f84f6436928f0dc7",
+  "profile": "81761fcb4f672d2cba9e3cbaf9037b3de7d36d7108c17aadda5eb7ea3f97f8b2",
+  "binary": "8d795849539162100982340ceeaae9105e9e97ec449bfcf8126d49ff889aa800",
+  "threads": 2
+}

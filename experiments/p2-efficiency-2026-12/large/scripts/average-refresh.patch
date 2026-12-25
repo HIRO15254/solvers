@@ -1,0 +1,122 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -338,7 +338,15 @@
+     );
+     let read_time = start.elapsed().as_secs_f64();
+     let leaf = result.leaves.iter().find(|a| a.terminal == z).unwrap();
+-    let reach = solver_reaches(&tree, &fixed, &model);
++    drop(fixed);
++    let target = profile(&tree, &path("TARGET_PF"))?;
++    target.validate(&tree)?;
++    let reach = solver_reaches(&tree, &target, &model);
++    drop(target);
++    let short = number("SHORT");
++    ensure!(short > 0 && short < late - early);
++    let mut fast = None;
++    let mut fast_seconds = None;
+     let mut extended = leaf.clone();
+     let begin = Instant::now();
+     let mut deals = Vec::new();
+@@ -368,6 +376,10 @@
+             )
+             .context("missing participant")?;
+         }
++        if t == early + short {
++            fast_seconds = Some(begin.elapsed().as_secs_f64());
++            fast = Some(extended.sums.clone());
++        }
+     }
+     let train_time = begin.elapsed().as_secs_f64();
+     println!("EXTENDED {early} {late} {train_time}");
+@@ -390,25 +402,58 @@
+     let mut young = raw.to_vec();
+     all_checks(subtree, leaf, &mut young)?;
+     let check = score(&young);
+-    for (mode, fraction) in [("base", 0.), ("weak", 0.125), ("full", 1.)] {
++    let newest = leaf.profile(subtree, false);
++    let short_sums = fast.unwrap();
++    let mut trials = Vec::new();
++    for mode in ["base", "quarter", "blend", "short", "eighth", "recent"] {
+         young.copy_from_slice(&raw);
+         let apply = Instant::now();
+-        if fraction > 0. {
+-            let counts = pool(subtree, leaf, &spec, &mut young, fraction);
+-            ensure!(counts[3] > 0);
++        if matches!(mode, "quarter" | "blend") {
++            if mode == "blend" {
++                pool(subtree, leaf, &spec, &mut young, 1.);
++            }
++            for (x, &y) in young.iter_mut().zip(newest.iter()) {
++                *x += 0.25 * (y - *x);
++            }
++        } else if mode != "base" {
++            let old_weight = match mode {
++                "short" => 1.,
++                "eighth" => 0.125,
++                "recent" => 0.,
++                _ => unreachable!(),
++            };
++            for (i, node) in subtree.nodes.iter().enumerate() {
++                if node.actor.is_none() {
++                    continue;
++                }
++                let k = node.children.len();
++                let end = leaf.offsets.get(i + 1).copied().unwrap_or(raw.len());
++                for start in (leaf.offsets[i]..end).step_by(k) {
++                    let mut total = 0.;
++                    for j in start..start + k {
++                        let increment = short_sums[j] - leaf.sums[j];
++                        ensure!(increment >= 0.);
++                        young[j] = old_weight * leaf.sums[j] + increment;
++                        total += young[j];
++                    }
++                    if total > 0. {
++                        for p in &mut young[start..start + k] {
++                            *p /= total;
++                        }
++                    } else {
++                        young[start..start + k].copy_from_slice(&raw[start..start + k]);
++                    }
++                }
++            }
+         }
+         let apply_time = apply.elapsed().as_secs_f64();
+-        let yy = score(&young);
+         seat_swap(subtree, leaf, &mut young, &mut mature, 1);
+         let my = score(&young);
+         let ym = score(&mature);
+         seat_swap(subtree, leaf, &mut young, &mut mature, 1);
+         for (i, &[mass, sb, bb]) in check.iter().enumerate() {
+-            ensure!(
+-                mass > 0. && ((sb + bb) / mass + 1.).abs() < 1e-8,
+-                "expected one-chip checkdown rake"
+-            );
+-            for outcome in [&yy, &mm, &my, &ym] {
++            ensure!(mass > 0. && ((sb + bb) / mass + 1.).abs() < 1e-8);
++            for outcome in [&mm, &my, &ym] {
+                 let [m, a, b] = outcome[i];
+                 ensure!(
+                     (m / mass - 1.).abs() < 1e-8
+@@ -416,16 +461,12 @@
+                 );
+             }
+         }
+-        let report = json!({"line":line, "seats":tree.seats, "early":early, "late":late,
+-        "start_policy":mode,"pool_time":apply_time,"fraction":fraction,
+-        "train_time":train_time,"train_seed":options.l1_seed,
+-        "slots":young.len(), "nodes":subtree.nodes.len(), "sample":sample,"offset":offset,
+-        "batch":options.l1_boards,"eval_seed":options.l1_eval_seed,"read_time":read_time,
+-        "wall":start.elapsed().as_secs_f64(),"yy":yy,"mm":mm,"my":my,"ym":ym,"check":check});
+-        serde_json::to_writer(
+-            fs::File::create_new(path("REPORT").with_extension(format!("{mode}.json")))?,
+-            &report,
+-        )?;
++        trials.push(json!({"mode":mode,"time":apply_time,"my":my,"ym":ym}));
+     }
++    let report = json!({"line":line,"seats":tree.seats,"early":early,"late":late,"short":short,
++        "short_time":fast_seconds,"train_time":train_time,"train_seed":options.l1_seed,
++        "sample":sample,"offset":offset,"batch":options.l1_boards,"eval_seed":options.l1_eval_seed,
++        "read_time":read_time,"wall":start.elapsed().as_secs_f64(),"mm":mm,"check":check,"trials":trials});
++    serde_json::to_writer(fs::File::create_new(path("REPORT"))?, &report)?;
+     Ok(())
+ }

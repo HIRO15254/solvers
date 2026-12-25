@@ -1,0 +1,175 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -850,11 +850,172 @@
+         mark_returns(tree, 0, 0, &mut later);
+         eprintln!("RETURN_ROWS {}", later.iter().filter(|&&x| x).count());
+     }
++    // Experiment only. The stored prefix doubles as the transformed output.
++    fn balance_first(
++        tree: &Tree,
++        z: usize,
++        pf: &mut Profile,
++        target: &[f64],
++        scratch: &mut Vec<f64>,
++    ) -> Result<()> {
++        let classes = crate::trunk::classes::Classes::get();
++        let k = target.len();
++        let pivot = (0..k)
++            .max_by(|&i, &j| target[i].total_cmp(&target[j]))
++            .unwrap();
++        // Impose zero log-shift on the largest action. The other columns
++        // determine the last total since each hand must still sum to one.
++        let n = k - 1;
++        scratch.resize(n * k, 0.);
++        let index = |i: usize| if i < pivot { i } else { i + 1 };
++        for _ in 0..48 {
++            scratch.fill(0.);
++            for i in 0..n {
++                scratch[i * k + n] = -target[index(i)];
++            }
++            for c in 0..169 {
++                let row = pf.row(tree, z, c);
++                let w = classes.n(c) as f64;
++                for i in 0..n {
++                    let a = w * row[index(i)];
++                    scratch[i * k + n] += a;
++                    scratch[i * k + i] += a;
++                    for j in 0..n {
++                        scratch[i * k + j] -= a * row[index(j)];
++                    }
++                }
++            }
++            if (0..n).all(|i| scratch[i * k + n].abs() < 1e-10) {
++                return Ok(());
++            }
++            // Positive definite reduced multinomial covariance.
++            for i in 0..n {
++                let d = scratch[i * k + i];
++                ensure!(d > 0.);
++                for j in i + 1..k {
++                    scratch[i * k + j] /= d;
++                }
++                for h in 0..n {
++                    if h != i {
++                        let factor = scratch[h * k + i];
++                        for j in i + 1..k {
++                            scratch[h * k + j] -= factor * scratch[i * k + j];
++                        }
++                    }
++                }
++            }
++            let norm = (0..n).map(|i| scratch[i * k + n].abs()).fold(1., f64::max);
++            for i in 0..n {
++                scratch[i * k + n] = (-scratch[i * k + n] / norm).exp();
++            }
++            for c in 0..169 {
++                let row = pf.row_mut(tree, z, c);
++                for i in 0..n {
++                    row[index(i)] *= scratch[i * k + n];
++                }
++                let sum = row.iter().sum::<f64>();
++                for p in row {
++                    *p /= sum;
++                }
++            }
++        }
++        anyhow::bail!("initial action projection did not converge")
++    }
++    let mut split = None;
++    let cut = o.iterations.div_ceil(3);
+     let mut small_boards = Vec::new();
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+         }
++        if study.is_some() && t == cut + 1 {
++            ensure!(o.gamma == 2. && (0..tree.seats).all(|p| model.support[p].len() == 169));
++            let start = Instant::now();
++            split = Some(sums.clone());
++            let elapsed = start.elapsed().as_secs_f64();
++            // Separate reference output for the offline oracle only.
++            let mut reference = sums.clone();
++            let mut entries = 0usize;
++            for (z, node) in tree.nodes.iter().enumerate() {
++                if node.actor.is_none() {
++                    continue;
++                }
++                for c in 0..169 {
++                    let row = reference.row_mut(tree, z, c);
++                    let total = row.iter().sum::<f64>();
++                    ensure!(total > 0.);
++                    entries += row.len();
++                    for p in row {
++                        *p /= total;
++                    }
++                }
++            }
++            let dir = std::path::PathBuf::from(std::env::var_os("PROBE_DIR").unwrap());
++            let mut file =
++                std::io::BufWriter::new(std::fs::File::create_new(dir.join("pf-cut.json"))?);
++            serde_json::to_writer(&mut file, &reference.export(tree))?;
++            std::io::Write::flush(&mut file)?;
++            eprintln!("SPLIT_CAPTURE {cut} {entries} {elapsed}");
++        }
++        if study.is_some() && t == o.iterations {
++            let start = Instant::now();
++            let mut out = split
++                .take()
++                .ok_or_else(|| anyhow::anyhow!("missing prefix"))?;
++            let mut visited = vec![false; tree.nodes.len()];
++            mark_returns(tree, 0, 0, &mut visited);
++            let weight = Discounts::new(t, o)?.average;
++            let classes = crate::trunk::classes::Classes::get();
++            let mut target = Vec::new();
++            let mut scratch = Vec::new();
++            let mut first = 0usize;
++            for (z, node) in tree.nodes.iter().enumerate() {
++                let Some(actor) = node.actor else { continue };
++                let k = node.children.len();
++                if !visited[z] {
++                    target.clear();
++                    target.resize(k, 0.);
++                    first += 1;
++                }
++                for c in 0..169 {
++                    let row = out.row_mut(tree, z, c);
++                    let past = sums.row(tree, z, c);
++                    let now = profile.row(tree, z, c);
++                    let w = weight * reach[z].pi(actor, c);
++                    let early = row.iter().sum::<f64>();
++                    let mut tail = 0.;
++                    for j in 0..k {
++                        tail += (past[j] - row[j]) + w * now[j];
++                    }
++                    let mut total = 0.;
++                    for j in 0..k {
++                        let live = past[j] + w * now[j];
++                        if !visited[z] {
++                            target[j] += classes.n(c) as f64 * live / (early + tail);
++                        }
++                        let rest = (past[j] - row[j]) + w * now[j];
++                        // Square-root pool in unnormalized sequence units.
++                        row[j] = ((early * row[j]).sqrt() + (tail * rest).sqrt()).powi(2);
++                        total += row[j];
++                    }
++                    ensure!(total > 0. && total.is_finite());
++                    for x in row {
++                        *x /= total;
++                    }
++                }
++                if !visited[z] && k > 1 {
++                    balance_first(tree, z, &mut out, &target, &mut scratch)?;
++                }
++            }
++            let computation = start.elapsed().as_secs_f64();
++            let path = std::path::PathBuf::from(std::env::var_os("PROBE_DIR").unwrap());
++            let mut file =
++                std::io::BufWriter::new(std::fs::File::create_new(path.join("pf-first.json"))?);
++            serde_json::to_writer(&mut file, &out.export(tree))?;
++            std::io::Write::flush(&mut file)?;
++            let save = start.elapsed().as_secs_f64() - computation;
++            eprintln!("SPLIT_PROFILE {t} {first} {computation} {save}");
++        }
+         if let Some(s) = &mut study {
+             s.before(
+                 t,

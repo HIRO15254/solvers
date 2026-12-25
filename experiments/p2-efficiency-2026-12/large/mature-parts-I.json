@@ -1,0 +1,34 @@
+[
+ {
+  "learner": "a",
+  "seed": 10823,
+  "source": "2e555fffade06052498c2f27f4429a20d377187d61c3c10abed3e2a275612417",
+  "check": {
+   "worst": 3.3306690738754696e-16,
+   "paired": 1.8549007526712447,
+   "balance": 3.048885988037671e-15,
+   "drift": 1.700029006457271e-14
+  },
+  "balance": "f863b9d9faf3fc4505f871e442e413364a21c2507373063b9122ccc2f4a96337",
+  "allocate": "7df0e6d5b979e2eaa4b0a67c428ed1a5dd035847a562872434438ff31a9ae139",
+  "shift": 1.700029006457271e-14,
+  "matched_drift": 3.048885988037671e-15,
+  "max_difference": 0.9963177880661821
+ },
+ {
+  "learner": "b",
+  "seed": 10833,
+  "source": "d5a99e9fe45b97d3e18381a38de021c96903bb48503b3d13f8efdb8525ebf618",
+  "check": {
+   "worst": 4.718447854656915e-16,
+   "paired": 1.6186842966622312,
+   "balance": 2.406603562266074e-15,
+   "drift": 3.7414515929867775e-14
+  },
+  "balance": "c07f15ab948bb12bd8c0d0fedffe44c9f5818dda0fe96d47d926b03c4e878760",
+  "allocate": "e1cbe9601a27b2bc91b0e76e1e5637277461af70df2bb0c5d9e3eaa7b1533381",
+  "shift": 3.7414515929867775e-14,
+  "matched_drift": 2.406603562266074e-15,
+  "max_difference": 0.9988245327553776
+ }
+]

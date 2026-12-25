@@ -1,0 +1,33 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -749,9 +749,13 @@
+ impl RangeDraw {
+     fn new(cumulative: Vec<f64>) -> Self {
+         let total = cumulative[NUM_COMBOS - 1];
++        let mut cursor = 0;
+         let cuts = std::array::from_fn(|bin| {
+             let bound = (bin as f64 / DRAW_BINS as f64) * total;
+-            cumulative.partition_point(|v| *v <= bound) as u16
++            while cursor < NUM_COMBOS && cumulative[cursor] <= bound {
++                cursor += 1;
++            }
++            cursor as u16
+         });
+         Self { cumulative, cuts }
+     }
+@@ -763,7 +767,14 @@
+         let x = unit * self.cumulative[NUM_COMBOS - 1];
+         // These power-of-two bin boundaries bracket `unit` exactly. Multiplication by
+         // the positive total is monotone even when rounding puts `x` on a boundary.
+-        start + self.cumulative[start..end].partition_point(|v| *v <= x)
++        if end - start > 4 {
++            return start + self.cumulative[start..end].partition_point(|v| *v <= x);
++        }
++        let mut i = start;
++        while i < end && self.cumulative[i] <= x {
++            i += 1;
++        }
++        i
+     }
+ }
+ struct Engine<'a> {

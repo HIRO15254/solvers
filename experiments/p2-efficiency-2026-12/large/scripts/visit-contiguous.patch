@@ -1,0 +1,50 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -2001,6 +2001,9 @@
+     })
+ }
+ 
++#[path = "visit_rows.rs"]
++mod visit_rows;
++
+ // This scratch binary runs only the isolated comparison, once per process.
+ pub(super) static VISIT_CLOCK: std::sync::atomic::AtomicBool =
+     std::sync::atomic::AtomicBool::new(false);
+@@ -2027,23 +2030,20 @@
+             .unwrap_or(storage.regrets.len());
+         let update = update_offsets[z];
+         if visit {
+-            let k = n.children.len();
+-            for first in (start..end).step_by(k) {
+-                let u = update + first - start;
+-                let idle = increments[u..u + k].iter().all(|&v| v == 0.);
+-                // Maintain the relative magnitude of lost and profitable
+-                // actions until there is a new contrast at this decision.
+-                for i in first..first + k {
+-                    let j = update + i - start;
+-                    let value = storage.regrets[i] + increments[j];
+-                    storage.regrets[i] = value
+-                        * if idle || value > 0. {
+-                            discount.positive
+-                        } else {
+-                            discount.nonpositive
+-                        };
+-                    storage.sums[i] += discount.average * sums[j];
+-                }
++            let r = &mut storage.regrets[start..end];
++            let s = &mut storage.sums[start..end];
++            let changes = &increments[update..update + r.len()];
++            let additions = &sums[update..update + r.len()];
++            let weights = visit_rows::Weights {
++                positive: discount.positive,
++                negative: discount.nonpositive,
++                average: discount.average,
++            };
++            match n.children.len() {
++                2 => visit_rows::update(r, s, changes, additions, 2, weights),
++                3 => visit_rows::update(r, s, changes, additions, 3, weights),
++                4 => visit_rows::update(r, s, changes, additions, 4, weights),
++                k => visit_rows::update(r, s, changes, additions, k, weights),
+             }
+             continue;
+         }

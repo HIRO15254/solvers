@@ -1,0 +1,171 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -428,6 +428,7 @@
+     }
+     let mut prediction = 0.0;
+     let mut centered = false;
++    let mut return_only = false;
+     let mut warm_beta = false;
+     let mut revisit = false;
+     let mut post_gamma = None;
+@@ -439,8 +440,9 @@
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+             continue;
+         }
+-        if term == "centered" {
++        if matches!(term, "centered" | "return_only") {
+             centered = true;
++            return_only = term == "return_only";
+             continue;
+         }
+         if term == "revisit" {
+@@ -824,6 +826,23 @@
+     } else {
+         None
+     };
++    fn mark_returns(tree: &Tree, z: usize, seen: u64, mask: &mut [bool]) {
++        let node = &tree.nodes[z];
++        if let Some(p) = node.actor {
++            let bit = 1u64 << p;
++            mask[z] = seen & bit != 0;
++            for &child in &node.children {
++                mark_returns(tree, child, seen | bit, mask);
++            }
++        }
++    }
++    let mut later = Vec::new();
++    if return_only {
++        ensure!(tree.seats <= 64);
++        later.resize(tree.nodes.len(), false);
++        mark_returns(tree, 0, 0, &mut later);
++        eprintln!("RETURN_ROWS {}", later.iter().filter(|&&x| x).count());
++    }
+     let mut small_boards = Vec::new();
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+@@ -855,11 +874,17 @@
+             let file = std::fs::File::open(std::env::var("FIRST_PROFILE")?)?;
+             let doc: crate::trunk::l0::ClassProfileDocument =
+                 serde_json::from_reader(std::io::BufReader::new(file))?;
+-            Some(solver_reaches(
+-                tree,
+-                &Profile::from_json(tree, &doc)?,
+-                model,
+-            ))
++            let first = Profile::from_json(tree, &doc)?;
++            let initial = solver_reaches(tree, &first, model);
++            if std::env::var_os("SYNC_INITIAL").is_some() {
++                ensure!(
++                    o.gamma == 2.
++                        && iterations == 0
++                        && (0..tree.seats).all(|p| model.support[p].len() == 169)
++                );
++                study.as_mut().unwrap().first = Some(first);
++            }
++            Some(initial)
+         } else {
+             None
+         };
+@@ -1134,6 +1159,9 @@
+                     .enumerate()
+                     .filter(|(_, n)| n.actor == Some(p))
+                 {
++                    if return_only && !later[z] {
++                        continue;
++                    }
+                     let n = node.children.len();
+                     for &c in &model.support[p] {
+                         let past = regrets.row(tree, z, c);
+--- a/crates/mw-preflop/src/trunk/l1/sync_study.rs
++++ b/crates/mw-preflop/src/trunk/l1/sync_study.rs
+@@ -71,6 +71,45 @@
+     tail: Vec<Sum>,
+ }
+ 
++// On the saved sums only: keep every seat's first decision, replace the initial
++// uniform sample on later decisions by the pass-one realization sequence.
++fn initial_reply(
++    tree: &Tree,
++    z: usize,
++    first: &Profile,
++    sums: &mut Profile,
++    history: &mut [Option<(f64, [f64; 169])>],
++) -> Result<()> {
++    let node = &tree.nodes[z];
++    let Some(p) = node.actor else { return Ok(()) };
++    let width = node.children.len();
++    let parent = history[p].take();
++    let each = parent.as_ref().map_or(1., |v| v.0) / width as f64;
++    if let Some((_, prior)) = &parent {
++        for (c, &w) in prior.iter().enumerate() {
++            let row = sums.row_mut(tree, z, c);
++            for (x, &prob) in row.iter_mut().zip(first.row(tree, z, c)) {
++                let tail = *x - each;
++                ensure!(tail >= -1e-12 && prob > 0.);
++                *x = tail.max(0.) + w * prob;
++            }
++        }
++    }
++    for (i, &child) in node.children.iter().enumerate() {
++        if tree.nodes[child].actor.is_none() {
++            continue;
++        }
++        let next = if let Some((_, prior)) = &parent {
++            std::array::from_fn(|c| prior[c] * first.row(tree, z, c)[i])
++        } else {
++            [each; 169]
++        };
++        history[p] = Some((each, next));
++        initial_reply(tree, child, first, sums, history)?;
++    }
++    history[p] = parent;
++    Ok(())
++}
+ pub(super) struct Study {
+     dir: PathBuf,
+     cut: u64,
+@@ -89,6 +128,7 @@
+     budget_seconds: Option<f64>,
+     checkpoint: Option<(u64, f64, Profile)>,
+     crossed: bool,
++    pub(super) first: Option<Profile>,
+ }
+ 
+ impl Study {
+@@ -139,6 +179,7 @@
+                 .transpose()?,
+             checkpoint: None,
+             crossed: false,
++            first: None,
+             started: Instant::now(),
+         })
+     }
+@@ -383,7 +424,7 @@
+                 self.crossed,
+                 "extend the run to bracket the wall-clock budget"
+             );
+-            let (t, seconds, saved) = self
++            let (t, seconds, mut saved) = self
+                 .checkpoint
+                 .take()
+                 .ok_or_else(|| anyhow::anyhow!("no complete iteration within budget"))?;
+@@ -391,6 +432,19 @@
+             let mut w = BufWriter::new(File::create_new(self.dir.join("pf-clock.json"))?);
+             serde_json::to_writer(&mut w, &average_profile(tree, &saved, model).export(tree))?;
+             w.flush()?;
++            if let Some(first) = self.first.take() {
++                let start = Instant::now();
++                let mut history = vec![None; tree.seats];
++                initial_reply(tree, 0, &first, &mut saved, &mut history)?;
++                let extra = start.elapsed().as_secs_f64();
++                eprintln!("INITIAL_REALIZATION {extra}");
++                let mut file = BufWriter::new(File::create_new(self.dir.join("pf-initial.json"))?);
++                serde_json::to_writer(
++                    &mut file,
++                    &average_profile(tree, &saved, model).export(tree),
++                )?;
++                file.flush()?;
++            }
+         }
+         let complete = std::env::var_os("SYNC_COMPLETE").is_some();
+         ensure!(!complete || self.mode == "cross");

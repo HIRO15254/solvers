@@ -1,0 +1,41 @@
+--- a/crates/mw-preflop/src/trunk/l1/rfi.rs
++++ b/crates/mw-preflop/src/trunk/l1/rfi.rs
+@@ -226,25 +226,21 @@
+     for text in seeds.split(',') {
+         let seed: u64 = text.parse()?;
+         opt.l1_eval_seed = seed;
+-        for (method, sampler) in [("random", Sampling::Random), ("stratified", Sampling::Stratified)] {
+-            if seed == 22001 && method != "random" {
++        opt.l1_eval_sampling = Sampling::Stratified;
++        let boards = evaluation_boards(source, &opt);
++        for (pf, reach, hu, arm) in [
++            (&avg, &ar, true, "AA"),
++            (&state.profile, &cr, true, "CA"),
++            (&avg, &ar, false, "AC"),
++            (&state.profile, &cr, false, "CC"),
++        ] {
++            // Repeat the first AA panel as a parity check; reuse the remaining seven.
++            if seed != 22601 && arm == "AA" {
+                 continue;
+             }
+-            opt.l1_eval_sampling = sampler;
+-            let boards = evaluation_boards(source, &opt);
+-            for (pf, reach, hu, arm) in [
+-                (&avg, &ar, true, "AA"),
+-                (&state.profile, &cr, true, "CA"),
+-                (&avg, &ar, false, "AC"),
+-                (&state.profile, &cr, false, "CC"),
+-            ] {
+-                if method != "random" && arm != "AA" {
+-                    continue;
+-                }
+-                let tag = format!("{seed}/{method}/{arm}");
+-                eprintln!("{tag}");
+-                panel(tree, model, &state, pf, reach, &boards, hu, &tag)?;
+-            }
++            let tag = format!("{seed}/stratified/{arm}");
++            eprintln!("{tag}");
++            panel(tree, model, &state, pf, reach, &boards, hu, &tag)?;
+         }
+     }
+     Ok(())

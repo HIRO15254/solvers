@@ -1,0 +1,30 @@
+[
+  {
+    "train_time": 2.2593106,
+    "control_time": 2.1606271,
+    "wall": 4.5742533,
+    "kernel": "scalar",
+    "outcomes": "b294e0dcb4068eecbcdaa77df2add77e7a87d9887c455209b4efd417772dee65"
+  },
+  {
+    "train_time": 2.1673384,
+    "control_time": 2.3331089,
+    "wall": 4.652636,
+    "kernel": "rows",
+    "outcomes": "b294e0dcb4068eecbcdaa77df2add77e7a87d9887c455209b4efd417772dee65"
+  },
+  {
+    "train_time": 2.4274131,
+    "control_time": 2.1362138,
+    "wall": 4.7222048,
+    "kernel": "rows",
+    "outcomes": "b294e0dcb4068eecbcdaa77df2add77e7a87d9887c455209b4efd417772dee65"
+  },
+  {
+    "train_time": 2.2940528000000002,
+    "control_time": 2.2493252,
+    "wall": 4.6995259,
+    "kernel": "scalar",
+    "outcomes": "b294e0dcb4068eecbcdaa77df2add77e7a87d9887c455209b4efd417772dee65"
+  }
+]

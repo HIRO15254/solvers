@@ -1,0 +1,86 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -417,6 +417,20 @@
+     state: Option<super::State>,
+     mut observe: impl FnMut(Observation<'_>) -> Result<()>,
+ ) -> Result<Solution> {
++    let arm = std::env::var("PROBE_ARM")?;
++    ensure!(state.is_none() && options.l1_boards == 32);
++    let mut options = options;
++    options.l1_seed = std::env::var("PROBE_SEED")?.parse()?;
++    if let Ok(seed) = std::env::var("PROBE_EVAL_SEED") {
++        options.l1_eval_seed = seed.parse()?;
++    }
++    let centered = match arm.as_str() {
++        "base" => 0,
++        "within" => 1,
++        "scaled" => 2,
++        "known" => 3,
++        _ => anyhow::bail!("unknown estimator"),
++    };
+     let o = options.trunk;
+     ensure!(
+         options
+@@ -609,6 +623,17 @@
+             options.action_values,
+         )?;
+         timings.trunk.evaluation += e.seconds;
++        if iteration > 0 {
++            let study = serde_json::json!({
++                "iteration":iteration, "evaluation":&e, "timings":&timings,
++                "seconds":start.elapsed().as_secs_f64()-timings.trunk.evaluation,
++            });
++            eprintln!("PROBE {study}");
++            let path = Path::new(&std::env::var("PROBE_DIR")?).join(format!("{iteration}.json"));
++            let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);
++            serde_json::to_writer(&mut file, &average.export(tree))?;
++            std::io::Write::flush(&mut file)?;
++        }
+         *action_values = values;
+         Ok(Checkpoint {
+             iteration,
+@@ -794,13 +819,14 @@
+                     Some((i, z, values, moments))
+                 })
+                 .collect();
+-            let n = f64::from(options.l1_boards);
++            let n = training_boards.len() as f64;
+             for (i, z, v, moments) in outputs.into_iter().flatten() {
+                 if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
+                     leaves.values[p][z].copy_from_slice(&v);
+                 } else if train_control {
+                     // leaf_values left the exact checkdown value (T2) here.
+                     let past = &mut regression[i * tree.seats + p];
++                    let mut moments = moments;
+                     for (c, (value, mut correction)) in
+                         leaves.values[p][z].iter_mut().zip(v).enumerate()
+                     {
+@@ -818,6 +844,28 @@
+                                     (past.sums[3][c] / past.weight - difference * mean) / variance;
+                                 correction -= slope * (m[0][c] / n - t2);
+                             }
++                        }
++                        // Use only past batches for this iteration's slope.
++                        // The current opponent distribution can change sharply,
++                        // so remove the between-iteration component of covariance
++                        // before adding today's 32 samples to the next fit.
++                        if centered != 0
++                            && let Some(m) = &mut moments
++                        {
++                            let (x, xx, d, xd) = (m[0][c], m[1][c], m[2][c], m[3][c]);
++                            let mean = if centered == 3 { t2 } else { x / n };
++                            let var = (xx - 2.0 * mean * x + n * mean * mean).max(0.0);
++                            let cov = xd - mean * d;
++                            let scale = if centered == 2 && xx > 0.0 {
++                                n / xx
++                            } else {
++                                1.0
++                            };
++                            let stable = var > 1e-12 * xx;
++                            m[0][c] = 0.0;
++                            m[1][c] = if stable { var * scale } else { 0.0 };
++                            m[2][c] = 0.0;
++                            m[3][c] = if stable { cov * scale } else { 0.0 };
+                         }
+                         *value = t2 + correction;
+                     }

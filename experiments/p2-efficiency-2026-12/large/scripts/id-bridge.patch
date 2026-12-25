@@ -1,0 +1,73 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -410,6 +410,8 @@
+     Refresh(crate::trunk::l0::values::ValueRefresh),
+ }
+ 
++#[path = "id_bridge.rs"]
++mod id_bridge;
+ #[path = "sync_study.rs"]
+ mod sync_study;
+ pub(crate) fn solve_observed(
+@@ -835,6 +837,14 @@
+         "normal" | "together" | "single" | "reraised"
+     ));
+     let hold = scope != "normal";
++    let mut bridge = if study.is_some() {
++        ensure!(!hold && train_control && train_regression);
++        Some(id_bridge::Bridge::new(
++            tree, model, &postflop, source, options,
++        )?)
++    } else {
++        None
++    };
+     let mut counts = [0usize; 2];
+     let mut views: Vec<_> = postflop
+         .leaves
+@@ -968,6 +978,22 @@
+         }
+         let mut peak = 0;
+         for p in 0..tree.seats {
++            if let Some(b) = &mut bridge {
++                b.observe(
++                    t,
++                    p,
++                    tree,
++                    model,
++                    options,
++                    &profile,
++                    &reach,
++                    &mut postflop,
++                    &training_boards,
++                    &regression,
++                    &postflop_dcfr,
++                    &update_pool,
++                )?;
++            }
+             let mut leaves = leaf_values(tree, model, &reach, &[p], o.k4_plan(model, t))?;
+             timings.trunk.t2 += leaves.t2;
+             timings.trunk.t3 += leaves.t3;
+--- a/crates/mw-preflop/src/trunk/l1/sync_study.rs
++++ b/crates/mw-preflop/src/trunk/l1/sync_study.rs
+@@ -322,6 +322,21 @@
+         name: &str,
+     ) -> Result<()> {
+         let (control, regression) = opt.evaluation_variates();
++        if name == "all-all" {
++            let (_, off) = evaluate_with_action_values::<false>(
++                tree, pf, model, hu, boards, control, false, true,
++            )?;
++            let off = off.unwrap();
++            let mut z = 0;
++            for _ in 0..tree.seats - 2 {
++                let row = (0..169).map(|c| off.row(tree, z, c)).collect::<Vec<_>>();
++                eprintln!(
++                    "ID_NOSLOPE {}",
++                    json!({"draw":opt.l1_eval_seed,"actor":tree.nodes[z].actor.unwrap(),"ev":row})
++                );
++                z = tree.nodes[z].children[0];
++            }
++        }
+         let (eval, prices) = evaluate_with_action_values::<false>(
+             tree, pf, model, hu, boards, control, regression, true,
+         )?;

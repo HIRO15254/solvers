@@ -1,0 +1,74 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -761,8 +761,8 @@
+     let resume = std::env::var_os("LOAD_FOCUS");
+     ensure!(hu_age == 0 && every == 1 && limit > 0 && !mapping);
+     let extra = number("EXTRA_PF");
+-    ensure!(extra <= 1 && interval == 0 && resume.is_none());
+-    let skip = |t: u64| extra == 1 && t > 16 && t % 2 == 1;
++    ensure!(extra <= 2 && interval == 0 && resume.is_none());
++    let skip = |t: u64| extra != 0 && t > 16 && t % 2 == 1;
+     let mut saved = vec![[([0.; 169], [0.; 169]); 2]; keep.len()];
+     let mut hash = blake3::Hasher::new();
+     hash.update(b"focused-cold-v1");
+@@ -837,12 +837,19 @@
+             if skip(t) {
+                 for (&z, sides) in keep.iter().zip(&saved) {
+                     let (previous, premium) = &sides[p - 1];
+-                    let overlap = masses(&std::array::from_fn(|c| {
+-                        reach[z].range(model, 3 - p, c).min(previous[c])
++                    let mass = masses(&std::array::from_fn(|c| {
++                        let r = reach[z].range(model, 3 - p, c);
++                        if extra == 2 { r } else { r.min(previous[c]) }
+                     }));
+                     for (c, row) in values[z].iter_mut().enumerate() {
+-                        *row +=
+-                            premium[c] * overlap[c] * reach[z].folded(tree.seats, &[1, 2], p, c);
++                        let price = if extra != 2 {
++                            premium[c]
++                        } else if previous[c] > 0. {
++                            premium[c] / previous[c]
++                        } else {
++                            0.
++                        };
++                        *row += price * mass[c] * reach[z].folded(tree.seats, &[1, 2], p, c);
+                     }
+                 }
+             } else {
+@@ -883,7 +890,8 @@
+                     .zip(past.iter_mut().zip(&mut saved))
+                 {
+                     let (previous, premium) = &mut sides[p - 1];
+-                    let transfer = t < limit && skip(t + 1);
++                    let transfer =
++                        t < limit && (skip(t + 1) || (extra == 2 && matches!(t, 12 | 14)));
+                     let mut part = [0.; 169];
+                     let store = transfer.then_some(&mut part);
+                     apply_control(
+@@ -894,11 +902,23 @@
+                         store,
+                     );
+                     if transfer {
+-                        *previous = std::array::from_fn(|c| reach[z].range(model, 3 - p, c));
+-                        let n = masses(previous);
++                        let current = std::array::from_fn(|c| reach[z].range(model, 3 - p, c));
++                        let n = masses(&current);
+                         for (c, price) in premium.iter_mut().enumerate() {
+                             let mass = n[c] * reach[z].folded(tree.seats, &[1, 2], p, c);
+-                            *price = if mass > 0. { part[c] / mass } else { 0. };
++                            if extra == 2 {
++                                // The second row stores the number of paid, valid
++                                // observations, discounted exactly like the sum.
++                                *price *= 0.875;
++                                previous[c] *= 0.875;
++                                if mass > 0. {
++                                    *price += part[c] / mass;
++                                    previous[c] += 1.;
++                                }
++                            } else {
++                                *price = if mass > 0. { part[c] / mass } else { 0. };
++                                previous[c] = current[c];
++                            }
+                         }
+                     }
+                 }

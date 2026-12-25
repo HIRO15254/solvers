@@ -1,0 +1,110 @@
+--- a/crates/mw-preflop/src/trunk/l0/values.rs
++++ b/crates/mw-preflop/src/trunk/l0/values.rs
+@@ -144,6 +144,8 @@
+ #[error("three-player flop value refresh interrupted")]
+ struct RefreshInterrupted;
+ 
++mod dense_pairs;
++
+ pub struct SolveValues {
+     leaves: Vec<usize>,
+     options: SolveValueOptions,
+@@ -394,6 +396,17 @@
+         model: &Model<'_>,
+         reach: &[Reach],
+         seat: usize,
++        values: [&mut [[f64; 169]]; N],
++    ) {
++        self.apply_selected::<N, false>(tree, model, reach, seat, values)
++    }
++
++    fn apply_selected<const N: usize, const PACK: bool>(
++        &self,
++        tree: &Tree,
++        model: &Model<'_>,
++        reach: &[Reach],
++        seat: usize,
+         mut values: [&mut [[f64; 169]]; N],
+     ) {
+         let tables = self.tables.lock().unwrap();
+@@ -407,6 +420,26 @@
+                 }
+             };
+             if let Some(pos) = terminal.active.iter().position(|&s| s == seat) {
++                if PACK
++                    && r.cards.is_some()
++                    && model.joint.is_some()
++                    && model.support[seat].len() == 169
++                {
++                    let a = terminal.active[(pos + 1) % 3];
++                    let b = terminal.active[(pos + 2) % 3];
++                    let others = [a.min(b), a.max(b)];
++                    let weights = others.map(|s| std::array::from_fn(|d| r.range(model, s, d)));
++                    let deals = dense_pairs::deals(&weights);
++                    for (c, (&value, count)) in table.active()[pos].iter().zip(deals).enumerate() {
++                        if let Some(v) = value {
++                            let m = r.folded(tree.seats, &terminal.active, seat, c)
++                                * model.joint_scale(c, &others)
++                                * count;
++                            replace(c, m * v);
++                        }
++                    }
++                    continue;
++                }
+                 let weighted = r.cards.as_ref().map(|_| {
+                     let [a, b] = [
+                         terminal.active[(pos + 1) % 3],
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1148,6 +1148,51 @@
+     )?;
+     ensure!(model.support.iter().all(|v| v.len() == 169));
+     let reach = solver_reaches(&tree, &profile, &model);
++    if std::env::var_os("JOINT_APPLY").is_some() {
++        let mut a = vec![[17.; 169]; tree.nodes.len()];
++        let mut b = a.clone();
++        let mut hashes = Vec::new();
++        let mut records = Vec::new();
++        for hole in [true, false] {
++            solve.tables.lock().unwrap()[pos].as_mut().unwrap().active[0][0] =
++                (!hole).then_some(previous);
++            let mut hash = blake3::Hasher::new();
++            for player in 0..tree.seats {
++                a.fill([17.; 169]);
++                b.fill([17.; 169]);
++                solve.apply(&tree, &model, &reach, player, [&mut a]);
++                solve.apply_selected::<1, true>(&tree, &model, &reach, player, [&mut b]);
++                for &q in &solve.leaves {
++                    ensure!(a[q].map(f64::to_bits) == b[q].map(f64::to_bits));
++                    for v in b[q] {
++                        ensure!(v.is_finite());
++                        hash.update(&v.to_le_bytes());
++                    }
++                }
++                if hole && player == seat {
++                    ensure!(b[z][0] == 17.);
++                }
++            }
++            hashes.push(hash.finalize().to_hex().to_string());
++        }
++        ensure!(hashes[0] != hashes[1]);
++        for packed in [false, true, true, false, true, false, false, true] {
++            let start = std::time::Instant::now();
++            for s in 0..tree.seats {
++                if packed {
++                    solve.apply_selected::<1, true>(&tree, &model, &reach, s, [&mut a]);
++                } else {
++                    solve.apply(&tree, &model, &reach, s, [&mut a]);
++                }
++            }
++            records.push((packed, start.elapsed().as_secs_f64()));
++            std::hint::black_box(&a);
++        }
++        let result = json!({"absolute":absolute,"excess":excess,"leaves":solve.leaves.len(),"hash":hashes,"rows":records});
++        eprintln!("JOINT_APPLY {result}");
++        serde_json::to_writer(std::fs::File::create_new(path("REPORT"))?, &result)?;
++        return Ok(());
++    }
+     let mut timings = Vec::new();
+     for s in 0..tree.seats {
+         let run = |skip| -> Result<_> {

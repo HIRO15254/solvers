@@ -1,0 +1,80 @@
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -745,10 +745,7 @@
+             if let Some(batch) = std::env::var_os("PANEL_PF") {
+                 ensure!(options.state_phase == 2, "requires a final-pass checkpoint");
+                 let log = |id, result: &l1::Evaluation| {
+-                    eprintln!(
+-                        "PANEL {}",
+-                        serde_json::json!({"id":id,"evaluation":result})
+-                    );
++                    eprintln!("PANEL {}", serde_json::json!({"id":id,"evaluation":result}));
+                 };
+                 log(0, &evaluation);
+                 let decisions = tree.nodes.iter().filter(|n| n.actor.is_some()).count();
+@@ -756,24 +753,38 @@
+                     let input = std::io::BufReader::new(File::open(path)?);
+                     let doc: l0::ClassProfileDocument = serde_json::from_reader(input)?;
+                     ensure!(doc.nodes.len() == decisions, "incomplete decision tree");
+-                    ensure!(doc.nodes.iter().all(|n| n.probabilities.iter().all(|row|
+-                        (row.iter().sum::<f64>() - 1.0).abs() <= 1e-12
+-                    )), "profile is not normalized");
++                    ensure!(
++                        doc.nodes
++                            .iter()
++                            .all(|n| n
++                                .probabilities
++                                .iter()
++                                .all(|row| (row.iter().sum::<f64>() - 1.0).abs() <= 1e-12)),
++                        "profile is not normalized"
++                    );
+                     let mut candidate = l0::Profile::from_json(tree, &doc)?;
+                     // Keep the original bits, not the quotient of two values
+                     // almost equal to them. Range-dependent buckets have ties.
+                     let mut changes = 0;
+                     let mut differences = 0;
+-                    for ((z, n), entry) in tree.nodes.iter().enumerate()
+-                        .filter(|(_, n)| n.actor.is_some()).zip(&doc.nodes)
++                    for ((z, n), entry) in tree
++                        .nodes
++                        .iter()
++                        .enumerate()
++                        .filter(|(_, n)| n.actor.is_some())
++                        .zip(&doc.nodes)
+                     {
+-                        ensure!(entry.path == tree.path(z) && entry.actions == n.labels,
+-                                "expected solver node/action order");
++                        ensure!(
++                            entry.path == tree.path(z) && entry.actions == n.labels,
++                            "expected solver node/action order"
++                        );
+                         for (c, row) in entry.probabilities.iter().enumerate() {
+                             for (a, &x) in row.iter().enumerate() {
+                                 let y = &mut candidate.row_mut(tree, z, c)[a];
+                                 changes += usize::from(y.to_bits() != x.to_bits());
+-                                differences += usize::from(average.row(tree, z, c)[a].to_bits() != x.to_bits());
++                                differences += usize::from(
++                                    average.row(tree, z, c)[a].to_bits() != x.to_bits(),
++                                );
+                                 *y = x;
+                             }
+                         }
+@@ -978,6 +989,18 @@
+             .run
+             .max_time_seconds
+             .map(|v| (v - metadata.elapsed_secs).max(0.0));
++        // Restore the original experimental learning seeds before checking
++        // the signed options. The fresh board seed is only applied later.
++        if let Some(seeds) = std::env::var_os("PANEL_TRAINING_SEEDS") {
++            let (learning, original_eval) = seeds
++                .to_str()
++                .context("bad seed encoding")?
++                .split_once(':')
++                .context("expected learning:original_eval")?;
++            ensure!(options.state_phase == 2 && std::env::var_os("PANEL_PF").is_some());
++            options.l1_seed = learning.parse()?;
++            options.l1_eval_seed = original_eval.parse()?;
++        }
+         let mut state = l1::read_state(&tree, &model, &source, options, &mut file)?;
+         state.restore_flop_tables(&tree)?;
+         options.l1_eval_boards = eval_boards;

@@ -1,0 +1,44 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -1119,17 +1119,30 @@
+         let children = (depth + 1) * walk.width * NUM_COMBOS;
+         for (a, &child) in n.children.iter().enumerate() {
+             let out = children + a * NUM_COMBOS;
+-            // A terminal consumes only the opponent's reach; no bucket or
+-            // downstream average is computed for the hero after this action.
+-            if mine && tree.nodes[child].actor.is_none() && tree.boundary(child).is_none() {
+-                self.visit::<MAPPING, UNIFORM>(
+-                    walk,
+-                    updates,
+-                    child,
+-                    depth + 1,
+-                    [opponent, own],
+-                    out,
+-                );
++            if tree.nodes[child].actor.is_none() && tree.boundary(child).is_none() {
++                // Only the opponent reach on live river combos can affect
++                // settlement. Build its Mass in the exact Mass::of order.
++                let reach = if mine {
++                    [opponent, own]
++                } else {
++                    let catalog = Classes::get();
++                    let map = if relative {
++                        &self.mapped[at..at + NUM_COMBOS]
++                    } else {
++                        &buckets[..]
++                    };
++                    let mut mass = Mass::default();
++                    for &h in &board.sorted {
++                        let p =
++                            self.opponent[opponent + h] * rows[offset + map[h] as usize * k + a];
++                        self.opponent[next + h] = p;
++                        mass.add(catalog, h, p);
++                    }
++                    self.totals[depth + 1] = mass;
++                    self.fresh[depth + 1] = true;
++                    [next, own]
++                };
++                self.visit::<MAPPING, UNIFORM>(walk, updates, child, depth + 1, reach, out);
+                 continue;
+             }
+             let (slab, from) = if mine {

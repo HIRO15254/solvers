@@ -1,0 +1,202 @@
+--- a/crates/mw-preflop/src/trunk/l0/joint.rs
++++ b/crates/mw-preflop/src/trunk/l0/joint.rs
+@@ -17,6 +17,7 @@
+ use rand_chacha::ChaCha8Rng;
+ use rayon::prelude::*;
+ use rustc_hash::FxHashMap;
++use std::sync::LazyLock;
+ 
+ fn hero(c: usize) -> [usize; 2] {
+     let catalog = Classes::get();
+@@ -34,24 +35,35 @@
+ 
+ impl Sums {
+     pub(crate) fn new(weights: [f64; 169]) -> Self {
+-        let catalog = Classes::get();
+-        let mut cards = [0.0; 52];
++        // In class order every suit of a rank sees the very same additions.
++        // Keep their order, including repeated additions rather than n * w.
++        static RANKS: LazyLock<[[usize; 3]; 169]> = LazyLock::new(|| {
++            std::array::from_fn(|c| {
++                let [a, b] = hero(c);
++                [a / 4, b / 4, Classes::get().n(c)]
++            })
++        });
++        let mut ranks = [0.0; 13];
+         let mut total = 0.0;
+-        for (d, &w) in weights.iter().enumerate() {
++        for (&w, &[a, b, n]) in weights.iter().zip(&*RANKS) {
+             if w == 0.0 {
+                 continue;
+             }
+-            for &v in catalog.combos(d) {
++            for _ in 0..n {
+                 total += w;
+-                for card in catalog.cards(v) {
+-                    cards[card.index()] += w;
++            }
++            // One combo per card if suited, three if offsuit or paired.
++            for _ in 0..if n == 4 { 1 } else { 3 } {
++                ranks[a] += w;
++                if a != b {
++                    ranks[b] += w;
+                 }
+             }
+         }
+         Self {
+             weights,
+             total,
+-            cards,
++            cards: std::array::from_fn(|i| ranks[i / 4]),
+         }
+     }
+ 
+@@ -92,6 +104,65 @@
+     (a.left(c) * b.left(c) - shared).max(0.0)
+ }
+ 
++/// Replace full-class ranges with `Ranges::share` for every active seat.
++/// Each pair contributes to every other seat, in the scalar product order.
++pub(super) fn all_shares(rows: &mut [[f64; 169]]) {
++    // Card and two excluded classes for each of the 50 possible shared
++    // cards. Use the same representative and card order as `disjoint`.
++    static SHARED: LazyLock<[[[u8; 3]; 50]; 169]> = LazyLock::new(|| {
++        let catalog = Classes::get();
++        std::array::from_fn(|c| {
++            let [x, y] = hero(c);
++            let mut live = (0..52).filter(|&v| v != x && v != y);
++            std::array::from_fn(|_| {
++                let v = live.next().unwrap();
++                [
++                    v as u8,
++                    catalog.hand_class(v, x) as u8,
++                    catalog.hand_class(v, y) as u8,
++                ]
++            })
++        })
++    });
++    let sums: Vec<_> = rows.iter().copied().map(Sums::new).collect();
++    rows.fill([1.0; 169]);
++    for (i, a) in sums.iter().enumerate() {
++        for (j, b) in sums.iter().enumerate().skip(i + 1) {
++            let both = Sums::new(std::array::from_fn(|d| a.weights[d] * b.weights[d]));
++            // Adjacent lanes for the two seats. Pad for direct u8 indexing.
++            let mut weights = [[0.0; 2]; 256];
++            let mut held = [[0.0; 2]; 256];
++            for (d, w) in weights[..169].iter_mut().enumerate() {
++                *w = [a.weights[d], b.weights[d]];
++            }
++            for (v, h) in held[..52].iter_mut().enumerate() {
++                *h = [a.cards[v], b.cards[v]];
++            }
++            let mut pair = [0.0; 169];
++            for (c, cards) in SHARED.iter().enumerate() {
++                let total = a.left(c) * b.left(c);
++                if total > 0.0 {
++                    let mut shared = -both.left(c);
++                    for &[v, x, y] in cards {
++                        let h = held[v as usize];
++                        let p = weights[x as usize];
++                        let q = weights[y as usize];
++                        shared += (h[0] - p[0] - q[0]) * (h[1] - p[1] - q[1]);
++                    }
++                    pair[c] = (total - shared).max(0.0) / total;
++                }
++            }
++            for (seat, row) in rows.iter_mut().enumerate() {
++                if seat != i && seat != j {
++                    for (v, factor) in row.iter_mut().zip(&pair) {
++                        *v *= factor;
++                    }
++                }
++            }
++        }
++    }
++}
++
+ /// Several ranges, and the sums of every pair of them.
+ pub(crate) struct Ranges {
+     sums: Vec<Sums>,
+--- a/crates/mw-preflop/src/trunk/l0/fold_cards.rs
++++ b/crates/mw-preflop/src/trunk/l0/fold_cards.rs
+@@ -585,6 +585,7 @@
+                     factors.fit = fits(model, &t.active, &t.active, &fit);
+                 }
+             }
++            let share_fit = !partial && t.active.len() >= 3;
+             for p in 0..seats {
+                 if !t.active.contains(&p) {
+                     // A seat out of the hand without a fold keeps the model's reach.
+@@ -606,6 +607,9 @@
+                         *factor *= fit;
+                     }
+                 }
++                if share_fit {
++                    continue;
++                }
+                 for &other in t.active.iter().filter(|&&other| other != p) {
+                     apply_fit(
+                         model,
+@@ -617,13 +621,36 @@
+                     );
+                 }
+             }
++            if share_fit {
++                // Every hero requests all 169 classes. Apply each opponent's
++                // ratio once to all other seats, in the original active order.
++                for &other in &t.active {
++                    let mut ratio = reach.class_masses(
++                        model,
++                        other,
++                        &model.support[other],
++                        Some(&factors.range),
++                    );
++                    for (c, v) in ratio.iter_mut().enumerate() {
++                        let mass = reach.mass(other, c);
++                        *v = if mass > 0.0 { *v / mass } else { 1.0 };
++                    }
++                    for &p in &t.active {
++                        if p != other {
++                            for (v, factor) in factors.others[p].iter_mut().zip(&ratio) {
++                                *v *= factor;
++                            }
++                        }
++                    }
++                }
++            }
+             if let Some(roots) = &model.joint
+                 && t.active.len() >= 3
+             {
+                 // The opponents left share no card (`joint`): per pair, the share of such
+                 // deals of their ranges here over that of their starting ranges. The range
+                 // weights are those of the masses above, so two opponents are exact.
+-                let ranges: Vec<[f64; 169]> = t
++                let mut ranges: Vec<[f64; 169]> = t
+                     .active
+                     .iter()
+                     .map(|&j| {
+@@ -632,13 +659,22 @@
+                         })
+                     })
+                     .collect();
+-                let ranges = super::joint::Ranges::new(&ranges);
++                let sparse = if partial {
++                    Some(super::joint::Ranges::new(&ranges))
++                } else {
++                    super::joint::all_shares(&mut ranges);
++                    None
++                };
+                 for (slot, &p) in t.active.iter().enumerate() {
+                     let others: Vec<usize> = t.active.iter().copied().filter(|&j| j != p).collect();
+                     for &c in &model.support[p] {
+                         let start = roots.share(c, &others);
+                         factors.others[p][c] *= if start > 0.0 {
+-                            ranges.share(slot, c) / start
++                            let share = match &sparse {
++                                Some(r) => r.share(slot, c),
++                                None => ranges[slot][c],
++                            };
++                            share / start
+                         } else {
+                             0.0
+                         };

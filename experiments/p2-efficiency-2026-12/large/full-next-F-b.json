@@ -1,0 +1,29 @@
+{
+ "case": "F",
+ "learner": "b",
+ "seed": 1513,
+ "steps": 80,
+ "config": "cf1e3c7b08bef5096a4c80a198bef01292f1e5b07fc57cafb7886a97bc063c7c",
+ "prefix": "79bc2f7c473ccce8d0c5aaadd9a94381d32b2c610537b0af51c80a89304363e3",
+ "profiles": {
+  "all": "c560f0e6b6d949a27c750dfe8f7373aedb5760395b46f5a23f4cf757bffe956a",
+  "both": "5d6f27fc42a421432cb96099ae1edadf7ce1174f6f22d5cc0c8941bedb29f9d5",
+  "following": "a02ad455d3f1935c3cd7ea9e80f9f0520c3689c48421add672ec89319390998d"
+ },
+ "binary": "213c568ad97b81f4e4d042a071aa0e66e4d8c8593f1793a19876ff7b4621bc96",
+ "out": "6395a841f111566e3aae18dddb4babe95e27c22c527f2f73d44e35d2c728b994",
+ "check": {
+  "worst": 3.3306690738754696e-16,
+  "paired": 2.8254819913683638,
+  "balance": 2.383293215557636e-15,
+  "drift": 2.4091839634365897e-14
+ },
+ "head": 0.0001882,
+ "correction": 0.0001208,
+ "save": 0.0062331,
+ "total": 0.0065421,
+ "regular": 0.1557735999999994,
+ "ratio": 0.04199748866303421,
+ "diagnostic": 0.0051251,
+ "changed": 875
+}

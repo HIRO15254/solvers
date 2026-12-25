@@ -1,0 +1,71 @@
+--- a/crates/mw-preflop/src/trunk/l1/tests.rs
++++ b/crates/mw-preflop/src/trunk/l1/tests.rs
+@@ -4896,6 +4896,68 @@
+     println!("HU training: {ns:.0} ns/pass, digest {}", hash.finalize());
+ }
+ 
++#[test]
++#[ignore = "matched sample of HU subtree sizes from an existing game"]
++fn hu_shape_bench() {
++    use std::{hint::black_box, time::Instant};
++    let path = std::path::PathBuf::from(std::env::var_os("GAME_FILE").unwrap());
++    let raw = std::fs::read_to_string(&path).unwrap();
++    let game = l0::game_from_config(&raw, &path).unwrap();
++    let tree = Tree::build_with(&game, FlopValues::JOINT).unwrap();
++    let cards = CardSpec::recommended();
++    let source = cards.source(&Buckets);
++    let board_set = super::cards::boards(&source, b"shape", 11, Some(2), 8, Sampling::default());
++    let weight = 1.0 / board_set.len() as f64;
++    let ranges: [[f64; NUM_COMBOS]; 2] =
++        std::array::from_fn(|i| std::array::from_fn(|h| ((class(h) + i) % 19) as f64 / 32.0));
++    let scale = [1.0; NUM_COMBOS];
++    let mut sizes = tree.nodes.iter().enumerate().filter_map(|(z, n)| {
++        let t = n.terminal.as_ref()?.joint()?;
++        Some((t.nodes.len(), z))
++    }).collect::<Vec<_>>();
++    sizes.sort_unstable();
++    let count = sizes.len().min(12);
++    assert!(count > 0);
++    let picks = (0..count).map(|j| sizes[(2*j+1)*sizes.len()/(2*count)].1).collect::<Vec<_>>();
++    let mut strategies = Strategies::new_for(&tree, &source, Some(&picks));
++    let mut hash = blake3::Hasher::new();
++    let mut total = 0.0;
++    for storage in strategies.leaves.iter_mut().filter(|s| picks.contains(&s.terminal)) {
++        let subtree = tree.nodes[storage.terminal].terminal.as_ref().unwrap().joint().unwrap();
++        let mut rng = ChaCha8Rng::seed_from_u64(storage.terminal as u64);
++        for x in &mut storage.regrets {
++            *x = rng.gen_range(-0.8..1.0);
++        }
++        let rows = storage.profile(subtree, false);
++        let mut scratch = Scratch::default();
++        let mut regrets = vec![0.0; rows.len()];
++        let mut sums = vec![0.0; rows.len()];
++        let mut walk = || {
++            for board in &board_set {
++                for (local, &hero) in subtree.active.iter().enumerate() {
++                    scratch.pass(black_box(&Pass {
++                        tree: subtree, storage, rows: &rows, board, hero,
++                        opponent: &ranges[1-local], own: &ranges[local], scale: &scale,
++                        auxiliary: false, mapping: None,
++                    }), Some((&mut regrets, &mut sums, weight)));
++                }
++            }
++        };
++        walk();
++        let start = Instant::now();
++        for _ in 0..3 {
++            walk();
++        }
++        let ms = start.elapsed().as_secs_f64()*1000.0;
++        total += ms;
++        for x in scratch.values[..NUM_COMBOS].iter().chain(&regrets).chain(&sums) {
++            hash.update(&x.to_bits().to_le_bytes());
++        }
++        println!("sample {} {} {:.4}", storage.terminal, subtree.nodes.len(), ms);
++    }
++    println!("shapes {} {} {:.4} {}", sizes.len(), count, total, hash.finalize());
++}
++
+ /// A public-cards pass as a walk carrying whole reach vectors: every node
+ /// buckets and moves the combos live on the cards dealt so far, found here
+ /// from the cards themselves. Returns the hero's values and leaves each

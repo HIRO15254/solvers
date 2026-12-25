@@ -1,0 +1,126 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut burst = None;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "burst" => {
++                ensure!(burst.is_none() && matches!(value, 0.0 | 1.0 | 2.0));
++                burst = Some(value as u8);
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -791,6 +796,17 @@
+     } else {
+         None
+     };
++    let mut activity = if burst.is_some() {
++        ensure!(iterations == 0 && launch == 8 && !hold && prediction == 0.0);
++        tree.nodes
++            .iter()
++            .map(|node| node.actor.map(|_| Box::new([0.0f64; 169])))
++            .collect::<Vec<_>>()
++    } else {
++        Vec::new()
++    };
++    let mut observed = 0u64;
++    let mut clipped = 0u64;
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -983,16 +999,76 @@
+             }
+             let values = &mut leaves.values[p];
+             backward_values(tree, &profile, &model.support[p], p, values);
+-            update_rows(
+-                tree,
+-                model,
+-                p,
+-                (&mut profile, &mut regrets, &mut sums),
+-                values,
+-                &reach,
+-                &dcfr,
+-            );
+-            if t < launch && let Some(first) = &prior {
++            if let Some(mode) = burst
++                && t >= launch
++            {
++                use crate::trunk::l0::solve::{regret_matching, update_row};
++                let mut temp = [0.0; 254];
++                for (z, node) in tree.nodes.iter().enumerate() {
++                    if node.actor != Some(p) {
++                        continue;
++                    }
++                    let ema = activity[z].as_mut().unwrap();
++                    for &c in &model.support[p] {
++                        let mean = values[z][c];
++                        let mut peak = 0.0_f64;
++                        for &child in &node.children {
++                            peak = peak.max((values[child][c] - mean).abs());
++                        }
++                        let bound = 2.0 * ema[c];
++                        ema[c] = if t == launch {
++                            peak
++                        } else {
++                            0.875 * ema[c] + 0.125 * peak
++                        };
++                        let r = regrets.row_mut(tree, z, c);
++                        let row = profile.row_mut(tree, z, c);
++                        let sums = sums.row_mut(tree, z, c);
++                        let own = reach[z].pi(p, c);
++                        let action = || node.children.iter().map(|&child| values[child][c]);
++                        observed += 1;
++                        if mode == 0 || t < launch + 4 || bound == 0.0 || peak <= bound {
++                            update_row(r, sums, row, action(), mean, own, &dcfr);
++                            regret_matching(r, row);
++                            continue;
++                        }
++                        // Cap the whole counterfactual vector with one multiplier.
++                        // Either alter only the next policy, or also retain the cap.
++                        let factor = bound / peak;
++                        let next = &mut temp[..r.len()];
++                        for ((out, &old), v) in next.iter_mut().zip(r.iter()).zip(action()) {
++                            let x = old + factor * (v - mean);
++                            *out = x * if x > 0.0 {
++                                dcfr.positive
++                            } else {
++                                dcfr.nonpositive
++                            };
++                        }
++                        update_row(r, sums, row, action(), mean, own, &dcfr);
++                        if mode == 2 {
++                            r.copy_from_slice(next);
++                        }
++                        regret_matching(next, row);
++                        clipped += 1;
++                    }
++                }
++                if t == o.iterations && p + 1 == tree.seats {
++                    eprintln!("BURST {mode} {observed} {clipped}");
++                }
++            } else {
++                update_rows(
++                    tree,
++                    model,
++                    p,
++                    (&mut profile, &mut regrets, &mut sums),
++                    values,
++                    &reach,
++                    &dcfr,
++                );
++            }
++            if t < launch
++                && let Some(first) = &prior
++            {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {
+                     if n.actor == Some(p) {

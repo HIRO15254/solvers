@@ -1,0 +1,30 @@
+{
+ "binary": "ce24990b229ab4a7e0f6561c48b5e798f8224a361889fe362e427566c79e6238",
+ "prior": "55b6cad3ef44c4bb23b2b0190a54e42fc396d2f86b406fb8f15a3820677f17da",
+ "results": [
+  {
+   "seats": 3,
+   "decisions": 79,
+   "strategy_ev": "36dc413e67681924443afe0b41cd389c873a34f123f6b3a4b221f8543431b8e3",
+   "pass1": "a77220c6cdbe3c2e4a75f07e047a0995ae1634197b3826c2965e6d7cd940e65d",
+   "nash": 5.099052605783884,
+   "held": -0.7240077404734292
+  },
+  {
+   "seats": 4,
+   "decisions": 386,
+   "strategy_ev": "8dae81355ba86ed909bd00cf3fdc1f9dec466deb3cb69a8e9ec4cc41cc537ba6",
+   "pass1": "2bc259d77cba93f9260da919bde92cdbf9eb1d4af2d9e161210f359a929df23b",
+   "nash": 14.598468598043162,
+   "held": -2.0093650661578897
+  },
+  {
+   "seats": 6,
+   "decisions": 2576,
+   "strategy_ev": "d881548eb2f364165931aec84deb9e5ff54616c551229a969308e7bcc91258e1",
+   "pass1": "98d1a9d253ef24a392bb8ce91089ac0c57c5429f208dfa72310855014d6050ea",
+   "nash": 26.28276216330716,
+   "held": 1.697325362506193
+  }
+ ]
+}

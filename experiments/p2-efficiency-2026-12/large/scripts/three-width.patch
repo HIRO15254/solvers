@@ -1,0 +1,57 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -908,6 +908,30 @@
+         let index = self
+             .infos
+             .visit(decision.info_row, bucket, self.options.buckets);
++        if n == 2 {
++            let info = &mut self.infos.entries[index];
++            let a = info.regret[0].max(0.0);
++            let b = info.regret[1].max(0.0);
++            let sum = a + b;
++            let (x, y) = if sum > 0.0 {
++                (a / sum, b / sum)
++            } else {
++                (0.5, 0.5)
++            };
++            if actor != traverser {
++                info.sum[0] += x;
++                info.sum[1] += y;
++                let choice = usize::from(rng.r#gen::<f64>() >= x);
++                return self.train(self.tree.child(decision, choice), deal, traverser, rng);
++            }
++            let a = self.train(self.tree.child(decision, 0), deal, traverser, rng)?;
++            let b = self.train(self.tree.child(decision, 1), deal, traverser, rng)?;
++            let v = (0.0 + x * a) + y * b;
++            let r = &mut self.infos.entries[index].regret;
++            r[0] += a - v;
++            r[1] += b - v;
++            return Ok(v);
++        }
+         let strat = self.infos.entries[index].strategy(n);
+         if actor == traverser {
+             let mut values = [0.0; MAX_ACTIONS];
+@@ -950,6 +974,23 @@
+         };
+         let Decision { actor, len: n, .. } = decision;
+         let key = Self::key(node, decision, deal);
++        if n == 2 && own.is_none() {
++            let start = self.infos.rows[decision.info_row];
++            let (x, y) = if start == 0 {
++                (0.5, 0.5)
++            } else {
++                let row = &self.infos.averages[start + usize::from(key.bucket)];
++                (row[0], row[1])
++            };
++            let mut v = 0.0;
++            if x > 0.0 {
++                v += x * self.evaluate(self.tree.child(decision, 0), deal, seat, None)?;
++            }
++            if y > 0.0 {
++                v += y * self.evaluate(self.tree.child(decision, 1), deal, seat, None)?;
++            }
++            return Ok(v);
++        }
+         let p = match own {
+             Some((hero, Own::CheckFold)) if hero == actor => Self::pure(0),
+             Some((hero, Own::Response(response))) if hero == actor => {

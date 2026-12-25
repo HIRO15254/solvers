@@ -1,0 +1,167 @@
+--- a/crates/mw-preflop/src/trunk/l1/sync_study.rs
++++ b/crates/mw-preflop/src/trunk/l1/sync_study.rs
+@@ -116,6 +116,7 @@
+     mid: u64,
+     mode: String,
+     tracked: Vec<Vec<Track>>,
++    reduced: bool,
+     mass: Vec<[f64; 169]>,
+     early: Option<Profile>,
+     middle: Option<Profile>,
+@@ -135,40 +136,39 @@
+     // Apply to an exported copy only. Original sequence sums already contain
+     // the actor's reach times the cumulative quadratic weight.
+     fn matched(
+-        &self,
+         tree: &Tree,
+         sums: &Profile,
+         regrets: &Profile,
+         pf: &mut Profile,
+         weight: f64,
++        pure: bool,
+     ) -> usize {
+-        fn mark(tree: &Tree, z: usize, seen: u64, later: &mut [bool]) {
++        fn eligible(tree: &Tree, z: usize, seen: u64, raises: usize, later: &mut Vec<usize>) {
+             let node = &tree.nodes[z];
+             let Some(seat) = node.actor else { return };
+             let flag = 1u64 << seat;
+-            later[z] = seen & flag != 0;
+-            for &child in &node.children {
+-                mark(tree, child, seen | flag, later);
++            if seen & flag != 0 && node.children.len() > 1 {
++                later.push(z);
+             }
++            for (a, &child) in node.children.iter().enumerate() {
++                let next = raises + usize::from(node.labels[a].starts_with("raise-to:"));
++                if next <= 2 {
++                    eligible(tree, child, seen | flag, next, later);
++                }
++            }
+         }
+-        let mut later = vec![false; tree.nodes.len()];
+-        mark(tree, 0, 0, &mut later);
++        let mut later = Vec::new();
++        eligible(tree, 0, 0, 0, &mut later);
+         let mut count = 0;
+         let classes = crate::trunk::classes::Classes::get();
+         let mut flow = Vec::new();
+         let mut winners = [None; 169];
+-        for r in self.tracked.iter().flatten() {
+-            let z = r.z;
++        for z in later {
+             let k = tree.nodes[z].children.len();
+-            if !later[z] || k < 2 {
+-                continue;
+-            }
+             flow.clear();
+             flow.resize(k * k, 0f64);
+             for (c, slot) in winners.iter_mut().enumerate() {
+                 *slot = None;
+-                let all = &r.all[c * k..(c + 1) * k];
+-                let tail = &r.tail[c * k..(c + 1) * k];
+                 let dcfr = regrets.row(tree, z, c);
+                 let mut a = 0;
+                 for i in 1..k {
+@@ -176,12 +176,9 @@
+                         a = i;
+                     }
+                 }
+-                if (0..k).any(|i| {
+-                    i != a
+-                        && (dcfr[i] >= dcfr[a]
+-                            || all[i].regret >= all[a].regret
+-                            || tail[i].regret >= tail[a].regret)
+-                }) {
++                if (pure && dcfr[a] <= 0.)
++                    || (0..k).any(|i| i != a && (dcfr[i] >= dcfr[a] || (pure && dcfr[i] > 0.)))
++                {
+                     continue;
+                 }
+                 let mass = sums.row(tree, z, c).iter().sum::<f64>();
+@@ -223,12 +220,18 @@
+         let mode = std::env::var("SYNC_MODE")?;
+         ensure!(matches!(mode.as_str(), "single" | "cross" | "full"));
+         ensure!(window >= 2 && window <= limit && (mode != "full" || window < limit));
++        let reduced = std::env::var_os("SYNC_MATCH").is_some();
+         let mut tracked: Vec<Vec<Track>> = (0..tree.seats).map(|_| Vec::new()).collect();
++        // Evaluation still needs decision paths even with no historical accumulators.
+         for (z, n) in tree.nodes.iter().enumerate() {
+             if let Some(p) = n.actor {
+                 let path = tree.path(z);
+                 if path.iter().filter(|a| a.starts_with("raise-to:")).count() <= 2 {
+-                    let all = vec![Sum::default(); 169 * n.children.len()];
++                    let all = if reduced {
++                        Vec::new()
++                    } else {
++                        vec![Sum::default(); 169 * n.children.len()]
++                    };
+                     tracked[p].push(Track {
+                         z,
+                         path,
+@@ -250,6 +253,7 @@
+             mid: limit - window / 2,
+             mode,
+             tracked,
++            reduced,
+             mass: vec![[0.; 169]; tree.nodes.len()],
+             early: None,
+             middle: None,
+@@ -390,6 +394,9 @@
+         pf: &Profile,
+         v: &[[f64; 169]],
+     ) {
++        if self.reduced {
++            return;
++        }
+         masses(tree, model, p, reach, pf, &mut self.mass);
+         for row in &mut self.tracked[p] {
+             let z = row.z;
+@@ -497,32 +504,41 @@
+             "SYNC_TIME {}",
+             json!({"seconds":self.started.elapsed().as_secs_f64(),"start":self.cut+1,"end":opt.trunk.iterations,"slots":hu.slots})
+         );
+-        self.training(tree, regrets)?;
++        if !self.reduced {
++            self.training(tree, regrets)?;
++        }
+         self.save_hu(tree, hu, "all")?;
+         if let Some(tables) = tree.solve_values() {
+             std::fs::write(self.dir.join("frozen-tables.bin"), tables.encode_state()?)?;
+         }
+         let full = average_profile(tree, sums, model);
+-        if std::env::var_os("SYNC_MATCH").is_some() {
+-            for multiple in [1u32, 4] {
++        if self.reduced {
++            ensure!(
++                self.tracked
++                    .iter()
++                    .flatten()
++                    .all(|r| r.all.is_empty() && r.tail.is_empty())
++            );
++            for (name, pure) in [("max", false), ("pure", true)] {
+                 let start = Instant::now();
+                 let mut copy = full.clone();
+-                let changed = self.matched(
++                let changed = Self::matched(
+                     tree,
+                     sums,
+                     regrets,
+                     &mut copy,
+-                    multiple as f64 * (opt.trunk.iterations as f64).powi(2),
++                    4.0 * (opt.trunk.iterations as f64).powi(2),
++                    pure,
+                 );
+                 let elapsed = start.elapsed().as_secs_f64();
+                 ensure!(changed > 0);
+                 let mut w = BufWriter::new(File::create_new(
+-                    self.dir.join(format!("pf-match-{multiple}.json")),
++                    self.dir.join(format!("pf-match-{name}.json")),
+                 )?);
+                 serde_json::to_writer(&mut w, &copy.export(tree))?;
+                 w.flush()?;
+                 eprintln!(
+-                    "MATCH_REPLY {multiple} {changed} {elapsed} {}",
++                    "MATCH_REPLY {name} {changed} {elapsed} {}",
+                     start.elapsed().as_secs_f64() - elapsed
+                 );
+             }

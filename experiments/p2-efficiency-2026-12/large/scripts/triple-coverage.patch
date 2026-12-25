@@ -1,0 +1,47 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -1479,6 +1479,8 @@
+             && !auxiliary
+             && let Some((regrets, sums, weight)) = updates.as_mut()
+         {
++            static FIRST: std::sync::Once = std::sync::Once::new();
++            FIRST.call_once(|| eprintln!("TRIPLE_UPDATE_ENTERED"));
+             // Each action has a plane of values but the three updates for
+             // one bucket are adjacent. Keep both reductions in their old order.
+             let triples = rows[offset..].as_chunks::<3>().0;
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -302,6 +302,33 @@
+     let game = configured_game(config)?;
+     let tree = provider_tree(&game, settings, phase)?;
+     validate_provider_tree(&game, &tree)?;
++    let mut arity = std::collections::BTreeMap::<usize, usize>::new();
++    let mut triples = [0usize; 3];
++    let mut sites = 0;
++    let mut with_three = 0;
++    for leaf in tree
++        .nodes
++        .iter()
++        .filter_map(|n| n.terminal.as_ref()?.joint())
++    {
++        sites += 1;
++        let mut found = false;
++        for node in &leaf.nodes {
++            if node.actor.is_some() {
++                *arity.entry(node.children.len()).or_default() += 1;
++                if node.children.len() == 3 {
++                    triples[node.street.index() - 1] += 1;
++                    found = true;
++                }
++            }
++        }
++        with_three += usize::from(found);
++    }
++    let pf = tree.nodes.iter().filter(|n| n.actor.is_some()).count();
++    eprintln!(
++        "ARITY {}",
++        serde_json::json!({"pf":pf,"sites":sites,"arity":arity,"triples":triples,"with_three":with_three})
++    );
+     let cards = card_spec(&settings.leaves)?;
+     let strength = StrengthDimensions;
+     let base = cards.source(&strength);

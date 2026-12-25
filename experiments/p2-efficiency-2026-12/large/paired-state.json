@@ -1,0 +1,303 @@
+{
+  "binary": "55b6cad3ef44c4bb23b2b0190a54e42fc396d2f86b406fb8f15a3820677f17da",
+  "input": "5422d1667105ac49d4dea5c98e6a853527b953ef617a73201ae5f8a6aef662bc",
+  "profile": "66e65a66eff86bd73572aaa6bb9847ae3b02e384d7c861cc04fab5bf0ff76c3f",
+  "segments": [
+    [
+      1,
+      2
+    ],
+    [
+      3,
+      4
+    ]
+  ],
+  "quality": {
+    "0": {
+      "auxiliary_held_nash_conv": 5.800776950260063,
+      "auxiliary_nash_conv": 5.801661203380589,
+      "held_nash_conv": 3.8445396849536335,
+      "nash_conv": 3.8446734992748004,
+      "seats": [
+        {
+          "auxiliary_best_response": 2.1615742507484343,
+          "auxiliary_gain": 1.8923381339072174,
+          "auxiliary_held_a_to_b": 1.8925983564963798,
+          "auxiliary_held_b_to_a": 1.8911291214280288,
+          "auxiliary_held_gain": 1.8918637389622042,
+          "auxiliary_telescoping_residual": -1.3322676295501878e-15,
+          "best_response": 1.6065664509810034,
+          "gain": 1.3373303341397862,
+          "held_a_to_b": 1.3374313699043023,
+          "held_b_to_a": 1.3372052843589697,
+          "held_gain": 1.337318327131636,
+          "l1_reach_share": 0.14814814814814944,
+          "seat": 0,
+          "telescoping_residual": 1.5543122344752192e-15,
+          "value": 0.26923611684121707,
+          "value_a": 0.26935122659192656,
+          "value_b": 0.2691210070905077
+        },
+        {
+          "auxiliary_best_response": 2.5942591061038334,
+          "auxiliary_gain": 2.1712116416430938,
+          "auxiliary_held_a_to_b": 2.1726780145878104,
+          "auxiliary_held_b_to_a": 2.1693493525011025,
+          "auxiliary_held_gain": 2.1710136835444565,
+          "auxiliary_telescoping_residual": -8.43769498715119e-15,
+          "best_response": 1.7384838668889742,
+          "gain": 1.3154364024282346,
+          "held_a_to_b": 1.3155297729093347,
+          "held_b_to_a": 1.3151530512119594,
+          "held_gain": 1.315341412060647,
+          "l1_reach_share": 0.14814814814814944,
+          "seat": 1,
+          "telescoping_residual": -1.3322676295501878e-15,
+          "value": 0.42304746446073965,
+          "value_a": 0.42286852196365726,
+          "value_b": 0.4232264069578228
+        },
+        {
+          "auxiliary_best_response": 1.045805883945066,
+          "auxiliary_gain": 1.7381114278302778,
+          "auxiliary_held_a_to_b": 1.739070427202128,
+          "auxiliary_held_b_to_a": 1.7367286283046748,
+          "auxiliary_held_gain": 1.7378995277534015,
+          "auxiliary_telescoping_residual": -1.021405182655144e-14,
+          "best_response": 0.4996012188215678,
+          "gain": 1.1919067627067796,
+          "held_a_to_b": 1.191975030286696,
+          "held_b_to_a": 1.1917848612360042,
+          "held_gain": 1.1918799457613503,
+          "l1_reach_share": 0.14814814814814944,
+          "seat": 2,
+          "telescoping_residual": -6.661338147750939e-16,
+          "value": -0.6923055438852118,
+          "value_a": -0.692290052039413,
+          "value_b": -0.6923210357310101
+        }
+      ]
+    },
+    "2": {
+      "auxiliary_held_nash_conv": 3.9326182825494507,
+      "auxiliary_nash_conv": 3.9331022537575206,
+      "held_nash_conv": 2.3183224938300047,
+      "nash_conv": 2.3183646793800037,
+      "seats": [
+        {
+          "auxiliary_best_response": 2.6578965085666533,
+          "auxiliary_gain": 2.2332163960224123,
+          "auxiliary_held_a_to_b": 2.2335064484558895,
+          "auxiliary_held_b_to_a": 2.232874833586077,
+          "auxiliary_held_gain": 2.2331906410209834,
+          "auxiliary_telescoping_residual": -2.220446049250313e-15,
+          "best_response": 1.8387338384123564,
+          "gain": 1.4140537258681156,
+          "held_a_to_b": 1.413564910641552,
+          "held_b_to_a": 1.4145425410946801,
+          "held_gain": 1.414053725868116,
+          "l1_reach_share": 0.05108215983875676,
+          "seat": 0,
+          "telescoping_residual": 8.881784197001252e-16,
+          "value": 0.4246801125442408,
+          "value_a": 0.42471858978033855,
+          "value_b": 0.4246416353081425
+        },
+        {
+          "auxiliary_best_response": 1.247158648951382,
+          "auxiliary_gain": 0.9258777285623738,
+          "auxiliary_held_a_to_b": 0.9271957167927714,
+          "auxiliary_held_b_to_a": 0.9237767661054221,
+          "auxiliary_held_gain": 0.9254862414490967,
+          "auxiliary_telescoping_residual": -1.6653345369377348e-15,
+          "best_response": 0.8850861748194069,
+          "gain": 0.5638052544303988,
+          "held_a_to_b": 0.5642150031715765,
+          "held_b_to_a": 0.5633232892819695,
+          "held_gain": 0.563769146226773,
+          "l1_reach_share": 0.05116112407777281,
+          "seat": 1,
+          "telescoping_residual": -2.220446049250313e-16,
+          "value": 0.32128092038900813,
+          "value_a": 0.32125973156809445,
+          "value_b": 0.32130210920992236
+        },
+        {
+          "auxiliary_best_response": 0.02950190059188012,
+          "auxiliary_gain": 0.7740081291727348,
+          "auxiliary_held_a_to_b": 0.7767275526035495,
+          "auxiliary_held_b_to_a": 0.7711552475551922,
+          "auxiliary_held_gain": 0.7739414000793708,
+          "auxiliary_telescoping_residual": 2.220446049250313e-15,
+          "best_response": -0.40400052949936516,
+          "gain": 0.34050569908148953,
+          "held_a_to_b": 0.3405636806262476,
+          "held_b_to_a": 0.340435562843984,
+          "held_gain": 0.34049962173511583,
+          "l1_reach_share": 0.05116294037441031,
+          "seat": 2,
+          "telescoping_residual": 1.6653345369377348e-16,
+          "value": -0.7445062285808547,
+          "value_a": -0.7444938912267997,
+          "value_b": -0.7445185659349094
+        }
+      ]
+    },
+    "4": {
+      "auxiliary_held_nash_conv": 3.7173453511304904,
+      "auxiliary_nash_conv": 3.7188376876326616,
+      "held_nash_conv": 1.3594083333032927,
+      "nash_conv": 1.3617695259826812,
+      "seats": [
+        {
+          "auxiliary_best_response": 1.2454625877158991,
+          "auxiliary_gain": 0.8605688570931349,
+          "auxiliary_held_a_to_b": 0.8504983866539222,
+          "auxiliary_held_b_to_a": 0.8693542373059637,
+          "auxiliary_held_gain": 0.859926311979943,
+          "auxiliary_telescoping_residual": -7.771561172376096e-16,
+          "best_response": 0.7296585654843284,
+          "gain": 0.34476483486156423,
+          "held_a_to_b": 0.3425308505931909,
+          "held_b_to_a": 0.34620453434593407,
+          "held_gain": 0.34436769246956245,
+          "l1_reach_share": 0.09681231161480632,
+          "seat": 0,
+          "telescoping_residual": 0.0,
+          "value": 0.38489373062276416,
+          "value_a": 0.380648712097902,
+          "value_b": 0.38913874914762614
+        },
+        {
+          "auxiliary_best_response": 1.9325385411651639,
+          "auxiliary_gain": 1.5661915846966954,
+          "auxiliary_held_a_to_b": 1.551687238209281,
+          "auxiliary_held_b_to_a": 1.580612056238587,
+          "auxiliary_held_gain": 1.566149647223934,
+          "auxiliary_telescoping_residual": -2.4424906541753444e-15,
+          "best_response": 0.9711913350777875,
+          "gain": 0.6048443786093192,
+          "held_a_to_b": 0.6027191592053641,
+          "held_b_to_a": 0.6065736765387586,
+          "held_gain": 0.6046464178720614,
+          "l1_reach_share": 0.0967695872071974,
+          "seat": 1,
+          "telescoping_residual": 1.9984014443252818e-15,
+          "value": 0.3663469564684684,
+          "value_a": 0.3658625032924582,
+          "value_b": 0.3668314096444787
+        },
+        {
+          "auxiliary_best_response": 0.5382567525635835,
+          "auxiliary_gain": 1.2920772458428313,
+          "auxiliary_held_a_to_b": 1.263010255749774,
+          "auxiliary_held_b_to_a": 1.3195285281034521,
+          "auxiliary_held_gain": 1.2912693919266132,
+          "auxiliary_telescoping_residual": -2.220446049250313e-15,
+          "best_response": -0.34166018076744986,
+          "gain": 0.41216031251179785,
+          "held_a_to_b": 0.39992139291794065,
+          "held_b_to_a": 0.4208670530053972,
+          "held_gain": 0.41039422296166894,
+          "l1_reach_share": 0.09685628289932709,
+          "seat": 2,
+          "telescoping_residual": -5.551115123125783e-16,
+          "value": -0.7538204932792477,
+          "value_a": -0.7487429241744905,
+          "value_b": -0.7588980623840053
+        }
+      ]
+    }
+  },
+  "final": {
+    "iteration": 4,
+    "header": "9849b5f935ef36d48fd8e1bf9193f9ec1cfcae3e39d42692d64fba49053d7ea0",
+    "profiles": {
+      "2-4.json": "7ceab219dd54febc32b33c3350497a5e4beafde808e5eec6cbbfa8f631e06bea"
+    },
+    "quality": [
+      {
+        "eval": {
+          "auxiliary_held_nash_conv": 3.7173453511304904,
+          "auxiliary_nash_conv": 3.7188376876326616,
+          "held_nash_conv": 1.3594083333032927,
+          "nash_conv": 1.3617695259826812,
+          "seats": [
+            {
+              "auxiliary_best_response": 1.2454625877158991,
+              "auxiliary_gain": 0.8605688570931349,
+              "auxiliary_held_a_to_b": 0.8504983866539222,
+              "auxiliary_held_b_to_a": 0.8693542373059637,
+              "auxiliary_held_gain": 0.859926311979943,
+              "auxiliary_telescoping_residual": -7.771561172376096e-16,
+              "best_response": 0.7296585654843284,
+              "gain": 0.34476483486156423,
+              "held_a_to_b": 0.3425308505931909,
+              "held_b_to_a": 0.34620453434593407,
+              "held_gain": 0.34436769246956245,
+              "l1_reach_share": 0.09681231161480632,
+              "seat": 0,
+              "telescoping_residual": 0.0,
+              "value": 0.38489373062276416,
+              "value_a": 0.380648712097902,
+              "value_b": 0.38913874914762614
+            },
+            {
+              "auxiliary_best_response": 1.9325385411651639,
+              "auxiliary_gain": 1.5661915846966954,
+              "auxiliary_held_a_to_b": 1.551687238209281,
+              "auxiliary_held_b_to_a": 1.580612056238587,
+              "auxiliary_held_gain": 1.566149647223934,
+              "auxiliary_telescoping_residual": -2.4424906541753444e-15,
+              "best_response": 0.9711913350777875,
+              "gain": 0.6048443786093192,
+              "held_a_to_b": 0.6027191592053641,
+              "held_b_to_a": 0.6065736765387586,
+              "held_gain": 0.6046464178720614,
+              "l1_reach_share": 0.0967695872071974,
+              "seat": 1,
+              "telescoping_residual": 1.9984014443252818e-15,
+              "value": 0.3663469564684684,
+              "value_a": 0.3658625032924582,
+              "value_b": 0.3668314096444787
+            },
+            {
+              "auxiliary_best_response": 0.5382567525635835,
+              "auxiliary_gain": 1.2920772458428313,
+              "auxiliary_held_a_to_b": 1.263010255749774,
+              "auxiliary_held_b_to_a": 1.3195285281034521,
+              "auxiliary_held_gain": 1.2912693919266132,
+              "auxiliary_telescoping_residual": -2.220446049250313e-15,
+              "best_response": -0.34166018076744986,
+              "gain": 0.41216031251179785,
+              "held_a_to_b": 0.39992139291794065,
+              "held_b_to_a": 0.4208670530053972,
+              "held_gain": 0.41039422296166894,
+              "l1_reach_share": 0.09685628289932709,
+              "seat": 2,
+              "telescoping_residual": -5.551115123125783e-16,
+              "value": -0.7538204932792477,
+              "value_a": -0.7487429241744905,
+              "value_b": -0.7588980623840053
+            }
+          ]
+        },
+        "phase": 2,
+        "t": 4
+      }
+    ],
+    "pf": "cf5f87174d7c6b2306befe8f5cbb69ddcc9c38c416d88058e3f621357cfe51d6",
+    "hu": "878e6edb744c650703e2901c9580dd2e3119afce9920fc232f07c2aab294074a",
+    "regression": "c87103128de16d4b0796209919267beb5084ec77986d28ee3f65e032dd480146",
+    "tables": "ec8b2980123416a961fd4069d89b612f834f04514b469adbc259ed09a4b396ca",
+    "actions": "a3e85c47e2129b930df1398a65100117e73ac9e4f0e2e601bf1d43417b44f7bb",
+    "action_bytes": 237276
+  },
+  "rejected": [
+    "wrong profile hash",
+    "existing destination",
+    "no acceleration",
+    "partial acceleration",
+    "wrong paired state"
+  ]
+}

@@ -1,0 +1,91 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -425,6 +425,8 @@
+         options.l1_eval_seed = seed.parse()?;
+     }
+     let mut prediction = 0.0;
++    let mut tilt = false;
++    let mut shifted = 0u64;
+     let mut warm_beta = false;
+     let mut post_gamma = None;
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+@@ -450,6 +452,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "tilt" => {
++                ensure!(value == 0. || value == 1.);
++                tilt = value == 1.;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -785,6 +791,7 @@
+         source.relative() && source.relative_reach() == super::RelativeReach::Average;
+     let update_pool = UpdatePool::default();
+     let solve_values = tree.solve_values();
++    ensure!(!tilt || (launch == 8 && !hold && prediction == 0.));
+     let mut prior = if launch > 0 {
+         ensure!(iterations == 0 && options.state_phase == 2 && prediction == 0.0);
+         let file = std::fs::File::open(std::env::var("FIRST_PROFILE")?)?;
+@@ -998,7 +1005,48 @@
+                 &reach,
+                 &dcfr,
+             );
+-            if t < launch && let Some(first) = &prior {
++            if tilt && t >= launch {
++                // One-step proportional forecast. The base mass is the sum
++                // of positive regrets, in the units of these action values.
++                for (z, node) in tree
++                    .nodes
++                    .iter()
++                    .enumerate()
++                    .filter(|(_, n)| n.actor == Some(p))
++                {
++                    for &c in &model.support[p] {
++                        let row = profile.row_mut(tree, z, c);
++                        if row.iter().filter(|&&x| x > 0.).take(2).count() < 2 {
++                            continue;
++                        }
++                        let r: f64 = regrets.row(tree, z, c).iter().map(|x| x.max(0.)).sum();
++                        if r == 0. {
++                            continue;
++                        }
++                        let low = row
++                            .iter()
++                            .zip(&node.children)
++                            .filter(|(x, _)| **x > 0.)
++                            .map(|(_, &child)| values[child][c])
++                            .fold(f64::INFINITY, f64::min);
++                        let mut total = 0.;
++                        for (x, &child) in row.iter_mut().zip(&node.children) {
++                            if *x > 0. {
++                                *x *= r + (values[child][c] - low);
++                                total += *x;
++                            }
++                        }
++                        ensure!(total.is_finite() && total > 0.);
++                        for x in row.iter_mut() {
++                            *x /= total;
++                        }
++                        shifted += 1;
++                    }
++                }
++            }
++            if t < launch
++                && let Some(first) = &prior
++            {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {
+                     if n.actor == Some(p) {
+@@ -1036,6 +1084,10 @@
+         if t == launch {
+             prior = None;
+         }
++        if tilt && t == o.iterations {
++            ensure!(shifted > 0);
++            eprintln!("TILT_SHIFTED {shifted}");
++        }
+         iterations = t;
+         stopped_by_stop_file = options.stop_file_requested();
+         stopped_by_cancel = cancel_requested();

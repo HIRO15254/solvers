@@ -1,0 +1,81 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -425,6 +425,7 @@
+         options.l1_eval_seed = seed.parse()?;
+     }
+     let mut prediction = 0.0;
++    let mut spread = false;
+     let mut warm_beta = false;
+     let mut post_gamma = None;
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "spread" => {
++                ensure!(value == 0. || value == 1.);
++                spread = value == 1.;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -863,7 +868,17 @@
+         )?;
+         let phase = Instant::now();
+         if !postflop.leaves.is_empty() {
+-            prepare_boards(source, options, t, &mut training_boards);
++            if spread {
++                ensure!(
++                    options.state_phase == 2
++                        && options.l1_boards == 32
++                        && options.l1_sampling == Sampling::Stratified
++                );
++                super::cards::spread_boards(source, options.l1_seed, t, &mut training_boards);
++                ensure!(training_boards.len() == 32);
++            } else {
++                prepare_boards(source, options, t, &mut training_boards);
++            }
+         }
+         timings.board_preparation += phase.elapsed().as_secs_f64();
+         // Folded-seat expectations depend only on the two active reaches and
+@@ -998,7 +1013,9 @@
+                 &reach,
+                 &dcfr,
+             );
+-            if t < launch && let Some(first) = &prior {
++            if t < launch
++                && let Some(first) = &prior
++            {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {
+                     if n.actor == Some(p) {
+--- a/crates/mw-preflop/src/trunk/l1/cards.rs
++++ b/crates/mw-preflop/src/trunk/l1/cards.rs
+@@ -910,6 +910,27 @@
+         .collect_into_vec(output);
+ }
+ 
++// Retain each stratum's original time rotation but spread the offsets
++// within every batch of 32. Still one shared batch for all seats.
++pub(super) fn spread_boards(
++    source: &dyn BucketSource,
++    seed: u64,
++    iteration: u64,
++    output: &mut Vec<Board>,
++) {
++    let offset = stratified_offset(b"solvers.p2.trunk.l1.board.v1", seed, Some(iteration));
++    let total = f64::from(*flops().ends.last().unwrap());
++    (0u32..32)
++        .into_par_iter()
++        .map(|k| {
++            let shift = f64::from(k.reverse_bits() >> 27) / 32.;
++            let x = ((offset + shift).fract() + f64::from(k)) / 32.;
++            debug_assert!((x * 32.).floor() == f64::from(k));
++            Board::new(board_at(x * total), source)
++        })
++        .collect_into_vec(output);
++}
++
+ fn stratified_offset(domain: &[u8], seed: u64, iteration: Option<u64>) -> f64 {
+     let mut hash = blake3::Hasher::new();
+     hash.update(domain);

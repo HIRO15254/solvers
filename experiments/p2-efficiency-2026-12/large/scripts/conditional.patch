@@ -1,0 +1,125 @@
+--- a/crates/mw-preflop/src/trunk/l1/cards.rs
++++ b/crates/mw-preflop/src/trunk/l1/cards.rs
+@@ -814,6 +814,10 @@
+ /// interval holds `x`, then the turn and river from the fractional position,
+ /// so a uniform `x` deals a uniform board up to suit symmetry.
+ pub(super) fn board_at(x: f64) -> [Card; 5] {
++    conditioned(x, 0)
++}
++
++fn conditioned(x: f64, mode: u32) -> [Card; 5] {
+     let f = flops();
+     let i = f
+         .ends
+@@ -822,6 +826,14 @@
+     let start = if i == 0 { 0 } else { f.ends[i - 1] };
+     let width = f64::from(f.ends[i] - start);
+     let r = ((x - f64::from(start)) / width).clamp(0.0, 1.0 - f64::EPSILON);
++    let cell = (r * 2352.0) as usize;
++    let r = match mode {
++        1 => (r + stratified_offset(b"conditional-runout-v1", i as u64, None)).fract(),
++        2 => ((cell * 577 % 2352) as f64 + 0.5) / 2352.0,
++        3 => ((cell % 48 * 49 + cell / 48) as f64 + 0.5) / 2352.0,
++        4 => 1.0 - r,
++        _ => r,
++    };
+     board_runout(f.cards[i], r)
+ }
+ 
+@@ -908,6 +920,96 @@
+             Board::new(cards, source)
+         })
+         .collect_into_vec(output);
++}
++
++#[test]
++#[ignore = "variance of class payoff estimates on common flops"]
++fn conditional_screen() {
++    use super::{
++        pass::{class_values, terminal_values},
++        tests::Buckets,
++    };
++    for (i, &end) in flops().ends.iter().enumerate().step_by(149) {
++        let start = if i == 0 { 0 } else { flops().ends[i - 1] };
++        for mode in 0..=4 {
++            let mut seen = std::collections::BTreeSet::new();
++            for j in 0..2352 {
++                let x = start as f64 + (j as f64 + 0.5) / 2352.0 * (end - start) as f64;
++                let b = conditioned(x, mode);
++                assert_eq!(&b[..3], &flops().cards[i]);
++                assert_eq!(
++                    b.iter()
++                        .fold(0u64, |m, c| m | (1 << c.index()))
++                        .count_ones(),
++                    5
++                );
++                assert!(seen.insert((b[3].index(), b[4].index())));
++            }
++        }
++    }
++    let payoff = [vec![1.0], vec![0.0], vec![-1.0]];
++    let scale = [1326.0 / (1081.0 * 990.0); NUM_COMBOS];
++    let opponent = [1.0; NUM_COMBOS];
++    let seeds = 12;
++    let blocks = 64;
++    let arms = 6;
++    let rows = (0..seeds * arms)
++        .into_par_iter()
++        .map(|key| {
++            let seed = key / arms;
++            let mode = (key % arms) as u32;
++            let mut measurements = Vec::new();
++            let mut raw = [0.0; NUM_COMBOS];
++            for t in 1..=blocks {
++                let offset =
++                    stratified_offset(b"solvers.p2.trunk.l1.board.v1", seed as u64, Some(t));
++                let mut value = [0.0; 169];
++                for k in 0..32 {
++                    let frac = if mode == 5 && k % 2 == 1 {
++                        1.0 - offset
++                    } else {
++                        offset
++                    };
++                    let b = Board::new(
++                        conditioned((k as f64 + frac) * 22100.0 / 32.0, mode),
++                        &Buckets,
++                    );
++                    terminal_values(&b, &opponent, &payoff, 0, 0, &mut raw);
++                    for (sum, v) in value.iter_mut().zip(class_values(&raw, &scale)) {
++                        *sum += v / 32.0;
++                    }
++                }
++                measurements.push(value);
++            }
++            measurements
++        })
++        .collect::<Vec<_>>();
++    let mut center = [0.0; 169];
++    for v in rows.iter().flatten() {
++        for (a, b) in center.iter_mut().zip(v) {
++            *a += b / (rows.len() * blocks as usize) as f64;
++        }
++    }
++    for mode in 0..arms {
++        for span in [1, 8, 64] {
++            let mut errors = Vec::new();
++            for run in rows.iter().skip(mode).step_by(arms) {
++                for chunk in run.chunks_exact(span) {
++                    let mse = center
++                        .iter()
++                        .enumerate()
++                        .map(|(c, target)| {
++                            let sample = chunk.iter().map(|r| r[c]).sum::<f64>() / span as f64;
++                            (sample - target).powi(2) * Classes::get().n(c) as f64 / 1326.0
++                        })
++                        .sum::<f64>();
++                    errors.push(mse);
++                }
++            }
++            let rmse = (errors.iter().sum::<f64>() / errors.len() as f64).sqrt();
++            println!("proxy {mode} {span} {rmse:.10}");
++        }
++    }
+ }
+ 
+ fn stratified_offset(domain: &[u8], seed: u64, iteration: Option<u64>) -> f64 {

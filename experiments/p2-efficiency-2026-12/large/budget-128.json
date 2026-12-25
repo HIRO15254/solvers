@@ -1,0 +1,280 @@
+{
+  "binary": "2e029bf4af3e01faa57d22c2d2b8d9dbd260bb75968c91c63f7a1247b7daa555",
+  "threads": 1,
+  "windows": [
+    [
+      1,
+      32
+    ],
+    [
+      33,
+      64
+    ],
+    [
+      65,
+      96
+    ],
+    [
+      97,
+      128
+    ],
+    [
+      129,
+      144
+    ]
+  ],
+  "runs": [
+    {
+      "seed": 136,
+      "arm": "full",
+      "original": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+      "config": "4debb3604b9eb1c4b1663b908ce425fb42fc99c31f40f35d3b64a13f566ba6ab",
+      "prefix": "3a00576021062bf7fb5c4e5a3be1bb076b6f053934897f6fe21060b92bba2b2f",
+      "profiles": [
+        "7dfa39b76866ce271aa66408c73016536eda4a3919edd3560805a3c446e615dc",
+        "2d8a9adbf129ec72d829b1f15d69fc804ac3494994c98d8e0110318ffa9b41b0",
+        "de8aacfc32ec4c04c9a0e4b40025d1ad062ae9ab21d45a1e995ad9ef55c23408"
+      ],
+      "spans": [
+        {
+          "cpu": 144.4375,
+          "wall": 144.81358630000614,
+          "preparation": 0.37208290000000005,
+          "postflop": 99.71099040000004
+        },
+        {
+          "cpu": 188.171875,
+          "wall": 258.2940619000001,
+          "preparation": 0.7121348999999997,
+          "postflop": 183.64505549999998
+        },
+        {
+          "cpu": 207.4375,
+          "wall": 301.036615399993,
+          "preparation": 0.8641844999999999,
+          "postflop": 212.89044799999965
+        }
+      ],
+      "total": {
+        "cpu": 540.046875,
+        "wall": 704.1442635999992,
+        "preparation": 1.9484022999999997,
+        "postflop": 496.2464938999997
+      },
+      "times": [
+        32,
+        64,
+        96
+      ],
+      "tables": [
+        "6421c190f0ac71f3c60fe8c25acd090fa2603ac314c847bd64b82e797d69f941",
+        "23b93abebec371aa0e94a70dbddb4a948a28adade13788487b45bc7eecf86cae",
+        "8c70f181e5bdaaf40af89b1918edf98a09c3a7156bac83ea68537d6dc37bf859"
+      ],
+      "common": [
+        "4e4e0271238eb94271389e4879d8a4546a7144492ce9563640ed4745526c6b4f",
+        "3074fee90bdc7e2b64a4a6a551bf978d70a91ede600be6bd57cdc26f20df4bd2",
+        "278c682dbe6dd2aa76d5a554f8f27c088635e81ec959a636a46cd64d5f8f9906"
+      ]
+    },
+    {
+      "seed": 136,
+      "arm": "variable",
+      "original": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+      "config": "2b4cebf78f47fe3c475243607130d1748ad230f5b2f4be4ac106e2f1c9123b17",
+      "prefix": "3a00576021062bf7fb5c4e5a3be1bb076b6f053934897f6fe21060b92bba2b2f",
+      "profiles": [
+        "99b3a76fdf0f77dbd3fa07731a6a79aa41c9900bde929d275cab4975ea95ff4c",
+        "422e5d50247a93d9a716709ed4b8bc87fb2a7dfad9edd3fe6ffc97d390f37888",
+        "ed34c5989cbed6f157ecb5d92ffd18c1d73911c3014b8303de0360c55b02a553",
+        "2ef12ac9383a98703c4d233f90fdec26b4f9422f0e7a7a3737255034455cffab",
+        "05a0fcab230fb8045b1390ae250c806ec6d981ad869e818328859175ca55a712"
+      ],
+      "spans": [
+        {
+          "cpu": 167.875,
+          "wall": 207.63832809997257,
+          "preparation": 2.0544300000000004,
+          "postflop": 112.0712261
+        },
+        {
+          "cpu": 132.734375,
+          "wall": 155.5885640999768,
+          "preparation": 1.2843864000000011,
+          "postflop": 89.43706910000016
+        },
+        {
+          "cpu": 132.234375,
+          "wall": 137.12311859999318,
+          "preparation": 1.0402432999999993,
+          "postflop": 78.10714830000009
+        },
+        {
+          "cpu": 113.9375,
+          "wall": 116.46760089998133,
+          "preparation": 1.0032740999999996,
+          "postflop": 69.20077819999995
+        },
+        {
+          "cpu": 50.453125,
+          "wall": 50.79754459997639,
+          "preparation": 0.4600481000000016,
+          "postflop": 31.192451799999787
+        }
+      ],
+      "total": {
+        "cpu": 597.234375,
+        "wall": 667.6151562999003,
+        "preparation": 5.842381900000002,
+        "postflop": 380.0086735
+      },
+      "times": [
+        32,
+        64,
+        96,
+        128,
+        144
+      ],
+      "tables": [
+        "b7c0b468bfa83df545530214d1a063f3df6a8281f83c6f4ea546f2a50338d968",
+        "237063e8e68df46c553dbf4e7250e902a723ff8f2d8716e35131c740e9a0023b",
+        "cf53696e242b4cdfcb40492f200884b68e6b1596e779ba8b4fdfe4eaf8025c84",
+        "cf53696e242b4cdfcb40492f200884b68e6b1596e779ba8b4fdfe4eaf8025c84",
+        "cf53696e242b4cdfcb40492f200884b68e6b1596e779ba8b4fdfe4eaf8025c84"
+      ],
+      "common": [
+        "4e4e0271238eb94271389e4879d8a4546a7144492ce9563640ed4745526c6b4f",
+        "3074fee90bdc7e2b64a4a6a551bf978d70a91ede600be6bd57cdc26f20df4bd2",
+        "278c682dbe6dd2aa76d5a554f8f27c088635e81ec959a636a46cd64d5f8f9906",
+        "278c682dbe6dd2aa76d5a554f8f27c088635e81ec959a636a46cd64d5f8f9906",
+        "278c682dbe6dd2aa76d5a554f8f27c088635e81ec959a636a46cd64d5f8f9906"
+      ]
+    },
+    {
+      "seed": 137,
+      "arm": "variable",
+      "original": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+      "config": "2b4cebf78f47fe3c475243607130d1748ad230f5b2f4be4ac106e2f1c9123b17",
+      "prefix": "2da567142d718d46d9ba6d96ccb07a021dfdd75a35c18ac07d845a89a34ea4f7",
+      "profiles": [
+        "f3601beae0ee74c69a6fb21e8ff573fee85bd9d6dc82f37ae615330cc8496bd7",
+        "2409855d1365e4e30a3f9efdb1915810e50350f8d40e5352ebc17edeac20ddd5",
+        "ad5be5aab0651298da4fbe6071423ac647d62f4299f3131f731ee40c9bf30ac5",
+        "15938b5c6b35553cd2d28462811138c48413987cb9d6cf64d36e617add94e399",
+        "654b0707b10b7593b70c101b31b2189b3f3fbe79bd6d45e3493eefdab334cfb9"
+      ],
+      "spans": [
+        {
+          "cpu": 105.09375,
+          "wall": 105.60854780010413,
+          "preparation": 1.0658195000000001,
+          "postflop": 60.46181769999997
+        },
+        {
+          "cpu": 80.765625,
+          "wall": 81.25757629994769,
+          "preparation": 0.6953275000000003,
+          "postflop": 49.10399729999999
+        },
+        {
+          "cpu": 79.90625,
+          "wall": 80.37305139994714,
+          "preparation": 0.7233544999999999,
+          "postflop": 48.87911639999996
+        },
+        {
+          "cpu": 72.015625,
+          "wall": 72.33567349996883,
+          "preparation": 0.6976048999999995,
+          "postflop": 45.88682130000004
+        },
+        {
+          "cpu": 36.890625,
+          "wall": 36.97934590000659,
+          "preparation": 0.3162566,
+          "postflop": 23.59782260000003
+        }
+      ],
+      "total": {
+        "cpu": 374.671875,
+        "wall": 376.5541948999744,
+        "preparation": 3.498363,
+        "postflop": 227.92957529999998
+      },
+      "times": [
+        32,
+        64,
+        96,
+        128,
+        144
+      ],
+      "tables": [
+        "ec8eb4d0ab85b1907a97fb961d6df11acbac30ac50233d0744332eda2a4d771a",
+        "e40192af27c38fa6825f1200d99e8cf14950926776e4bd55c216a1594b58572a",
+        "c0845dc5faf3c950c1979f2a36dfb5ae088d4e9e667ed1729f956af541e3f4d1",
+        "c0845dc5faf3c950c1979f2a36dfb5ae088d4e9e667ed1729f956af541e3f4d1",
+        "c0845dc5faf3c950c1979f2a36dfb5ae088d4e9e667ed1729f956af541e3f4d1"
+      ],
+      "common": [
+        "41f646efe1d62fcb56732e721602b4b25b77cd01ed844d99dc32f5b4d15fdebc",
+        "4cde7fa7fab76eca7db4c8e07dd6db0f9e4ccc5e81d4893c8111825359b0fcb2",
+        "0964b328d2f77a6d9976e3178593421d6ef3e3d63b16062c7e53c4cb4e5c3a4b",
+        "0964b328d2f77a6d9976e3178593421d6ef3e3d63b16062c7e53c4cb4e5c3a4b",
+        "0964b328d2f77a6d9976e3178593421d6ef3e3d63b16062c7e53c4cb4e5c3a4b"
+      ]
+    },
+    {
+      "seed": 137,
+      "arm": "full",
+      "original": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+      "config": "4debb3604b9eb1c4b1663b908ce425fb42fc99c31f40f35d3b64a13f566ba6ab",
+      "prefix": "2da567142d718d46d9ba6d96ccb07a021dfdd75a35c18ac07d845a89a34ea4f7",
+      "profiles": [
+        "2f37bbf91a6bd4cb3c8394e493860f76af58f5705631456b3c8af3e1dbabdfb7",
+        "3f788bfc07b41429650a45517cabf008b59654abdddcd275cd8af30aeaf4969e",
+        "211af467602cdf62e7f43efd9189691714aececf8559d75355e804ecfe948f5f"
+      ],
+      "spans": [
+        {
+          "cpu": 134.015625,
+          "wall": 134.72283240000252,
+          "preparation": 0.35590310000000003,
+          "postflop": 92.46144590000004
+        },
+        {
+          "cpu": 119.3125,
+          "wall": 120.0894214999862,
+          "preparation": 0.3656749,
+          "postflop": 88.57753789999991
+        },
+        {
+          "cpu": 139.40625,
+          "wall": 140.22522950009443,
+          "preparation": 0.40874639999999984,
+          "postflop": 104.4577113
+        }
+      ],
+      "total": {
+        "cpu": 392.734375,
+        "wall": 395.03748340008315,
+        "preparation": 1.1303244,
+        "postflop": 285.49669509999995
+      },
+      "times": [
+        32,
+        64,
+        96
+      ],
+      "tables": [
+        "d243898d9d08269704172b2cc407e6c759716decf1658d5bf2f6714950457bb2",
+        "9020563bd58cfd50ec512dfefacf1a361d6f15d4c6d4d81bc3a15620a924077b",
+        "deaa5a00309ba305a2b38a5d726ce449ea81b1d99945a2159302d32d4f5141b1"
+      ],
+      "common": [
+        "41f646efe1d62fcb56732e721602b4b25b77cd01ed844d99dc32f5b4d15fdebc",
+        "4cde7fa7fab76eca7db4c8e07dd6db0f9e4ccc5e81d4893c8111825359b0fcb2",
+        "0964b328d2f77a6d9976e3178593421d6ef3e3d63b16062c7e53c4cb4e5c3a4b"
+      ]
+    }
+  ]
+}

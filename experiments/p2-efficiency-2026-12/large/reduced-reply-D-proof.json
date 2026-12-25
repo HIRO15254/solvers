@@ -1,0 +1,32 @@
+{
+ "case": "D",
+ "seed": 10123,
+ "binary": "27d33cfad7b7d1686e8f81c67e424dabbe22d534aadba5a05e5f50d4917930a3",
+ "training": 10.503007,
+ "sha256": {
+  "input.toml": "51a8f0d9b19edfaf364751d28434a33803d73147f5167877bc80e44db8bfae4f",
+  "prefix-8.json": "bc18f7597b88cc27772486c63b3e36675d97a8adbab8e8fd7989867242664fd3",
+  "pf-all.json": "e81e35eb20ef3128d748a768563b902f8a10ae2be5a3111cf34818fe105e50ac",
+  "frozen-tables.bin": "29861c46b3185e91ba092cc08031405717c2d9bedd12f0f5c27550d9556cdd09",
+  "hu-all.bin.zst": "9604aae7878797a3040b358a16a2062e61a23fb78f6e0374399b9630e977317b",
+  "all-all-20171.jsonl.zst": "4eb969ca3e3d837aed821b27411156ca3e73196127a7873210516cd151c5ca16",
+  "all-all-20172.jsonl.zst": "2dee35c9729f9984fa610b2cc450301c14d9f67c4443f21527b8f21925980637"
+ },
+ "native": {
+  "max": {
+   "error": 4.440892098500626e-16,
+   "after": "f0aaac1a8da3ba3e21a6b03c9574435336f001dc5faa40179cbed4ed3758df47",
+   "seconds": 5.34e-05,
+   "save": 0.0013808000000000002,
+   "count": 1352
+  },
+  "pure": {
+   "error": 2.220446049250313e-16,
+   "after": "ad690a9d225cacdaef490e610f7ff34932e42083e477e0ed46af12b49117087f",
+   "seconds": 5.27e-05,
+   "save": 0.0014188,
+   "count": 1253
+  }
+ },
+ "source": "f9b7b16359b37414687136c5395d95684d71731beae1e7b8f458e260ebd8642e"
+}

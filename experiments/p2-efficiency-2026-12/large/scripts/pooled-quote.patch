@@ -1,0 +1,204 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -409,6 +409,75 @@
+     Refresh(crate::trunk::l0::values::ValueRefresh),
+ }
+ 
++type PriceRow = [f64; 169];
++
++#[derive(Clone)]
++struct Quote {
++    range: PriceRow,
++    price: PriceRow,
++    live: [bool; 169],
++    total: f64,
++}
++
++fn volume(range: &PriceRow) -> f64 {
++    let cards = crate::trunk::classes::Classes::get();
++    range
++        .iter()
++        .enumerate()
++        .map(|(d, r)| cards.n(d) as f64 * r)
++        .sum()
++}
++
++fn by_hand(range: &PriceRow) -> PriceRow {
++    static K: std::sync::LazyLock<[[u8; 169]; 169]> = std::sync::LazyLock::new(|| {
++        let cards = crate::trunk::classes::Classes::get();
++        std::array::from_fn(|d| std::array::from_fn(|c| cards.k(c, d)))
++    });
++    let mut count = [0.; 169];
++    for (counts, &r) in K.iter().zip(range) {
++        if r > 0. {
++            for (out, &k) in count.iter_mut().zip(counts) {
++                *out += f64::from(k) * r;
++            }
++        }
++    }
++    count
++}
++
++fn pooled_price(quotes: &[Quote], tick: usize, current: &PriceRow) -> PriceRow {
++    let mut value = [0.; 169];
++    let mut weight = [0.; 169];
++    let count = volume(current);
++    if count == 0. {
++        return value;
++    }
++    for (age, discount) in [1., 0.5, 0.25].into_iter().enumerate() {
++        let past = &quotes[(tick + 3 - age) % 3];
++        if past.total == 0. {
++            continue;
++        }
++        let scale = count / past.total;
++        let overlap = by_hand(&std::array::from_fn(|d| {
++            current[d].min(past.range[d] * scale)
++        }));
++        for c in 0..169 {
++            if past.live[c] {
++                let w = discount * overlap[c];
++                weight[c] += w;
++                value[c] += w * past.price[c];
++            }
++        }
++    }
++    let mass = by_hand(current);
++    std::array::from_fn(|c| {
++        if weight[c] > 0. {
++            value[c] / weight[c] * mass[c]
++        } else {
++            0.
++        }
++    })
++}
++
+ pub(crate) fn solve_observed(
+     tree: &Tree,
+     model: &Model<'_>,
+@@ -457,7 +526,7 @@
+                 hold = name == "hold";
+             }
+             "reuse" => {
+-                ensure!(matches!(value, 0.0 | 1.0 | 2.0));
++                ensure!(matches!(value, 0.0 | 1.0 | 2.0 | 3.0));
+                 reuse = value as u64;
+             }
+             "hu_beta" => options.l1_postflop_beta = value,
+@@ -805,9 +874,19 @@
+     let mut hu_tick = 0;
+     // The two rows per HU leaf correspond to the two active seats, not the
+     // number of seats dealt. Never propagate a value through two skipped turns.
++    let depth = if reuse == 3 { 3 } else { 1 };
++    let period = if reuse == 2 { 4 } else { 2 };
+     let mut saved = if reuse != 0 {
+         ensure!(model.game().is_chip_ev() && train_control && train_regression);
+-        vec![[([0.0_f64; 169], [0.0_f64; 169]); 2]; postflop.leaves.len()]
++        vec![
++            Quote {
++                range: [0.; 169],
++                price: [0.; 169],
++                live: [false; 169],
++                total: 0.
++            };
++            postflop.leaves.len() * 2 * depth
++        ]
+     } else {
+         Vec::new()
+     };
+@@ -867,7 +946,8 @@
+                 ..o
+             },
+         )?;
+-        let skip = reuse != 0 && t > 16 && (t - 17) % (2 * reuse) == 0;
++        let skip = reuse != 0 && t > 16 && (t - 17) % period == 0;
++        let tick = (t / 2) as usize;
+         if !skip {
+             hu_tick += 1;
+         }
+@@ -900,26 +980,25 @@
+             timings.trunk.k4 += leaves.k4;
+             let phase = Instant::now();
+             if skip {
+-                // Recompute exact checkdowns, including changes in the other
+-                // seats. Only transfer the play premium on the shared mass.
+-                for (s, slots) in postflop.leaves.iter().zip(&saved) {
++                // Always recompute checkdowns; estimate only the play premium.
++                for (i, s) in postflop.leaves.iter().enumerate() {
+                     let z = s.terminal;
+                     let active = &tree.nodes[z].terminal.as_ref().unwrap().active;
+                     let Some(side) = active.iter().position(|&seat| seat == p) else {
+                         continue;
+                     };
+-                    let (previous, premium) = &slots[side];
+-                    let catalog = crate::trunk::classes::Classes::get();
+-                    let overlap: [f64; 169] = std::array::from_fn(|d| {
+-                        previous[d].min(reach[z].range(model, active[1 - side], d))
+-                    });
++                    let begin = (i * 2 + side) * depth;
++                    let current =
++                        std::array::from_fn(|d| reach[z].range(model, active[1 - side], d));
++                    let premium = if reuse == 3 {
++                        pooled_price(&saved[begin..begin + depth], tick, &current)
++                    } else {
++                        let q = &saved[begin];
++                        let overlap = by_hand(&std::array::from_fn(|d| q.range[d].min(current[d])));
++                        std::array::from_fn(|c| q.price[c] * overlap[c])
++                    };
+                     for (c, value) in leaves.values[p][z].iter_mut().enumerate() {
+-                        let mass = overlap
+-                            .iter()
+-                            .enumerate()
+-                            .map(|(d, r)| f64::from(catalog.k(c, d)) * r)
+-                            .sum::<f64>();
+-                        *value += premium[c] * mass * reach[z].folded(tree.seats, active, p, c);
++                        *value += premium[c] * reach[z].folded(tree.seats, active, p, c);
+                     }
+                 }
+             } else {
+@@ -990,17 +1069,20 @@
+                         // leaf_values left the exact checkdown value (T2) here.
+                         let past = &mut regression[i * tree.seats + p];
+                         let mut transfer = (reuse != 0
+-                            && t >= 16
+-                            && (t - 16) % (2 * reuse) == 0
++                            && t >= (if reuse == 3 { 12 } else { 16 })
++                            && t % period == 0
+                             && t < o.iterations)
+                             .then(|| {
+                                 let active = &tree.nodes[z].terminal.as_ref().unwrap().active;
+                                 let side = usize::from(active[0] != p);
+-                                let (previous, premium) = &mut saved[i][side];
+-                                *previous = std::array::from_fn(|d| {
++                                let quote = &mut saved[(i * 2 + side) * depth + tick % depth];
++                                quote.range = std::array::from_fn(|d| {
+                                     reach[z].range(model, active[1 - side], d)
+                                 });
+-                                (previous, premium, active)
++                                if reuse == 3 {
++                                    quote.total = volume(&quote.range);
++                                }
++                                (by_hand(&quote.range), quote, active)
+                             });
+                         for (c, (value, mut correction)) in
+                             leaves.values[p][z].iter_mut().zip(v).enumerate()
+@@ -1021,15 +1103,10 @@
+                                 }
+                             }
+                             *value = t2 + correction;
+-                            if let Some((previous, premium, active)) = &mut transfer {
+-                                let catalog = crate::trunk::classes::Classes::get();
+-                                let mass = previous
+-                                    .iter()
+-                                    .enumerate()
+-                                    .map(|(d, r)| f64::from(catalog.k(c, d)) * r)
+-                                    .sum::<f64>()
+-                                    * reach[z].folded(tree.seats, active, p, c);
+-                                premium[c] = if mass > 0. { correction / mass } else { 0. };
++                            if let Some((counts, quote, active)) = &mut transfer {
++                                let mass = counts[c] * reach[z].folded(tree.seats, active, p, c);
++                                quote.live[c] = mass > 0.;
++                                quote.price[c] = if mass > 0. { correction / mass } else { 0. };
+                             }
+                         }
+                         if let Some(m) = moments

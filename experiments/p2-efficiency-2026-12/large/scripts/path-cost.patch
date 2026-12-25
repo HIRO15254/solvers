@@ -1,0 +1,55 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -1702,7 +1702,7 @@
+ 
+     #[test]
+     #[ignore = "fixed training, independent paired evaluation draws"]
+-    fn draw_budget_trial() {
++    fn joint_path_valuation() {
+         assert_eq!(std::env::var("PROBE_ARM").as_deref(), Ok("base"));
+         let opts = ThreeOptions {
+             flops: 32,
+@@ -1712,23 +1712,28 @@
+             ..Default::default()
+         };
+         let boards = ThreeBoards::new(&opts).unwrap();
+-        for (name, stacks, players, script) in [
+-            ("open", [150; 3], 3, STANDARD),
+-            ("thin", [150; 3], 3, STANDARD),
+-            ("uneven", [9, 11, 10], 4, STANDARD),
+-            ("forced", [150; 3], 3, CHECKDOWN),
+-        ] {
+-            let (game, tree) = fixture(players, stacks, script);
+-            let terminal = three_way(&tree, players == 4);
++        let input = std::path::PathBuf::from(std::env::var_os("GAME_FILE").unwrap());
++        let game = game_from_config(&std::fs::read_to_string(&input).unwrap(), &input).unwrap();
++        let tree = Tree::build_with(&game, FlopValues::JOINT).unwrap();
++        assert_eq!(tree.seats, 8);
++        let read = std::fs::read(std::env::var_os("STUDY_FILE").unwrap()).unwrap();
++        let doc: serde_json::Value = serde_json::from_slice(&read).unwrap();
++        let picks = doc["picks"].as_array().unwrap();
++        assert_eq!(picks.len(), 4);
++        for item in picks {
++            let name = item["name"].as_str().unwrap();
++            let z = item["node"].as_u64().unwrap() as usize;
++            let terminal = tree.nodes[z].terminal.as_ref().unwrap();
++            assert_eq!(item["seats"], serde_json::json!(terminal.active));
++            assert_eq!(item["path"], serde_json::json!(tree.path(z)));
++            assert_eq!(terminal.active.len(), 3);
++            assert_eq!(terminal.state.flop_players, 3);
+             let ranges = std::array::from_fn(|s| {
+-                std::array::from_fn(|i| {
+-                    if name == "open" || (i * 17 + 23 * s) % 169 < 41 {
+-                        1.0
+-                    } else {
+-                        0.05
+-                    }
+-                })
++                std::array::from_fn(|c| item["ranges"][s][c].as_f64().unwrap())
+             });
++            for v in &ranges {
++                assert!(v.iter().all(|p| (0.0..=1.0).contains(p)) && v.iter().sum::<f64>() > 0.0);
++            }
+             for rep in 0..18 {
+                 let mut records = Vec::new();
+                 let sample = 95641 + rep;

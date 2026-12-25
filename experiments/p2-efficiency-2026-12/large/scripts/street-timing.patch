@@ -1,0 +1,253 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut peers = 0;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "timing" => {
++                ensure!(matches!(value, 0.0 | 1.0 | 2.0));
++                peers = value as u8;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -797,6 +802,13 @@
+     } else {
+         None
+     };
++    if peers != 0 {
++        ensure!(launch == 8 && train_control && train_regression && iterations == 0);
++    }
++    // No checkpoint format change: scratch exists only for this fresh experiment.
++    let mut extra = vec![[[0.0; 169]; 4]; if peers > 0 { regression.len() } else { 0 }];
++    let mut uses = 0u64;
++    let (mut previous_loss, mut peer_loss) = (0.0, 0.0);
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -865,6 +877,33 @@
+         if !postflop.leaves.is_empty() {
+             prepare_boards(source, options, t, &mut training_boards);
+         }
++        let signals: Vec<_> = if peers == 0 {
++            Vec::new()
++        } else {
++            if t == 1 {
++                for b in training_boards.iter().take(4) {
++                    let mut sums = [0.0; 169];
++                    let mut largest = 0.0_f64;
++                    let n = 2 + u32::from(peers);
++                    for mask in (1_u32..32).filter(|m| m.count_ones() == n) {
++                        let mut indices = [0, 1, 2, 3, 4];
++                        indices.sort_by_key(|i| mask >> *i & 1 == 0);
++                        let cards = indices.map(|i| b.cards[i]);
++                        for (sum, x) in sums.iter_mut().zip(early_signal(&cards, &b.sorted, peers))
++                        {
++                            *sum += x;
++                            largest = largest.max(x.abs());
++                        }
++                    }
++                    assert!(largest > 0.0 && sums.iter().all(|x| x.abs() < 1e-12));
++                }
++                eprintln!("TIMING_CENTERED {peers}");
++            }
++            training_boards
++                .par_iter()
++                .map(|b| early_signal(&b.cards, &b.sorted, peers))
++                .collect()
++        };
+         timings.board_preparation += phase.elapsed().as_secs_f64();
+         // Folded-seat expectations depend only on the two active reaches and
+         // strategies. Reuse them until either active player is updated.
+@@ -933,6 +972,7 @@
+                         &training_boards,
+                         train_control,
+                         train_regression,
++                        &signals,
+                         &postflop_dcfr,
+                         &update_pool,
+                     )?;
+@@ -946,6 +986,7 @@
+                 } else if train_control {
+                     // leaf_values left the exact checkdown value (T2) here.
+                     let past = &mut regression[i * tree.seats + p];
++                    let stats = extra.get_mut(i * tree.seats + p);
+                     for (c, (value, mut correction)) in
+                         leaves.values[p][z].iter_mut().zip(v).enumerate()
+                     {
+@@ -961,7 +1002,37 @@
+                                 let difference = past.sums[2][c] / past.weight;
+                                 let slope =
+                                     (past.sums[3][c] / past.weight - difference * mean) / variance;
+-                                correction -= slope * (m[0][c] / n - t2);
++                                let dx = m[0][c] / n - t2;
++                                correction -= slope * dx;
++                                if let Some(prior) = &stats {
++                                    let norm = past.weight;
++                                    let y = prior[0][c] / norm;
++                                    let yy = (prior[1][c] / norm - y * y).max(0.0);
++                                    let xy = prior[2][c] / norm - mean * y;
++                                    let dy = prior[3][c] / norm - difference * y;
++                                    let project = xy / variance;
++                                    let residual = yy - project * xy;
++                                    if residual > 1e-9 * yy {
++                                        let b = ((dy - slope * xy) / (residual + 0.05 * yy))
++                                            .clamp(-8.0, 8.0);
++                                        correction -= b * (m[4][c] / n - project * dx);
++                                        uses += 1;
++                                        // Unseen boards for both fits; compare centered residual sums of squares.
++                                        let centered = |k: usize, a: usize, d: usize| {
++                                            m[k][c] - m[a][c] * m[d][c] / n
++                                        };
++                                        let loss = |bx: f64, by: f64| {
++                                            centered(8, 2, 2)
++                                                + bx * bx * centered(1, 0, 0)
++                                                + by * by * centered(5, 4, 4)
++                                                - 2.0 * bx * centered(3, 0, 2)
++                                                - 2.0 * by * centered(7, 4, 2)
++                                                + 2.0 * bx * by * centered(6, 0, 4)
++                                        };
++                                        previous_loss += loss(slope, 0.0);
++                                        peer_loss += loss(slope - b * project, b);
++                                    }
++                                }
+                             }
+                         }
+                         *value = t2 + correction;
+@@ -969,6 +1040,11 @@
+                     if let Some(m) = moments
+                         && train_regression
+                     {
++                        if let Some(extra) = stats {
++                            for (x, y) in extra.iter_mut().flatten().zip(m[4..8].iter().flatten()) {
++                                *x = REGRESSION_DECAY * *x + y;
++                            }
++                        }
+                         past.weight = REGRESSION_DECAY * past.weight + n;
+                         for (x, y) in past.sums.iter_mut().flatten().zip(m.iter().flatten()) {
+                             *x = REGRESSION_DECAY * *x + y;
+@@ -1039,6 +1115,10 @@
+             prior = None;
+         }
+         iterations = t;
++        if t == o.iterations && peers > 0 {
++            ensure!(uses > 0 && previous_loss > 0.0 && peer_loss.is_finite());
++            eprintln!("TIMING_DRAW {peers} {uses} {previous_loss} {peer_loss}");
++        }
+         stopped_by_stop_file = options.stop_file_requested();
+         stopped_by_cancel = cancel_requested();
+         if stopped_by_cancel {
+@@ -1155,6 +1235,51 @@
+     })
+ }
+ 
++// Under a uniform physical deal every subset of a completed board is
++// equally likely to have appeared first. Center the class's midrank on
++// all such subsets, holding the live hands and the final board fixed.
++fn early_signal(cards: &[nlh::Card; 5], hands: &[usize], mode: u8) -> [f64; 169] {
++    let len = 2 + u32::from(mode);
++    let mut ranks = Vec::with_capacity(hands.len());
++    let mut full = [0_i32; 169];
++    let mut actual = [0_i32; 169];
++    let mut count = 0;
++    for mask in (1_u32..32).filter(|m| m.count_ones() == len) {
++        let mut prefix = [cards[0]; 4];
++        let mut used = 0;
++        for (j, &card) in cards.iter().enumerate() {
++            if mask >> j & 1 != 0 {
++                prefix[used] = card;
++                used += 1;
++            }
++        }
++        ranks.clear();
++        for &h in hands {
++            let (x, y) = nlh::combo_cards(h);
++            let rank = nlh::rank_of(prefix[..used].iter().copied().chain([x, y]));
++            ranks.push((rank, nlh::class_of_combo(h)));
++        }
++        ranks.sort_unstable_by_key(|v| v.0);
++        let mut start = 0;
++        for group in ranks.chunk_by(|a, b| a.0 == b.0) {
++            let mid = (2 * start + group.len()) as i32;
++            for &(_, c) in group {
++                full[c] += mid;
++                if count == 0 {
++                    actual[c] += mid;
++                }
++            }
++            start += group.len();
++        }
++        count += 1;
++    }
++    assert_eq!(count, if mode == 1 { 10 } else { 5 });
++    std::array::from_fn(|c| {
++        f64::from(count * actual[c] - full[c])
++            / (2. * f64::from(count) * hands.len() as f64 * nlh::class_combos(c) as f64)
++    })
++}
++
+ /// `train_leaf`'s per-class values and regression moments.
+ type LeafTraining = (Vec<f64>, Option<Vec<[f64; 169]>>);
+ 
+@@ -1175,6 +1300,7 @@
+     boards: &[Board],
+     control: bool,
+     regression: bool,
++    signals: &[[f64; 169]],
+     dcfr: &Discounts,
+     update_pool: &UpdatePool,
+ ) -> Option<LeafTraining> {
+@@ -1203,13 +1329,14 @@
+     let (update_offsets, update_slots) = storage.update_offsets(subtree, p);
+     let mut chunks = boards
+         .par_chunks(CHUNK)
+-        .map_init(scratch, |scratch, chunk| {
++        .enumerate()
++        .map_init(scratch, |scratch, (block, chunk)| {
+             let mut increments = updates(update_pool, update_slots);
+             let mut additions = updates(update_pool, update_slots);
+             // On the heap like inputs().
+             let mut values = vec![0.0; 169];
+-            let mut moments = vec![[0.0; 169]; 4];
+-            for board in chunk {
++            let mut moments = vec![[0.0; 169]; if signals.is_empty() { 4 } else { 9 }];
++            for (within, board) in chunk.iter().enumerate() {
+                 scratch.pass_with_offsets(
+                     &Pass {
+                         tree: subtree,
+@@ -1247,6 +1374,19 @@
+                         moments[2][c] += d;
+                         moments[3][c] += d * x;
+                     }
++                    if let Some(signal) = signals.get(block * CHUNK + within) {
++                        // Checkdown depends on the final cards, not their order.
++                        let size = checkdown.iter().map(|v| v.abs()).fold(0.0, f64::max);
++                        for c in 0..169 {
++                            let (x, d) = (checkdown[c], v[c] - checkdown[c]);
++                            let y = size * signal[c];
++                            moments[4][c] += y;
++                            moments[5][c] += y * y;
++                            moments[6][c] += y * x;
++                            moments[7][c] += y * d;
++                            moments[8][c] += d * d;
++                        }
++                    }
+                 }
+             }
+             (increments, additions, values, moments)
+@@ -1491,6 +1631,7 @@
+                         &boards,
+                         false,
+                         false,
++                        &[],
+                         &dcfr,
+                         &update_pool,
+                     );

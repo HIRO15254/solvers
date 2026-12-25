@@ -1,0 +1,69 @@
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1160,8 +1160,25 @@
+         residual: Vec<[f64; 169]>,
+     }
+ 
++    #[derive(Clone, Copy)]
++    enum Transfer {
++        Post,
++        All,
++        Bounded,
++        Split,
++    }
++
+     impl Anchor<'_> {
+-        fn evaluate(&self, p: &Profile, mut immediate: Edges) -> Result<(Edges, Vec<f64>)> {
++        fn evaluate(&self, p: &Profile, immediate: Edges) -> Result<(Edges, Vec<f64>)> {
++            self.revalue(p, immediate, Transfer::Post)
++        }
++
++        fn revalue(
++            &self,
++            p: &Profile,
++            mut immediate: Edges,
++            transfer: Transfer,
++        ) -> Result<(Edges, Vec<f64>)> {
+             let tree = self.tree;
+             for (z, row) in immediate.iter_mut().enumerate() {
+                 for (c, x) in row.iter_mut().enumerate() {
+@@ -1176,7 +1193,23 @@
+                     } else {
+                         1.
+                     };
+-                    x.value += self.residual[z][c] * ratio;
++                    // Under a change of distribution the residual per unit
++                    // of postflop reach is poorly identified at rare leaves.
++                    // Preserve calibration, but test different transports.
++                    let error = self.residual[z][c];
++                    let all = if old.mass > 0. { x.mass / old.mass } else { 1. };
++                    x.value += match transfer {
++                        Transfer::Post => error * ratio,
++                        Transfer::All => error * all,
++                        Transfer::Bounded => error * ratio.min(2.),
++                        Transfer::Split => {
++                            // Attribute at most one initial stack per unit
++                            // of postflop mass to the omitted showdown.
++                            let cap = 150. * old.post;
++                            let premium = error.clamp(-cap, cap);
++                            premium * ratio + (error - premium) * all
++                        }
++                    };
+                 }
+             }
+             let mut best = vec![[0.; 169]; tree.nodes.len()];
+@@ -1317,8 +1350,13 @@
+                     let earned = changed["total"][s].as_f64().unwrap();
+                     ensure!((gaps[s] - earned - v).abs() < 1e-9);
+                 }
+-                let predicted = anchor.evaluate(&next, settle(&tree, &model, &next)?)?.1;
++                let terms = settle(&tree, &model, &next)?;
++                let all = anchor.revalue(&next, terms.clone(), Transfer::All)?.1;
++                let bounded = anchor.revalue(&next, terms.clone(), Transfer::Bounded)?.1;
++                let split = anchor.revalue(&next, terms.clone(), Transfer::Split)?.1;
++                let predicted = anchor.evaluate(&next, terms)?.1;
+                 reports.push(json!({"fixed":fixed,"predicted":predicted,
++                    "all":all,"bounded":bounded,"split":split,
+                     "seconds":start.elapsed().as_secs_f64()}));
+                 eprintln!("ANCHOR_TRANSFER {}", reports.last().unwrap());
+             }

@@ -1,0 +1,72 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut window = 0;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "window" => {
++                ensure!(window == 0 && matches!(value, 1.0 | 2.0));
++                window = value as u8;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -791,6 +796,10 @@
+     } else {
+         None
+     };
++    let mut history: Option<Profile> = None;
++    if window != 0 {
++        ensure!(launch == 8 && !hold && solve_values.is_some());
++    }
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -808,11 +817,38 @@
+         } else {
+             None
+         };
++        let mut local = None;
++        if window != 0 && let Some(solve) = solve_values {
++            let interval = solve.options().every;
++            let width = interval / 2;
++            ensure!(width > 0);
++            if (t + width).is_multiple_of(interval)
++                && solve.options().until.is_none_or(|u| t + width <= u)
++            {
++                history = Some(sums.clone());
++            } else if t > 1 && t.is_multiple_of(interval)
++                && solve.options().until.is_none_or(|u| t <= u)
++            {
++                let mut old = history.take().unwrap();
++                let remove = if window == 1 { 0.5 } else { 0.875 };
++                let mut change = 0.0;
++                for (past, current) in old.rows.iter_mut().flatten().zip(sums.rows.iter().flatten()) {
++                    // Prefix entries are weighted realization masses, not
++                    // conditional probabilities. Retain support in old lines.
++                    ensure!(*past <= *current);
++                    change += *past;
++                    *past = *current - remove * *past;
++                }
++                ensure!(change > 0.0);
++                eprintln!("LEAF_WINDOW {window} {t} {width} {change}");
++                local = Some(old);
++            }
++        }
+         if let Some(solve) = solve_values
+             && let Some(refresh) = solve.refresh_if_due(
+                 tree,
+                 model,
+-                &sums,
++                local.as_ref().unwrap_or(&sums),
+                 first_reach.as_deref().unwrap_or(&reach),
+                 t,
+                 stop_during_refresh,

@@ -1,0 +1,335 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -29,6 +29,8 @@
+     static SCRATCH: RefCell<Vec<Scratch>> = const { RefCell::new(Vec::new()) };
+     static ROWS: RefCell<Vec<Vec<f64>>> = const { RefCell::new(Vec::new()) };
+     static INPUTS: RefCell<Vec<Combos>> = const { RefCell::new(Vec::new()) };
++    pub(super) static SKIP_EMPTY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++    pub(super) static EMPTY_COUNTS: std::cell::Cell<[usize;2]> = const { std::cell::Cell::new([0;2]) };
+ }
+ 
+ pub(crate) fn scratch() -> Reused<Scratch> {
+@@ -646,6 +648,25 @@
+     reach: &[f64],
+     opponent: &[f64],
+     out: &mut [u32],
++    pair: Option<RiverPair<'_>>,
++) {
++    if SKIP_EMPTY.get() {
++        let mut hits = EMPTY_COUNTS.get();
++        hits[0] += 1;
++        EMPTY_COUNTS.set(hits);
++        sweep_by_order::<PACKED, RANK, true>(strength, levels, variant, reach, opponent, out, pair)
++    } else {
++        sweep_by_order::<PACKED, RANK, false>(strength, levels, variant, reach, opponent, out, pair)
++    }
++}
++
++fn sweep_by_order<const PACKED: bool, const RANK: bool, const ENCODED: bool>(
++    strength: &Strength,
++    levels: &super::cards::OpponentLevels,
++    variant: usize,
++    reach: &[f64],
++    opponent: &[f64],
++    out: &mut [u32],
+     mut pair: Option<RiverPair<'_>>,
+ ) {
+     debug_assert!(pair.is_none() || RANK);
+@@ -673,11 +694,23 @@
+     let (count, classes, shift) = percentile_layout(strength, variant);
+     let mut total = 0.;
+     let mut all = Mass::default();
+-    for &h in order {
+-        all.add(catalog, h, opponent[h]);
+-        if RANK {
+-            total += reach[h];
++    if ENCODED {
++        for &(h, a, b, _) in &levels.codes {
++            let v = opponent[h as usize];
++            all.total += v;
++            all.cards[a as usize] += v;
++            all.cards[b as usize] += v;
++            if RANK {
++                total += reach[h as usize];
++            }
+         }
++    } else {
++        for &h in order {
++            all.add(catalog, h, opponent[h]);
++            if RANK {
++                total += reach[h];
++            }
++        }
+     }
+     let live = order.len() as f64;
+     let prior = strength.prior / live;
+@@ -686,11 +719,23 @@
+     for &(start, end) in groups {
+         let mut tie = Mass::default();
+         let mut group = 0.;
+-        for &h in &order[start..end] {
+-            tie.add(catalog, h, opponent[h]);
+-            if RANK {
+-                group += reach[h] + prior;
++        if ENCODED {
++            for &(h, a, b, _) in &levels.codes[start..end] {
++                let v = opponent[h as usize];
++                tie.total += v;
++                tie.cards[a as usize] += v;
++                tie.cards[b as usize] += v;
++                if RANK {
++                    group += reach[h as usize] + prior;
++                }
+             }
++        } else {
++            for &h in &order[start..end] {
++                tie.add(catalog, h, opponent[h]);
++                if RANK {
++                    group += reach[h] + prior;
++                }
++            }
+         }
+         let bucket = if RANK {
+             let x = if total > 0. {
+@@ -703,18 +748,33 @@
+         } else {
+             0
+         };
+-        for &h in &order[start..end] {
+-            // `disjoint` removes the combo's own weight twice; add it back
+-            // where the sum holds it.
+-            let met = all.disjoint(catalog, h) + opponent[h];
+-            let class = strength.class[h] as usize;
++        for j in start..end {
++            let (h, class, met, won, tied) = if ENCODED {
++                let (h, a, b, class) = levels.codes[j];
++                let h = h as usize;
++                let mass = |m: &Mass| m.total - m.cards[a as usize] - m.cards[b as usize];
++                (
++                    h,
++                    class as usize,
++                    mass(&all) + opponent[h],
++                    mass(&below),
++                    mass(&tie) + opponent[h],
++                )
++            } else {
++                let h = order[j];
++                (
++                    h,
++                    strength.class[h] as usize,
++                    all.disjoint(catalog, h) + opponent[h],
++                    below.disjoint(catalog, h),
++                    tie.disjoint(catalog, h) + opponent[h],
++                )
++            };
+             let old = if PACKED {
+                 (class >> stride_shift) & (base - 1)
+             } else {
+                 class / stride % base
+             };
+-            let won = below.disjoint(catalog, h);
+-            let tied = tie.disjoint(catalog, h) + opponent[h];
+             let level = if met > 0.0 {
+                 let equity = (won + 0.5 * tied) / met;
+                 ((equity * n as f64) as usize).min(n - 1)
+@@ -1259,6 +1319,80 @@
+         let offset = storage.offsets[z];
+         let next = (depth + 1) * NUM_COMBOS;
+         let children = (depth + 1) * walk.width * NUM_COMBOS;
++        if !mine
++            && !auxiliary
++            && !MAPPING
++            && !UNIFORM
++            && let [fold, call] = n.children.as_slice()
++            && tree.nodes[*fold].actor.is_none()
++            && tree.nodes[*call].actor.is_none()
++            && tree.nodes[*fold].payoffs.len() == 1
++            && tree.nodes[*call].payoffs.len() == 3
++            && tree.boundary(*fold).is_none()
++            && street == 2
++            && tree.boundary(*call).is_none()
++            && SKIP_EMPTY.get()
++            && let Some(levels) = board.relative.as_ref().and_then(|s| s[2].opponent.as_ref())
++            && levels.showdown.is_none()
++        {
++            let mut hits = EMPTY_COUNTS.get();
++            hits[1] += 1;
++            EMPTY_COUNTS.set(hits);
++
++            // Neither terminal reads the reach beyond settlement. Interleave
++            // its fold/call weights in the two idle child planes, in rank order.
++            let map = if relative {
++                &self.mapped[at..at + NUM_COMBOS]
++            } else {
++                &buckets[..]
++            };
++            let rows = rows[offset..].as_chunks::<2>().0;
++            let src = &self.opponent[opponent..opponent + NUM_COMBOS];
++            let (parent, child) = self.values.split_at_mut(children);
++            let dest = &mut parent[out..out + NUM_COMBOS];
++            let weights = child[..2 * board.sorted.len()].as_chunks_mut::<2>().0;
++            let mut total = [0.; 2];
++            let mut cards = [[0.; 2]; 52];
++            for (slot, &(h, a, b, _)) in weights.iter_mut().zip(&levels.codes) {
++                let h = h as usize;
++                let probs = rows[map[h] as usize];
++                *slot = [src[h] * probs[0], src[h] * probs[1]];
++                for i in 0..2 {
++                    total[i] += slot[i];
++                }
++                for c in [a, b] {
++                    let accum = &mut cards[c as usize];
++                    for i in 0..2 {
++                        accum[i] += slot[i];
++                    }
++                }
++            }
++            let seat = walk.payoff_seat;
++            let folded = tree.nodes[*fold].payoffs[0][seat];
++            let pay = &tree.nodes[*call].payoffs;
++            let (win, tie, lose) = (pay[2 * local][seat], pay[1][seat], pay[2 - 2 * local][seat]);
++            let mut lower = Mass::default();
++            for &(start, end) in &board.groups {
++                let mut equal = Mass::default();
++                let group = &levels.codes[start..end];
++                let pairs = &weights[start..end];
++                for (&(_, a, b, _), &[_, c]) in group.iter().zip(pairs) {
++                    equal.total += c;
++                    equal.cards[a as usize] += c;
++                    equal.cards[b as usize] += c;
++                }
++                for (&(h, a, b, _), &[f, c]) in group.iter().zip(pairs) {
++                    let (a, b) = (a as usize, b as usize);
++                    let fold_value = (total[0] - cards[a][0] - cards[b][0] + f) * folded;
++                    let w = lower.total - lower.cards[a] - lower.cards[b];
++                    let t = equal.total - equal.cards[a] - equal.cards[b] + c;
++                    let l = total[1] - cards[a][1] - cards[b][1] + c - w - t;
++                    dest[h as usize] = (0.0 + fold_value) + (win * w + tie * t + lose * l);
++                }
++                lower.absorb(&equal);
++            }
++            return;
++        }
+         // If the actor still reads an earlier plane, this depth's plane
+         // is idle. Park the second reach there while visiting the first.
+         // Descendants only write at their own depth or below.
+--- a/crates/mw-preflop/src/trunk/l1/cards.rs
++++ b/crates/mw-preflop/src/trunk/l1/cards.rs
+@@ -512,6 +512,7 @@
+ /// order (`Strength::order`, `groups`), and `showdown` is `None`. A per-leaf
+ /// variant `v` has `variants[v - 1]` levels, a divisor of `levels`.
+ pub(crate) struct OpponentLevels {
++    pub codes: Vec<(u16, u8, u8, u32)>,
+     pub levels: usize,
+     pub stride: usize,
+     pub showdown: Option<Ranked>,
+@@ -732,7 +733,17 @@
+                         let groups = equal_runs(&order, |h| rank[h]);
+                         (order, groups)
+                     });
++                    let codes = showdown
++                        .as_ref()
++                        .map_or(&order, |(o, _)| o)
++                        .iter()
++                        .map(|&h| {
++                            let [a, b] = catalog.cards(h);
++                            (h as u16, a.index() as u8, b.index() as u8, class[h])
++                        })
++                        .collect();
+                     OpponentLevels {
++                        codes,
+                         levels,
+                         stride: hand,
+                         showdown,
+--- a/crates/mw-preflop/src/trunk/l1/eval.rs
++++ b/crates/mw-preflop/src/trunk/l1/eval.rs
+@@ -471,6 +471,74 @@
+                 let mut beta = vec![[0.0; 169]; 2];
+                 let mut moments = vec![[[0.0; 169]; 2]; 4];
+                 if opponent.iter().any(|&r| r != 0.0) {
++                    if std::env::var_os("TRAINED_PROBE").is_some() {
++                        use super::pass::{EMPTY_COUNTS, SKIP_EMPTY};
++                        let current = storage.profile(subtree, false);
++                        let (offsets, slots) = storage.update_offsets(subtree, p);
++                        let mut deltas = vec![0.; slots];
++                        let mut sums = vec![0.; slots];
++                        let mut runner = scratch();
++                        let mut reference = None;
++                        let mut elapsed = [0u128; 5];
++                        let mut count = [0; 2];
++                        assert!(boards.len() >= 8);
++                        assert!(boards.iter().take(8).all(|b| b.relative.is_some()));
++                        for (j, fast) in [false, false, true, true, false].into_iter().enumerate() {
++                            deltas.fill(0.);
++                            sums.fill(0.);
++                            SKIP_EMPTY.set(fast);
++                            EMPTY_COUNTS.set([0; 2]);
++                            let start = std::time::Instant::now();
++                            for board in boards.iter().take(8) {
++                                runner.pass_with_offsets(
++                                    &Pass {
++                                        tree: subtree,
++                                        storage,
++                                        rows: &current,
++                                        board,
++                                        hero: p,
++                                        opponent: &opponent,
++                                        own: &own,
++                                        scale: &scale,
++                                        auxiliary: false,
++                                        mapping: None,
++                                    },
++                                    Some((&mut deltas, &mut sums, 0.125)),
++                                    &offsets,
++                                );
++                            }
++                            elapsed[j] = start.elapsed().as_nanos();
++                            SKIP_EMPTY.set(false);
++                            let mut hash = blake3::Hasher::new();
++                            for x in deltas
++                                .iter()
++                                .chain(&sums)
++                                .chain(runner.values.iter().take(1326))
++                            {
++                                hash.update(&x.to_bits().to_le_bytes());
++                            }
++                            let digest = hash.finalize();
++                            assert_eq!(*reference.get_or_insert(digest), digest);
++                            if fast {
++                                let hits = EMPTY_COUNTS.get();
++                                if j == 3 {
++                                    assert_eq!(hits, count);
++                                }
++                                count = hits;
++                            }
++                        }
++                        eprintln!(
++                            "TRAINED {z} {p} {} {} {} {} {} {} {} {}",
++                            subtree.nodes.len(),
++                            count[0],
++                            count[1],
++                            elapsed[1],
++                            elapsed[2],
++                            elapsed[3],
++                            elapsed[4],
++                            reference.unwrap()
++                        );
++                    }
+                     let uniform = storage.sums.iter().all(|&v| v == 0.0);
+                     let rows = storage.profile(subtree, true);
+                     let chunks: Vec<_> = boards
+@@ -556,9 +624,12 @@
+                         let mean = m[0][h][c] / n;
+                         let second = m[1][h][c] / n;
+                         let variance = second - mean * mean;
+-                        if regression && variance > 1e-12 * second && variance <= 1e-12 * (t2 * t2) {
++                        if regression && variance > 1e-12 * second && variance <= 1e-12 * (t2 * t2)
++                        {
+                             let slope = (m[2][h][c] / n - s[h][c] * mean) / variance;
+-                            eprintln!("SLOPE {p} {z} {c} {h} {mean} {t2} {second} {variance} {slope}");
++                            eprintln!(
++                                "SLOPE {p} {z} {c} {h} {mean} {t2} {second} {variance} {slope}"
++                            );
+                         }
+                         if regression && variance > 1e-12 * second.max(t2 * t2) {
+                             let primary = (m[2][h][c] / n - s[h][c] * mean) / variance;

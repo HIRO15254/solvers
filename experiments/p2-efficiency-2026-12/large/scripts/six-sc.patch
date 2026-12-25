@@ -1,0 +1,138 @@
+--- a/crates/mw-preflop/examples/utg_reply.rs
++++ b/crates/mw-preflop/examples/utg_reply.rs
+@@ -1,7 +1,7 @@
+ fn main() -> anyhow::Result<()> {
+     let args: Vec<_> = std::env::args_os().skip(1).collect();
+-    anyhow::ensure!(args.len()==3, "utg_reply CHECKPOINT CACHE SEED");
+-    let seed = args[2].to_str().unwrap().parse()?;
++    anyhow::ensure!(args.len() >= 3, "utg_reply CHECKPOINT CACHE SEED...");
++    let seed = args.last().unwrap().to_str().unwrap().parse()?;
+     let r = mw_preflop::trunk_run::evaluate_artifact(
+         args[0].as_ref(),Some(args[1].as_ref()),Some(1024),Some(seed),
+     )?;
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -731,19 +731,22 @@
+         cache_root,
+         eval_boards,
+         |tree, model, source, mut options, state, prepared| {
+-            if let Some(seed) = seed {
+-                options.l1_eval_seed = seed;
+-            }
+-            let boards = l1::evaluation_boards(source, &options);
++            ensure!(state.iteration() == 5000);
+             let average = state.average(tree, model);
+-            let evaluation = l1::evaluate_configured(
+-                tree,
+-                &average,
+-                model,
+-                state.postflop(),
+-                &boards,
+-                &options,
+-            )?;
++            let mut evaluate = |s| -> Result<_> {
++                options.l1_eval_seed = s;
++                eprintln!("UTG 5000 seed={s}");
++                let boards = l1::evaluation_boards(source, &options);
++                l1::evaluate_configured(tree, &average, model, state.postflop(), &boards, &options)
++            };
++            let seeds = std::env::args().skip(3);
++            let count = seeds.len();
++            for s in seeds.take(count - 1) {
++                let r = evaluate(s.parse()?)?;
++                ensure!(r.seats.len() == 1 && r.seats[0].seat == 3);
++                println!("{}", serde_json::to_string(&r.seats[0])?);
++            }
++            let evaluation = evaluate(seed.unwrap())?;
+             Ok(ArtifactEvaluation {
+                 evaluation,
+                 positions: prepared.document.spot.table.positions.as_slice().to_vec(),
+@@ -806,8 +809,9 @@
+     };
+     let (metadata, mut file) = TrunkCheckpoint::open(&checkpoint_path)?;
+     spot::require_artifact_config(&metadata.config_toml)?;
+-    let prepared = crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))
++    let mut prepared = crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))
+         .map_err(CheckpointError::EmbeddedConfig)?;
++    prepared.lowered.run.threads = 6;
+     let config = &prepared.lowered;
+     let settings = &config.trunk;
+     let cache = require_cache(cache_root)?;
+--- a/crates/mw-preflop/src/trunk/l1/state.rs
++++ b/crates/mw-preflop/src/trunk/l1/state.rs
+@@ -145,21 +145,19 @@
+         hash.update(&(source.classes(street) as u64).to_le_bytes());
+     }
+     hash.update(&[u8::from(source.relative())]);
++    // Authenticate the full on-disk layout even though only UTG averages are retained.
++    let layout = Strategies::layout(tree, source)?;
+     hash.update(&postcard::to_allocvec(&(
+         tree.seats,
+         tree.nodes.len(),
+         storage.nodes,
+-        storage.slots,
++        layout.slots,
+     ))?);
+     for n in &tree.nodes {
+         hash.update(&postcard::to_allocvec(&(n.actor, &n.children, &n.labels))?);
+     }
+-    for l in &storage.leaves {
+-        hash.update(&postcard::to_allocvec(&(
+-            l.terminal,
+-            &l.offsets,
+-            l.sums.len(),
+-        ))?);
++    for (l, size) in storage.leaves.iter().zip(layout.leaf_slots) {
++        hash.update(&postcard::to_allocvec(&(l.terminal, &l.offsets, size))?);
+         let subtree = tree.nodes[l.terminal]
+             .terminal
+             .as_ref()
+@@ -344,7 +342,8 @@
+         get::<32>(&mut input, &mut hash)? == tree.game_fingerprint,
+         CheckpointError::InvalidSnapshot("L1 state game fingerprint mismatch")
+     );
+-    let mut postflop = Strategies::try_new_for(tree, source, None)?;
++    ensure!(model.game().is_chip_ev() && tree.seats == 6 && tree.nodes[0].actor == Some(3));
++    let mut postflop = Strategies::try_new_for(tree, source, Some(&[]))?;
+     let expected = identity(tree, model, source, options, &postflop)?;
+     ensure!(
+         get::<32>(&mut input, &mut hash)? == expected,
+@@ -389,9 +388,23 @@
+         read_f64s(&mut r.mass)?;
+         reach.push(r);
+     }
+-    for l in &mut postflop.leaves {
+-        read_f64s(&mut l.regrets)?;
+-        read_f64s(&mut l.sums)?;
++    let layout = Strategies::layout(tree, source)?;
++    for (l, size) in postflop.leaves.iter_mut().zip(layout.leaf_slots) {
++        let joint = tree.nodes[l.terminal].terminal.as_ref().unwrap().joint().unwrap();
++        let active = joint.active.contains(&3);
++        // Always hash regrets and the unused seats' averages, without materializing them.
++        let mut remaining = size * size_of::<f64>() * if active { 1 } else { 2 };
++        while remaining > 0 {
++            let n = remaining.min(scratch.len());
++            read_exact(&mut input, &mut scratch[..n], "truncated L1 state")?;
++            hash.update(&scratch[..n]);
++            remaining -= n;
++        }
++        if active {
++            l.sums.resize(size, 0.);
++            postflop.slots += size;
++            read_numbers(&mut l.sums, &mut scratch, f64::from_le_bytes, &mut input, &mut hash)?;
++        }
+     }
+     let mut regression = vec![
+         Moments {
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -475,8 +475,8 @@
+ 
+     pub(crate) fn profile(&self, tree: &Subtree, average: bool) -> Reused<Vec<f64>> {
+         let mut rows = Reused::take_bounded(&ROWS, LEAF_POOL, Vec::new);
+-        rows.resize(self.regrets.len(), 0.0);
+         let source = if average { &self.sums } else { &self.regrets };
++        rows.resize(source.len(), 0.0);
+         for (z, n) in tree.nodes.iter().enumerate() {
+             if n.actor.is_none() {
+                 continue;

@@ -1,0 +1,89 @@
+--- a/crates/mw-preflop/src/trunk/l0/fold_cards.rs
++++ b/crates/mw-preflop/src/trunk/l0/fold_cards.rs
+@@ -86,8 +86,7 @@
+     tree: &'a Tree,
+     reach: &'a [Reach],
+     weights: &'a [[f64; 169]],
+-    cards: &'a [[u8; 2]],
+-    classes: &'a [u8],
++    classes: &'a [u8; COMBOS],
+     /// The seats in acting order.
+     order: &'a [usize],
+     /// The child of a fold to its index in `out`.
+@@ -126,19 +125,20 @@
+     /// leave the decks.
+     fn step(&self, decks: &mut Decks, seat: usize, line: &[f64; 169]) -> [f64; 3] {
+         let model: f64 = self.counts.iter().zip(line).map(|(k, x)| k * x).sum();
+-        let range = &self.weights[seat];
+         let (mut taken, mut total) = (0.0, 0.0);
+         let mut used = [0.0; 52];
+         if self.partial {
+             // The range's count does not depend on the line: it is kept where the line
+             // cannot be taken, for the walks of the classes that can take it.
+             let mut held = [0.0; 52];
+-            for (cards, &d) in self.cards.iter().zip(self.classes) {
++            let range = &self.weights[seat];
++            for (combo, &d) in self.classes.iter().enumerate() {
+                 let weight = range[usize::from(d)];
+                 if weight == 0.0 {
+                     continue;
+                 }
+-                let [a, b] = cards.map(usize::from);
++                let (hi, lo) = nlh::combo_cards(combo);
++                let (a, b) = (hi.index(), lo.index());
+                 let y = decks.ranges[a] * decks.ranges[b] * weight;
+                 total += y;
+                 held[a] += y;
+@@ -158,15 +158,24 @@
+             if model == 0.0 {
+                 return [0.0; 3];
+             }
++            // With unit range weights, walk nlh::combo_index in order. This
++            // is the first row to touch `hi`, so its sum starts at zero.
+             let deck = &decks.lines;
+-            for (cards, &d) in self.cards.iter().zip(self.classes) {
+-                let [a, b] = cards.map(usize::from);
+-                let free = deck[a] * deck[b];
+-                total += free * range[usize::from(d)];
+-                let x = free * line[usize::from(d)];
+-                taken += x;
+-                used[a] += x;
+-                used[b] += x;
++            let mut cursor = 0;
++            for hi in 1..deck.len() {
++                let mut row = 0.0;
++                let high = deck[hi];
++                let classes = &self.classes[cursor..cursor + hi];
++                for lo in 0..hi {
++                    let free = high * deck[lo];
++                    total += free;
++                    let x = free * line[usize::from(classes[lo])];
++                    taken += x;
++                    row += x;
++                    used[lo] += x;
++                }
++                used[hi] = row;
++                cursor += hi;
+             }
+         }
+         if model == 0.0 || taken == 0.0 {
+@@ -395,10 +404,7 @@
+ pub(crate) fn refresh(tree: &Tree, model: &Model<'_>, reach: &mut [Reach]) {
+     let catalog = Classes::get();
+     let seats = tree.seats;
+-    let cards: Vec<[u8; 2]> = (0..COMBOS)
+-        .map(|v| catalog.cards(v).map(|card| card.index() as u8))
+-        .collect();
+-    let classes: Vec<u8> = (0..COMBOS).map(|v| class(v) as u8).collect();
++    let classes = std::array::from_fn(|v| class(v) as u8);
+     let first = tree.nodes[0].actor.unwrap_or(0);
+     let order: Vec<usize> = (0..seats).map(|i| (first + i) % seats).collect();
+     // Per node: the latest fold on its path, and each seat's own fold.
+@@ -449,7 +455,6 @@
+                 tree,
+                 reach: shared,
+                 weights: &model.weights,
+-                cards: &cards,
+                 classes: &classes,
+                 order: &order,
+                 edge: &edge,

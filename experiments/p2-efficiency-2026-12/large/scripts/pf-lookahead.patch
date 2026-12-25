@@ -1,0 +1,46 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -855,6 +855,43 @@
+         if stopped_before_iteration {
+             break;
+         }
++        if study.is_some() && t == o.iterations {
++            // No new boards, gradients or opponent strategies have been consumed.
++            let start = Instant::now();
++            let weight = Discounts::new(t, o)?.average;
++            let mut next = Profile::uniform(tree);
++            for (z, node) in tree.nodes.iter().enumerate() {
++                let Some(p) = node.actor else { continue };
++                for &c in &model.support[p] {
++                    let w = weight * reach[z].pi(p, c);
++                    let row = next.row_mut(tree, z, c);
++                    let mut total = 0.;
++                    for ((x, &past), &now) in row
++                        .iter_mut()
++                        .zip(sums.row(tree, z, c))
++                        .zip(profile.row(tree, z, c))
++                    {
++                        *x = past + w * now;
++                        total += *x;
++                    }
++                    if total > 0. {
++                        for x in row {
++                            *x /= total;
++                        }
++                    } else {
++                        row.fill(1. / row.len() as f64);
++                    }
++                }
++            }
++            let computation = start.elapsed().as_secs_f64();
++            let path = std::path::PathBuf::from(std::env::var_os("PROBE_DIR").unwrap());
++            let mut out =
++                std::io::BufWriter::new(std::fs::File::create_new(path.join("pf-next.json"))?);
++            serde_json::to_writer(&mut out, &next.export(tree))?;
++            std::io::Write::flush(&mut out)?;
++            let save = start.elapsed().as_secs_f64() - computation;
++            eprintln!("NEXT_PROFILE {t} {computation} {save}");
++        }
+         if let Some(s) = &mut study {
+             s.before(
+                 t,
