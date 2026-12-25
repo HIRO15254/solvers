@@ -1,0 +1,40 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -1475,6 +1475,37 @@
+             }
+             return;
+         }
++        if k == 3
++            && !auxiliary
++            && let Some((regrets, sums, weight)) = updates.as_mut()
++        {
++            // Each action has a plane of values but the three updates for
++            // one bucket are adjacent. Keep both reductions in their old order.
++            let triples = rows[offset..].as_chunks::<3>().0;
++            let regret = regrets[update_offset..].as_chunks_mut::<3>().0;
++            let sum = sums[update_offset..].as_chunks_mut::<3>().0;
++            let (parent, child) = self.values.split_at_mut(children);
++            let dest = &mut parent[out..out + NUM_COMBOS];
++            let own = &self.own[own..own + NUM_COMBOS];
++            let planes = child.as_chunks::<NUM_COMBOS>().0;
++            let [left, middle, right, ..] = planes else {
++                unreachable!()
++            };
++            for &h in &board.sorted {
++                let b = map[h] as usize;
++                let probs = triples[b];
++                let v = [left[h], middle[h], right[h]];
++                let value = ((0. + v[0] * probs[0]) + v[1] * probs[1]) + v[2] * probs[2];
++                dest[h] = value;
++                let cf = *weight * scale[h];
++                let avg = *weight * own[h];
++                for a in 0..3 {
++                    regret[b][a] += cf * (v[a] - value);
++                    sum[b][a] += avg * probs[a];
++                }
++            }
++            return;
++        }
+         let mut combine = |width: usize| {
+             for &h in &board.sorted {
+                 let bucket = map[h] as usize * width;

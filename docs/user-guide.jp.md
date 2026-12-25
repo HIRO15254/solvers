@@ -292,6 +292,7 @@ cashは`Nbb`か`N%pot`、tournamentは`Nprizes`か`N%prizes`で書く。`%pot`�
 P2はchip EVでもICMでも、foldした席のcardによるbunchingを既定で入れる（`[solver] bunching = true`）。
 後の席の手や、2人でall-inしたときに来るboardを調整する近似である。ICMでは、foldした席の賞金価値の重みにも使う。
 2人でFlopに進んだ先のPostflopで配るboardは変えない。`bunching = false`ではこの近似を使わない。
+全席の開始rangeが`random`のcashでは、残った席の手とboardを先に山から抜いてfoldした席のcardを数える`bunching = "ordered"`も選べる。計算時間とメモリ使用量は大きく増える。`true`で解いたcheckpointからは切り替えられないので、別のrunで解く。GUIではEdit TOMLで指定する。
 chip EVでは1 iterationが長くなり、実験では100bb 6人cashの木で約2%、20bb 6人の木で約30%、Postflopを見ない20bbの木で約90%だった。ICMでは、Postflopを見ない6人の決勝卓の木で、1 iterationの時間は変わらなかった。
 bunchingを使う場合は、手が重ならない配りのT3とT2のboard rank表も初回にcacheへ作る。
 推奨設定の研究測定（3人は`checkdown`）は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境・木・設定で変わる。

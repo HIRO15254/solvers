@@ -1,0 +1,14 @@
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1216,6 +1216,11 @@
+     let start = std::time::Instant::now();
+     super::super::fold_cards::refresh(&tree, &model, &mut reach);
+     let refresh = start.elapsed().as_secs_f64();
++    if std::env::var_os("MASS_BLOCKS").is_some() {
++        let result = mass_blocks::run(&tree, &model, &reach)?;
++        serde_json::to_writer(std::fs::File::create_new(path("REPORT"))?, &result)?;
++        return Ok(());
++    }
+     let mut hash = blake3::Hasher::new();
+     let mut count = 0usize;
+     for (r, n) in reach.iter().zip(&tree.nodes) {

@@ -1,0 +1,106 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -215,6 +215,16 @@
+     // Each decision is evaluated under one fixed postflop continuation. The
+     // two best responses use reverse action values from independent halves.
+     fn score(&self, pf: &Profile, leaves: &[LeafStrategy], boards: &[Board]) -> Result<Value> {
++        self.score_using(pf, leaves, boards, None)
++    }
++
++    fn score_using(
++        &self,
++        pf: &Profile,
++        leaves: &[LeafStrategy],
++        boards: &[Board],
++        fixed: Option<&[Reach]>,
++    ) -> Result<Value> {
+         let reach = self.reach(pf);
+         let mut scores = Vec::new();
+         let tree = self.tree;
+@@ -282,6 +292,7 @@
+                     continue;
+                 }
+                 let rows = storage.profile(subtree, true);
++                let source = fixed.map(|r| inputs(tree, self.model, &r[z], z, p));
+                 let samples: Vec<_> = boards
+                     .par_iter()
+                     .map_init(scratch, |s, board| {
+@@ -296,7 +307,11 @@
+                                 own: &own,
+                                 scale: &scale,
+                                 auxiliary: false,
+-                                mapping: None,
++                                mapping: source.as_ref().map(|(opponent, own, _)| Mapping {
++                                    opponent,
++                                    own,
++                                    rows: &rows,
++                                }),
+                             },
+                             None,
+                         );
+@@ -389,7 +404,26 @@
+             let gain = sum(&pooled[self.root]) - value;
+             let cross = [0, 1].map(|h| sum(&held[h][self.root]) - sum(&ev[1 - h][self.root]));
+             ensure!(value.is_finite() && gain >= -1e-11 && cross.iter().all(|v| v.is_finite()));
+-            scores.push(json!({"hero":p,"value":value,"gain":gain,"held":cross}));
++            let mut record = json!({"hero":p,"value":value,"gain":gain,"held":cross});
++            if pair {
++                // Without weighting by the opening probability, so the opener
++                // can still choose an alternative at their first decision.
++                let weighted = |row: &Row| {
++                    (0..169)
++                        .map(|c| row[c] * Classes::get().n(c) as f64 / self.model.normalizers[p])
++                        .collect::<Vec<_>>()
++                };
++                let mean =
++                    std::array::from_fn(|c| (ev[0][self.root][c] + ev[1][self.root][c]) * 0.5);
++                record["mix"] = json!(weighted(&mean));
++                record["br"] = json!(weighted(&pooled[self.root]));
++                record["prior"] = json!(
++                    (0..169)
++                        .map(|c| reach[self.root].pi(p, c))
++                        .collect::<Vec<_>>()
++                );
++            }
++            scores.push(record);
+         }
+         Ok(json!(scores))
+     }
+@@ -551,6 +585,20 @@
+             )?;
+             let old = profile(tree, "REFERENCE")?;
+             let new = profile(tree, "OTHER")?;
++            let passive = profile(tree, "PASSIVE")?;
++            for (z, node) in tree.nodes.iter().enumerate() {
++                if !spans.iter().any(|s| s.0 == z) {
++                    ensure!(passive.rows[z] == old.rows[z]);
++                    continue;
++                }
++                for (a, label) in node.labels.iter().enumerate() {
++                    if label.starts_with("raise-to:") {
++                        ensure!(
++                            (0..169).all(|c| old.row(tree, z, c)[a] == passive.row(tree, z, c)[a])
++                        );
++                    }
++                }
++            }
+             for z in 0..tree.nodes.len() {
+                 if !spans.iter().any(|s| s.0 == z) {
+                     ensure!(
+@@ -578,11 +626,13 @@
+                     opt,
+                 };
+                 ensure!(keep.iter().any(|z| (root..end).contains(z)));
+-                let mut scores = Vec::new();
+-                for pf in [&old, &new] {
++                let fixed = focus.reach(&old);
++                let mut scores = vec![focus.score(&old, &hu.leaves, &boards)?];
++                for pf in [&new, &passive] {
+                     scores.push(focus.score(pf, &hu.leaves, &boards)?);
++                    scores.push(focus.score_using(pf, &hu.leaves, &boards, Some(&fixed))?);
+                 }
+-                println!("SCOPED_REPLY {opener} {scores:?}");
++                println!("MAPPED_REPLY {opener} {}", scores.len());
+                 scored.push(json!({"opener":opener,"scores":scores}));
+             }
+             report["scored"] = json!(scored);

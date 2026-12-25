@@ -1,0 +1,82 @@
+{
+  "base": "de8aacfc32ec4c04c9a0e4b40025d1ad062ae9ab21d45a1e995ad9ef55c23408",
+  "donor": "41767c269885a95821a5b901635dd2e01f8e07190a06f6e04bd64a8f5c74e711",
+  "trial": "16544b90dac94899169968bc2070221c5727c142b57ffc9d70dd652cf2e7f5f5",
+  "nodes": 134,
+  "banks": [
+    {
+      "first": 32,
+      "hash": "f1b6160680d1658feff351e4261c73374b714caedb075761142d87ec16b74abd",
+      "iterations": 544,
+      "source": "912d9b3e7742d313f5cf536244879c2161f75cb720ae793b7071dd0523f06c0a"
+    },
+    {
+      "first": 32,
+      "hash": "f1b6160680d1658feff351e4261c73374b714caedb075761142d87ec16b74abd",
+      "iterations": 544,
+      "source": "5846544a1b7e4ca5054f65eb23a76f9231c5ba8aa8578ac57894d62fae2c0f10"
+    },
+    {
+      "first": 32,
+      "hash": "f1b6160680d1658feff351e4261c73374b714caedb075761142d87ec16b74abd",
+      "iterations": 544,
+      "source": "e6282de95898726d2f4edab64fd83632257beac94ac9155741e50936255c37d5"
+    },
+    {
+      "first": 32,
+      "hash": "f1b6160680d1658feff351e4261c73374b714caedb075761142d87ec16b74abd",
+      "iterations": 544,
+      "source": "f4ca7dbee883b8dd869a3669c88af2b60259ce026c316e14b0655b4831199c6c"
+    }
+  ],
+  "rows": [
+    {
+      "path": [
+        "raise-to:2"
+      ],
+      "seat": 1,
+      "chosen": 0,
+      "full": [
+        -0.01436588665669536,
+        -0.0013441107564136838,
+        -0.035884200345606666,
+        -0.0037512476279849896
+      ],
+      "screened": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "positive_checks": [
+        0,
+        0
+      ]
+    },
+    {
+      "path": [
+        "raise-to:2",
+        "fold"
+      ],
+      "seat": 2,
+      "chosen": 0,
+      "full": [
+        -0.006572106385124031,
+        -0.006534512405954748,
+        -0.00799111499676712,
+        -0.007894213786151242
+      ],
+      "screened": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "positive_checks": [
+        0,
+        0
+      ]
+    }
+  ],
+  "mode": "rank"
+}

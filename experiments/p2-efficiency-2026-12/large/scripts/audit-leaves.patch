@@ -1,0 +1,33 @@
+--- a/crates/mw-preflop/src/trunk/l1/eval.rs
++++ b/crates/mw-preflop/src/trunk/l1/eval.rs
+@@ -590,6 +590,30 @@
+             seat: p,
+         };
+         let full = pass.backward(&mut sa, &mut primary, &mut ba, None)?;
++        #[cfg(test)]
++        if p == 0 && let Some(dir) = std::env::var_os("AUDIT_LEAVES") {
++            use std::io::Write;
++            let file = std::fs::OpenOptions::new().create(true).append(true)
++                .open(std::path::PathBuf::from(dir).join("terminals.jsonl"))?;
++            let mut writer = std::io::BufWriter::new(file);
++            for (z, node) in tree.nodes.iter().enumerate() {
++                let Some(terminal) = &node.terminal else { continue };
++                let path = tree.path(z);
++                if !path.first().is_some_and(|s| s == "raise-to:3") { continue; }
++                let mass: Vec<_> = (0..169).map(|c| reach[z].others(tree.seats, p, c)).collect();
++                let extremes = terminal.joint().map(|subtree| {
++                    subtree.nodes.iter().flat_map(|n| &n.payoffs)
++                        .map(|pay| -pay.iter().sum::<f64>())
++                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)))
++                });
++                serde_json::to_writer(&mut writer, &serde_json::json!({
++                    "path": path, "value": &sa[z][..], "mass": mass, "active": terminal.active,
++                    "joint_rake": extremes, "pot": terminal.state.pot_size().raw(),
++                }))?;
++                writeln!(writer)?;
++            }
++            writer.flush()?;
++        }
+         if let Some(output) = &mut action_values {
+             collect_action_values(&pass, &sa, &mut primary, output);
+         }

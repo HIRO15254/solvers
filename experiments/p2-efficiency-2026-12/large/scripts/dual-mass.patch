@@ -1,0 +1,98 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -859,6 +859,52 @@
+     }
+ }
+ 
++/// Opponent folds or calls; neither child needs a further decision. Pack
++/// the two action weights in rank order in the otherwise idle child planes.
++/// Each lane retains the original order of both combo and card sums.
++fn settle_responses(
++    board: &Board,
++    src: &[f64],
++    rows: &[[f64; 2]],
++    map: &[u32],
++    [fold, win, tie, lose]: [f64; 4],
++    dest: &mut [f64],
++    weights: &mut [[f64; 2]],
++) {
++    let catalog = Classes::get();
++    let mut total = [0.; 2];
++    let mut cards = [[0.; 2]; 52];
++    for (slot, &h) in weights.iter_mut().zip(&board.sorted) {
++        let [p, q] = rows[map[h] as usize];
++        *slot = [src[h] * p, src[h] * q];
++        total[0] += slot[0];
++        total[1] += slot[1];
++        for c in catalog.cards(h) {
++            let accum = &mut cards[c.index()];
++            accum[0] += slot[0];
++            accum[1] += slot[1];
++        }
++    }
++    let mut lower = Mass::default();
++    for &(start, end) in &board.groups {
++        let mut equal = Mass::default();
++        let group = &board.sorted[start..end];
++        let pairs = &weights[start..end];
++        for (&h, &[_, c]) in group.iter().zip(pairs) {
++            equal.add(catalog, h, c);
++        }
++        for (&h, &[f, c]) in group.iter().zip(pairs) {
++            let [a, b] = catalog.cards(h).map(|v| cards[v.index()]);
++            let fold_value = (total[0] - a[0] - b[0] + f) * fold;
++            let w = lower.disjoint(catalog, h);
++            let t = equal.disjoint(catalog, h) + c;
++            let l = total[1] - a[1] - b[1] + c - w - t;
++            dest[h] = (0.0 + fold_value) + (win * w + tie * t + lose * l);
++        }
++        lower.absorb(&equal);
++    }
++}
++
+ pub(crate) fn terminal_values(
+     board: &Board,
+     opponent: &[f64],
+@@ -1259,6 +1305,42 @@
+         let offset = storage.offsets[z];
+         let next = (depth + 1) * NUM_COMBOS;
+         let children = (depth + 1) * walk.width * NUM_COMBOS;
++        if !mine
++            && !auxiliary
++            && !MAPPING
++            && !UNIFORM
++            && let [fold, call] = n.children.as_slice()
++            && tree.nodes[*fold].actor.is_none()
++            && tree.nodes[*call].actor.is_none()
++            && tree.nodes[*fold].payoffs.len() == 1
++            && tree.nodes[*call].payoffs.len() == 3
++            && tree.boundary(*fold).is_none()
++            && tree.boundary(*call).is_none()
++        {
++            let map = if relative {
++                &self.mapped[at..at + NUM_COMBOS]
++            } else {
++                &buckets[..]
++            };
++            let (parent, child) = self.values.split_at_mut(children);
++            let seat = walk.payoff_seat;
++            let pay = &tree.nodes[*call].payoffs;
++            settle_responses(
++                board,
++                &self.opponent[opponent..opponent + NUM_COMBOS],
++                rows[offset..].as_chunks::<2>().0,
++                map,
++                [
++                    tree.nodes[*fold].payoffs[0][seat],
++                    pay[2 * local][seat],
++                    pay[1][seat],
++                    pay[2 - 2 * local][seat],
++                ],
++                &mut parent[out..out + NUM_COMBOS],
++                child[..2 * board.sorted.len()].as_chunks_mut::<2>().0,
++            );
++            return;
++        }
+         // If the actor still reads an earlier plane, this depth's plane
+         // is idle. Park the second reach there while visiting the first.
+         // Descendants only write at their own depth or below.

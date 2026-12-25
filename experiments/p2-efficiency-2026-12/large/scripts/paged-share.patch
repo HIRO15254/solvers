@@ -1,0 +1,256 @@
+--- a/crates/mw-preflop/src/trunk/l0/eval.rs
++++ b/crates/mw-preflop/src/trunk/l0/eval.rs
+@@ -356,7 +356,18 @@
+     pub backward: f64,
+ }
+ 
++struct SeatLine {
++    pi: [f64; 169],
++    mass: [f64; 169],
++}
++
++pub(crate) struct SharedReach {
++    lines: std::sync::Arc<Vec<SeatLine>>,
++    by_seat: [usize; 9],
++}
++
+ pub struct Reach {
++    pub(crate) shared: Option<SharedReach>,
+     pub(crate) pi: Vec<f64>,
+     pub(crate) mass: Vec<f64>,
+     /// Terminal factors of the `fold_cards` model; `None` in the plain model.
+@@ -365,10 +376,18 @@
+ 
+ impl Reach {
+     pub fn pi(&self, seat: usize, c: usize) -> f64 {
+-        self.pi[seat * 169 + c]
++        if let Some(shared) = &self.shared {
++            shared.lines[shared.by_seat[seat]].pi[c]
++        } else {
++            self.pi[seat * 169 + c]
++        }
+     }
+     pub fn mass(&self, seat: usize, c: usize) -> f64 {
+-        self.mass[seat * 169 + c]
++        if let Some(shared) = &self.shared {
++            shared.lines[shared.by_seat[seat]].mass[c]
++        } else {
++            self.mass[seat * 169 + c]
++        }
+     }
+     /// The reach of every seat but `hero`, for the hero's class.
+     pub fn others(&self, seats: usize, hero: usize, c: usize) -> f64 {
+@@ -423,6 +442,109 @@
+ }
+ 
+ pub fn reaches(tree: &Tree, profile: &Profile, model: &Model<'_>) -> Vec<Reach> {
++    if std::env::var_os("PAGED_STORE").is_some() {
++        let shared = shared_reaches(tree, profile, model);
++        if std::env::var_os("VERIFY_SHARED").is_some() {
++            let dense = dense_reaches(tree, profile, model);
++            for (a, b) in shared.iter().zip(&dense) {
++                for p in 0..tree.seats {
++                    for c in 0..169 {
++                        assert_eq!(a.pi(p, c).to_bits(), b.pi(p, c).to_bits());
++                        assert_eq!(a.mass(p, c).to_bits(), b.mass(p, c).to_bits());
++                        assert_eq!(
++                            a.others(tree.seats, p, c).to_bits(),
++                            b.others(tree.seats, p, c).to_bits()
++                        );
++                    }
++                }
++            }
++            eprintln!(
++                "SHARED_REACH {} {} {}",
++                tree.nodes.len(),
++                tree.seats,
++                shared.len() + tree.seats - 1
++            );
++        }
++        return shared;
++    }
++    dense_reaches(tree, profile, model)
++}
++
++// Each non-root edge changes exactly one seat. Its other seats refer to
++// their last action, or to the corresponding root line if they never acted.
++fn shared_reaches(tree: &Tree, profile: &Profile, model: &Model<'_>) -> Vec<Reach> {
++    assert!(tree.seats <= 9 && tree.nodes[0].parent.is_none());
++    let mut map = Vec::<[usize; 9]>::with_capacity(tree.nodes.len());
++    let mut lines = Vec::with_capacity(tree.seats + tree.nodes.len() - 1);
++    for _ in 0..tree.seats {
++        lines.push(SeatLine {
++            pi: [1.0; 169],
++            mass: [0.0; 169],
++        });
++    }
++    map.push(std::array::from_fn(|p| p));
++    for node in &tree.nodes[1..] {
++        let (parent, action) = node.parent.unwrap();
++        let p = tree.nodes[parent].actor.unwrap();
++        let mut current = map[parent];
++        let mut pi = lines[current[p]].pi;
++        for &c in &model.support[p] {
++            pi[c] *= profile.row(tree, parent, c)[action];
++        }
++        current[p] = lines.len();
++        lines.push(SeatLine {
++            pi,
++            mass: [0.0; 169],
++        });
++        map.push(current);
++    }
++    let classes: Vec<_> = (0..169)
++        .filter(|&c| model.weights.iter().any(|w| w[c] > 0.0))
++        .collect();
++    let catalog = Classes::get();
++    lines.par_iter_mut().enumerate().for_each_init(
++        || Vec::with_capacity(169),
++        |rho, (i, line)| {
++            let p = if i < tree.seats {
++                i
++            } else {
++                tree.nodes[tree.nodes[i + 1 - tree.seats].parent.unwrap().0]
++                    .actor
++                    .unwrap()
++            };
++            rho.clear();
++            rho.extend(model.support[p].iter().filter_map(|&d| {
++                let r = model.weights[p][d] * line.pi[d];
++                (r > 0.0).then_some((d, r))
++            }));
++            for &c in &classes {
++                line.mass[c] = rho
++                    .iter()
++                    .map(|&(d, r)| f64::from(catalog.k(c, d)) * r)
++                    .sum();
++            }
++        },
++    );
++    let lines = std::sync::Arc::new(lines);
++    let mut result: Vec<_> = map
++        .into_iter()
++        .map(|by_seat| Reach {
++            shared: Some(SharedReach {
++                lines: lines.clone(),
++                by_seat,
++            }),
++            pi: Vec::new(),
++            mass: Vec::new(),
++            cards: None,
++        })
++        .collect();
++    if model.options.fold_cards {
++        super::fold_cards::refresh(tree, model, &mut result);
++    }
++    result
++}
++
++fn dense_reaches(tree: &Tree, profile: &Profile, model: &Model<'_>) -> Vec<Reach> {
+     let mut reaches: Vec<Reach> = Vec::with_capacity(tree.nodes.len());
+     for n in &tree.nodes {
+         let mut pi = if let Some((p, _)) = n.parent {
+@@ -437,6 +559,7 @@
+             }
+         }
+         reaches.push(Reach {
++            shared: None,
+             pi,
+             mass: vec![0.0; tree.seats * 169],
+             cards: None,
+@@ -469,6 +592,7 @@
+         .nodes
+         .iter()
+         .map(|_| Reach {
++            shared: None,
+             pi: vec![1.0; tree.seats * 169],
+             mass: vec![0.0; tree.seats * 169],
+             cards: None,
+--- a/crates/mw-preflop/src/trunk/l1/state.rs
++++ b/crates/mw-preflop/src/trunk/l1/state.rs
+@@ -65,6 +65,10 @@
+         Ok(())
+     }
+ 
++    pub(crate) fn into_postflop(self) -> Strategies {
++        self.postflop
++    }
++
+     /// Borrow the saved postflop strategy accumulators.
+     pub fn postflop(&self) -> &Strategies {
+         &self.postflop
+@@ -395,21 +399,29 @@
+             read_f64s(row)?;
+         }
+     }
+-    let mut reach = Vec::with_capacity(tree.nodes.len());
+-    for _ in &tree.nodes {
+-        let mut r = Reach {
+-            pi: vec![0.0; tree.seats * 169],
+-            mass: vec![0.0; tree.seats * 169],
+-            cards: None,
+-        };
+-        read_f64s(&mut r.pi)?;
+-        read_f64s(&mut r.mass)?;
+-        reach.push(r);
++    let mut reach = Vec::new();
++    if paging.is_some() {
++        let mut row = vec![0.0; 2 * tree.seats * 169];
++        for _ in &tree.nodes {
++            read_f64s(&mut row)?;
++        }
++    } else {
++        reach.reserve(tree.nodes.len());
++        for _ in &tree.nodes {
++            let mut r = Reach {
++                shared: None,
++                pi: vec![0.0; tree.seats * 169],
++                mass: vec![0.0; tree.seats * 169],
++                cards: None,
++            };
++            read_f64s(&mut r.pi)?;
++            read_f64s(&mut r.mass)?;
++            reach.push(r);
++        }
+     }
+     if paging.is_some() {
+         // State::average only needs sums after iteration zero. Discard
+         // authenticated training-only inputs before reading the first HU leaf.
+-        reach = Vec::new();
+         regrets.rows = Vec::new();
+         if iteration > 0 {
+             profile.rows = Vec::new();
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -752,14 +752,9 @@
+             }
+             let boards = l1::evaluation_boards(source, &options);
+             let average = state.average(tree, model);
+-            let evaluation = l1::evaluate_configured(
+-                tree,
+-                &average,
+-                model,
+-                state.postflop(),
+-                &boards,
+-                &options,
+-            )?;
++            let postflop = state.into_postflop();
++            let evaluation =
++                l1::evaluate_configured(tree, &average, model, &postflop, &boards, &options)?;
+             if let Some(batch) = std::env::var_os("PANEL_PF") {
+                 ensure!(options.state_phase == 2, "requires a final-pass checkpoint");
+                 let log = |id, result: &l1::Evaluation| {
+@@ -813,12 +808,7 @@
+                     }
+                     drop(doc);
+                     let common = l1::evaluate_configured(
+-                        tree,
+-                        &candidate,
+-                        model,
+-                        state.postflop(),
+-                        &boards,
+-                        &options,
++                        tree, &candidate, model, &postflop, &boards, &options,
+                     )?;
+                     log(idx + 1, &common);
+                 }

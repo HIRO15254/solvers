@@ -1,0 +1,93 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -23,6 +23,36 @@
+ use rayon::prelude::*;
+ use serde::Serialize;
+ use std::{path::Path, sync::Mutex, time::Instant};
++
++fn project_policy(row: &mut [f64], shave: f64) {
++    let mut count = row.iter().filter(|&&x| x > 0.0).count();
++    if count <= 1 {
++        return;
++    }
++    // Each nonfinal pass excludes another component. Keep the cutoff
++    // nondecreasing even for a probability exactly at the cutoff.
++    let mass = 1.0 - shave;
++    let mut level = shave / count as f64;
++    loop {
++        let mut sum = 0.0;
++        let mut left = 0;
++        for &x in row.iter() {
++            if x > level {
++                sum += x;
++                left += 1;
++            }
++        }
++        if left == count {
++            break;
++        }
++        debug_assert!(left > 0 && left < count);
++        level = level.max((sum - mass) / left as f64);
++        count = left;
++    }
++    for x in row {
++        *x = (*x - level).max(0.0) / mass;
++    }
++}
+ 
+ // Chunk results are reduced on the leaf worker, which may differ from the
+ // worker that allocated them. Count checked-out and idle buffers together so
+@@ -430,6 +460,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut shave = 0.0;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +481,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "shave" => {
++                ensure!(shave == 0.0 && (value == 0.1 || value == 0.3));
++                shave = value;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -458,6 +493,10 @@
+             "hu_beta" => options.l1_postflop_beta = value,
+             _ => anyhow::bail!("unknown arm"),
+         }
++    }
++    if shave > 0.0 {
++        ensure!(launch == 8 && !hold && prediction == 0.0);
++        eprintln!("SHAVE {shave} {launch}");
+     }
+     let o = options.trunk;
+     ensure!(
+@@ -992,7 +1031,22 @@
+                 &reach,
+                 &dcfr,
+             );
+-            if t < launch && let Some(first) = &prior {
++            if shave > 0.0 && t >= launch {
++                // Euclidean projection of p/(1-shave) onto the simplex.
++                // Only the next strategy changes. Every action is still
++                // evaluated and can be selected at the next update.
++                for (z, n) in tree.nodes.iter().enumerate() {
++                    if n.actor != Some(p) || n.children.len() == 1 {
++                        continue;
++                    }
++                    for &c in &model.support[p] {
++                        project_policy(profile.row_mut(tree, z, c), shave);
++                    }
++                }
++            }
++            if t < launch
++                && let Some(first) = &prior
++            {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {
+                     if n.actor == Some(p) {

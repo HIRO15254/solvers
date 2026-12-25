@@ -1179,12 +1179,12 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
         nodes,
         excluded_strategy_hands,
         excluded_ev_hands,
-        mean_strategy_l1: (strategy_nodes > 0).then(|| strategy_total / strategy_nodes as f64),
+        mean_strategy_l1: (strategy_nodes > 0).then_some(strategy_total / strategy_nodes as f64),
         max_strategy_l1: strategy_max,
         max_strategy_node: worst_strategy
             .map(|id| view.history(id))
             .unwrap_or_default(),
-        mean_max_ev_delta: (ev_nodes > 0).then(|| ev_total / ev_nodes as f64),
+        mean_max_ev_delta: (ev_nodes > 0).then_some(ev_total / ev_nodes as f64),
         max_ev_delta: ev_max,
         max_ev_node: worst_ev.map(|id| view.history(id)).unwrap_or_default(),
         ev_oop: [left.meta.ev[0], right.meta.ev[0]],
@@ -1286,7 +1286,7 @@ fn comparison_deltas(
                 }
                 base += hands.len(seat);
             }
-            let node_l1 = (strategy_hands > 0).then(|| node_l1 / strategy_hands as f64);
+            let node_l1 = (strategy_hands > 0).then_some(node_l1 / strategy_hands as f64);
             deltas.push((id, node_l1, node_ev, excluded, ev_excluded));
             Ok(())
         },

@@ -1,0 +1,94 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -19,7 +19,7 @@
+     leaves::leaf_values,
+     solve::{Discounts, average_profile, backward_values, update_rows},
+ };
+-use anyhow::{Result, ensure};
++use anyhow::{Context, Result, ensure};
+ use rayon::prelude::*;
+ use serde::Serialize;
+ use std::{path::Path, sync::Mutex, time::Instant};
+@@ -697,9 +697,22 @@
+         if stopped_before_iteration {
+             break;
+         }
++        let prime = if t == 1 && options.state_phase == 2 && std::env::var_os("TRIAL_PRIME").is_some() {
++            let bytes = std::fs::read(std::env::var_os("TRIAL_PROFILE").context("missing trial profile")?)?;
++            ensure!(blake3::hash(&bytes).to_hex().as_str() == std::env::var("TRIAL_PROFILE_HASH")?);
++            let doc: crate::trunk::l0::ClassProfileDocument = serde_json::from_slice(&bytes)?;
++            drop(bytes);
++            let prior = Profile::from_json(tree, &doc)?;
++            drop(doc);
++            eprintln!("PRIMED {t}");
++            Some(solver_reaches(tree, &prior, model))
++        } else {
++            None
++        };
+         if let Some(solve) = solve_values
+-            && let Some(refresh) =
+-                solve.refresh_if_due(tree, model, &sums, &reach, t, stop_during_refresh)?
++            && let Some(refresh) = solve.refresh_if_due(
++                tree, model, &sums, prime.as_deref().unwrap_or(&reach), t, stop_during_refresh,
++            )?
+         {
+             observe(Observation::Refresh(refresh))?;
+             if refresh.interrupted {
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -591,8 +591,43 @@
+             .is_none_or(|(m, _)| m.phase == TrunkCheckpointPhase::FirstPass))
+     .then(|| provider_tree(&game, settings, TrunkCheckpointPhase::FirstPass))
+     .transpose()?;
+-    let result =
+-        pool.install(|| drive(phase_request, first_pass_tree.as_ref(), saved, observer))?;
++    let result = if let Some(profile) = std::env::var_os("TRIAL_PROFILE") {
++        // Standalone paired experiment only. The supplied identity is from
++        // the original run manifest; never use it for an external solution.
++        ensure!(saved.is_none() && phase_request.own_leaf_groups && options.max_seconds.is_none());
++        ensure!(
++            blake3::Hash::from_bytes(request.config_hash).to_hex().as_str()
++                == std::env::var("TRIAL_CONFIG_HASH")?,
++            "trial configuration mismatch"
++        );
++        let bytes = std::fs::read(profile)?;
++        let hash = blake3::hash(&bytes);
++        ensure!(hash.to_hex().as_str() == std::env::var("TRIAL_PROFILE_HASH")?, "trial profile mismatch");
++        let mut file = tempfile::NamedTempFile::new_in(directory)?;
++        file.write_all(&bytes)?;
++        file.persist_noclobber(&profile_path).map_err(|e| e.error)?;
++        drop(bytes);
++        let mut trial = phase_request;
++        let limit = std::env::var("TRIAL_STOP")?.parse()?;
++        ensure!(limit > 0 && limit <= trial.options.trunk.iterations);
++        trial.options.trunk.iterations = limit;
++        // Probe snapshots, not resumable solver runs.
++        trial.checkpoint_path = None;
++        eprintln!("PAIRED {hash} {limit}");
++        pool.install(|| {
++            solve_phase(
++                &trial,
++                TrunkCheckpointPhase::FinalPass,
++                settings.leaves.first_pass_iterations,
++                0.0,
++                Some(*hash.as_bytes()),
++                None,
++                observer,
++            )
++        })?
++    } else {
++        pool.install(|| drive(phase_request, first_pass_tree.as_ref(), saved, observer))?
++    };
+     let value_providers = crate::mwsol::ValueProviders::new(settings.values.flop());
+     let evaluation = result
+         .solution
+@@ -626,6 +661,9 @@
+         }
+         if settings.bunching {
+             algorithm.update(b"bunching.v1");
++        }
++        if std::env::var_os("TRIAL_PRIME").is_some() {
++            algorithm.update(b"experiment.first-three-pass1.v1");
+         }
+         let algorithm_fingerprint = *algorithm.finalize().as_bytes();
+         let abstraction_fingerprint = result.source_identity;

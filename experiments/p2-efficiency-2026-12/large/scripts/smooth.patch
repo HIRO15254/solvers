@@ -1,0 +1,88 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -417,6 +417,32 @@
+     state: Option<super::State>,
+     mut observe: impl FnMut(Observation<'_>) -> Result<()>,
+ ) -> Result<Solution> {
++    let arm = std::env::var("PROBE_ARM")?;
++    ensure!(state.is_none() && options.l1_boards == 32);
++    let mut options = options;
++    options.l1_seed = std::env::var("PROBE_SEED")?.parse()?;
++    if let Ok(seed) = std::env::var("PROBE_EVAL_SEED") {
++        options.l1_eval_seed = seed.parse()?;
++    }
++    let mut knee = None;
++    let mut recover = None;
++    for term in arm.split('+') {
++        if term == "base" {
++            continue;
++        }
++        let (name, value) = term
++            .split_once('=')
++            .ok_or_else(|| anyhow::anyhow!("bad arm"))?;
++        let value: f64 = value.parse()?;
++        ensure!(value.is_finite() && value > 0.0);
++        match name {
++            "beta" if value <= 2.0 => options.trunk.beta = value,
++            "gamma" if value <= 8.0 => options.trunk.gamma = value,
++            "knee" => knee = Some(value),
++            "recover" => recover = Some(value),
++            _ => anyhow::bail!("unknown arm"),
++        }
++    }
+     let o = options.trunk;
+     ensure!(
+         options
+@@ -609,6 +635,17 @@
+             options.action_values,
+         )?;
+         timings.trunk.evaluation += e.seconds;
++        if iteration > 0 {
++            let study = serde_json::json!({
++                "iteration":iteration, "evaluation":&e, "timings":&timings,
++                "seconds":start.elapsed().as_secs_f64()-timings.trunk.evaluation,
++            });
++            eprintln!("PROBE {study}");
++            let path = Path::new(&std::env::var("PROBE_DIR")?).join(format!("{iteration}.json"));
++            let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);
++            serde_json::to_writer(&mut file, &average.export(tree))?;
++            std::io::Write::flush(&mut file)?;
++        }
+         *action_values = values;
+         Ok(Checkpoint {
+             iteration,
+@@ -708,14 +745,23 @@
+                 break;
+             }
+         }
+-        let dcfr = Discounts::new(t, o)?;
+-        let postflop_dcfr = Discounts::new(
++        let x = t as f64;
++        let beta = recover.map_or(o.beta, |b| 1.0 - (1.0 - o.beta) * b / (x + b));
++        let mut dcfr = Discounts::new(t, SolveOptions { beta, ..o })?;
++        let mut postflop_dcfr = Discounts::new(
+             t,
+             SolveOptions {
+                 beta: options.l1_postflop_beta,
+                 ..o
+             },
+         )?;
++        if let Some(k) = knee {
++            // For x << k, grows as x^gamma. For x >> k, returns to x^2
++            // without a jump or decreasing the absolute weight of a later row.
++            let w = x * x * (x / (x + k)).powf(o.gamma - 2.0);
++            dcfr.average = w;
++            postflop_dcfr.average = w;
++        }
+         let phase = Instant::now();
+         if !postflop.leaves.is_empty() {
+             prepare_boards(source, options, t, &mut training_boards);
+@@ -794,7 +840,7 @@
+                     Some((i, z, values, moments))
+                 })
+                 .collect();
+-            let n = f64::from(options.l1_boards);
++            let n = training_boards.len() as f64;
+             for (i, z, v, moments) in outputs.into_iter().flatten() {
+                 if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
+                     leaves.values[p][z].copy_from_slice(&v);

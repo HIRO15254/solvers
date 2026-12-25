@@ -1,0 +1,19 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -822,6 +822,16 @@
+         }
+     }
+     let fixed = usize::try_from(number("FIXED"))?;
++    if std::env::var_os("ONLY_TRAINED").is_some() {
++        ensure!(
++            fixed == 0
++                && std::env::var_os("COMPARE_ROWS").is_none()
++                && std::env::var_os("CHECK_PAIRS").is_none()
++        );
++        alternatives.truncate(1);
++        names.truncate(1);
++        hashes.truncate(1);
++    }
+     ensure!(fixed < alternatives.len());
+     avg.rows[root..end].clone_from_slice(&alternatives[fixed]);
+     let anchor = focus.reach(&avg);

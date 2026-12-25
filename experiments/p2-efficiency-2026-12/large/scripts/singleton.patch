@@ -1,0 +1,70 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -630,34 +630,43 @@
+         all.add(catalog, h, opponent[h]);
+     }
+     let mut below = Mass::default();
++    let mut classify = |h: usize, below: &Mass, tie: Option<&Mass>| {
++        let met = all.disjoint(catalog, h) + opponent[h];
++        let class = strength.class[h] as usize;
++        let old = if PACKED {
++            (class >> stride_shift) & (base - 1)
++        } else {
++            class / stride % base
++        };
++        let level = if met > 0.0 {
++            let tied = tie.map_or(0., |m| m.disjoint(catalog, h) + opponent[h]);
++            let equity = (below.disjoint(catalog, h) + 0.5 * tied) / met;
++            ((equity * n as f64) as usize).min(n - 1)
++        } else if PACKED {
++            old >> variant_shift
++        } else {
++            old * n / base
++        };
++        // A variant's intermediate may leave the u32 range; the result does not.
++        out[h] = out[h]
++            .wrapping_add((level * stride) as u32)
++            .wrapping_sub((old * stride) as u32);
++    };
+     for &(start, end) in groups {
++        let group = &order[start..end];
++        if let &[h] = group {
++            // Only the hero's own (blocked) combo ties. Its compatible
++            // weight is zero; adding the group changes just two card bins.
++            classify(h, &below, None);
++            below.add(catalog, h, opponent[h]);
++            continue;
++        }
+         let mut tie = Mass::default();
+-        for &h in &order[start..end] {
++        for &h in group {
+             tie.add(catalog, h, opponent[h]);
+         }
+-        for &h in &order[start..end] {
+-            // `disjoint` removes the combo's own weight twice; add it back
+-            // where the sum holds it.
+-            let met = all.disjoint(catalog, h) + opponent[h];
+-            let class = strength.class[h] as usize;
+-            let old = if PACKED {
+-                (class >> stride_shift) & (base - 1)
+-            } else {
+-                class / stride % base
+-            };
+-            let level = if met > 0.0 {
+-                let tied = tie.disjoint(catalog, h) + opponent[h];
+-                let equity = (below.disjoint(catalog, h) + 0.5 * tied) / met;
+-                ((equity * n as f64) as usize).min(n - 1)
+-            } else if PACKED {
+-                old >> variant_shift
+-            } else {
+-                old * n / base
+-            };
+-            // A variant's intermediate may leave the u32 range; the result does not.
+-            out[h] = out[h]
+-                .wrapping_add((level * stride) as u32)
+-                .wrapping_sub((old * stride) as u32);
++        for &h in group {
++            classify(h, &below, Some(&tie));
+         }
+         below.absorb(&tie);
+     }

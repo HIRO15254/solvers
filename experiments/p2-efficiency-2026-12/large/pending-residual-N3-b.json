@@ -1,0 +1,36 @@
+{
+ "case": "N3",
+ "learner": "b",
+ "seed": 13113,
+ "steps": 80,
+ "config": "8012575a1a5aef267586b10492d3377d2c5264d6a96d5502beb8918a2ccf176b",
+ "control": {
+  "all": "36d72ef7a4f2500c1889e1e5f75b0297cfd54a65e4cbbd3ff643c49a5517e61a",
+  "both": "f0d38042c39f210deb91c0cac646fd5de395e44d2cb8df6c8cdbbcb9b87eac3f",
+  "following": "be3884126f6414fbe6a023a6b5831820fb4d8df4955ddd393d5db71d6a2606fa"
+ },
+ "binary": "d835ca8f4c9468f20c36a44983afb09441859d91f38cd75912c8b92d44869f19",
+ "out": "06901ef2b444c8718a4d0a076be0520ec040e38b44912d7658b140ea1eccdf61",
+ "live": "fab13b699c87feaa3e963f9dbf8948d16b2a9b7e22db470c421c3f4b608926d4",
+ "changed": 922,
+ "proof": {
+  "error": 6.661338147750939e-16,
+  "coverage": [
+   562,
+   68,
+   292
+  ],
+  "mass_error": 5.820766091346741e-11,
+  "matched": 3.885750286904967,
+  "deviation": 0.9769492947801018,
+  "balance": 1.2444166545136424e-15,
+  "redistributed": 3.3084646133829665e-14
+ },
+ "project": 0.0002079,
+ "match": 0.0001535,
+ "save": 0.0031108,
+ "diagnostics": 0.0066154000000000004,
+ "full": 0.15154259999999947,
+ "cost": 0.0034722,
+ "ratio": 0.022912369195196677
+}

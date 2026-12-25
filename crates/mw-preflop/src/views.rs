@@ -989,7 +989,7 @@ pub fn compare(left_path: &Path, right_path: &Path, cross_game: bool) -> Result<
         shared_infosets: shared,
         only_left,
         only_right,
-        mean_strategy_l1: (shared > 0).then(|| sum / shared as f64),
+        mean_strategy_l1: (shared > 0).then_some(sum / shared as f64),
         max_strategy_l1: (shared > 0).then_some(maximum),
         iteration_delta: i128::from(right_meta.trunk.iterations)
             - i128::from(left_meta.trunk.iterations),

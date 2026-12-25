@@ -1,0 +1,92 @@
+--- a/crates/mw-preflop/src/trunk/l0/values.rs
++++ b/crates/mw-preflop/src/trunk/l0/values.rs
+@@ -218,6 +218,10 @@
+         let started = Instant::now();
+         let solved = AtomicUsize::new(0);
+         let fallback = AtomicUsize::new(0);
++        let block = std::env::var("OPEN_INDEX")
++            .ok()
++            .map(|v| v.parse::<usize>())
++            .transpose()?;
+         let compute = || -> Result<Vec<_>> {
+             if stop() {
+                 return Err(RefreshInterrupted.into());
+@@ -237,7 +241,11 @@
+             self.leaves
+                 .par_iter()
+                 .map(|&z| {
+-                    if z >= reach.len() {
++                    if z >= reach.len()
++                        || block.is_some_and(|b| {
++                            tree.path(z).iter().take_while(|s| *s == "fold").count() != b
++                        })
++                    {
+                         return Ok(None);
+                     }
+                     if stop() {
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -13,6 +13,7 @@
+     cards::{runouts_into, weighted_runouts_into},
+ };
+ use crate::input::invalid;
++mod opener;
+ #[cfg(test)]
+ mod paired_leaf;
+ use crate::trunk::l0::{
+@@ -420,6 +421,8 @@
+     mut observe: impl FnMut(Observation<'_>) -> Result<()>,
+ ) -> Result<Solution> {
+     let o = options.trunk;
++    ensure!(state.is_none());
++    let mut replay = opener::Replay::start(tree, model, source, options)?;
+     ensure!(
+         options
+             .max_seconds
+@@ -547,7 +550,18 @@
+         if let Some(solve) = tree.solve_values() {
+             solve.reset();
+         }
+-        let postflop = Strategies::try_new_for(tree, source, None)?;
++        let keep: Vec<_> = tree
++            .nodes
++            .iter()
++            .enumerate()
++            .filter_map(|(z, n)| {
++                (replay.keep(z) && n.terminal.as_ref().is_some_and(|t| t.joint().is_some()))
++                    .then_some(z)
++            })
++            .collect();
++        let mut postflop = Strategies::try_new_for(tree, source, Some(&keep))?;
++        postflop.leaves.retain(|leaf| replay.keep(leaf.terminal));
++        ensure!(postflop.leaves.len() == keep.len());
+         let identity = super::state::identity(tree, model, source, options, &postflop)?;
+         let profile = Profile::uniform(tree);
+         let mut regrets = profile.clone();
+@@ -742,6 +756,10 @@
+             timings.trunk.reaches += phase.elapsed().as_secs_f64();
+         }
+         for p in 0..tree.seats {
++            if replay.read(p, &mut profile, &mut sums)? {
++                update_reach(tree, &profile, model, &mut reach, p);
++                continue;
++            }
+             let mut leaves =
+                 training_leaves(tree, model, &reach, &[p], o.k4_plan(model, t), &covered)?;
+             timings.trunk.t2 += leaves.t2;
+@@ -861,6 +879,7 @@
+                 &reach,
+                 &dcfr,
+             );
++            replay.record(tree, p, &profile, &sums, values)?;
+             timings.trunk.update += phase.elapsed().as_secs_f64();
+             let phase = Instant::now();
+             update_reach(tree, &profile, model, &mut reach, p);
+@@ -942,6 +961,7 @@
+         observe_boundary!(Progress, take, Some(&average), true);
+         stopped_by_cancel |= cancel_requested();
+     }
++    replay.complete(tree, &profile, &regrets, &sums, &average, &postflop)?;
+     let action_values = action_values.filter(|_| {
+         checkpoints
+             .last()

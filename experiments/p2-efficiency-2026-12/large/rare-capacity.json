@@ -1,0 +1,152 @@
+{
+ "room": {
+  "large": {
+   "hash": "42c86562bf8520cf0022399199ffb75a9ce31cab8ff7f01856cf5e84e2ea151a",
+   "nodes": 21891
+  },
+  "small": {
+   "hash": "3f3a3c7375f81a2be8b9246612a5c43c0c167798a6c8e07a93437ec1ba92f152",
+   "nodes": 54462
+  }
+ },
+ "approved": "a905c019e7a42c0c0a41357c622841ced3f8e998c1c20bed146cbaa9a0cb0ab3",
+ "cases": {
+  "base": {
+   "label": "IP Overcall\u7981\u6b62",
+   "rule": "",
+   "nodes": 21891,
+   "gib": {
+    "24": 50.17395620793104,
+    "28": 52.45869284123182,
+    "32": 54.425197891891
+   }
+  },
+  "sb_over": {
+   "label": "SB\u306eOvercall",
+   "rule": "  when aggressions == 1 && flats == 1 && position == SB { remove call }",
+   "nodes": 16881,
+   "gib": {
+    "24": 43.88262441009283,
+    "32": 48.13386609405279
+   }
+  },
+  "bb_over": {
+   "label": "BB\u306eOvercall",
+   "rule": "  when aggressions == 1 && flats == 1 && position == BB { remove call }",
+   "nodes": 21870,
+   "gib": {
+    "24": 50.17276490479708,
+    "32": 54.42400658875704
+   }
+  },
+  "bb_double": {
+   "label": "2\u4ebaCall\u5f8c\u306eBB\u30b9\u30af\u30a4\u30fc\u30ba",
+   "rule": "  when aggressions == 1 && flats == 2 && position == BB { remove raise }",
+   "nodes": 16911,
+   "gib": {
+    "24": 43.883646331727505,
+    "32": 48.134888015687466
+   }
+  },
+  "ip_sq": {
+   "label": "IP\u306e\u30b9\u30af\u30a4\u30fc\u30ba",
+   "rule": "  when aggressions == 1 && flats == 1 && position in [LJ, HJ, CO, BTN] { remove raise }",
+   "nodes": 11390,
+   "gib": {
+    "24": 40.952483393251896,
+    "32": 45.20372507721186
+   }
+  },
+  "sq_cold": {
+   "label": "IP\u30b9\u30af\u30a4\u30fc\u30ba\u3078\u306eCold 4bet",
+   "rule": "  when aggressions == 2 && !preflop_participant && last_preflop_aggressor_position in [LJ, HJ, CO, BTN] && pot == 24 { remove raise }",
+   "nodes": 12665,
+   "gib": {
+    "24": 45.758909188210964,
+    "32": 50.010150872170925
+   }
+  },
+  "sb_sq_cold": {
+   "label": "SB\u30b9\u30af\u30a4\u30fc\u30ba\u3078\u306eBB Cold 4bet",
+   "rule": "  when aggressions == 2 && !preflop_participant && position == BB && last_preflop_aggressor_position == SB && pot == 25 { remove raise }",
+   "nodes": 20691,
+   "gib": {
+    "24": 49.51399599760771,
+    "32": 53.76523768156767
+   }
+  },
+  "ip_cold": {
+   "label": "IP\u306eCold 4bet\u5168\u4f53",
+   "rule": "  when aggressions == 2 && !preflop_participant && position in [LJ, HJ, CO, BTN] { remove raise }",
+   "nodes": 14270,
+   "gib": {
+    "24": 45.03803489357233,
+    "32": 49.28927657753229
+   }
+  },
+  "sb_cold": {
+   "label": "SB\u306eCold 4bet\u5168\u4f53",
+   "rule": "  when aggressions == 2 && !preflop_participant && position == SB { remove raise }",
+   "nodes": 19896,
+   "gib": {
+    "24": 48.86817169934511,
+    "32": 53.11941338330507
+   }
+  },
+  "bb_cold": {
+   "label": "BB\u306eCold 4bet\u5168\u4f53",
+   "rule": "  when aggressions == 2 && !preflop_participant && position == BB { remove raise }",
+   "nodes": 18587,
+   "gib": {
+    "24": 48.03843503445387,
+    "32": 52.28967671841383
+   }
+  },
+  "flatter_4": {
+   "label": "3bet\u306b\u5148\u884cCall\u3042\u308a\u3001\u3055\u3089\u306b4bet",
+   "rule": "  when aggressions == 2 && flats >= 1 && preflop_participant { remove raise }",
+   "nodes": 17427,
+   "gib": {
+    "24": 46.41485457867384,
+    "32": 50.6660962626338
+   }
+  },
+  "over3": {
+   "label": "3bet\u3078\u306e2\u4eba\u76ee\u306eCall",
+   "rule": "  when aggressions == 2 && flats == 1 && preflop_participant { remove call }",
+   "nodes": 20575,
+   "gib": {
+    "24": 49.508095405995846,
+    "32": 53.75933708995581
+   }
+  },
+  "over4": {
+   "label": "4bet\u3078\u306e2\u4eba\u76ee\u306eCall",
+   "rule": "  when aggressions == 3 && flats == 1 && preflop_participant { remove call }",
+   "nodes": 18408,
+   "gib": {
+    "24": 49.808906354010105,
+    "32": 54.060148037970066
+   }
+  },
+  "five_multi": {
+   "label": "3\u4eba\u4ee5\u4e0a\u6b8b\u308b\u3068\u304d\u306e\u975eAI 5bet",
+   "rule": "  when aggressions == 3 && players >= 3 && preflop_participant { jam raise >= 1bb }",
+   "nodes": 16251,
+   "gib": {
+    "24": 47.441706113517284,
+    "28": 49.726442746818066,
+    "32": 51.692947797477245
+   }
+  },
+  "five": {
+   "label": "\u975eAI 5bet\u5168\u4f53",
+   "rule": "  when aggressions == 3 && preflop_participant { jam raise >= 1bb }",
+   "nodes": 16035,
+   "gib": {
+    "24": 46.938537649810314,
+    "32": 51.189779333770275
+   }
+  }
+ }
+}

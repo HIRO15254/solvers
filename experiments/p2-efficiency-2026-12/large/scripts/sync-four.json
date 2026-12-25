@@ -1,0 +1,6 @@
+[
+ {"case":"4-acc","seats":4,"steps":40,"boards":6,"evaluation":32,"first":6,"seed":153,"window":10,"mode":"full","seconds":24},
+ {"case":"4-predict","seats":4,"steps":40,"boards":6,"evaluation":32,"first":6,"seed":153,"window":10,"mode":"single","arm":"seed3+shallow+predict=0.25","seconds":24},
+ {"case":"4-base","seats":4,"steps":40,"boards":6,"evaluation":32,"first":6,"seed":153,"window":10,"mode":"single","arm":"base","seconds":24},
+ {"case":"4-long","seats":4,"steps":144,"boards":6,"evaluation":32,"first":6,"seed":154,"window":36,"mode":"single","eval_seed":25171,"arm":"base","compare":[["4-acc","clock"],["4-predict","clock"],["4-base","clock"],["4-acc","all"],["4-predict","all"],["4-base","all"],["4-acc","recent"],["4-acc","stable"]]}
+]

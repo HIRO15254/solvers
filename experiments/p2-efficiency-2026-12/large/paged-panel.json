@@ -1,0 +1,94 @@
+{
+  "regular": "243afade4c6cfa0e3e612d35ff4640a57868d57543dac9d108704c891669c49c",
+  "paged": "82532546dd6b264cf82146bc48384509b2106a763630afcbbe35f0062d6a1e59",
+  "cases": [
+    {
+      "arm": "base",
+      "seed": 12901,
+      "boards": 8,
+      "checkpoint": "485f01965f543a793dc0c20579a20c94b0d7842007a17cc0c80600c8e84baf67",
+      "profiles": [
+        "81761fcb4f672d2cba9e3cbaf9037b3de7d36d7108c17aadda5eb7ea3f97f8b2",
+        "b800b4bbc8037fc4f9ba435ee0922cb8fdbca19a5aeef2d5b25203f78ed8f09b"
+      ],
+      "errors": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "regular": {
+        "seconds": 7.283545000012964,
+        "peak_bytes": 1208537088,
+        "cache": null
+      },
+      "paged": {
+        "seconds": 9.31795110006351,
+        "peak_bytes": 1091940352,
+        "cache": [
+          26,
+          26743808,
+          76103401
+        ]
+      },
+      "scores": [
+        [
+          0.14981025651029595,
+          -0.049475389815418346
+        ],
+        [
+          0.14981025651029595,
+          -0.049475389815418346
+        ],
+        [
+          0.11952405905865571,
+          -0.0828878790195347
+        ]
+      ]
+    },
+    {
+      "arm": "seed3+shallow+launch=8",
+      "seed": 12902,
+      "boards": 8,
+      "checkpoint": "882eed05870e8e8031b9919c1ff457ee73299bdf1ad3bbf9c8bbed34ffd3ab64",
+      "profiles": [
+        "b800b4bbc8037fc4f9ba435ee0922cb8fdbca19a5aeef2d5b25203f78ed8f09b",
+        "81761fcb4f672d2cba9e3cbaf9037b3de7d36d7108c17aadda5eb7ea3f97f8b2"
+      ],
+      "errors": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "regular": {
+        "seconds": 7.4333725000033155,
+        "peak_bytes": 1209171968,
+        "cache": null
+      },
+      "paged": {
+        "seconds": 9.250940600060858,
+        "peak_bytes": 1082765312,
+        "cache": [
+          26,
+          26743808,
+          80012816
+        ]
+      },
+      "scores": [
+        [
+          0.20592039863019326,
+          -0.03867842685780803
+        ],
+        [
+          0.20592039863019326,
+          -0.03867842685780803
+        ],
+        [
+          0.28775399766932125,
+          0.039423009362270146
+        ]
+      ]
+    }
+  ],
+  "corrupt_rejected": true,
+  "wrong_seed_rejected": true
+}

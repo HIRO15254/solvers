@@ -1,0 +1,40 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -703,7 +703,8 @@
+ // Cache rows only for the current requesting seat, never across leaf solves.
+ struct SharedPlan {
+     steps: Vec<SharedStep>,
+-    amounts: Vec<[std::cell::Cell<f64>; 13]>,
++    amounts: Vec<std::cell::Cell<f64>>,
++    stride: usize,
+     seat: usize,
+ }
+ 
+@@ -731,14 +732,15 @@
+         }
+         Self {
+             steps,
+-            amounts: vec![[const { std::cell::Cell::new(f64::NAN) }; 13]; count],
++            amounts: vec![std::cell::Cell::new(f64::NAN); 13 * count],
++            stride: count,
+             seat: usize::MAX,
+         }
+     }
+ 
+     fn begin(&mut self, seat: usize) {
+         if self.seat != usize::MAX {
+-            for entry in self.amounts.iter_mut().flatten() {
++            for entry in &mut self.amounts {
+                 *entry.get_mut() = f64::NAN;
+             }
+         }
+@@ -1080,7 +1082,8 @@
+                 if memo == 0 || seat != steps.seat {
+                     return self.shared_choice(steps, children, row + offset, deal, seat);
+                 }
+-                let cell = &steps.amounts[memo as usize - 1 + offset][deal.ordering.index()];
++                let cell = &steps.amounts
++                    [deal.ordering.index() * steps.stride + memo as usize - 1 + offset];
+                 let old = cell.get();
+                 if !old.is_nan() {
+                     return Ok(old);

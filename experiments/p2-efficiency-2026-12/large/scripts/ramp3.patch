@@ -1,0 +1,94 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -19,7 +19,7 @@
+     leaves::leaf_values,
+     solve::{Discounts, average_profile, backward_values, update_rows},
+ };
+-use anyhow::{Result, ensure};
++use anyhow::{Context, Result, ensure};
+ use rayon::prelude::*;
+ use serde::Serialize;
+ use std::{path::Path, sync::Mutex, time::Instant};
+@@ -428,7 +428,7 @@
+     let mut warm_beta = false;
+     let mut post_gamma = None;
+     for term in arm.split('+') {
+-        if term == "base" {
++        if matches!(term, "base" | "values" | "both" | "spaced") {
+             continue;
+         }
+         if term == "warm" {
+@@ -653,6 +653,36 @@
+             serde_json::to_writer(&mut file, &average.export(tree))?;
+             std::io::Write::flush(&mut file)?;
+         }
++        if iteration == 96 {
++            let tables = tree.solve_values().context("expected three-way solver")?;
++            let path = std::path::PathBuf::from(std::env::var("PROBE_FROZEN")?);
++            let saved = tables.encode_state()?;
++            if arm == "base" {
++                std::fs::write(path, &saved)?;
++            } else {
++                let reference = std::fs::read(path)?;
++                tables.set_tables(tables.decode_state(&reference)?)?;
++                let (common, _) = evaluate_with_action_values::<false>(
++                    tree,
++                    average,
++                    model,
++                    postflop,
++                    &eval_boards,
++                    eval_control,
++                    eval_regression,
++                    false,
++                )?;
++                tables.set_tables(tables.decode_state(&saved)?)?;
++                timings.trunk.evaluation += common.seconds;
++                eprintln!(
++                    "COMMON {}",
++                    serde_json::json!({
++                        "evaluation":common,"table":blake3::hash(&reference).to_hex().as_str(),
++                    })
++                );
++            }
++            eprintln!("NATIVE {}", blake3::hash(&saved));
++        }
+         *action_values = values;
+         Ok(Checkpoint {
+             iteration,
+@@ -742,6 +772,10 @@
+             && let Some(refresh) =
+                 solve.refresh_if_due(tree, model, &sums, &reach, t, stop_during_refresh)?
+         {
++            eprintln!(
++                "REFRESH {} {} {} {}",
++                t, refresh.solved_leaves, refresh.fallback_leaves, refresh.seconds
++            );
+             observe(Observation::Refresh(refresh))?;
+             if refresh.interrupted {
+                 stopped_by_cancel = cancel_requested();
+--- a/crates/mw-preflop/src/trunk/l0/values.rs
++++ b/crates/mw-preflop/src/trunk/l0/values.rs
+@@ -212,9 +212,22 @@
+             if boards.is_none() {
+                 *boards = Some(ThreeBoards::new(&self.options.solver)?);
+             }
++            let mut current = self.options.solver;
++            if iteration < 64 {
++                match std::env::var("PROBE_ARM")?.as_str() {
++                    "values" => current.samples /= 4,
++                    "both" => {
++                        current.samples /= 4;
++                        current.iterations /= 4;
++                    }
++                    "base" | "spaced" => {}
++                    _ => anyhow::bail!("bad three-way trial"),
++                }
++            }
++            ensure!(current.iterations > 0 && current.samples > 0);
+             let provider = super::three::ThreeProvider {
+                 boards: boards.as_ref().unwrap(),
+-                options: &self.options.solver,
++                options: &current,
+             };
+             let average_reach = (!sums.rows.iter().flatten().all(|&x| x == 0.0))
+                 .then(|| solver_reaches(tree, &average_profile(tree, sums, model), model));

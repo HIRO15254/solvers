@@ -1,0 +1,38 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -429,11 +429,15 @@
+     let mut post_gamma = None;
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut narrow = 0u8;
++    let wide = arm.split('+').any(|s| s == "wide");
+     let mut launch = 0;
+     let mut hold = false;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+-        if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
++        if matches!(
++            term,
++            "base" | "seed3" | "excess" | "shallow" | "half" | "wide"
++        ) {
+             continue;
+         }
+         if term == "warm" {
+@@ -956,9 +960,15 @@
+                             {
+                                 if narrow & flag != 0 {
+                                     for x in &mut buffer[start..end] {
+-                                        let reduced = *x as f32;
+-                                        assert!(reduced.is_finite());
+-                                        *x = f64::from(reduced);
++                                        if wide {
++                                            let bits = x.to_bits();
++                                            let bias = 0x7fff_ffff + ((bits >> 32) & 1);
++                                            let upper = ((bits + bias) >> 32) as u32;
++                                            *x = f64::from_bits(u64::from(upper) << 32);
++                                        } else {
++                                            *x = f64::from(*x as f32);
++                                        }
++                                        assert!(x.is_finite());
+                                     }
+                                 }
+                             }

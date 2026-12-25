@@ -1,0 +1,195 @@
+{
+  "cases": [
+    {
+      "case": "broad",
+      "batches": 4,
+      "batch_size": 32,
+      "results": [
+        {
+          "split": 0,
+          "method": "equal",
+          "per_combo": 1.0,
+          "per_class": 1.0,
+          "p95_class_ratio": 1.0,
+          "reduced": 0,
+          "minimum": 4,
+          "maximum": 4,
+          "rms_change": 0.0
+        },
+        {
+          "split": 0,
+          "method": "combos",
+          "per_combo": 0.9533643984543175,
+          "per_class": 1.072990023825572,
+          "p95_class_ratio": 1.3333333333333333,
+          "reduced": 234,
+          "minimum": 3,
+          "maximum": 5,
+          "rms_change": 0.15920714027791907
+        },
+        {
+          "split": 0,
+          "method": "pilot",
+          "per_combo": 1.0424939619080147,
+          "per_class": 1.0031604062297852,
+          "p95_class_ratio": 2.0,
+          "reduced": 227,
+          "minimum": 2,
+          "maximum": 8,
+          "rms_change": 0.18299299048050782
+        },
+        {
+          "split": 0,
+          "method": "mixed",
+          "per_combo": 0.9695961451710042,
+          "per_class": 1.0535093622899134,
+          "p95_class_ratio": 2.0,
+          "reduced": 224,
+          "minimum": 2,
+          "maximum": 8,
+          "rms_change": 0.1908302491445311
+        },
+        {
+          "split": 1,
+          "method": "equal",
+          "per_combo": 1.0,
+          "per_class": 1.0,
+          "p95_class_ratio": 1.0,
+          "reduced": 0,
+          "minimum": 4,
+          "maximum": 4,
+          "rms_change": 0.0
+        },
+        {
+          "split": 1,
+          "method": "combos",
+          "per_combo": 0.9576397330108352,
+          "per_class": 1.0772875502450325,
+          "p95_class_ratio": 1.3333333333333333,
+          "reduced": 234,
+          "minimum": 3,
+          "maximum": 5,
+          "rms_change": 0.1714241538847556
+        },
+        {
+          "split": 1,
+          "method": "pilot",
+          "per_combo": 1.042873148695126,
+          "per_class": 1.0162566315379735,
+          "p95_class_ratio": 2.0,
+          "reduced": 238,
+          "minimum": 2,
+          "maximum": 8,
+          "rms_change": 0.19716225979848573
+        },
+        {
+          "split": 1,
+          "method": "mixed",
+          "per_combo": 0.972648996585381,
+          "per_class": 1.0703157071053462,
+          "p95_class_ratio": 2.0,
+          "reduced": 233,
+          "minimum": 2,
+          "maximum": 8,
+          "rms_change": 0.22084188687759362
+        }
+      ]
+    },
+    {
+      "case": "tight",
+      "batches": 4,
+      "batch_size": 32,
+      "results": [
+        {
+          "split": 0,
+          "method": "equal",
+          "per_combo": 1.0,
+          "per_class": 1.0,
+          "p95_class_ratio": 1.0,
+          "reduced": 0,
+          "minimum": 4,
+          "maximum": 4,
+          "rms_change": 0.0
+        },
+        {
+          "split": 0,
+          "method": "combos",
+          "per_combo": 0.9536245968725233,
+          "per_class": 1.0746608026852067,
+          "p95_class_ratio": 1.3333333333333333,
+          "reduced": 234,
+          "minimum": 3,
+          "maximum": 5,
+          "rms_change": 0.14381319800593462
+        },
+        {
+          "split": 0,
+          "method": "pilot",
+          "per_combo": 1.0448787574095284,
+          "per_class": 1.0299953476525185,
+          "p95_class_ratio": 2.0,
+          "reduced": 202,
+          "minimum": 2,
+          "maximum": 8,
+          "rms_change": 0.16395240812937836
+        },
+        {
+          "split": 0,
+          "method": "mixed",
+          "per_combo": 0.9786508210500593,
+          "per_class": 1.0880880257787051,
+          "p95_class_ratio": 2.0,
+          "reduced": 236,
+          "minimum": 2,
+          "maximum": 8,
+          "rms_change": 0.17673937079341154
+        },
+        {
+          "split": 1,
+          "method": "equal",
+          "per_combo": 1.0,
+          "per_class": 1.0,
+          "p95_class_ratio": 1.0,
+          "reduced": 0,
+          "minimum": 4,
+          "maximum": 4,
+          "rms_change": 0.0
+        },
+        {
+          "split": 1,
+          "method": "combos",
+          "per_combo": 0.9500065983120987,
+          "per_class": 1.0714766726892166,
+          "p95_class_ratio": 1.3333333333333333,
+          "reduced": 234,
+          "minimum": 3,
+          "maximum": 5,
+          "rms_change": 0.14780066378084264
+        },
+        {
+          "split": 1,
+          "method": "pilot",
+          "per_combo": 1.044250522224938,
+          "per_class": 1.0149501264687433,
+          "p95_class_ratio": 2.0,
+          "reduced": 209,
+          "minimum": 2,
+          "maximum": 8,
+          "rms_change": 0.1721128087135701
+        },
+        {
+          "split": 1,
+          "method": "mixed",
+          "per_combo": 0.9723635065022885,
+          "per_class": 1.0701266163939882,
+          "p95_class_ratio": 2.0,
+          "reduced": 234,
+          "minimum": 2,
+          "maximum": 8,
+          "rms_change": 0.1811299026689735
+        }
+      ]
+    }
+  ],
+  "change": "600450994d6a0fd8f2b92b0a666a3d1182498cda3c532d457be144143edb8534"
+}

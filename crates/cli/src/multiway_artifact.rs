@@ -399,7 +399,7 @@ fn node_rows<'a>(
                         street: views::street_name(state.street),
                         actor: &positions[actor],
                         action: views::display_action(action, metadata.bb_chips),
-                        frequency: (complete && mass > 0.0).then(|| total / mass),
+                        frequency: (complete && mass > 0.0).then_some(total / mass),
                     });
                 }
             }

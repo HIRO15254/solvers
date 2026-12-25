@@ -1,0 +1,620 @@
+{
+ "case": "Bb",
+ "seed": 1113,
+ "source": "d876da029945c2febac46823bec24570c860db1ef47050e092d1381c4794611f",
+ "hash": "8ec04b620386c4ebb43a9745ce2ba29c5b8373e21ba90ee3831a5a6aa1d5a79d",
+ "profiles": [
+  "1d1f55180cab38eefc7e0f4c068ed1b1787262c6e91202e6df956dd797c27043",
+  "d7bf3ce3a82dec6b87e59198a56ad57480f45a38e96ff185735736dac2659e9a"
+ ],
+ "bank": 1123,
+ "boards": 24,
+ "draws": [
+  {
+   "draw": 69010,
+   "terminals": 106,
+   "hu": 16,
+   "moved": 153,
+   "fixed_count": 16,
+   "fixed_moved": 13,
+   "fixed_peak": 0.0018136538565158844,
+   "worst": "AQo",
+   "fixed": false,
+   "old": 0.7557225823402405,
+   "new": 0.7644109129905701,
+   "p_old": 0.9999978320353177,
+   "p_new": 0.9999989160176589,
+   "unchanged_moved": 13,
+   "held": 0.7557225823402405,
+   "peak": 0.00868833065032959,
+   "play": 0.00836351999460189,
+   "regression": 0.00032482253744189915,
+   "branches": [
+    {
+     "path": [
+      "raise-to:6",
+      "fold",
+      "call:4"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.00838944565171341,
+     "regression": 0.000348621954248755,
+     "total": 0.008738067605962165,
+     "peak": 0.008738067605962165
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "fold"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": -4.702127041276809e-05,
+     "regression": -1.2020707179581994e-05,
+     "total": -5.904197759235008e-05,
+     "peak": 0.0010215329394421269
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "fold",
+      "raise-to:49",
+      "call:27"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 2.109561330124925e-05,
+     "regression": -1.1778709627273875e-05,
+     "total": 9.316903673975375e-06,
+     "peak": 5.866901419230436e-05
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "fold",
+      "raise-to:24",
+      "call:18"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.000599374035302469
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "fold",
+      "raise-to:24",
+      "raise-to:53",
+      "call:29"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0004425166281960763
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "fold",
+      "raise-to:24",
+      "raise-to:53",
+      "raise-to:106",
+      "call:53"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "raise-to:34",
+      "call:28",
+      "fold"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "raise-to:34",
+      "call:28",
+      "raise-to:102",
+      "fold",
+      "call:68"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "raise-to:34",
+      "raise-to:75",
+      "fold",
+      "call:41"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 3.9430530096264864e-08
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "raise-to:34",
+      "raise-to:75",
+      "call:69",
+      "fold"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 2.3336244380192835e-06
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "fold",
+      "call:16"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.007304848285899279
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "fold",
+      "raise-to:49",
+      "raise-to:98",
+      "call:49"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "raise-to:55",
+      "call:49",
+      "fold"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "raise-to:55",
+      "call:49",
+      "raise-to:110",
+      "fold",
+      "call:55"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "raise-to:55",
+      "raise-to:110",
+      "fold",
+      "call:55"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "raise-to:55",
+      "raise-to:110",
+      "call:88",
+      "fold"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    }
+   ],
+   "rounding": 4.4889485373289517e-07,
+   "direct_max": 0.00836351999460189,
+   "regression_max": 0.0018330666714975602,
+   "residual": 0.0,
+   "other_shift": 0.0001417994499206543
+  },
+  {
+   "draw": 69011,
+   "terminals": 106,
+   "hu": 16,
+   "moved": 162,
+   "fixed_count": 16,
+   "fixed_moved": 16,
+   "fixed_peak": 0.0027441084384918213,
+   "worst": "KTs",
+   "fixed": false,
+   "old": 0.24412669241428375,
+   "new": 0.23615653812885284,
+   "p_old": 0.9998370774566908,
+   "p_new": 0.9999185387283454,
+   "unchanged_moved": 16,
+   "held": 0.24412669241428375,
+   "peak": 0.007970154285430908,
+   "play": -0.00659554628036319,
+   "regression": -0.001374595821696951,
+   "branches": [
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "fold",
+      "call:16"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": -0.006160037668483068,
+     "regression": -0.0011098537724210517,
+     "total": -0.007269891440904119,
+     "peak": 0.008559581354845358
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "fold"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": -0.00043550861188012234,
+     "regression": -0.00026474204927589944,
+     "total": -0.0007002506611560218,
+     "peak": 0.0008857842830601037
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "fold",
+      "call:4"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.002574930354137153
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "fold",
+      "raise-to:24",
+      "call:18"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.002702002348856536
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "fold",
+      "raise-to:24",
+      "raise-to:53",
+      "call:29"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 5.2856769640540965e-05
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "fold",
+      "raise-to:24",
+      "raise-to:53",
+      "raise-to:106",
+      "call:53"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "raise-to:34",
+      "call:28",
+      "fold"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 2.511889878378153e-16
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "raise-to:34",
+      "call:28",
+      "raise-to:102",
+      "fold",
+      "call:68"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "raise-to:34",
+      "raise-to:75",
+      "fold",
+      "call:41"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.00011507942240851043
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "call:5",
+      "raise-to:34",
+      "raise-to:75",
+      "call:69",
+      "fold"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 5.0846067785846605e-09
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "fold",
+      "raise-to:49",
+      "call:27"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 8.972494129310012e-05
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "fold",
+      "raise-to:49",
+      "raise-to:98",
+      "call:49"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "raise-to:55",
+      "call:49",
+      "fold"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 1.1084838427738911e-13
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "raise-to:55",
+      "call:49",
+      "raise-to:110",
+      "fold",
+      "call:55"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "raise-to:55",
+      "raise-to:110",
+      "fold",
+      "call:55"
+     ],
+     "active": [
+      0,
+      2
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    },
+    {
+     "path": [
+      "raise-to:6",
+      "raise-to:22",
+      "raise-to:55",
+      "raise-to:110",
+      "call:88",
+      "fold"
+     ],
+     "active": [
+      0,
+      1
+     ],
+     "play": 0.0,
+     "regression": 0.0,
+     "total": 0.0,
+     "peak": 0.0
+    }
+   ],
+   "rounding": 4.648518086014519e-07,
+   "direct_max": 0.007672421434635709,
+   "regression_max": 0.0035215550381043764,
+   "residual": 0.0,
+   "other_shift": 0.002683699131011963
+  }
+ ]
+}

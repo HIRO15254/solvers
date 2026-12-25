@@ -1,0 +1,21 @@
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1219,13 +1219,13 @@
+             let Some(ref end) = node.terminal else {
+                 continue;
+             };
+-            if let &[a, b, c] = end.active.as_slice() {
+-                for pair in [[a, b], [a, c], [b, c]] {
+-                    samples.push(pair.map(|s| std::array::from_fn(|d| r.range(&model, s, d))));
+-                }
++            if end.active.len() >= 3 {
++                samples.push(
++                    end.active.iter().map(|&s|std::array::from_fn(|d| r.range(&model,s,d))).collect()
++                );
+             }
+         }
+-        let result = super::super::joint::joint_trial::measure(&samples);
++        let result = super::super::joint::joint_trial::group_measure(&samples);
+         eprintln!("JOINT_RESULT {result}");
+         serde_json::to_writer(std::fs::File::create_new(path("REPORT"))?, &result)?;
+         return Ok(());

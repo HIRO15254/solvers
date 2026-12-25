@@ -1,0 +1,210 @@
+--- a/crates/mw-preflop/src/trunk/l0/eval.rs
++++ b/crates/mw-preflop/src/trunk/l0/eval.rs
+@@ -130,6 +130,7 @@
+     pub(crate) joint: Option<super::joint::Roots>,
+     /// Per pair of classes, `Tables::board_ranks`; empty without `board_cards`.
+     pub(crate) board: Vec<[[f32; 3]; 13]>,
++    pub(super) planes: Vec<std::sync::OnceLock<super::leaves::Planes>>,
+ }
+ 
+ impl<'a> Model<'a> {
+@@ -250,6 +251,11 @@
+             normalizers,
+             joint,
+             board,
++            planes: if std::env::var_os("SYNC_PLANES").is_some() {
++                (0..169).map(|_| std::sync::OnceLock::new()).collect()
++            } else {
++                Vec::new()
++            },
+         })
+     }
+ 
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -108,6 +108,61 @@
+     static SAMPLE_SCRATCH: RefCell<Vec<SampleScratch>> = const { RefCell::new(Vec::new()) };
+ }
+ 
++// Read coefficients directly in their original order. Narrow storage only if
++// the conversion is bitwise reversible for the *entire* plane.
++enum Plane {
++    Byte(Box<[u8]>),
++    Single(Box<[f32]>),
++    Double(Box<[f64]>),
++}
++impl Plane {
++    fn pack(k: usize, src: &[f64]) -> Self {
++        if k == 3
++            && src
++                .iter()
++                .all(|&x| f64::from(x as u8).to_bits() == x.to_bits())
++        {
++            Self::Byte(src.iter().map(|&x| x as u8).collect())
++        } else if src
++            .iter()
++            .all(|&x| f64::from(x as f32).to_bits() == x.to_bits())
++        {
++            Self::Single(src.iter().map(|&x| x as f32).collect())
++        } else {
++            Self::Double(src.into())
++        }
++    }
++}
++
++pub(super) struct Planes {
++    mask: u16,
++    data: [Option<Plane>; 17],
++}
++
++fn contract_plane<T: Copy + Into<f64>>(
++    plane: &[T],
++    q: &[[f64; 16]; 169],
++    r: &[[f64; 16]; 169],
++    ds: &[usize],
++    es: &[usize],
++) -> [f64; 16] {
++    let mut outcome = [0.0; 16];
++    for &d in ds {
++        let mut inner = [0.0; 16];
++        let row = &plane[d * 169..][..169];
++        for &e in es {
++            let value = row[e].into();
++            for i in 0..16 {
++                inner[i] += value * r[e][i];
++            }
++        }
++        for i in 0..16 {
++            outcome[i] += q[d][i] * inner[i];
++        }
++    }
++    outcome
++}
++
+ /// Fixed-order bilinear forms, batched only with identical correction masks.
+ /// Independent item accumulators make grouping and class/thread order irrelevant.
+ fn three_values_into(
+@@ -160,37 +215,73 @@
+     let corrections = selected
+         .iter()
+         .fold(0, |mask, &(index, _)| mask | items[index].terms.mask);
+-    let basis = three_basis();
+-    let catalog = Classes::get();
+-    // Every entry read below (support × support, the four basis rows and the
+-    // masked corrections) is written first, so a reused slab is not cleared.
++    const N: usize = 169 * 169;
++    let slot = model
++        .planes
++        .get(c)
++        .filter(|_| support.len() == 169 && corrections.count_ones() <= 3);
++    let lookup = || {
++        slot.and_then(|s| s.get())
++            .filter(|p| corrections & !p.mask == 0)
++    };
+     let mut slab = Reused::take(&THREE_SLAB);
+-    slab.resize(17 * 169 * 169, 0.0);
+-    for &d in support {
+-        for &e in support {
+-            let p = model.tables.p3(c, d, e)?;
+-            let mut sums = [0.0; 4];
+-            // The model's deals of the two opponents, or with `disjoint_hands` those that
+-            // share no card (and a table of them).
+-            let deals = if model.joint.is_some() {
+-                f64::from(catalog.k3(c, d, e))
+-            } else {
+-                f64::from(catalog.k(c, d)) * f64::from(catalog.k(c, e))
+-            };
+-            for o in 0..13 {
+-                let value = deals * p[o];
++    if lookup().is_none() {
++        let basis = three_basis();
++        let catalog = Classes::get();
++        slab.resize(17 * N, 0.0);
++        for &d in support {
++            for &e in support {
++                let p = model.tables.p3(c, d, e)?;
++                let mut sums = [0.0; 4];
++                // The model's deals of the two opponents, or with `disjoint_hands` those that
++                // share no card (and a table of them).
++                let deals = if model.joint.is_some() {
++                    f64::from(catalog.k3(c, d, e))
++                } else {
++                    f64::from(catalog.k(c, d)) * f64::from(catalog.k(c, e))
++                };
++                for o in 0..13 {
++                    let value = deals * p[o];
++                    for k in 0..4 {
++                        sums[k] += basis[k][o] * value;
++                    }
++                    if corrections & (1 << o) != 0 {
++                        slab[((4 + o) * 169 + d) * 169 + e] = value;
++                    }
++                }
+                 for k in 0..4 {
+-                    sums[k] += basis[k][o] * value;
++                    slab[(k * 169 + d) * 169 + e] = sums[k];
+                 }
+-                if corrections & (1 << o) != 0 {
+-                    slab[((4 + o) * 169 + d) * 169 + e] = value;
+-                }
+             }
+-            for k in 0..4 {
+-                slab[(k * 169 + d) * 169 + e] = sums[k];
++        }
++        if let Some(slot) = slot
++            && slot.get().is_none()
++        {
++            let data = std::array::from_fn(|k| {
++                (k < 4 || corrections & (1 << (k - 4)) != 0)
++                    .then(|| Plane::pack(k, &slab[k * N..][..N]))
++            });
++            let bytes: usize = data
++                .iter()
++                .flatten()
++                .map(|p| match p {
++                    Plane::Byte(x) => std::mem::size_of_val(&**x),
++                    Plane::Single(x) => std::mem::size_of_val(&**x),
++                    Plane::Double(x) => std::mem::size_of_val(&**x),
++                })
++                .sum();
++            if slot
++                .set(Planes {
++                    mask: corrections,
++                    data,
++                })
++                .is_ok()
++            {
++                eprintln!("PLANES {c} {corrections} {bytes}");
+             }
+         }
+     }
++    let cached = lookup();
+     output.reserve(selected.len());
+     let mut remaining = selected.as_slice();
+     while let Some(&(first, _)) = remaining.first() {
+@@ -234,19 +325,12 @@
+             let es = &es[..count];
+             let mut total = [0.0; 16];
+             for k in (0..4).chain((0..13).filter(|&o| mask & (1 << o) != 0).map(|o| 4 + o)) {
+-                let mut outcome = [0.0; 16];
+-                for &d in ds {
+-                    let mut inner = [0.0; 16];
+-                    for &e in es {
+-                        let value = slab[(k * 169 + d) * 169 + e];
+-                        for i in 0..16 {
+-                            inner[i] += value * r[e][i];
+-                        }
+-                    }
+-                    for i in 0..16 {
+-                        outcome[i] += q[d][i] * inner[i];
+-                    }
+-                }
++                let outcome = match cached.map(|p| p.data[k].as_ref().unwrap()) {
++                    Some(Plane::Byte(m)) => contract_plane(m, &q, &r, ds, es),
++                    Some(Plane::Single(m)) => contract_plane(m, &q, &r, ds, es),
++                    Some(Plane::Double(m)) => contract_plane(m, &q, &r, ds, es),
++                    None => contract_plane(&slab[k * N..][..N], &q, &r, ds, es),
++                };
+                 for (i, &(index, _)) in block.iter().enumerate() {
+                     let item = &items[index];
+                     let weight = if k < 4 {

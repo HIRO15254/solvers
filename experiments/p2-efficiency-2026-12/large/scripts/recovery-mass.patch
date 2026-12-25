@@ -1,0 +1,47 @@
+--- a/crates/mw-preflop/src/trunk/l1/sync_study.rs
++++ b/crates/mw-preflop/src/trunk/l1/sync_study.rs
+@@ -413,11 +413,31 @@
+         let prices = prices.unwrap();
+         let reach = solver_reaches(tree, pf, model);
+         let mut w = output(&self.dir, &format!("{name}-{}.jsonl.zst", opt.l1_eval_seed))?;
+-        for (p, group) in self.tracked.iter().enumerate() {
++        for p in 0..tree.seats {
+             masses(tree, model, p, &reach, pf, &mut self.mass);
+-            for r in group {
+-                let z = r.z;
+-                let n = &tree.nodes[z];
++            let prior = (0..169)
++                .map(|c| {
++                    crate::trunk::classes::Classes::get().n(c) as f64 * model.weights[p][c]
++                        / model.normalizers[p]
++                })
++                .collect::<Vec<_>>();
++            for (z, n) in tree
++                .nodes
++                .iter()
++                .enumerate()
++                .filter(|(_, n)| n.actor == Some(p))
++            {
++                let action_mass = n
++                    .children
++                    .iter()
++                    .map(|&j| {
++                        self.mass[j]
++                            .iter()
++                            .zip(&prior)
++                            .map(|(m, w)| m * w)
++                            .collect::<Vec<_>>()
++                    })
++                    .collect::<Vec<_>>();
+                 let live = (0..169)
+                     .map(|c| reach[z].pi(p, c) * self.mass[z][c])
+                     .collect::<Vec<_>>();
+@@ -429,7 +449,7 @@
+                     .collect::<Vec<_>>();
+                 serde_json::to_writer(
+                     &mut w,
+-                    &json!({"path":r.path,"actor":p,"actions":n.labels,
++                    &json!({"path":tree.path(z),"actor":p,"actions":n.labels,"mass":action_mass,
+                     "probabilities":pf.rows[z].chunks_exact(n.children.len()).collect::<Vec<_>>(),"ev":ev,"reach":live}),
+                 )?;
+                 writeln!(w)?;

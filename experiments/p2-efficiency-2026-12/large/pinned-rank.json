@@ -1,0 +1,66 @@
+{
+  "affinity": [
+    7
+  ],
+  "config": "4a9034ff9f1e750ff30e2abc2d7e1d5051e86aaed25c2d7df9a8d080986e3cef",
+  "binaries": {
+    "A": "cd9b47eb4fd727909e2dbabdb8d52fb8cce0e7d260aa66eb80fbe01c87f16a2f",
+    "B": "c6468728a2790e573b9d70a37d96a0ec77729150f8eb2afce6fba3fb8e086283",
+    "C": "4d4b8a51ee1cd51a181558be533604bedeed007a0c9257e670da93455b6af7ab"
+  },
+  "evidence": {
+    "profiles": {
+      "1-1": "1c0117821c3509fd8e98535d63b8035746cb3f53af4628ffe854916773ef9c12",
+      "1-5": "72b3a620d570a7438cbb6c9d58278024a9af200fd40deb240fb7084135e73af3",
+      "1-8": "91416095b952be2e721ea5253cc0562aff39fc46d9a706c36b219a75910ca47c",
+      "2-1": "1c0117821c3509fd8e98535d63b8035746cb3f53af4628ffe854916773ef9c12",
+      "2-5": "a1e6e592991b5dc234f790a23a0705d55bb4a96b57adafadefa111de068f6f0d",
+      "2-10": "679bf9b13b116a3a4f9b67fc45bdbd4be01b15b08fe3e88ecee3a0822cc22d98",
+      "2-24": "b3ee5c4cc870c7fffdddde8ad31ca9d30135183db082e97ce4939b9c7a0d210b"
+    },
+    "evaluations": {
+      "1-0": "8318873e5a51425a64ccc81087e90b66ef4d69433a32b620e08b51fef3a741d5",
+      "1-8": "a2297065ee5772fb6f4f0de21ce4d9744524233bb14f1afff7d2c8b3ff70dcab",
+      "2-0": "8318873e5a51425a64ccc81087e90b66ef4d69433a32b620e08b51fef3a741d5",
+      "2-24": "5e668c00e0c5b1d894412fb0f643d8d77ae7c5a1766c92349dfe8d94bf25b2a0"
+    }
+  },
+  "runs": [
+    {
+      "arm": "A",
+      "wall": 155.8166523000691,
+      "hu": 73.48946340000002,
+      "final_cpu": 72.5625
+    },
+    {
+      "arm": "B",
+      "wall": 124.00364660006016,
+      "hu": 58.9499785,
+      "final_cpu": 66.8125
+    },
+    {
+      "arm": "C",
+      "wall": 123.38044910004828,
+      "hu": 58.93881440000001,
+      "final_cpu": 66.734375
+    },
+    {
+      "arm": "C",
+      "wall": 120.7977534000529,
+      "hu": 57.09156220000001,
+      "final_cpu": 64.96875
+    },
+    {
+      "arm": "B",
+      "wall": 123.04124200006481,
+      "hu": 59.01376080000002,
+      "final_cpu": 66.140625
+    },
+    {
+      "arm": "A",
+      "wall": 132.40533830004279,
+      "hu": 64.81702060000003,
+      "final_cpu": 70.625
+    }
+  ]
+}

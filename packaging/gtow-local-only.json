@@ -916,6 +916,10 @@
     {
       "path": "experiments/p2-abstraction-2026-11/trees/",
       "reason": "Condition trees of the 2026-11 abstraction campaign whose preflop and postflop menus derive from GTO Wizard observations, and the line selections and P1 leaf configs that carry those sizes."
+    },
+    {
+      "path": "experiments/p2-efficiency-2026-12/large/scripts/seat_similarity_report.py",
+      "reason": "Report generator quoting GTOW opening frequencies and mixed-class counts."
     }
   ]
 }

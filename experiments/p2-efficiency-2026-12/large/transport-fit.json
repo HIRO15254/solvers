@@ -1,0 +1,47 @@
+{
+  "first": "e04ebe08ef9a8d07da56b6d695d47bb929d843bfb3732b6e3d4806512169dc82",
+  "last": "efcb895fe934163efd1ab2fa3bd8486b449646c4b62bebff19f6e8805fac2b09",
+  "before": "673f5907ae6bec2e1a2d9a7aa15e985ddd21213372e0330f38b8e47516e90688",
+  "after": "085e6982068de346bbf0c709da32ced64a45132353d25ea372bfe34b30b0a483",
+  "threshold": 400,
+  "groups": {
+    "low": {
+      "leaves": 10,
+      "seats": 30,
+      "coefficients": [
+        0.0197204888816451,
+        0.0
+      ],
+      "mae": {
+        "unchanged": 1.5112358007524314,
+        "half": 1.5206689983190917,
+        "full": 1.5359672703195562,
+        "other_leaves": 1.5114411484269263
+      },
+      "improved": {
+        "half": 16,
+        "full": 16,
+        "other_leaves": 10
+      }
+    },
+    "high": {
+      "leaves": 7,
+      "seats": 21,
+      "coefficients": [
+        1.0,
+        1.0
+      ],
+      "mae": {
+        "unchanged": 70.88922360750755,
+        "half": 58.57543449724284,
+        "full": 47.224124478792675,
+        "other_leaves": 47.224124478792675
+      },
+      "improved": {
+        "half": 20,
+        "full": 20,
+        "other_leaves": 20
+      }
+    }
+  }
+}

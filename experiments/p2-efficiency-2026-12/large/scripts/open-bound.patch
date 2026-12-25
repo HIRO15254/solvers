@@ -1,0 +1,77 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -428,6 +428,7 @@
+     }
+     let mut prediction = 0.0;
+     let mut warm_beta = false;
++    let mut bound_open = false;
+     let mut post_gamma = None;
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+@@ -437,6 +438,10 @@
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+             continue;
+         }
++        if term == "bound-open" {
++            bound_open = true;
++            continue;
++        }
+         if term == "warm" {
+             warm_beta = true;
+             continue;
+@@ -1006,6 +1011,9 @@
+             backward_values(tree, &profile, &model.support[p], p, values);
+             if let Some(s) = &mut study {
+                 s.observe(t, tree, model, p, &reach, &profile, values);
++                if bound_open && t <= 16 {
++                    s.bound_open(t, tree, model, p, &profile, values)?;
++                }
+             }
+             update_rows(
+                 tree,
+--- a/crates/mw-preflop/src/trunk/l1/sync_study.rs
++++ b/crates/mw-preflop/src/trunk/l1/sync_study.rs
+@@ -284,6 +284,43 @@
+             }
+         }
+     }
++    // Cash fixture only. After opening, check/fold without another payment
++    // is feasible. This is a floor for a feasible continuation, not the
++    // price of the current policy. Record real EVs before changing the update.
++    pub(super) fn bound_open(
++        &self,
++        t: u64,
++        tree: &Tree,
++        model: &Model<'_>,
++        p: usize,
++        pf: &Profile,
++        values: &mut [[f64; 169]],
++    ) -> Result<()> {
++        if p == 1 || p == 2 {
++            return Ok(());
++        }
++        let row = self.tracked[p]
++            .iter()
++            .find(|r| r.path.iter().all(|a| a == "fold"))
++            .ok_or_else(|| anyhow::anyhow!("missing opening decision"))?;
++        let z = row.z;
++        let node = &tree.nodes[z];
++        ensure!(node.labels == ["fold", "raise-to:3"]);
++        let fold = node.children[0];
++        let raise = node.children[1];
++        let mut hits = 0;
++        for &c in &model.support[p] {
++            ensure!(values[fold][c] == 0.);
++            let min_value = -3. * self.mass[raise][c];
++            if values[raise][c] < min_value {
++                values[raise][c] = min_value;
++                values[z][c] = pf.row(tree, z, c)[1] * min_value;
++                hits += 1;
++            }
++        }
++        eprintln!("OPEN_BOUND {t} {p} {hits}");
++        Ok(())
++    }
+     fn training(&self, tree: &Tree, regrets: &Profile) -> Result<()> {
+         let mut w = output(&self.dir, "training.jsonl.zst")?;
+         for (p, group) in self.tracked.iter().enumerate() {

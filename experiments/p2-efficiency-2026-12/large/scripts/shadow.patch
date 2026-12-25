@@ -1,0 +1,82 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -417,6 +417,10 @@
+     state: Option<super::State>,
+     mut observe: impl FnMut(Observation<'_>) -> Result<()>,
+ ) -> Result<Solution> {
++    let mut options = options;
++    ensure!(state.is_none() && options.l1_boards == 32 && options.trunk.gamma == 2.0);
++    options.l1_seed = std::env::var("PROBE_SEED")?.parse()?;
++    let destination = std::path::PathBuf::from(std::env::var("PROBE_DIR")?);
+     let o = options.trunk;
+     ensure!(
+         options
+@@ -590,6 +594,13 @@
+         average_profile(tree, &sums, model)
+     };
+     let mut average_iteration = iterations;
++    // Read-only shadow policies: never used by the regret updates or provider refresh.
++    let mut shadows = [
++        ("pf3", sums.clone()),
++        ("pf4", sums.clone()),
++        ("delay16", sums.clone()),
++    ];
++    let mut shadow_time = 0.0;
+     let checkpoint = |iteration,
+                       average: &Profile,
+                       postflop: &Strategies,
+@@ -709,6 +720,28 @@
+             }
+         }
+         let dcfr = Discounts::new(t, o)?;
++        let begin = Instant::now();
++        let weights = [
++            (t as f64).powi(3),
++            (t as f64).powi(4),
++            (t.saturating_sub(16) as f64).powi(2),
++        ];
++        for (z, node) in tree.nodes.iter().enumerate() {
++            let Some(p) = node.actor else { continue };
++            for &c in &model.support[p] {
++                let pi = reach[z].pi(p, c);
++                for ((_, accumulator), weight) in shadows.iter_mut().zip(weights) {
++                    for (s, probability) in accumulator
++                        .row_mut(tree, z, c)
++                        .iter_mut()
++                        .zip(profile.row(tree, z, c))
++                    {
++                        *s += weight * pi * probability;
++                    }
++                }
++            }
++        }
++        shadow_time += begin.elapsed().as_secs_f64();
+         let postflop_dcfr = Discounts::new(
+             t,
+             SolveOptions {
+@@ -878,7 +911,25 @@
+                 break;
+             }
+             // A cancel during an evaluation uses that evaluation, not a second one.
++            let training = start.elapsed().as_secs_f64() - timings.trunk.evaluation;
+             let evaluation = checkpoint(t, &average, &postflop, &mut timings, &mut action_values)?;
++            let emit = |key: &str, strategy: &Profile, result: &Evaluation| -> Result<()> {
++                let file = std::fs::File::create(destination.join(format!("{key}-{t}.json")))?;
++                let mut buf = std::io::BufWriter::new(file);
++                serde_json::to_writer(&mut buf, &strategy.export(tree))?;
++                std::io::Write::flush(&mut buf)?;
++                eprintln!(
++                    "SHADOW {}",
++                    serde_json::json!({"arm":key,"t":t,"training":training,"extra":shadow_time,"eval":result})
++                );
++                Ok(())
++            };
++            emit("base", &average, &evaluation.evaluation)?;
++            for (key, accumulator) in &shadows {
++                let strategy = average_profile(tree, accumulator, model);
++                let alternative = checkpoint(t, &strategy, &postflop, &mut timings, &mut None)?;
++                emit(key, &strategy, &alternative.evaluation)?;
++            }
+             reached_target = target_met(&evaluation);
+             checkpoints.push(evaluation);
+             stopped_by_stop_file |= options.stop_file_requested();

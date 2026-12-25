@@ -1,0 +1,63 @@
+--- a/crates/mw-preflop/src/trunk/l1/eval.rs
++++ b/crates/mw-preflop/src/trunk/l1/eval.rs
+@@ -325,10 +325,41 @@
+     options: &Options<'_>,
+ ) -> Result<Evaluation> {
+     let (control, regression) = options.evaluation_variates();
+-    evaluate_with_action_values::<false>(
+-        tree, profile, model, strategies, boards, control, regression, false,
+-    )
+-    .map(|(evaluation, _)| evaluation)
++    let output = std::env::var_os("PANEL_VALUES");
++    let (evaluation, values) = evaluate_with_action_values::<false>(
++        tree,
++        profile,
++        model,
++        strategies,
++        boards,
++        control,
++        regression,
++        output.is_some(),
++    )?;
++    if let Some(path) = output {
++        use std::io::Write;
++        let values = values.expect("requested action values");
++        let file = std::fs::OpenOptions::new()
++            .create(true)
++            .append(true)
++            .open(path)?;
++        let mut stream = std::io::BufWriter::new(file);
++        for (z, n) in tree.nodes.iter().enumerate() {
++            let Some(p) = n.actor else { continue };
++            let rows: Vec<_> = (0..169)
++                .map(|c| {
++                    let row = values.row(tree, z, c);
++                    row.iter()
++                        .all(|v| v.is_finite())
++                        .then(|| row.iter().copied().map(f64::from).collect::<Vec<_>>())
++                })
++                .collect();
++            serde_json::to_writer(&mut stream, &(tree.path(z), p, &n.labels, rows))?;
++            writeln!(stream)?;
++        }
++        stream.flush()?;
++    }
++    Ok(evaluation)
+ }
+ 
+ #[allow(clippy::too_many_arguments)]
+@@ -556,9 +587,12 @@
+                         let mean = m[0][h][c] / n;
+                         let second = m[1][h][c] / n;
+                         let variance = second - mean * mean;
+-                        if regression && variance > 1e-12 * second && variance <= 1e-12 * (t2 * t2) {
++                        if regression && variance > 1e-12 * second && variance <= 1e-12 * (t2 * t2)
++                        {
+                             let slope = (m[2][h][c] / n - s[h][c] * mean) / variance;
+-                            eprintln!("SLOPE {p} {z} {c} {h} {mean} {t2} {second} {variance} {slope}");
++                            eprintln!(
++                                "SLOPE {p} {z} {c} {h} {mean} {t2} {second} {variance} {slope}"
++                            );
+                         }
+                         if regression && variance > 1e-12 * second.max(t2 * t2) {
+                             let primary = (m[2][h][c] / n - s[h][c] * mean) / variance;

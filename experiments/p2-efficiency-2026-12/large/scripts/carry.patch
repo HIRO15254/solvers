@@ -1,0 +1,176 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,7 +430,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+-        if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
++        if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half" | "carry" | "carry_all") {
+             continue;
+         }
+         if term == "warm" {
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -110,7 +110,7 @@
+ 
+ /// Fixed-order bilinear forms, batched only with identical correction masks.
+ /// Independent item accumulators make grouping and class/thread order irrelevant.
+-fn three_values_into(
++pub(super) fn three_values_into(
+     c: usize,
+     items: &[ThreeItem],
+     tree: &Tree,
+--- a/crates/mw-preflop/src/trunk/l0/values.rs
++++ b/crates/mw-preflop/src/trunk/l0/values.rs
+@@ -219,7 +219,8 @@
+             let average_reach = (!sums.rows.iter().flatten().all(|&x| x == 0.0))
+                 .then(|| solver_reaches(tree, &average_profile(tree, sums, model), model));
+             let reach = average_reach.as_deref().unwrap_or(reach);
+-            self.leaves
++            let mut tables = self
++                .leaves
+                 .par_iter()
+                 .map(|&z| {
+                     if stop() {
+@@ -238,7 +239,12 @@
+                         .fetch_add(1, Ordering::Relaxed);
+                     Ok(table)
+                 })
+-                .collect()
++                .collect::<Result<Vec<_>>>()?;
++            let arm = std::env::var("PROBE_ARM")?;
++            if let Some(mode) = arm.split('+').find(|v| matches!(*v, "carry" | "carry_all")) {
++                self.anchor_tables(tree, model, reach, &mut tables, mode == "carry_all")?;
++            }
++            Ok(tables)
+         };
+         // An interrupted refresh cannot replace the last complete tables.
+         // Resume will retry it from the same completed iteration.
+@@ -260,6 +266,127 @@
+             seconds: started.elapsed().as_secs_f64(),
+             interrupted,
+         }))
++    }
++
++    // At refresh the table still represents the original absolute MC value.
++    // In between, transport only the change in the model's T3 expectation.
++    fn anchor_tables(
++        &self,
++        tree: &Tree,
++        model: &Model<'_>,
++        reach: &[Reach],
++        tables: &mut [Option<ThreeTable>],
++        all: bool,
++    ) -> Result<()> {
++        use super::leaves::{ThreeItem, ThreeTerms, three_values_into};
++        ensure!(model.game().is_chip_ev() && model.joint.is_some());
++        let mut items = Vec::new();
++        let mut slots = vec![None; tree.nodes.len()];
++        let mut offsets = Vec::new();
++        for (i, (&z, table)) in self.leaves.iter().zip(tables.iter()).enumerate() {
++            let Some(table) = table else { continue };
++            ensure!(table.checkdown_weight == 0.0);
++            let leaf = tree.nodes[z].terminal.as_ref().unwrap();
++            let mut stacks = [0; 3];
++            for (v, &s) in stacks.iter_mut().zip(&leaf.active) {
++                *v = leaf.state.seats[nlh::SeatId(s as u8)].remaining.raw();
++            }
++            stacks.sort_unstable();
++            if !all && stacks[1] > leaf.state.pot_size().raw() / 4 {
++                continue;
++            }
++            slots[z] = Some(offsets.len());
++            offsets.push((i, [[None; 169]; 3]));
++            for &s in &leaf.active {
++                let other: Vec<_> = leaf.active.iter().copied().filter(|&p| p != s).collect();
++                let payoffs = leaf.hero_payoffs(s);
++                items.push(ThreeItem {
++                    node: z,
++                    hero: s,
++                    q: reach[z].active_rho(model, other[0]),
++                    r: reach[z].active_rho(model, other[1]),
++                    terms: ThreeTerms::new(&payoffs),
++                    #[cfg(test)]
++                    payoffs,
++                });
++            }
++        }
++        let rows = (0..169)
++            .into_par_iter()
++            .map(|c| {
++                let mut row = Vec::new();
++                three_values_into(
++                    c,
++                    &items,
++                    tree,
++                    model,
++                    reach,
++                    &mut row,
++                    &AtomicUsize::new(169),
++                )?;
++                Ok(row)
++            })
++            .collect::<Result<Vec<_>>>()?;
++        for (c, row) in rows.into_iter().enumerate() {
++            for (z, s, value) in row {
++                let leaf = tree.nodes[z].terminal.as_ref().unwrap();
++                let pos = leaf.active.iter().position(|&p| p == s).unwrap();
++                offsets[slots[z].unwrap()].1[pos][c] = Some(value);
++            }
++        }
++        let mut applied = 0;
++        let mut error: f64 = 0.0;
++        for (i, mut offset) in offsets {
++            let z = self.leaves[i];
++            let leaf = tree.nodes[z].terminal.as_ref().unwrap();
++            let r = &reach[z];
++            let table = tables[i].as_mut().unwrap();
++            let mut complete = true;
++            for (pos, &s) in leaf.active.iter().enumerate() {
++                let mut others = [leaf.active[(pos + 1) % 3], leaf.active[(pos + 2) % 3]];
++                others.sort_unstable();
++                let mass = ThreeMass::new(
++                    others.map(|p| std::array::from_fn(|c| r.range(model, p, c))),
++                    true,
++                );
++                for &c in &model.support[s] {
++                    if table.active[pos][c].is_none() {
++                        continue;
++                    }
++                    let m = r.folded(tree.seats, &leaf.active, s, c)
++                        * model.joint_scale(c, &others)
++                        * mass.deals(c);
++                    if let Some(value) = offset[pos][c].as_mut()
++                        && m > 0.0
++                    {
++                        *value /= m;
++                        ensure!(value.is_finite());
++                    } else {
++                        complete = false;
++                    }
++                }
++            }
++            // If any supported class is missing, retain the entire absolute
++            // table, not a mixture with an undefined baseline.
++            if !complete {
++                continue;
++            }
++            for (pos, seat) in table.active.iter_mut().enumerate() {
++                for &c in &model.support[leaf.active[pos]] {
++                    if let Some(v) = seat[c].as_mut() {
++                        let base = offset[pos][c].unwrap();
++                        let old = *v;
++                        *v -= base;
++                        error = error.max((*v + base - old).abs());
++                    }
++                }
++            }
++            table.checkdown_weight = 1.0;
++            applied += 1;
++        }
++        ensure!(error < 1e-10);
++        eprintln!("CARRY {applied} {error}");
++        Ok(())
+     }
+ 
+     #[cfg(any(test, feature = "research"))]

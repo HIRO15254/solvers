@@ -1,0 +1,64 @@
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -599,13 +599,18 @@
+         // the original run manifest; never use it for an external solution.
+         ensure!(saved.is_none() && phase_request.own_leaf_groups && options.max_seconds.is_none());
+         ensure!(
+-            blake3::Hash::from_bytes(request.config_hash).to_hex().as_str()
++            blake3::Hash::from_bytes(request.config_hash)
++                .to_hex()
++                .as_str()
+                 == std::env::var("TRIAL_CONFIG_HASH")?,
+             "trial configuration mismatch"
+         );
+         let bytes = std::fs::read(profile)?;
+         let hash = blake3::hash(&bytes);
+-        ensure!(hash.to_hex().as_str() == std::env::var("TRIAL_PROFILE_HASH")?, "trial profile mismatch");
++        ensure!(
++            hash.to_hex().as_str() == std::env::var("TRIAL_PROFILE_HASH")?,
++            "trial profile mismatch"
++        );
+         let mut file = tempfile::NamedTempFile::new_in(directory)?;
+         file.write_all(&bytes)?;
+         file.persist_noclobber(&profile_path).map_err(|e| e.error)?;
+@@ -614,8 +619,29 @@
+         let limit = std::env::var("TRIAL_STOP")?.parse()?;
+         ensure!(limit > 0 && limit <= trial.options.trunk.iterations);
+         trial.options.trunk.iterations = limit;
+-        // Probe snapshots, not resumable solver runs.
+-        trial.checkpoint_path = None;
++        // An isolated, full-precision, baseline-only replay. At each boundary
++        // write a normal solution and one state for the following segment.
++        ensure!(
++            std::env::var_os("TRIAL_PRIME").is_none() && std::env::var_os("TRIAL_DELTA").is_none()
++        );
++        let destination = std::path::PathBuf::from(std::env::var("TRIAL_STATE")?);
++        ensure!(!destination.try_exists()?, "refusing to replace a state");
++        trial.checkpoint_path = Some(&destination);
++        trial.checkpoint_interval_secs = f64::MAX;
++        let previous = std::env::var_os("TRIAL_PREVIOUS")
++            .map(|src| TrunkCheckpoint::open(Path::new(&src)))
++            .transpose()?;
++        if let Some((m, _)) = &previous {
++            ensure!(
++                m.phase == TrunkCheckpointPhase::FinalPass
++                    && m.pass1_iterations == settings.leaves.first_pass_iterations
++                    && m.pass1_profile_hash == Some(*hash.as_bytes())
++                    && m.t2_hash == t2_hash
++                    && m.t3_hash == t3_hash
++                    && m.config_toml == trial.config_toml,
++                "recovery metadata mismatch"
++            );
++        }
+         eprintln!("PAIRED {hash} {limit}");
+         pool.install(|| {
+             solve_phase(
+@@ -624,7 +650,7 @@
+                 settings.leaves.first_pass_iterations,
+                 0.0,
+                 Some(*hash.as_bytes()),
+-                None,
++                previous,
+                 observer,
+             )
+         })?

@@ -148,7 +148,7 @@ fn render(product: ConfigProduct, template: ConfigTemplate) -> Result<String> {
             rendered.push_str("# Store Preflop action values in the solution; default true.\n");
         }
         if line.starts_with("bunching =") {
-            rendered.push_str("# Model the cards that folded seats hold; default true.\n");
+            rendered.push_str("# Model folded cards: true (default), false, or \"ordered\" for full-range cash chip EV.\n");
         }
         if line.starts_with("check_every =") {
             rendered.push_str(match product {

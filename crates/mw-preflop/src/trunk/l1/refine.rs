@@ -65,23 +65,6 @@ pub fn parse_streets(spec: &str) -> anyhow::Result<[bool; 3]> {
     Ok(streets)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::parse_streets;
-
-    #[test]
-    fn parse_streets_allows_none_only_by_itself() {
-        assert_eq!(parse_streets("none").unwrap(), [false; 3]);
-        assert_eq!(parse_streets("river,flop").unwrap(), [true, false, true]);
-        for mixed in ["none,flop", "river,none", "none,none"] {
-            assert_eq!(
-                parse_streets(mixed).unwrap_err().to_string(),
-                "none cannot be combined with streets"
-            );
-        }
-    }
-}
-
 /// Split of turn and river buckets by the kind of the card just dealt. The
 /// product input has no key for it; only the experimental tools set it. Each
 /// enabled kind is a class; a card takes the first enabled kind it matches in
@@ -646,5 +629,22 @@ impl BucketSource for Relative<'_> {
         #[cfg(any(test, feature = "research"))]
         let group = group * self.runout.classes(street) + self.runout.class_of(board);
         (group * self.levels + level) as u32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_streets;
+
+    #[test]
+    fn parse_streets_allows_none_only_by_itself() {
+        assert_eq!(parse_streets("none").unwrap(), [false; 3]);
+        assert_eq!(parse_streets("river,flop").unwrap(), [true, false, true]);
+        for mixed in ["none,flop", "river,none", "none,none"] {
+            assert_eq!(
+                parse_streets(mixed).unwrap_err().to_string(),
+                "none cannot be combined with streets"
+            );
+        }
     }
 }

@@ -70,7 +70,9 @@ cashは`Nbb`または`N%pot`、tournamentは`Nprizes`または`N%prizes`で指�
 - 1枚ずつの近似で、実際の配りとの一致を保証しない。一緒に学習する地点のPostflopで配るboardは、foldした席のcardで動かさない。
 - ICMでは、foldした席も賞金の値を持つ。その席の値の重みは、その席自身のcardと、ほかのfoldした席が持っていそうなcardを山から抜いたうえで、ほかの全席がそのterminalに至る確率として数える。賞金そのものは、残った席の結果からterminalごとに一度求める（一緒に学習する地点では、配ったboardの上での、残った2席の手の平均）。foldした席がどのcardを持っていたかで、残った席の結果は変えない。2人のPreflop showdownのboardのrankの動きは、foldした席の賞金にも同じく入る。
 - `bunching = false`では、foldした席のcardを山から抜かない。foldした席の値の重みでも、残った席どうしが同じcardを持たないという条件を入れない。
-- どちらでも、賞金単位のEV・`evaluate`・NashConvには、速度のために受け入れた近似誤差が残る。
+- `bunching = "ordered"`は全席の開始rangeが`random`（全combo・重み1）のcash専用。残った席の手と既知のboardを先に山から抜き、foldした席のうち実効combo数が少ない席から順に、各cardの残りの重みを更新する。最後のfoldで終わるときは、最後の2人の手をまとめて数える。複数人のfoldは近似で、全配札の列挙ではない。
+- `"ordered"`では、2人のall-inのboardはrankごとの一次近似。2人で一緒に学習する地点では両者の手とboardを組にして重みを付ける。3人の解き直しでもfoldを考慮する。foldから手の情報が得られるとき、3人のcheckdownとall-inは4人以上と同じく配札を抜き取って評価する。計算時間・メモリ使用量が増え、少ない配札数では評価のぶれも大きくなる。通常設定のcheckpointからは切り替えず、別runで解く。
+- どの設定でも`evaluate`・NashConvには近似誤差が残る。
 - 2席のときはsolve・resume・evaluateでT3を作成・読込みしない。`bunching = true`は、3席以上なら残った席の手が重ならない配りで作ったT3を使い、席数によらずT2をboardのrankで分けた表を使う。設定は識別情報に入る。再開と再評価には、checkpointに保存した`bunching`の設定を使う。
 
 ## 5. 資源

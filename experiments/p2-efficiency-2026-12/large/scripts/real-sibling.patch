@@ -1,0 +1,223 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -872,14 +872,11 @@
+     }
+ }
+ 
++thread_local! {
++    pub(super) static MODE:std::cell::Cell<u8>=const{std::cell::Cell::new(0)};
++}
+ fn reuse_mode() -> u8 {
+-    static MODE: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+-    *MODE.get_or_init(|| match std::env::var("SIBLING").as_deref() {
+-        Ok("check") => 2,
+-        Ok("reuse") => 1,
+-        Ok("base") | Err(_) => 0,
+-        _ => panic!("invalid sibling mode"),
+-    })
++    MODE.get()
+ }
+ 
+ /// One pass's inputs and its slab layout.
+--- a/crates/mw-preflop/src/trunk/l1/mod.rs
++++ b/crates/mw-preflop/src/trunk/l1/mod.rs
+@@ -53,3 +53,102 @@
+ 
+ #[cfg(test)]
+ mod tests;
++
++#[cfg(test)]
++pub(crate) fn real_sibling_walk(
++    tree: &super::l0::Tree,
++    model: &super::l0::Model<'_>,
++    source: &dyn BucketSource,
++    z: usize,
++    reach: &super::l0::Reach,
++) -> anyhow::Result<()> {
++    use pass::{MODE, Pass, Scratch};
++    use std::time::Instant;
++    let subtree = tree.nodes[z].terminal.as_ref().unwrap().joint().unwrap();
++    let mut picked = Strategies::new_for(tree, source, Some(&[z]));
++    let storage = picked.leaves.iter_mut().find(|x| x.terminal == z).unwrap();
++    let mut scratch = Scratch::default();
++    let mut delta = vec![0.; storage.regrets.len()];
++    let mut sums = vec![0.; storage.regrets.len()];
++    let mut run = |storage: &LeafStrategy,
++                   rows: &[f64],
++                   boards: &[Board],
++                   mode: u8,
++                   delta: &mut [f64],
++                   sums: &mut [f64]| {
++        delta.fill(0.);
++        sums.fill(0.);
++        MODE.set(mode);
++        let mut digest = blake3::Hasher::new();
++        let mut elapsed = 0u128;
++        for &hero in &subtree.active {
++            let (other, own, scale) = pass::inputs(tree, model, reach, z, hero);
++            for board in boards {
++                let p = Pass {
++                    tree: subtree,
++                    storage,
++                    rows,
++                    board,
++                    hero,
++                    opponent: &other,
++                    own: &own,
++                    scale: &scale,
++                    auxiliary: false,
++                    mapping: None,
++                };
++                let start = Instant::now();
++                scratch.pass(&p, Some((delta, sums, 1.0 / boards.len() as f64)));
++                elapsed += start.elapsed().as_nanos();
++                for v in &scratch.values[..nlh::NUM_COMBOS] {
++                    digest.update(&v.to_le_bytes());
++                }
++            }
++        }
++        for v in delta.iter().chain(sums.iter()) {
++            digest.update(&v.to_le_bytes());
++        }
++        (elapsed, digest.finalize())
++    };
++    let boards = cards::boards(
++        source,
++        b"real-sibling",
++        13300,
++        Some(1),
++        8,
++        Sampling::default(),
++    );
++    let rows = storage.profile(subtree, false);
++    run(storage, &rows, &boards, 0, &mut delta, &mut sums);
++    drop(rows);
++    storage.regrets.copy_from_slice(&delta);
++    storage.sums.copy_from_slice(&sums);
++    let rows = storage.profile(subtree, false);
++    for seed in [13301, 13302] {
++        let boards = cards::boards(
++            source,
++            b"real-sibling",
++            seed,
++            Some(2),
++            8,
++            Sampling::default(),
++        );
++        let (_, check) = run(storage, &rows, &boards, 2, &mut delta, &mut sums);
++        let order = if seed == 13301 {
++            [0, 1, 1, 0]
++        } else {
++            [1, 0, 0, 1]
++        };
++        let mut times = [0u128; 4];
++        for (i, mode) in order.into_iter().enumerate() {
++            let (elapsed, digest) = run(storage, &rows, &boards, mode, &mut delta, &mut sums);
++            assert_eq!(check, digest);
++            times[i] = elapsed;
++        }
++        println!(
++            "REAL_SIBLING {}",
++            serde_json::json!({"z":z,"path":tree.path(z),"nodes":subtree.nodes.len(),"slots":rows.len(),"spr":subtree.flop_spr,"variant":storage.variant,"seed":seed,"order":order,"ns":times,"digest":check.to_hex().to_string()})
++        );
++    }
++    MODE.set(0);
++    Ok(())
++}
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -285,6 +285,94 @@
+     }
+ }
+ 
++#[test]
++#[ignore = "selected HU walks only; no allocation of the full strategy"]
++fn real_sibling_sample() -> Result<()> {
++    use crate::card_abstraction::{Ehs2Abstraction, Ehs2Params};
++    let folder = std::path::PathBuf::from(std::env::var_os("SIBLING_ROOT").unwrap());
++    let cache = std::path::PathBuf::from(std::env::var_os("CACHE_ROOT").unwrap());
++    let file = folder.join("part1000-run/run.toml");
++    let doc = spot::Document::parse(&std::fs::read_to_string(&file)?, &file)?;
++    let settings = crate::input::Settings::parse(&doc.spot, &doc.solver, &doc.output)?;
++    let cfg = crate::input::lower(&doc.spot, &settings)?;
++    let RunPlan {
++        tree, game, cards, ..
++    } = plan_run(&cfg)?;
++    ensure!(tree.seats == 8 && cfg.trunk.bunching && cfg.trunk.leaves.leaf_groups == "own");
++    let decisions = tree.nodes.iter().filter(|n| n.actor.is_some()).count();
++    ensure!(decisions == 24764);
++    let tables = ProductTables::load(&cache, tree.seats, true, None, &mut |_| Ok(()))?;
++    let model = l0::Model::new(&game, &tables, evaluation_options(true))?;
++    let params = Ehs2Params::STANDARD;
++    let path = crate::card_abstraction::cache_path(Some(&cache), params)?.unwrap();
++    ensure!(path.is_file());
++    let strength = Ehs2Abstraction::load_or_build(
++        params,
++        &[nlh::Street::Flop, nlh::Street::Turn, nlh::Street::River],
++        Some(&path),
++    );
++    let load = |path| -> Result<l0::Profile> {
++        let doc = serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path)?))?;
++        l0::Profile::from_json(&tree, &doc)
++    };
++    let weights = l1::leaf_weights(
++        &tree,
++        &model,
++        &load(folder.join("part1000-run/pass1.profile.json"))?,
++    );
++    let mut sizes: Vec<_> = weights
++        .iter()
++        .map(|(z, _)| {
++            (
++                tree.nodes[*z]
++                    .terminal
++                    .as_ref()
++                    .unwrap()
++                    .joint()
++                    .unwrap()
++                    .nodes
++                    .len(),
++                *z,
++            )
++        })
++        .collect();
++    sizes.sort_unstable();
++    let picks = (0..8)
++        .map(|i| sizes[i * (sizes.len() - 1) / 7].1)
++        .collect::<Vec<_>>();
++    println!("REAL_TREE {decisions} {} {}", tree.nodes.len(), sizes.len());
++    let features = l1::FlopFeatures::new(&strength);
++    let mut clusters = Vec::new();
++    for (z, w) in weights {
++        if picks.contains(&z)
++            && let Some(w) = w
++        {
++            clusters.push((z, features.groups(&w, l1::OWN_FLOP_GROUPS)?));
++        }
++    }
++    let spec = l1::LeafCardSpec {
++        flops: clusters.iter().map(|(z, g)| (*z, Some(g))).collect(),
++        low_spr_levels: cards.low_spr_levels,
++    };
++    let source = l1::LeafCards::new(&tree, cards.source(&strength), &spec)?;
++    let pf = load(folder.join("2-1000.json"))?;
++    let selected = {
++        let mut all = l0::reaches(&tree, &pf, &model);
++        let mut selected = Vec::new();
++        for (z, r) in all.drain(..).enumerate() {
++            if picks.contains(&z) {
++                selected.push((z, r));
++            }
++        }
++        selected
++    };
++    ensure!(selected.len() == 8);
++    for (z, reach) in selected {
++        l1::real_sibling_walk(&tree, &model, &source, z, &reach)?;
++    }
++    Ok(())
++}
++
+ pub fn plan_run(config: &crate::input::Lowered) -> Result<RunPlan<'_>> {
+     plan_phase(
+         config,

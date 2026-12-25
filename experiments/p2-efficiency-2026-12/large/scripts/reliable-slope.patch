@@ -1,0 +1,97 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut reliable = 0;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "reliable" => {
++                ensure!(reliable == 0 && matches!(value, 1.0 | 2.0));
++                reliable = value as u8;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -791,6 +796,14 @@
+     } else {
+         None
+     };
++    let width = match reliable { 0 => 0, 1 => 1, _ => 169 };
++    if width != 0 {
++        ensure!(launch == 8 && train_control && train_regression && iterations == 0);
++    }
++    let mut calibration = vec![[0.0f64; 2]; regression.len() * width];
++    let mut reduced = 0u64;
++    let mut full_gain = 0.0;
++    let mut shrunk_gain = 0.0;
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -940,6 +953,10 @@
+                 } else if train_control {
+                     // leaf_values left the exact checkdown value (T2) here.
+                     let past = &mut regression[i * tree.seats + p];
++                    let start = (i * tree.seats + p) * width;
++                    let track = &mut calibration[start..start + width];
++                    // Pool only after all classes have used the previous fit.
++                    let mut pooled = [0.0f64; 2];
+                     for (c, (value, mut correction)) in
+                         leaves.values[p][z].iter_mut().zip(v).enumerate()
+                     {
+@@ -955,11 +972,36 @@
+                                 let difference = past.sums[2][c] / past.weight;
+                                 let slope =
+                                     (past.sums[3][c] / past.weight - difference * mean) / variance;
+-                                correction -= slope * (m[0][c] / n - t2);
++                                let mut k = 1.0;
++                                if width != 0 {
++                                    let slot = &mut track[if width == 1 { 0 } else { c }];
++                                    if slot[1] > 0.0 {
++                                        k = (slot[0] / slot[1]).clamp(0.0, 1.0);
++                                        reduced += u64::from(k < 1.0);
++                                    }
++                                    // A board cross-product measures the predictive
++                                    // variance reduction of the *previous* slope.
++                                    let xy = slope * (m[3][c] - m[0][c] * m[2][c] / n);
++                                    let xx = slope * slope * (m[1][c] - m[0][c] * m[0][c] / n).max(0.0);
++                                    full_gain += 2.0 * xy - xx;
++                                    shrunk_gain += 2.0 * k * xy - k * k * xx;
++                                    if width == 1 {
++                                        pooled[0] += xy;
++                                        pooled[1] += xx;
++                                    } else {
++                                        slot[0] = REGRESSION_DECAY * slot[0] + xy;
++                                        slot[1] = REGRESSION_DECAY * slot[1] + xx;
++                                    }
++                                }
++                                correction -= k * slope * (m[0][c] / n - t2);
+                             }
+                         }
+                         *value = t2 + correction;
+                     }
++                    if width == 1 && moments.is_some() {
++                        track[0][0] = REGRESSION_DECAY * track[0][0] + pooled[0];
++                        track[0][1] = REGRESSION_DECAY * track[0][1] + pooled[1];
++                    }
+                     if let Some(m) = moments
+                         && train_regression
+                     {
+@@ -1030,7 +1072,11 @@
+         if t == launch {
+             prior = None;
+         }
+         iterations = t;
++        if t == o.iterations && width != 0 {
++            ensure!(reduced > 0 && full_gain.is_finite() && shrunk_gain.is_finite());
++            eprintln!("RELIABLE_SLOPE {reliable} {reduced} {full_gain} {shrunk_gain}");
++        }
+         stopped_by_stop_file = options.stop_file_requested();
+         stopped_by_cancel = cancel_requested();
+         if stopped_by_cancel {

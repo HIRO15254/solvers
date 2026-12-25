@@ -1,0 +1,242 @@
+[
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-48t-study233-v1",
+  "type": "c8i-flex.12xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 4.085089,
+  "unit": "s/iter",
+  "measured_at": 1798007177,
+  "notes": "Spot cac1-az4, Intel(R) Xeon(R) 6975P-C, $0.2894/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 032083fb13b92237"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-64t-study233-v1",
+  "type": "c8i.16xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 2.8758795,
+  "unit": "s/iter",
+  "measured_at": 1798006337,
+  "notes": "Spot cac1-az2, Intel(R) Xeon(R) 6975P-C, $0.5499/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config ce1b9994bb43d872"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-32t-study233-v1",
+  "type": "c5a.8xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 6.8547665,
+  "unit": "s/iter",
+  "measured_at": 1798003904,
+  "notes": "Spot eun1-az2, AMD EPYC 7R32, $0.1477/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6ea7ab959b558579"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-32t-study233-v1",
+  "type": "c6in.8xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 6.264297,
+  "unit": "s/iter",
+  "measured_at": 1798006868,
+  "notes": "Spot eun1-az1, Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz, $0.1959/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6ea7ab959b558579"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-32t-study233-v1",
+  "type": "c7i.8xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 4.940868999999999,
+  "unit": "s/iter",
+  "measured_at": 1798003861,
+  "notes": "Spot eun1-az2, Intel(R) Xeon(R) Platinum 8488C, $0.2855/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6ea7ab959b558579"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-64t-study233-v1",
+  "type": "c8id.16xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 2.8387835,
+  "unit": "s/iter",
+  "measured_at": 1798006367,
+  "notes": "Spot eun1-az2, Intel(R) Xeon(R) 6975P-C, $0.4262/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config ce1b9994bb43d872"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-16t-study233-v1",
+  "type": "m7a.4xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 7.303078,
+  "unit": "s/iter",
+  "measured_at": 1798006428,
+  "notes": "Spot eun1-az3, AMD EPYC 9R14, $0.1632/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config de67da4ed20f3926"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-96t-study233-v1",
+  "type": "m8a.24xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 1.8533499999999998,
+  "unit": "s/iter",
+  "measured_at": 1798005917,
+  "notes": "Spot eun1-az3, AMD EPYC 9R45, $0.9437/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 507697791f246749"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-16t-study233-v1",
+  "type": "r7i.4xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 8.012820999999999,
+  "unit": "s/iter",
+  "measured_at": 1798006437,
+  "notes": "Spot eun1-az1, Intel(R) Xeon(R) Platinum 8488C, $0.1339/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config de67da4ed20f3926"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-64t-study233-v1",
+  "type": "c7i-flex.16xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 3.0863375,
+  "unit": "s/iter",
+  "measured_at": 1798007176,
+  "notes": "Spot euw3-az2, Intel(R) Xeon(R) Platinum 8488C, $0.3375/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config ce1b9994bb43d872"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-64t-study233-v1",
+  "type": "c7i.16xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 3.360593,
+  "unit": "s/iter",
+  "measured_at": 1798006129,
+  "notes": "Spot euw3-az1, Intel(R) Xeon(R) Platinum 8488C, $0.3671/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config ce1b9994bb43d872"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-96t-study233-v1",
+  "type": "c7i.24xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 2.946497,
+  "unit": "s/iter",
+  "measured_at": 1798006641,
+  "notes": "Spot euw3-az2, Intel(R) Xeon(R) Platinum 8488C, $0.5408/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 507697791f246749"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-128t-study233-v1",
+  "type": "c8i.32xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 1.995991,
+  "unit": "s/iter",
+  "measured_at": 1798005912,
+  "notes": "Spot euw3-az1, Intel(R) Xeon(R) 6975P-C, $0.7126/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6406acbe4375deb9"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-48t-study233-v1",
+  "type": "m7i-flex.12xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 4.5027550000000005,
+  "unit": "s/iter",
+  "measured_at": 1798007194,
+  "notes": "Spot euw3-az3, Intel(R) Xeon(R) Platinum 8488C, $0.2842/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 032083fb13b92237"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-32t-study233-v1",
+  "type": "c6a.8xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 6.5922915,
+  "unit": "s/iter",
+  "measured_at": 1798003893,
+  "notes": "Spot sae1-az1, AMD EPYC 7R13 Processor, $0.3375/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6ea7ab959b558579"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-32t-study233-v1",
+  "type": "c6i.8xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 6.305934499999999,
+  "unit": "s/iter",
+  "measured_at": 1798003861,
+  "notes": "Spot sae1-az3, Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz, $0.2218/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6ea7ab959b558579"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-32t-study233-v1",
+  "type": "c7a.8xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 4.5259365,
+  "unit": "s/iter",
+  "measured_at": 1798004159,
+  "notes": "Spot use1-az6, AMD EPYC 9R14, $0.6653/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6ea7ab959b558579"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-64t-study233-v1",
+  "type": "c8a.16xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 1.9566795,
+  "unit": "s/iter",
+  "measured_at": 1798006098,
+  "notes": "Spot use1-az4, AMD EPYC 9R45, $1.1357/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config ce1b9994bb43d872"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-32t-study233-v1",
+  "type": "c8a.8xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 3.1667620000000003,
+  "unit": "s/iter",
+  "measured_at": 1798003797,
+  "notes": "Spot use1-az4, AMD EPYC 9R45, $0.6697/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6ea7ab959b558579"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-32t-study233-v1",
+  "type": "c8i.8xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 4.756149000000001,
+  "unit": "s/iter",
+  "measured_at": 1798004144,
+  "notes": "Spot use1-az4, Intel(R) Xeon(R) 6975P-C, $0.6484/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6ea7ab959b558579"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-48t-study233-v1",
+  "type": "m8a.12xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 2.6614899999999997,
+  "unit": "s/iter",
+  "measured_at": 1798005010,
+  "notes": "Spot use1-az4, AMD EPYC 9R45, $1.0078/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 032083fb13b92237"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-64t-study233-v1",
+  "type": "m8a.16xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 1.9457849999999999,
+  "unit": "s/iter",
+  "measured_at": 1798004999,
+  "notes": "Spot use1-az4, AMD EPYC 9R45, $1.1354/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config ce1b9994bb43d872"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-32t-study233-v1",
+  "type": "m8a.8xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 3.1072955,
+  "unit": "s/iter",
+  "measured_at": 1798004678,
+  "notes": "Spot use1-az4, AMD EPYC 9R45, $0.7065/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config 6ea7ab959b558579"
+ },
+ {
+  "project": "solvers",
+  "workload": "p2-large-6max-seat-16t-study233-v1",
+  "type": "m8a.4xlarge",
+  "metric": "median_iteration_seconds",
+  "value": 5.134241,
+  "unit": "s/iter",
+  "measured_at": 1798005050,
+  "notes": "Spot use2-az1, AMD EPYC 9R45, $0.3834/h. Phase 2 sweeps 3-10, 32 boards/seat; full PF feedback each sweep. Excludes 3-way refresh, eval, checkpoint. n=1 host. Binary 932c5b08b5fb5c86, config de67da4ed20f3926"
+ }
+]

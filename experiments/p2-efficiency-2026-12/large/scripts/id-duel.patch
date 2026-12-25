@@ -1,0 +1,70 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -867,6 +867,36 @@
+         );
+     }
+     let mut small_boards = Vec::new();
++    let duel = if study.is_some() && std::env::var_os("DUEL_DRAWS").is_some() {
++        ensure!(model.game().is_chip_ev() && !hold && !study.as_ref().unwrap().prioritize);
++        let mut z = 0;
++        for _ in 0..tree.seats - 2 {
++            let n = &tree.nodes[z];
++            ensure!(n.labels[0] == "fold" && !matches!(n.actor, Some(1 | 2)));
++            z = n.children[0];
++        }
++        ensure!(tree.nodes[z].actor == Some(1));
++        let inside = postflop
++            .leaves
++            .iter()
++            .map(|leaf| {
++                let mut k = leaf.terminal;
++                while k != z {
++                    let Some((parent, _)) = tree.nodes[k].parent else {
++                        return false;
++                    };
++                    k = parent;
++                }
++                true
++            })
++            .collect::<Vec<_>>();
++        let n = inside.iter().filter(|&&b| b).count();
++        ensure!(n > 0 && n < inside.len());
++        eprintln!("DUEL {z} {n} {}", inside.len());
++        Some(inside)
++    } else {
++        None
++    };
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -968,6 +998,16 @@
+         }
+         let mut peak = 0;
+         for p in 0..tree.seats {
++            if duel.is_some() && matches!(p, 1 | 2) {
++                let phase = Instant::now();
++                let id = o
++                    .iterations
++                    .checked_mul(p as u64)
++                    .and_then(|x| x.checked_add(t))
++                    .unwrap();
++                prepare_boards(source, options, id, &mut small_boards);
++                timings.board_preparation += phase.elapsed().as_secs_f64();
++            }
+             let mut leaves = leaf_values(tree, model, &reach, &[p], o.k4_plan(model, t))?;
+             timings.trunk.t2 += leaves.t2;
+             timings.trunk.t3 += leaves.t3;
+@@ -1016,9 +1056,10 @@
+                         return Some((i, z, values.to_vec(), None));
+                     }
+                     *cached = None;
+-                    let boards = if study
+-                        .as_ref()
+-                        .is_some_and(|s| s.budget[i] < training_boards.len())
++                    let boards = if duel.as_ref().is_some_and(|d| d[i])
++                        || study
++                            .as_ref()
++                            .is_some_and(|s| s.budget[i] < training_boards.len())
+                     {
+                         &small_boards
+                     } else {

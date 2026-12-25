@@ -1,0 +1,88 @@
+--- a/crates/mw-preflop/src/trunk/l0/eval.rs
++++ b/crates/mw-preflop/src/trunk/l0/eval.rs
+@@ -431,7 +431,7 @@
+         if classes.len() == 169 {
+             let counts = &*BY_OPPONENT;
+             let mode=COUNT_MODE.load(std::sync::atomic::Ordering::Relaxed);
+-            if mode!=b'A'{
++            if matches!(mode,b'B'|b'C'|b'E'){
+                 static WIDE:LazyLock<Vec<[f64;169]>>=LazyLock::new(||BY_OPPONENT.iter().map(|r|r.map(f64::from)).collect());
+                 let counts=&*WIDE;
+                 let mut mass=[std::iter::empty::<f64>().sum::<f64>();169];
+@@ -587,6 +587,25 @@
+     let classes: Vec<_> = (0..169)
+         .filter(|&c| model.weights.iter().any(|w| w[c] > 0.0))
+         .collect();
++    if matches!(COUNT_MODE.load(std::sync::atomic::Ordering::Relaxed),b'D'|b'E'){
++        // A chunk owns all its writes and retains just the last distinct
++        // terminal. Zero of either sign makes no contribution to rho.
++        let chunk=reach.len().div_ceil(rayon::current_num_threads()*4).clamp(8,256);
++        reach.par_chunks_mut(chunk).zip(tree.nodes.par_chunks(chunk)).for_each(|(rs,ns)|{
++            let mut last: Option<&Reach>=None;
++            let range=offset..offset+169;
++            for (r,node) in rs.iter_mut().zip(ns){
++                if node.terminal.is_none(){continue;}
++                if let Some(partner)=last && partner.pi[range.clone()]==r.pi[range.clone()]{
++                    r.mass[range.clone()].copy_from_slice(&partner.mass[range.clone()]);
++                }else{
++                    r.update_mass(model,seat,&classes);
++                    last=Some(r);
++                }
++            }
++        });
++        return;
++    }
+     reach.par_iter_mut().zip(&tree.nodes).for_each(|(r, node)| {
+         if node.terminal.is_some() {
+             r.update_mass(model, seat, &classes);
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1213,6 +1213,48 @@
+     let start = std::time::Instant::now();
+     let mut reach = solver_reaches(&tree, &profile, &model);
+     let initial = start.elapsed().as_secs_f64();
++    if let Ok(order)=std::env::var("ROLL_ORDER"){
++        let mut reports=Vec::new();
++        let mut profile=profile;
++        for pure in [false,true]{
++            if pure{
++                for (z,node) in tree.nodes.iter().enumerate().filter(|(_,n)|n.actor.is_some()){
++                    for c in 0..169{
++                        let row=profile.row_mut(&tree,z,c);
++                        let k=(0..node.children.len()).max_by(|&i,&j|row[i].total_cmp(&row[j])).unwrap();
++                        row.fill(0.);
++                        row[k]=1.;
++                    }
++                }
++            }
++            let mut gold=None;
++            let mut samples=Vec::new();
++            for k in order.bytes(){
++                ensure!(matches!(k,b'A'|b'C'|b'D'|b'E'));
++                super::super::eval::COUNT_MODE.store(k,std::sync::atomic::Ordering::Relaxed);
++                let start=std::time::Instant::now();
++                for seat in 0..tree.seats{
++                    super::super::eval::update_reach(&tree,&profile,&model,&mut reach,seat);
++                }
++                let seconds=start.elapsed().as_secs_f64();
++                let mut h=blake3::Hasher::new();
++                for (r,n)in reach.iter().zip(&tree.nodes){
++                    if n.terminal.is_none(){continue;}
++                    for v in &r.mass{
++                        ensure!(v.is_finite());
++                        h.update(&v.to_le_bytes());
++                    }
++                }
++                let digest=h.finalize().to_hex().to_string();
++                ensure!(gold.get_or_insert_with(||digest.clone())==&digest);
++                samples.push(json!([k as char,seconds]));
++            }
++            eprintln!("ROLL_DONE {pure} {gold:?}");
++            reports.push(json!({"pure":pure,"hash":gold,"samples":samples}));
++        }
++        serde_json::to_writer(std::fs::File::create_new(path("REPORT"))?,&reports)?;
++        return Ok(());
++    }
+     if let Ok(order)=std::env::var("MASS_ORDER"){
+         let mut gold=None;
+         let mut samples=Vec::new();

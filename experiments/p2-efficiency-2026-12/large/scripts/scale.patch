@@ -1,0 +1,18 @@
+--- a/crates/mw-preflop/src/trunk/l1/eval.rs
++++ b/crates/mw-preflop/src/trunk/l1/eval.rs
+@@ -554,8 +554,13 @@
+                         // Regression: mean(L1) - beta (mean(checkdown) - T2) with
+                         // beta = Cov(L1, checkdown) / Var(checkdown) from this half.
+                         let mean = m[0][h][c] / n;
+-                        let variance = m[1][h][c] / n - mean * mean;
+-                        if regression && variance > 1e-12 * (m[1][h][c] / n) {
++                        let second = m[1][h][c] / n;
++                        let variance = second - mean * mean;
++                        if regression && variance > 1e-12 * second && variance <= 1e-12 * (t2 * t2) {
++                            let slope = (m[2][h][c] / n - s[h][c] * mean) / variance;
++                            eprintln!("SLOPE {p} {z} {c} {h} {mean} {t2} {second} {variance} {slope}");
++                        }
++                        if regression && variance > 1e-12 * second.max(t2 * t2) {
+                             let primary = (m[2][h][c] / n - s[h][c] * mean) / variance;
+                             let auxiliary = (m[3][h][c] / n - b[h][c] * mean) / variance;
+                             sigma[h][z][c] -= primary * (mean - t2);

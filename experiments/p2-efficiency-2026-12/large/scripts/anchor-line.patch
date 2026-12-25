@@ -1,0 +1,69 @@
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1416,6 +1416,66 @@
+             writer.flush()?;
+             Ok(())
+         };
++        if std::env::var_os("FIT_LINE").is_some() {
++            let mut point = base.clone();
++            let mut current = gaps.clone();
++            let mut calls = 0;
++            let mut steps = Vec::new();
++            let mut eta = 0.5;
++            // A tight evaluation budget. Trial one may be accepted directly
++            // from the secant; subsequent steps require a refreshed model.
++            while calls < 4 {
++                let probe = step(&tree, &point, &point, &values, eta)?;
++                let (second, naive) = anchor.evaluate(&probe, settle(&tree, &model, &probe)?)?;
++                calls += 1;
++                let (next, grid) = segment(
++                    &tree,
++                    &model,
++                    (&point, &values, &current),
++                    (&probe, &second, &naive),
++                )?;
++                let chosen = grid["selected"].as_u64().unwrap();
++                if steps.is_empty() {
++                    save("wide", &next)?;
++                }
++                let mut accepted = false;
++                let mut actual = None;
++                if chosen == 8 {
++                    point = probe;
++                    current = naive;
++                    values = second;
++                    accepted = true;
++                } else if chosen != 0 && calls < 4 {
++                    drop(second);
++                    let (fresh, gains) = anchor.evaluate(&next, settle(&tree, &model, &next)?)?;
++                    calls += 1;
++                    let worse = |v: &[f64]| v.iter().copied().fold(0., f64::max);
++                    if gains.iter().sum::<f64>() < current.iter().sum::<f64>()
++                        && worse(&gains) <= worse(&current)
++                    {
++                        values = fresh;
++                        point = next;
++                        current.clone_from(&gains);
++                        accepted = true;
++                    }
++                    actual = Some(gains);
++                }
++                steps.push(json!({"grid":grid,"eta":eta,"accepted":accepted,"actual":actual,
++                                  "gain":current,"calls":calls,"seconds":start.elapsed().as_secs_f64()}));
++                if !accepted {
++                    break;
++                }
++                if chosen < 8 {
++                    eta *= chosen as f64 / 8.;
++                }
++            }
++            save("line", &point)?;
++            serde_json::to_writer(
++                std::fs::File::create_new(out.join("search.json"))?,
++                &json!({"gaps":gaps,"error":error,"steps":steps,"calls":calls,"seconds":start.elapsed().as_secs_f64()}),
++            )?;
++            return Ok(());
++        }
+         if std::env::var_os("FIT_SEGMENT").is_some() {
+             let timer = Instant::now();
+             let probe = step(&tree, &base, &base, &values, 0.125)?;

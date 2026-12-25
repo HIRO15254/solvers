@@ -1,0 +1,52 @@
+{
+  "binary": "fe00a6f970ec8c396771e9ad22edc0a468044055fe695c386792cb6fbb79ff1b",
+  "game": "5422d1667105ac49d4dea5c98e6a853527b953ef617a73201ae5f8a6aef662bc",
+  "normal": {
+    "profile": "66e65a66eff86bd73572aaa6bb9847ae3b02e384d7c861cc04fab5bf0ff76c3f",
+    "decisions": {
+      "2-1.json": "0f68604af23ccb778c2f768846d07c3e87c8b9e6aa0f5eb247fd24384c883acb",
+      "2-4.json": "4161a2c95920a3a1d8aaece5e85f3f5e002136f3c48c7eb5911ff4f0118b8162"
+    },
+    "evaluations": {
+      "0": "8ffceced5e789c92fce5ae1532e46d2b2b5d25c3f88822a396bf3d6c9aa2d4eb",
+      "2": "89775507ac3b1c137b5198e53879347a41e78765ea2e760ab71911ac9adfdd7b",
+      "4": "86363ec0d8e2e964c990a2c10f59a9d77c38e4218265ec4daabd7d689543b26d"
+    }
+  },
+  "replay": {
+    "profile": "66e65a66eff86bd73572aaa6bb9847ae3b02e384d7c861cc04fab5bf0ff76c3f",
+    "decisions": {
+      "2-1.json": "0f68604af23ccb778c2f768846d07c3e87c8b9e6aa0f5eb247fd24384c883acb",
+      "2-4.json": "4161a2c95920a3a1d8aaece5e85f3f5e002136f3c48c7eb5911ff4f0118b8162"
+    },
+    "evaluations": {
+      "0": "8ffceced5e789c92fce5ae1532e46d2b2b5d25c3f88822a396bf3d6c9aa2d4eb",
+      "2": "89775507ac3b1c137b5198e53879347a41e78765ea2e760ab71911ac9adfdd7b",
+      "4": "86363ec0d8e2e964c990a2c10f59a9d77c38e4218265ec4daabd7d689543b26d"
+    }
+  },
+  "seed3": {
+    "profile": "66e65a66eff86bd73572aaa6bb9847ae3b02e384d7c861cc04fab5bf0ff76c3f",
+    "decisions": {
+      "2-1.json": "0f68604af23ccb778c2f768846d07c3e87c8b9e6aa0f5eb247fd24384c883acb",
+      "2-2.json": "12a505b74917e22b3b5aa8341b3c6d59932c425242480d9cdac13be21ed1765e"
+    },
+    "evaluations": {
+      "0": "8ffceced5e789c92fce5ae1532e46d2b2b5d25c3f88822a396bf3d6c9aa2d4eb",
+      "2": "84e9d50c80c649634d9410c60a1cebd0a28ea35f77e26c1f2fefed0533565fd1"
+    }
+  },
+  "combined": {
+    "profile": "66e65a66eff86bd73572aaa6bb9847ae3b02e384d7c861cc04fab5bf0ff76c3f",
+    "decisions": {
+      "2-1.json": "0f68604af23ccb778c2f768846d07c3e87c8b9e6aa0f5eb247fd24384c883acb",
+      "2-2.json": "c91b1c4d753293f6e131c928a18ab364eae4d6582bcf91ae64d8e8ce770face3"
+    },
+    "evaluations": {
+      "0": "8ffceced5e789c92fce5ae1532e46d2b2b5d25c3f88822a396bf3d6c9aa2d4eb",
+      "2": "e15e39ad390ad0ebfecaa01ffcd491c2f42ebc0c9c2befb2a343150c1e50c822"
+    }
+  },
+  "mismatch": "trial configuration mismatch",
+  "corrupted": "trial profile mismatch"
+}

@@ -588,7 +588,7 @@ impl FrequencyController {
                     denominator += weight;
                     numerator += weight * f64::from(strategy[target.action * hands + h]);
                 }
-                let achieved = (denominator > 0.0).then(|| numerator / denominator);
+                let achieved = (denominator > 0.0).then_some(numerator / denominator);
                 FrequencyMetric {
                     entry: target.entry,
                     node: target.node,

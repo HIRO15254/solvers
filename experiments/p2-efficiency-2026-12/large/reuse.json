@@ -1,0 +1,41 @@
+{
+  "earlier": "16",
+  "later": "96",
+  "n": 17,
+  "reused": 3,
+  "full": 2.3188114,
+  "cached": 2.1971378,
+  "ratio": 0.9475275997004328,
+  "limit": 1.0,
+  "bound": 0.5912764076322908,
+  "measured_bound": 0.16787423256882367,
+  "ordinary_bound": 0.16787423256882367,
+  "alternatives": [
+    {
+      "limit": 0.0001,
+      "measured_bound": 0.0
+    },
+    {
+      "limit": 0.001,
+      "measured_bound": 0.0
+    },
+    {
+      "limit": 0.01,
+      "measured_bound": 0.0
+    },
+    {
+      "limit": 1.0,
+      "measured_bound": 0.16787423256882367
+    },
+    {
+      "limit": 10.0,
+      "measured_bound": 0.49640866753332014
+    },
+    {
+      "limit": 100.0,
+      "measured_bound": 7.0394784844694325
+    }
+  ],
+  "tables": "842f615cb813d699f57b59ed131370dcb8e75c221c3baa444f4d33b8b15e1eed",
+  "profile": "41767c269885a95821a5b901635dd2e01f8e07190a06f6e04bd64a8f5c74e711"
+}

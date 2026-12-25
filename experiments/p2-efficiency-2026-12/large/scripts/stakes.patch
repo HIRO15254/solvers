@@ -1,0 +1,23 @@
+--- a/crates/mw-preflop/src/trunk/l1/own.rs
++++ b/crates/mw-preflop/src/trunk/l1/own.rs
+@@ -250,7 +250,10 @@
+                     reach *= mass.iter().sum::<f64>() / start;
+                 }
+                 if reach > 0.0 {
+-                    priority.push((i, reach));
++                    let state = &tree.nodes[z].terminal.as_ref().unwrap().state;
++                    let gross: u64 = state.seats.iter().map(|s| s.total_committed().0).sum();
++                    let stake = gross as f64 / state.big_blind.0 as f64;
++                    priority.push((i, reach * stake));
+                 }
+             }
+         }
+@@ -298,7 +301,7 @@
+             .sum::<f64>()
+             / features.raw.iter().sum::<f64>()
+     };
+-    let sample = &priority[..priority.len().min(12)];
++    let sample = &priority[..priority.len().min(80)];
+     assert!(!sample.is_empty() && total > 0.0);
+     let rows: Vec<_> = sample
+         .par_iter()

@@ -1,0 +1,342 @@
+{
+ "E": {
+  "source": "d3fa46207bacd88abb62f05a4ff061a83e2f637f39c900096c383917682d67b4",
+  "pot": 1.5,
+  "learners": [
+   {
+    "all": {
+     "same": {
+      "frequency": 0.603580907614742,
+      "physical": 0.5986577739890945
+     },
+     "other": {
+      "frequency": 0.6010410135568544,
+      "physical": 0.5947804286280273
+     }
+    },
+    "half": {
+     "same": {
+      "frequency": 0.6141394349047438,
+      "physical": 0.6090618624977064
+     },
+     "other": {
+      "frequency": 0.6119938918879033,
+      "physical": 0.6055478709091227
+     }
+    },
+    "redistribute": {
+     "same": {
+      "frequency": 0.603580907614742,
+      "physical": 0.5985403126700375
+     },
+     "other": {
+      "frequency": 0.6010410135568544,
+      "physical": 0.5946454149713619
+     }
+    },
+    "curve": {
+     "same": {
+      "frequency": 0.6247112210597884,
+      "physical": 0.6194783299340829
+     },
+     "other": {
+      "frequency": 0.6229579273590006,
+      "physical": 0.6163254607535839
+     }
+    }
+   },
+   {
+    "all": {
+     "same": {
+      "frequency": 0.611756338159672,
+      "physical": 0.6044238806233997
+     },
+     "other": {
+      "frequency": 0.6127566922698768,
+      "physical": 0.6067489450952086
+     }
+    },
+    "half": {
+     "same": {
+      "frequency": 0.6199283004479127,
+      "physical": 0.6124150643953322
+     },
+     "other": {
+      "frequency": 0.6205266348758118,
+      "physical": 0.6143664098007722
+     }
+    },
+    "redistribute": {
+     "same": {
+      "frequency": 0.6117563381596722,
+      "physical": 0.6042791316372323
+     },
+     "other": {
+      "frequency": 0.612756692269877,
+      "physical": 0.6066242959454862
+     }
+    },
+    "curve": {
+     "same": {
+      "frequency": 0.6281039695277228,
+      "physical": 0.6204083346069491
+     },
+     "other": {
+      "frequency": 0.6283009825397613,
+      "physical": 0.6219868292118705
+     }
+    }
+   }
+  ]
+ },
+ "I": {
+  "source": "430c9574b70bf9647fd8979883f8fb1c8d430f3785ebe45f05b748a715a9a068",
+  "pot": 3.0,
+  "learners": [
+   {
+    "all": {
+     "same": {
+      "frequency": 0.3712570063084022,
+      "physical": 0.37343300981155336
+     },
+     "other": {
+      "frequency": 0.37125700630840236,
+      "physical": 0.369223956326455
+     }
+    },
+    "half": {
+     "same": {
+      "frequency": 0.37541966739093224,
+      "physical": 0.37764095996909036
+     },
+     "other": {
+      "frequency": 0.3754196673909323,
+      "physical": 0.3732851457888226
+     }
+    },
+    "redistribute": {
+     "same": {
+      "frequency": 0.3712570063084022,
+      "physical": 0.3734209206796163
+     },
+     "other": {
+      "frequency": 0.3712570063084023,
+      "physical": 0.3690700077304954
+     }
+    },
+    "curve": {
+     "same": {
+      "frequency": 0.3796050844210015,
+      "physical": 0.3818711439345919
+     },
+     "other": {
+      "frequency": 0.3796050844210016,
+      "physical": 0.37736715424491135
+     }
+    }
+   },
+   {
+    "all": {
+     "same": {
+      "frequency": 0.39376484321144295,
+      "physical": 0.3897921120043189
+     },
+     "other": {
+      "frequency": 0.3937648432114428,
+      "physical": 0.39470491285889225
+     }
+    },
+    "half": {
+     "same": {
+      "frequency": 0.4003955139652787,
+      "physical": 0.39632645984797377
+     },
+     "other": {
+      "frequency": 0.4003955139652786,
+      "physical": 0.40135145715257936
+     }
+    },
+    "redistribute": {
+     "same": {
+      "frequency": 0.393764843211443,
+      "physical": 0.38964608416375246
+     },
+     "other": {
+      "frequency": 0.3937648432114429,
+      "physical": 0.3946556358785654
+     }
+    },
+    "curve": {
+     "same": {
+      "frequency": 0.40708000734891825,
+      "physical": 0.40291320128107794
+     },
+     "other": {
+      "frequency": 0.40708000734891786,
+      "physical": 0.40805164388771037
+     }
+    }
+   }
+  ]
+ },
+ "A2": {
+  "source": "911fe83d16aa18c7ee55676683a630e951cafd475ddbb50c3262d176e1954dda",
+  "pot": 3.0,
+  "learners": [
+   {
+    "all": {
+     "same": {
+      "frequency": 0.5000334655297597,
+      "physical": 0.49882397618533997
+     },
+     "other": {
+      "frequency": 0.5066007355738136,
+      "physical": 0.5088162587403287
+     }
+    },
+    "half": {
+     "same": {
+      "frequency": 0.5150919102113655,
+      "physical": 0.5138821597695151
+     },
+     "other": {
+      "frequency": 0.5234205449736998,
+      "physical": 0.5257509293848762
+     }
+    },
+    "redistribute": {
+     "same": {
+      "frequency": 0.5000334655297597,
+      "physical": 0.4987300733697226
+     },
+     "other": {
+      "frequency": 0.5066007355738134,
+      "physical": 0.5088225145975351
+     }
+    },
+    "curve": {
+     "same": {
+      "frequency": 0.530419625085265,
+      "physical": 0.529210759320488
+     },
+     "other": {
+      "frequency": 0.5405887325943277,
+      "physical": 0.5430372444170625
+     }
+    }
+   },
+   {
+    "all": {
+     "same": {
+      "frequency": 0.5567558940003666,
+      "physical": 0.5588883391560808
+     },
+     "other": {
+      "frequency": 0.5154742026242273,
+      "physical": 0.5155666597502518
+     }
+    },
+    "half": {
+     "same": {
+      "frequency": 0.5781124932227757,
+      "physical": 0.5803783451750021
+     },
+     "other": {
+      "frequency": 0.5335646418209818,
+      "physical": 0.5337300104137663
+     }
+    },
+    "redistribute": {
+     "same": {
+      "frequency": 0.5567558940003664,
+      "physical": 0.5589523934721959
+     },
+     "other": {
+      "frequency": 0.5154742026242273,
+      "physical": 0.5155421020699374
+     }
+    },
+    "curve": {
+     "same": {
+      "frequency": 0.5999297343863909,
+      "physical": 0.6023316658170239
+     },
+     "other": {
+      "frequency": 0.5520047494807183,
+      "physical": 0.5522450335218118
+     }
+    }
+   }
+  ]
+ },
+ "F": {
+  "source": "141c10527067f2f416b5eb05e49d2ad020bd4fb5c4ce68847eeb498a1f2c8d35",
+  "pot": 1.5,
+  "learners": [
+   {
+    "all": {
+     "same": {
+      "frequency": 0.5717036909215731,
+      "physical": 0.5672859168529125
+     },
+     "other": {
+      "frequency": 0.5738691555879196,
+      "physical": 0.5688950142171175
+     }
+    },
+    "half": {
+     "same": {
+      "frequency": 0.5838588153667966,
+      "physical": 0.5792664203914194
+     },
+     "other": {
+      "frequency": 0.5859863881829419,
+      "physical": 0.5808359446567214
+     }
+    },
+    "redistribute": {
+     "same": {
+      "frequency": 0.5717036909215731,
+      "physical": 0.5671253146477038
+     },
+     "other": {
+      "frequency": 0.5738691555879196,
+      "physical": 0.568730251370183
+     }
+    }
+   },
+   {
+    "all": {
+     "same": {
+      "frequency": 0.5946553241650236,
+      "physical": 0.5894025898449224
+     },
+     "other": {
+      "frequency": 0.5931805348649505,
+      "physical": 0.5885345845493362
+     }
+    },
+    "half": {
+     "same": {
+      "frequency": 0.6086641543698303,
+      "physical": 0.6032700431718003
+     },
+     "other": {
+      "frequency": 0.6070427085854989,
+      "physical": 0.602265472012807
+     }
+    },
+    "redistribute": {
+     "same": {
+      "frequency": 0.5946553241650235,
+      "physical": 0.5892503062934136
+     },
+     "other": {
+      "frequency": 0.5931805348649504,
+      "physical": 0.5883904640635821
+     }
+    }
+   }
+  ]
+ }
+}

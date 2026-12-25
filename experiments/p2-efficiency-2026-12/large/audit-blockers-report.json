@@ -1,0 +1,80 @@
+{
+ "title": "精度監査 Phase 5 前半: Foldカード除去・相手同士のカード重複・条件付き到達確率・Counterfactual Valueの重み",
+ "date": "2026-12-21",
+ "scope": "chip EV・開始range全手（random）での solver.bunching=true（fold_cards・disjoint_hands・board_cards）と bunching=false。製品は実行せず、該当式をnumpyで再実装（scripts/audit_blockers.py）し、物理的な配札（全員の手が互いに、またheroの代表comboと重ならない）での厳密値と比較した。",
+ "conclusion": [
+  "実装ミスは見つからなかった。Foldカード除去は仕様どおりの一次近似で、3-max実profileでは物理配札に対するbunching効果（fold-throughの誤差）の96〜98%を補正し、残差はRFIのOpen EVで平均0.0003bb以下、class最大0.008bb（equity代理値）だった。",
+  "bunching=false（独立配札モデル）は全classでfold-throughを過大評価する（3-max実profile +0.21〜+0.67pt、合成6-maxで前のfold数に応じて+0.7〜+2.6pt）。steal経路でOpen EVを押し上げる方向で、3-maxの平均は+0.007bb（BTN）・+0.014bb（SB）。premium handでは逆に、残った席の強いcontinue rangeを見落としてEVを過小評価する（SBのAAでequity代理値−0.24bb）。",
+  "bunching=trueの残差の符号は戦略構造に依存する。3-max実profileではfold-throughを僅かに過大（平均+0.008pt / +0.015pt）、合成6-maxでは僅かに過小（条件付きで−0.04〜−0.10pt、z最大8.1で有意）。chip換算は±0.002bb未満と推定（推測、下記）。"
+ ],
+ "implementation": [
+  "対象モデル（全体）: 各相手はheroの代表comboだけで条件付けて独立に配る（crates/mw-preflop/src/trunk/mod.rs:1-4）。席jのmassは Σ_d k(c,d)·w_j(d)·π_j(d)（l0/eval.rs:501-540, 542-545）、terminalでの相手到達量は Π_{j≠p} mass(j,c) にFoldカード係数を掛けたもの（l0/eval.rs:460-469、foldした席だけなら 471-480）。",
+  "Foldカード除去: Walk::step（l0/fold_cards.rs:130-188）がfoldした席のlineの確率を残りdeckで数え（全range時は160-176、chance=taken/total は186行）、その席が持つと期待されるcardをdeckから1枚ずつ期待値で引く（184行、0で下限）。比 chance/(model/total) を経路上で掛ける（Walk::visit 190-243）。各terminalではhero classのfold係数 folded（575行）と、active席のclass重み range = walk_d/walk_none（577行）を作る。",
+  "条件付き到達確率（active席）: 2席残りはapply_fit（l0/fold_cards.rs:384-400、613-622で適用）、3席以上は同じ比を一度に掛ける share_fit（588行、624-645）。heroの手とactive相手の手のfoldへの影響を一次で別々に掛ける近似（モジュール注釈 14-16行）。L1（Postflop）も同じ range と folded を使う（l1/pass.rs:1464-1465）。",
+  "相手同士の重複: bunching=falseでは相手同士の重なりを許す。bunching=trueでは3席以上残りのterminalで、相手pairが重ならない配りの割合（joint::disjoint, l0/joint.rs:92-108）を開始rangeの割合で割る（l0/fold_cards.rs:646-682、Roots::share 346-356、scale 360-379）。2相手は厳密、3相手以上はpairごとの積（joint.rs:9-12）。trunk_run.rs:56-58でbunchingが3option全てを入れる。",
+  "Counterfactual Valueの重み: terminal値は 2人ならT2×相手range（range係数込み）×folded（l0/leaves.rs:1113-1135）、1人ならpayoff×others（1137行）、3人はjoint_scaleを掛ける（302行）。classの重みは n_c·w_c/T_p（l0/eval.rs:813-815）、T_p=Σ_c n_c w_c Π_j Z_j(c)（deal_normalizers 362-391）。action_ev = 子の値 / 子のmass（l1/eval.rs:90-127、massはterminalのothers）で、分子分母とも同じ係数を使うため自己正規化される。全range時の一括walk（l0/fold_cards/whole.rs:157, 188）はscalar版と同値（既存テスト l0/tests.rs:3030-3076でbit一致）。"
+ ],
+ "independent_checks": {
+  "unit (audit-blockers-checks.json)": [
+   "joint::disjoint の逐語再実装と自前の包除公式を、1326×1326の総当たりと比較: 最大相対誤差7.9e-16。",
+   "最初の1回のfoldは heroのcardに対して厳密: |walk − 厳密| 最大2.8e-15（コード注釈 l0/tests.rs:3195 の主張と一致）。",
+   "2回目のfold（期待値で減らしたdeck）: 一様乱数lineで相対誤差最大2.5e-5。強くcardに依存するline（rank和上位25%以外を全てfold）でも walk−厳密 は最大+9.8e-6（22）、独立モデルは+0.0041〜+0.0050。",
+   "全rangeの T_p = 1326·1225² で厳密。部分range（'22+,A2s+,K9s+,Q9s+,J9s+,T9s,A8o+,KTo+,QJo'×3席）ではclass事前分布のmodel/厳密が0.9981（88）〜1.0007（A9s）。",
+   "6-max用の逐次重点サンプラーを厳密pairと比較: 9例で|z|≤3.0、60,000標本の反復でも|z|≤2.1で偏りなし。"
+  ],
+  "3-max 150bb, runs/large/study201/bank/pf-all.json（256反復の保存profile）(audit-blockers-three.json)": [
+   "BTN open（後ろにSB・BB）: 厳密な終端の内訳 fold-through 28.13%、2人 46.80%、heroのfold 14.95%、後で相手が降りる 1.36%、3人 8.76%。fold-throughの model−厳密 は加重平均+0.0077pt（範囲−0.009〜+0.030pt）、独立モデル−厳密は+0.225pt（+0.21〜+0.25pt）。3人終端の割合差は model +0.0025pt、独立 +0.21pt。",
+   "SB open（BTN fold後、相手BB）: fold-through 30.36%、2人 51.15%、heroのfold 15.34%、後で降りる 3.15%。model−厳密 +0.0145pt（−0.014〜+0.053pt）、独立−厳密 +0.618pt（+0.56〜+0.67pt）。",
+   "fold-through経路のchip影響（厳密な値と重みで (steal値−残りの平均値)×割合差）: model +0.00022bb（BTN）/ +0.00015bb（SB）、独立 +0.0071bb / +0.0137bb。",
+   "Open EV代理値（2人終端をT2のall-in equity×(pot−rake)−拠出、3人終端は等分の仮値）: model−厳密 平均−0.0001bb / +0.0003bb、class範囲 −0.0021〜+0.0059bb（QQ）/ −0.0079（AA）〜+0.0032bb。独立−厳密 平均+0.0033 / +0.026bb、範囲 −0.035〜+0.032 / −0.240（AA）〜+0.099bb。open頻度2〜98%の境界class（BTN 20、SB 127）でmodelの最大差0.0009 / 0.0032bb、独立0.013 / 0.099bb。",
+   "action_evの分母（open以下の終端到達量の合計）のmodel/厳密: −1.0e-3（QQ）〜+3.7e-4（BTN）、−1.56e-3（QTs）〜+7.2e-4（SB）。席ごとのroot到達量合計は0.99838〜1.00126で、l0/eval.rs:880-882の『全rangeで約1e-3ずれる』と一致（再実装がコードと同じ挙動を示す間接証拠）。"
+  ],
+  "合成6-max（audit-blockers-six.json）": [
+   "戦略は合成: T2のrandom相手equity順に上位を純粋に選ぶ（RFI UTG15/HJ19/CO27/BTN45/SB40%、openへのcontinue HJ7/CO8/BTN10/SB9/BB30%）。各位置8class、逐次重点サンプリング20,000標本で厳密配札を推定（標準誤差1.4〜2.0e-4）。",
+   "前のfoldを条件とする fold-through（Open EVが使う量）の model−厳密 平均: UTG −0.042pt、HJ −0.038、CO −0.043、BTN −0.064、SB −0.095pt（最大0.11pt）。独立−厳密: +0.74、+1.07、+1.39、+1.77、+2.33pt（最大2.56pt）。前のfoldが多いほど独立モデルの誤差が大きく、modelはその約94〜97%を補正する。",
+   "BBだけがcontinueする終端: 確率の model−厳密 −0.02〜−0.05pt（独立 −0.35〜−0.51pt）。BBのcontinue rangeに対するheroのequityは model−厳密 |平均|≤5e-5（最大3.0e-4）、独立は+0.07〜+0.17pt（最大0.42pt、BBのrangeを弱く見る）。"
+  ]
+ },
+ "classification": {
+  "仕様上の近似（仕様または注釈に明記、今回定量化）": [
+   "1枚ずつの期待値除去（docs/mw-preflop.jp.md:70、l0/fold_cards.rs:130-188）: fold-throughの残差は3-maxで最大0.05pt、合成6-maxで最大0.11pt。",
+   "active席へのfold情報の一次結合（l0/fold_cards.rs:14-16、575-645）: 3-maxの2人終端の組成差はequity代理値で最大0.008bb、6-maxのBB continue rangeのequity差は最大3e-4。",
+   "到達量合計が1にならない（l0/eval.rs:880-884、l1/eval.rs:239-247、docs/mw-preflop.jp.md:168）: ±1.6e-3。",
+   "独立配札モデルでの相手同士の重複（trunk/mod.rs:1-4）、bunching時は2相手を厳密・3相手以上をpair積（l0/joint.rs:9-12）: 3-maxの2相手で逐語式が厳密と一致。3相手以上のpair積は未定量。",
+   "Postflopのboardをfoldしたcardで動かさない・Preflop showdownのboard rankは一次（docs/mw-preflop.jp.md:68-70）: 今回は未検証。"
+  ],
+  "モデル上の近似で仕様に明記なし": [
+   "部分rangeのclass事前分布 T_p が相手同士の重複を許した数（l0/eval.rs:362-391、813-815）: 検査rangeで0.9981〜1.0007倍。classごとのaction_evには影響せず、席全体のprofile_evやNashConvの重みにだけ入る。"
+  ],
+  "実装ミス": [
+   "見つからない。逐語再実装した式が厳密な恒等式（1e-15）と、コード注釈の誤差規模（約1e-3）を再現した。"
+  ],
+  "推測（定量の前提つき）": [
+   "6-maxの大きさは合成戦略での値。chip換算は steal pot 1.5bb（0.5/1、anteなし）×(1−E[continue時の値]/1.5) を倍率1〜2と仮定し、bunching=trueで −0.0006〜−0.002bb、bunching=falseで +0.01〜+0.05bb。",
+   "bunching=falseは後ろの位置ほどstealを楽観し、弱いopenを広げる方向に偏る。bunching=trueの残差は符号が戦略依存で、評価境界のノイズより小さい。"
+  ]
+ },
+ "rfi_open_ev_direction": [
+  "bunching=true（既定）: fold-through経路は3-maxで+0.0002bb、合成6-maxで−0.0006〜−0.002bb（推測）。組成経路は3-maxのequity代理値で±0.008bb以内。符号は一定せず、Open EVの順位やopen/foldの境界を動かす大きさではない。",
+  "bunching=false: 全classでfold-throughを過大評価し、Open EVをsteal経路で押し上げる（3-max +0.007〜+0.014bb、6-max推定+0.01〜+0.05bb、前のfold数が多いほど大きい）。強い手は残った席の強いrangeを見落とすので過小評価になり（3-max SBのAAで−0.24bb、代理値）、弱い手のopenを過大評価する方向にrangeを歪める。"
+ ],
+ "reproduce": [
+  "cd experiments/p2-efficiency-2026-12/large",
+  "export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1",
+  "T2=\"$LOCALAPPDATA/solvers/p2-trunk/t2-v1.bin\"",
+  "python -B scripts/audit_blockers.py checks --out audit-blockers-checks.json   # 約10秒、seed 61",
+  "python -B scripts/audit_blockers.py three ../../../runs/large/study201/bank/pf-all.json \"$T2\" --out audit-blockers-three.json   # 約10秒",
+  "python -B scripts/audit_blockers.py six \"$T2\" --samples 20000 --classes 8 --out audit-blockers-six.json   # 約220秒、seed 20261221"
+ ],
+ "inputs": {
+  "runs/large/study201/bank/pf-all.json": "sha256 c93e6a088f59382e96a36f28ce092bb2a863c159fd5b254261d8e99436832c77（ignored scratch。3-max 150bb、1/1/1、rake 5% cap 4c、random range、bunching=true、256反復）",
+  "%LOCALAPPDATA%/solvers/p2-trunk/t2-v1.bin": "sha256 d38f69893024c0f95f807ef15538ed1f77d36f1d8faf38eff89baa92a98551c3（全board列挙のT2）"
+ },
+ "constraints": [
+  "製品のバイナリは実行もビルドもしていない。再実装とRustの出力のbit比較はしておらず、整合の根拠は恒等式とコード注釈の誤差規模の一致だけ。",
+  "対象は全range・chip EV。部分rangeのfits・Decks.ranges、ICM（folded_seat・below）、board_cardsのrank tilt、3相手以上のpair積、L1のboardは検算していない。コード注釈（l0/eval.rs:880-882）は狭いrangeで到達量合計が数%ずれるとしており、部分rangeでの残差は今回の値より大きい可能性がある。",
+  "3-maxのEV代理値は2人終端をall-in equityで、3人終端を等分で置いた。実際のPostflop値（L1）ではない。fold-throughとheroのfoldの値だけはchip厳密。",
+  "6-maxの条件付きmodel値は P̂(全fold)/P̂(前のfold) で近似した。製品はopen以下の終端到達量の合計で割るので、相対1e-3程度違い得る。",
+  "資源: 1 CPU（BLAS 1 thread）、追加RAM約300MB以下、成果物137KB＋scratch 115KB（runs/large/study201/blockers）。並行学習のcommit逼迫で20MBの確保が2回失敗し、chunkを1,000に縮めて再実行した。"
+ ]
+}

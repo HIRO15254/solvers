@@ -1,0 +1,122 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -568,6 +568,27 @@
+     opponent: Option<&[f64]>,
+     out: &mut [u32],
+ ) {
++    if let Some(levels) = &strength.opponent
++        && levels.showdown.is_none()
++        && levels.levels.is_power_of_two()
++        && levels.stride.is_power_of_two()
++    {
++        let n = if variant > 0 {
++            levels.variants[variant - 1]
++        } else {
++            levels.levels
++        };
++        equity_level_sweep::<true, true>(
++            strength,
++            levels,
++            n,
++            opponent.unwrap(),
++            out,
++            reach,
++            variant,
++        );
++        return;
++    }
+     percentile_buckets(strength, variant, reach, out);
+     if let Some(levels) = &strength.opponent {
+         let opponent = opponent.expect("opponent levels need the opponent's reach at the node");
+@@ -596,18 +617,20 @@
+     // decoder once per sweep, not once per combo. Other class layouts keep the
+     // same integer division as before.
+     if levels.levels.is_power_of_two() && levels.stride.is_power_of_two() {
+-        equity_level_sweep::<true>(strength, levels, n, opponent, out);
++        equity_level_sweep::<true, false>(strength, levels, n, opponent, out, &[], variant);
+     } else {
+-        equity_level_sweep::<false>(strength, levels, n, opponent, out);
+-    }
+-}
+-
+-fn equity_level_sweep<const PACKED: bool>(
++        equity_level_sweep::<false, false>(strength, levels, n, opponent, out, &[], variant);
++    }
++}
++
++fn equity_level_sweep<const PACKED: bool, const FUSE: bool>(
+     strength: &Strength,
+     levels: &super::cards::OpponentLevels,
+     n: usize,
+     opponent: &[f64],
+     out: &mut [u32],
++    reach: &[f64],
++    variant: usize,
+ ) {
+     let catalog = Classes::get();
+     let base = levels.levels;
+@@ -625,16 +648,48 @@
+         .map_or((&strength.order, &strength.groups), |(order, groups)| {
+             (order, groups)
+         });
++    // With river levels the two distributions share the exact same tie groups.
++    let (count, classes, shift) = if FUSE && variant > 0 {
++        strength.variants[variant - 1]
++    } else {
++        (strength.count, strength.classes, 0)
++    };
++    let mut total = 0.0;
+     let mut all = Mass::default();
+     for &h in order {
+         all.add(catalog, h, opponent[h]);
+-    }
++        if FUSE {
++            total += reach[h];
++        }
++    }
++    let live = order.len() as f64;
++    let prior = if FUSE && total > 0.0 {
++        strength.prior / live
++    } else {
++        0.0
++    };
++    let mut mass_below = 0.0;
+     let mut below = Mass::default();
+     for &(start, end) in groups {
+         let mut tie = Mass::default();
++        let mut group = 0.0;
+         for &h in &order[start..end] {
+             tie.add(catalog, h, opponent[h]);
+-        }
++            if FUSE {
++                group += reach[h] + prior;
++            }
++        }
++        let bucket = if FUSE {
++            let x = if total > 0.0 {
++                (mass_below + 0.5 * group) / (total + strength.prior)
++            } else {
++                (start + end) as f64 * 0.5 / live
++            };
++            mass_below += group;
++            ((x * count as f64) as usize).min(count - 1) * classes
++        } else {
++            0
++        };
+         for &h in &order[start..end] {
+             // `disjoint` removes the combo's own weight twice; add it back
+             // where the sum holds it.
+@@ -655,7 +710,12 @@
+                 old * n / base
+             };
+             // A variant's intermediate may leave the u32 range; the result does not.
+-            out[h] = out[h]
++            let base_class = if FUSE {
++                (bucket + class).wrapping_add_signed(shift) as u32
++            } else {
++                out[h]
++            };
++            out[h] = base_class
+                 .wrapping_add((level * stride) as u32)
+                 .wrapping_sub((old * stride) as u32);
+         }

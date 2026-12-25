@@ -1,0 +1,32 @@
+[
+ {
+  "learner": "a",
+  "source": "2e555fffade06052498c2f27f4429a20d377187d61c3c10abed3e2a275612417",
+  "seed": 10823,
+  "fraction": 0.038433234552828474,
+  "root": "9a450106a296e00fcffb792a32cbf8f1a1343c279cb58e24982f116f506f7582",
+  "suffix": "f9cebad72ac56077e2454a90ab9048d93e824bdf7afcdf6d9decd61fd2b943eb",
+  "missing": 10772,
+  "sparse": 3356,
+  "total": 14703,
+  "error": 3.3306690738754696e-16,
+  "joint": 7.105427357601002e-15,
+  "max_change": 0.15721961020206288,
+  "seconds": 0.08077390003018081
+ },
+ {
+  "learner": "b",
+  "source": "d5a99e9fe45b97d3e18381a38de021c96903bb48503b3d13f8efdb8525ebf618",
+  "seed": 10833,
+  "fraction": 0.038433234552828474,
+  "root": "db388c35e795059fc070befb751e5b9920902bcadcaf14664fb58639c802313d",
+  "suffix": "a70f1591a053abb25d5d1e8a637625a54d4150376047be28b09a78d545ebb1db",
+  "missing": 10583,
+  "sparse": 3553,
+  "total": 14703,
+  "error": 3.3306690738754696e-16,
+  "joint": 5.329070518200751e-15,
+  "max_change": 0.13932389355431551,
+  "seconds": 0.07132600003387779
+ }
+]

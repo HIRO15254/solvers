@@ -1,0 +1,313 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -427,6 +427,7 @@
+     let mut prediction = 0.0;
+     let mut warm_beta = false;
+     let mut post_gamma = None;
++    let mut reuse = 0;
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
+@@ -455,6 +456,10 @@
+                 launch = value as u64;
+                 hold = name == "hold";
+             }
++            "reuse" => {
++                ensure!(matches!(value, 0.0 | 1.0 | 2.0));
++                reuse = value as u64;
++            }
+             "hu_beta" => options.l1_postflop_beta = value,
+             _ => anyhow::bail!("unknown arm"),
+         }
+@@ -797,6 +802,15 @@
+     } else {
+         None
+     };
++    let mut hu_tick = 0;
++    // The two rows per HU leaf correspond to the two active seats, not the
++    // number of seats dealt. Never propagate a value through two skipped turns.
++    let mut saved = if reuse != 0 {
++        ensure!(model.game().is_chip_ev() && train_control && train_regression);
++        vec![[([0.0_f64; 169], [0.0_f64; 169]); 2]; postflop.leaves.len()]
++    } else {
++        Vec::new()
++    };
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -853,8 +867,12 @@
+                 ..o
+             },
+         )?;
++        let skip = reuse != 0 && t > 16 && (t - 17) % (2 * reuse) == 0;
++        if !skip {
++            hu_tick += 1;
++        }
+         let postflop_dcfr = Discounts::new(
+-            t,
++            hu_tick,
+             SolveOptions {
+                 beta: options.l1_postflop_beta,
+                 gamma: post_gamma.unwrap_or(o.gamma),
+@@ -862,8 +880,8 @@
+             },
+         )?;
+         let phase = Instant::now();
+-        if !postflop.leaves.is_empty() {
+-            prepare_boards(source, options, t, &mut training_boards);
++        if !skip && !postflop.leaves.is_empty() {
++            prepare_boards(source, options, hu_tick, &mut training_boards);
+         }
+         timings.board_preparation += phase.elapsed().as_secs_f64();
+         // Folded-seat expectations depend only on the two active reaches and
+@@ -881,101 +899,150 @@
+             timings.trunk.t3 += leaves.t3;
+             timings.trunk.k4 += leaves.k4;
+             let phase = Instant::now();
+-            // Snapshot once per player turn, before any parallel leaf work.
+-            // Sums include earlier players' updates in this iteration.
+-            let average_reach = average_mapping
+-                .then(|| solver_reaches(tree, &average_profile(tree, &sums, model), model));
+-            let outputs: Vec<_> = postflop
+-                .leaves
+-                .par_iter_mut()
+-                .zip(folded_cache.par_iter_mut())
+-                .enumerate()
+-                .map(|(i, (storage, cached))| {
+-                    let z = storage.terminal;
+-                    let subtree = tree.nodes[z].terminal.as_ref().unwrap().joint().unwrap();
+-                    if !subtree.active.contains(&p) {
+-                        if model.game().is_chip_ev() {
+-                            return None;
++            if skip {
++                // Recompute exact checkdowns, including changes in the other
++                // seats. Only transfer the play premium on the shared mass.
++                for (s, slots) in postflop.leaves.iter().zip(&saved) {
++                    let z = s.terminal;
++                    let active = &tree.nodes[z].terminal.as_ref().unwrap().active;
++                    let Some(side) = active.iter().position(|&seat| seat == p) else {
++                        continue;
++                    };
++                    let (previous, premium) = &slots[side];
++                    let catalog = crate::trunk::classes::Classes::get();
++                    let overlap: [f64; 169] = std::array::from_fn(|d| {
++                        previous[d].min(reach[z].range(model, active[1 - side], d))
++                    });
++                    for (c, value) in leaves.values[p][z].iter_mut().enumerate() {
++                        let mass = overlap
++                            .iter()
++                            .enumerate()
++                            .map(|(d, r)| f64::from(catalog.k(c, d)) * r)
++                            .sum::<f64>();
++                        *value += premium[c] * mass * reach[z].folded(tree.seats, active, p, c);
++                    }
++                }
++            } else {
++                // Snapshot once per player turn, before any parallel leaf work.
++                // Sums include earlier players' updates in this iteration.
++                let average_reach = average_mapping
++                    .then(|| solver_reaches(tree, &average_profile(tree, &sums, model), model));
++                let outputs: Vec<_> = postflop
++                    .leaves
++                    .par_iter_mut()
++                    .zip(folded_cache.par_iter_mut())
++                    .enumerate()
++                    .map(|(i, (storage, cached))| {
++                        let z = storage.terminal;
++                        let subtree = tree.nodes[z].terminal.as_ref().unwrap().joint().unwrap();
++                        if !subtree.active.contains(&p) {
++                            if model.game().is_chip_ev() {
++                                return None;
++                            }
++                            let sums = cached.get_or_insert_with(|| {
++                                let rows = storage.profile(subtree, true);
++                                let boards = &training_boards;
++                                let chunks: Vec<_> = boards
++                                    .par_chunks(CHUNK)
++                                    .map_init(scratch, |scratch, chunk| {
++                                        let mut sums = FoldedSums::default();
++                                        for board in chunk {
++                                            let v = folded_expectations(
++                                                tree, model, &reach[z], storage, &rows, board,
++                                                scratch,
++                                            );
++                                            sums.add(&v, boards.len() as f64);
++                                        }
++                                        sums
++                                    })
++                                    .collect();
++                                let mut sums = FoldedSums::default();
++                                for chunk in chunks {
++                                    sums.add(&chunk, 1.0);
++                                }
++                                sums
++                            });
++                            let values = folded_seat_values(tree, model, &reach[z], z, p, sums);
++                            return Some((i, z, values.to_vec(), None));
+                         }
+-                        let sums = cached.get_or_insert_with(|| {
+-                            let rows = storage.profile(subtree, true);
+-                            let boards = &training_boards;
+-                            let chunks: Vec<_> = boards
+-                                .par_chunks(CHUNK)
+-                                .map_init(scratch, |scratch, chunk| {
+-                                    let mut sums = FoldedSums::default();
+-                                    for board in chunk {
+-                                        let v = folded_expectations(
+-                                            tree, model, &reach[z], storage, &rows, board, scratch,
+-                                        );
+-                                        sums.add(&v, boards.len() as f64);
+-                                    }
+-                                    sums
+-                                })
+-                                .collect();
+-                            let mut sums = FoldedSums::default();
+-                            for chunk in chunks {
+-                                sums.add(&chunk, 1.0);
++                        *cached = None;
++                        let (values, moments) = train_leaf(
++                            tree,
++                            model,
++                            storage,
++                            &reach,
++                            average_reach.as_deref(),
++                            p,
++                            &training_boards,
++                            train_control,
++                            train_regression,
++                            &postflop_dcfr,
++                            &update_pool,
++                        )?;
++                        Some((i, z, values, moments))
++                    })
++                    .collect();
++                let n = training_boards.len() as f64;
++                for (i, z, v, moments) in outputs.into_iter().flatten() {
++                    if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
++                        leaves.values[p][z].copy_from_slice(&v);
++                    } else if train_control {
++                        // leaf_values left the exact checkdown value (T2) here.
++                        let past = &mut regression[i * tree.seats + p];
++                        let mut transfer = (reuse != 0
++                            && t >= 16
++                            && (t - 16) % (2 * reuse) == 0
++                            && t < o.iterations)
++                            .then(|| {
++                                let active = &tree.nodes[z].terminal.as_ref().unwrap().active;
++                                let side = usize::from(active[0] != p);
++                                let (previous, premium) = &mut saved[i][side];
++                                *previous = std::array::from_fn(|d| {
++                                    reach[z].range(model, active[1 - side], d)
++                                });
++                                (previous, premium, active)
++                            });
++                        for (c, (value, mut correction)) in
++                            leaves.values[p][z].iter_mut().zip(v).enumerate()
++                        {
++                            let t2 = *value;
++                            if let Some(m) = &moments
++                                && past.weight > 0.0
++                            {
++                                let mean = past.sums[0][c] / past.weight;
++                                let second = past.sums[1][c] / past.weight;
++                                let variance = second - mean * mean;
++                                if variance > 1e-12 * second {
++                                    // Cov(d, x) / Var(x) from earlier iterations.
++                                    let difference = past.sums[2][c] / past.weight;
++                                    let slope = (past.sums[3][c] / past.weight - difference * mean)
++                                        / variance;
++                                    correction -= slope * (m[0][c] / n - t2);
++                                }
+                             }
+-                            sums
+-                        });
+-                        let values = folded_seat_values(tree, model, &reach[z], z, p, sums);
+-                        return Some((i, z, values.to_vec(), None));
+-                    }
+-                    *cached = None;
+-                    let (values, moments) = train_leaf(
+-                        tree,
+-                        model,
+-                        storage,
+-                        &reach,
+-                        average_reach.as_deref(),
+-                        p,
+-                        &training_boards,
+-                        train_control,
+-                        train_regression,
+-                        &postflop_dcfr,
+-                        &update_pool,
+-                    )?;
+-                    Some((i, z, values, moments))
+-                })
+-                .collect();
+-            let n = training_boards.len() as f64;
+-            for (i, z, v, moments) in outputs.into_iter().flatten() {
+-                if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
+-                    leaves.values[p][z].copy_from_slice(&v);
+-                } else if train_control {
+-                    // leaf_values left the exact checkdown value (T2) here.
+-                    let past = &mut regression[i * tree.seats + p];
+-                    for (c, (value, mut correction)) in
+-                        leaves.values[p][z].iter_mut().zip(v).enumerate()
+-                    {
+-                        let t2 = *value;
+-                        if let Some(m) = &moments
+-                            && past.weight > 0.0
++                            *value = t2 + correction;
++                            if let Some((previous, premium, active)) = &mut transfer {
++                                let catalog = crate::trunk::classes::Classes::get();
++                                let mass = previous
++                                    .iter()
++                                    .enumerate()
++                                    .map(|(d, r)| f64::from(catalog.k(c, d)) * r)
++                                    .sum::<f64>()
++                                    * reach[z].folded(tree.seats, active, p, c);
++                                premium[c] = if mass > 0. { correction / mass } else { 0. };
++                            }
++                        }
++                        if let Some(m) = moments
++                            && train_regression
+                         {
+-                            let mean = past.sums[0][c] / past.weight;
+-                            let second = past.sums[1][c] / past.weight;
+-                            let variance = second - mean * mean;
+-                            if variance > 1e-12 * second {
+-                                // Cov(d, x) / Var(x) from earlier iterations.
+-                                let difference = past.sums[2][c] / past.weight;
+-                                let slope =
+-                                    (past.sums[3][c] / past.weight - difference * mean) / variance;
+-                                correction -= slope * (m[0][c] / n - t2);
++                            past.weight = REGRESSION_DECAY * past.weight + n;
++                            for (x, y) in past.sums.iter_mut().flatten().zip(m.iter().flatten()) {
++                                *x = REGRESSION_DECAY * *x + y;
+                             }
+                         }
+-                        *value = t2 + correction;
++                    } else {
++                        leaves.values[p][z].copy_from_slice(&v);
+                     }
+-                    if let Some(m) = moments
+-                        && train_regression
+-                    {
+-                        past.weight = REGRESSION_DECAY * past.weight + n;
+-                        for (x, y) in past.sums.iter_mut().flatten().zip(m.iter().flatten()) {
+-                            *x = REGRESSION_DECAY * *x + y;
+-                        }
+-                    }
+-                } else {
+-                    leaves.values[p][z].copy_from_slice(&v);
+                 }
+             }
+             timings.postflop += phase.elapsed().as_secs_f64();
+@@ -998,7 +1065,9 @@
+                 &reach,
+                 &dcfr,
+             );
+-            if t < launch && let Some(first) = &prior {
++            if t < launch
++                && let Some(first) = &prior
++            {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {
+                     if n.actor == Some(p) {

@@ -1,0 +1,60 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -752,7 +752,23 @@
+             crate::trunk::l0::fold_cards::refresh(tree, model, &mut reach);
+             timings.trunk.reaches += phase.elapsed().as_secs_f64();
+         }
++        let mut control = Vec::new();
++        if std::env::var_os("RFI_TURNS").is_some() {
++            prepare_boards(source, Options { l1_seed: 22002, ..options }, t, &mut control);
++            for root in rfi::first_in(tree) {
++                rfi::shadow(tree, model, &profile, &reach, &postflop, &regression, root,
++                    &training_boards, &control, o, t, &covered, true)?;
++            }
++        }
+         for p in 0..tree.seats {
++            if !control.is_empty() {
++                for root in rfi::first_in(tree) {
++                    if tree.nodes[root].actor == Some(p) {
++                        rfi::shadow(tree, model, &profile, &reach, &postflop, &regression, root,
++                            &training_boards, &control, o, t, &covered, false)?;
++                    }
++                }
++            }
+             let mut leaves =
+                 training_leaves(tree, model, &reach, &[p], o.k4_plan(model, t), &covered)?;
+             timings.trunk.t2 += leaves.t2;
+--- a/crates/mw-preflop/src/trunk/l1/rfi.rs
++++ b/crates/mw-preflop/src/trunk/l1/rfi.rs
+@@ -11,7 +11,7 @@
+ 
+ type Row = [f64; 169];
+ 
+-fn first_in(tree: &Tree) -> Vec<usize> {
++pub(super) fn first_in(tree: &Tree) -> Vec<usize> {
+     let mut z = 0;
+     (0..tree.seats - 2)
+         .map(|_| {
+@@ -262,6 +262,8 @@
+     Ok(())
+ }
+ 
++include!("turn.rs");
++
+ pub(crate) fn probe_rfi(
+     tree: &Tree,
+     model: &Model,
+@@ -270,6 +272,13 @@
+     state: State,
+ ) -> Result<()> {
+     ensure!(state.iteration() == 5000 && tree.seats == 6 && tree.nodes.len() == 5719);
++    if std::env::var_os("RFI_TURNS").is_some() {
++        opt.trunk.iterations = 5010;
++        let end = solve_with_state(tree, model, source, opt, Some(state), |_| Ok(()))?;
++        ensure!(end.iterations == 5010);
++        println!("{}", json!({"complete":true}));
++        return Ok(());
++    }
+     ensure!(opt.l1_eval_boards == 1024 && opt.l1_boards == 32 && opt.l1_eval_seed == 0);
+     let cr = reaches(tree, &state.profile, model);
+     ensure!(

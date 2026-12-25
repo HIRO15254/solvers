@@ -1,0 +1,47 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -461,6 +461,11 @@
+         "other" => pf.rows[root..end].clone_from_slice(&comparison[1]),
+         _ => anyhow::bail!("unknown initial profile"),
+     }
++    // A pure incumbent accumulates no immediate regret. When a rival first
++    // re-enters, adjust the old positive mass once, not on every mixed row.
++    let switch = number("SWITCH");
++    ensure!(matches!(switch, 0 | 1 | 2));
++    let mut switches = 0_u64;
+     let mut avg = pf.clone();
+     let mut regret: Vec<_> = pf.rows[..end].iter().map(|r| vec![0.; r.len()]).collect();
+     let mut sums = regret.clone();
+@@ -558,6 +563,23 @@
+                         reach[z].pi(p, c),
+                         &pf_clock,
+                     );
++                    if t > 1
++                        && switch != 0
++                        && let Some(a) = row.iter().position(|&x| x == 1.0)
++                        && r[a] > 0.0
++                        && r.iter().enumerate().any(|(b, &x)| b != a && x > 0.0)
++                    {
++                        let rival = r
++                            .iter()
++                            .enumerate()
++                            .filter(|(b, _)| *b != a)
++                            .map(|(_, x)| *x)
++                            .fold(0., f64::max);
++                        // Bound the change by the new evidence as well as the incumbent.
++                        let change = 0.5 * rival.min(r[a]);
++                        r[a] += if switch == 1 { -change } else { change };
++                        switches += 1;
++                    }
+                     regret_matching(r, row);
+                 }
+             }
+@@ -597,7 +619,7 @@
+             scores.push(json!({"method":format!("replay{i}"),"rows":blake3::hash(&bytes).to_hex().to_string(),"scores":score}));
+         }
+     }
+-    let report = json!({"seats":tree.seats,"iteration":limit,"start":initial,"nodes":tree.nodes.len(),"focus":end-root,"keep":keep,"slots":hu.slots,"seed":opt.l1_seed,"eval_seed":opt.l1_eval_seed,"batch":opt.l1_boards,"boards":test.len(),"train":train,"wall":start.elapsed().as_secs_f64(),"scores":scores});
++    let report = json!({"seats":tree.seats,"iteration":limit,"start":initial,"nodes":tree.nodes.len(),"focus":end-root,"keep":keep,"slots":hu.slots,"seed":opt.l1_seed,"eval_seed":opt.l1_eval_seed,"batch":opt.l1_boards,"boards":test.len(),"train":train,"wall":start.elapsed().as_secs_f64(),"scores":scores,"switch":switch,"switches":switches});
+     serde_json::to_writer(fs::File::create_new(folder.join("result.json"))?, &report)?;
+     Ok(())
+ }

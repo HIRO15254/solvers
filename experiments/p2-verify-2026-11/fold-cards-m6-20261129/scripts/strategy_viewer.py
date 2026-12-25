@@ -36,6 +36,7 @@ Python standard library only. A page built with --reference holds the reference'
 import argparse
 import html
 import json
+from math import fsum
 import sys
 from pathlib import Path
 
@@ -128,18 +129,28 @@ def build(profiles, seats, reference, values, sources):
     paths = sorted(first, key=lambda p: (len(p), p))
     index = {p: i for i, p in enumerate(paths)}
     reach = {label: reaches(nodes, len(seats)) for label, nodes in profiles}
-    out = []
     for path in paths:
         node = first[path]
         per = {}
         for label, nodes in profiles:
-            seat_reach = reach[label][path]
+            seat_reach = reach[label].pop(path)
             line = 1.0
+            own = seat_reach[node["actor"]]
+            weights = [w * x for w, x in zip(COMBOS, own, strict=True)]
+            total = fsum(weights)
             for row in seat_reach:
-                line *= sum(w * x for w, x in zip(COMBOS, row)) / 1326
+                line *= (total if row is own else sum(w * x for w, x in zip(COMBOS, row))) / 1326
+            # Aggregate before quantizing cells: two ranges with the same total
+            # should not straddle a display rounding boundary after redistribution.
+            probabilities = nodes[path]["probabilities"]
+            frequencies = [
+                fsum(w * p for w, p in zip(weights, column, strict=True)) / total
+                for column in zip(*probabilities, strict=True)
+            ] if total else [0.0] * len(node["actions"])
             per[label] = {
-                "s": [permille(row) for row in nodes[path]["probabilities"]],
-                "r": permille(seat_reach[node["actor"]]),
+                "s": [permille(row) for row in probabilities],
+                "r": permille(own),
+                "freq": frequencies,
                 "lp": float(f"{line:.3g}"),
             }
         item = {
@@ -155,8 +166,7 @@ def build(profiles, seats, reference, values, sources):
                    for label, entry in own.items() if entry["actions"] == node["actions"]}
             if own:
                 item["v"] = own
-        out.append(item)
-    return out
+        yield item
 
 
 PAGE = r"""<!doctype html>
@@ -210,7 +220,6 @@ function sources(n){const o=L.map(l=>"p:"+l);if(n.g)o.push("ref");return o}
 function k4(n,key,c){if(key=="ref")return n.g.s[c].map(x=>x/1000);const s=n.p[key.slice(2)].s[c],o=[0,0,0,0];n.acts.forEach((a,k)=>o[kind(a)]+=s[k]/1000);return o}
 function reach(n,key){return key=="ref"?n.g.range:n.p[key.slice(2)].r}
 function qv(v){return q=="raise"?v[2]+v[3]:q=="allin"?v[3]:q=="call"?v[1]:v[0]}
-function freqs(n,P){const out=n.acts.map(()=>0);let t=0;for(let c=0;c<169;c++){const w=COMBOS[c]*P.r[c];t+=w;n.acts.forEach((_,a)=>out[a]+=w*P.s[c][a]/1000)}return out.map(x=>t?x/t:0)}
 function kfreq(n,key){const o=[0,0,0,0];let t=0;for(let c=0;c<169;c++){const w=COMBOS[c]*n.g.range[c];if(!w)continue;const v=k4(n,key,c);t+=w;for(let k=0;k<4;k++)o[k]+=w*v[k]}return o.map(x=>t?x/t:0)}
 function tv(a,b){return(Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+(split?Math.abs(a[2]-b[2])+Math.abs(a[3]-b[3]):Math.abs(a[2]+a[3]-b[2]-b[3])))/2}
 function dist(n,key){let t=0,d=0;for(let c=0;c<169;c++){const w=COMBOS[c]*n.g.range[c];if(!w)continue;d+=w*tv(k4(n,key,c),k4(n,"ref",c));t+=w}return t?d/t:0}
@@ -274,7 +283,7 @@ function render(){if(mode=="sum"&&REF){document.getElementById("main").innerHTML
  else h+=`<div class="ctl">${pick("dx",x,src)} − ${pick("dy",y,src)} 量：<select name="q">`+Object.keys(QN).map(k=>`<option value="${k}" ${k==q?"selected":""}>${QN[k]}</option>`).join("")+`</select><span class="note">赤は左の方が多い手、青は少ない手。3点より小さい差は数字を省く。</span></div>`;
  h+=`<div class="legend">`+n.acts.map(a=>`<span><i style="background:${color(a,n.acts)}"></i>${aname(a)}</span>`).join("")+"</div>";
  h+=`<table class="f"><tr><th>自分のrangeでの頻度</th>`+n.acts.map(a=>`<th>${aname(a)}</th>`).join("")+"</tr>";
- for(const l of L)h+=`<tr><td>${l}</td>`+freqs(n,n.p[l]).map(v=>`<td>${pct(v)}</td>`).join("")+"</tr>";
+ for(const l of L)h+=`<tr><td>${l}</td>`+n.p[l].freq.map(v=>`<td>${pct(v)}</td>`).join("")+"</tr>";
  h+="</table>";let tail="";
  if(g){h+=`<table class="f"><tr><th>${REF}のrangeでの頻度</th>`+KIND.map(k=>`<th>${k}</th>`).join("")+`<th>${REF}との距離</th></tr>`;
   for(const l of L)h+=`<tr><td>${l}</td>`+kfreq(n,"p:"+l).map(v=>`<td>${pct(v)}</td>`).join("")+`<td>${g.d[l].toFixed(4)}</td></tr>`;
@@ -369,7 +378,7 @@ def main():
               + (f"; not replayed: {', '.join(missing)}" if missing else ""))
     data = {
         "labels": labels, "ref": html.escape(args.reference_label) if reference else None,
-        "bb": args.bb_chips, "nodes": build(profiles, seats, reference, values, sources),
+        "bb": args.bb_chips, "nodes": list(build(profiles, seats, reference, values, sources)),
     }
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     args.out.parent.mkdir(parents=True, exist_ok=True)

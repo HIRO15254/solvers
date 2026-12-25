@@ -1,0 +1,58 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -763,6 +763,11 @@
+     let extra = number("EXTRA_PF");
+     ensure!(extra <= 2 && interval == 0 && resume.is_none());
+     let skip = |t: u64| extra != 0 && t > 16 && t % 2 == 1;
++    let predict = number("PROVISIONAL");
++    ensure!(predict <= 1 && (predict == 0 || (extra != 0 && !skip(limit))));
++    let mut trial = Vec::new();
++    let mut discard = Vec::new();
++    let mut committed = 0;
+     let mut saved = vec![[([0.; 169], [0.; 169]); 2]; keep.len()];
+     let mut hash = blake3::Hasher::new();
+     hash.update(b"focused-cold-v1");
+@@ -819,7 +824,13 @@
+             prepare_boards(&source, opt, updates, &mut boards);
+         }
+         l0::fold_cards::refresh(tree, model, &mut reach);
+-        let pf_clock = Discounts::new(t, opt.trunk)?;
++        // Only paid ticks contribute to either cumulative array. Both steps
++        // of a predictor/corrector pair use the same upcoming PF discount.
++        let provisional = predict == 1 && skip(t);
++        let pf_clock = Discounts::new(committed + 1, opt.trunk)?;
++        if !provisional {
++            committed += 1;
++        }
+         let hu_clock = Discounts::new(
+             updates + hu_age,
+             SolveOptions {
+@@ -947,9 +958,17 @@
+                 for c in 0..169 {
+                     let row = pf.row_mut(tree, z, c);
+                     let r = &mut regret[z][c * k..(c + 1) * k];
++                    let (r, sum) = if provisional {
++                        trial.clear();
++                        trial.extend_from_slice(r);
++                        discard.resize(k, 0.);
++                        (trial.as_mut_slice(), discard.as_mut_slice())
++                    } else {
++                        (r, &mut sums[z][c * k..(c + 1) * k])
++                    };
+                     update_row(
+                         r,
+-                        &mut sums[z][c * k..(c + 1) * k],
++                        sum,
+                         row,
+                         node.children.iter().map(|&a| values[a][c]),
+                         values[z][c],
+@@ -1057,6 +1076,9 @@
+     let mut report = report;
+     report["begin"] = json!(begin);
+     report["extra"] = json!(extra);
++    ensure!(committed == if predict == 1 { updates } else { limit });
++    report["committed"] = json!(committed);
++    report["provisional"] = json!(predict);
+     report["identity"] = json!(blake3::Hash::from_bytes(identity).to_hex().to_string());
+     serde_json::to_writer(fs::File::create_new(folder.join("result.json"))?, &report)?;
+     Ok(())

@@ -879,11 +879,11 @@ seed = 0
 | `first_pass_iterations` | 1000 | 正の整数 | 第一passのiterationの数 |
 
 4人以上が残るshowdownで抜き取る配りの数（学習256回・最小16回、評価2048回）は固定で、設定keyを持たない。
-学習と評価のぶれを減らす補正（control variateと、その回帰係数）は常に使い、設定keyを持たない。
+学習と評価のぶれを減らす補正（control variateと、その回帰係数）は設定keyを持たない。`"ordered"`でfold情報によりboardの分布を変える地点では、補正前提の分布と一致しないため使わない。
 FlopとTurnの手の組を、そこまでに配られたcardと重ならないcomboの中で数える決まりも固定で、設定keyを持たない（[P2規範第2節](mw-preflop.jp.md#2-計算の決まり)）。
-`bunching`はboolで、foldした席のcardによるbunchingをmodelに入れるかを決める（内容は[P2規範](mw-preflop.jp.md)）。
+`bunching`は`true`、`false`、文字列`"ordered"`のいずれかで、foldした席のcardの扱いを決める（内容は[P2規範](mw-preflop.jp.md#4-foldした席のcardbunching)）。
 省略時はchip EVでもICMでも`true`であり、実効configには決まった値を書く。
-`false`ではfoldした席のcardをmodelに入れない。
+`false`ではfoldした席のcardをmodelに入れない。`"ordered"`は全席の開始rangeが全combo・重み1のcash専用で、計算量とメモリ使用量が増える。
 
 ## 11. `[run]`
 

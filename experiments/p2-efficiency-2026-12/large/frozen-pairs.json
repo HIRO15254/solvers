@@ -1,0 +1,618 @@
+{
+  "full": [
+    {
+      "source": "dea16b87bd834115b03d127953e85ba520f730b51b78bac4bb8a5467721ea06d",
+      "iteration": 512,
+      "leaves": [
+        {
+          "leaf": 3,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "1afbf9c07bfd48e63521e280816aa6ffcb6bccaefc53787f0ce5e2867dd4240a",
+          "direct": 3741944,
+          "packed": 2025799,
+          "exceptions": 32901
+        },
+        {
+          "leaf": 6,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "f013b7206fdd27cb505333f763c512da759097791cc3e20ee3fbb1a976e64b6d",
+          "direct": 3687570,
+          "packed": 2031011,
+          "exceptions": 32609
+        },
+        {
+          "leaf": 9,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "e566e04b4352ed4c9a260d4fbb2283914e0bc9d1b505d9e0a62f00cf3bca73d7",
+          "direct": 3720124,
+          "packed": 2030839,
+          "exceptions": 32463
+        },
+        {
+          "leaf": 21,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "68132a7cf1f9102a304d3bd44f883104086225437f65c5f7c8105482207265d1",
+          "direct": 3608779,
+          "packed": 1973471,
+          "exceptions": 30879
+        },
+        {
+          "leaf": 24,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "6aad914abe1180efec33c8c19a757cb7706e60dd0e49dd283f7ded383f01ff0c",
+          "direct": 3719325,
+          "packed": 2032225,
+          "exceptions": 31818
+        },
+        {
+          "leaf": 40,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "16fd4426e54929627246336f664845fc703950c155558495f5367f8945652615",
+          "direct": 3348895,
+          "packed": 1491293,
+          "exceptions": 24883
+        },
+        {
+          "leaf": 43,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "fa4046f39b24e8485d3e5a9e68e7458e0c27bfa7ca5b349f66730fadb00cc6e0",
+          "direct": 1971656,
+          "packed": 633224,
+          "exceptions": 9705
+        },
+        {
+          "leaf": 51,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "8af4bd2e30b00cc91b143693b69cab49545b5745013f23d2861874bbe9a05bf6",
+          "direct": 3250173,
+          "packed": 1623255,
+          "exceptions": 24632
+        },
+        {
+          "leaf": 56,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "ea9dbeb1b731a7159eea46603a67d0cb0d045a6ed63ec93ee189e2eb24b16adc",
+          "direct": 2809864,
+          "packed": 1435261,
+          "exceptions": 23194
+        },
+        {
+          "leaf": 61,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "461e396dfcde97d3742e5a2ed41a4a56b3b8e299a37a9364e9d9efaa7a36c94e",
+          "direct": 3310163,
+          "packed": 1305069,
+          "exceptions": 21582
+        },
+        {
+          "leaf": 93,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "1f9935ee130a6c6514ed3f8aa80a642bba3311e2a853d8f702d30b4b59c40658",
+          "direct": 3321743,
+          "packed": 1689265,
+          "exceptions": 25189
+        },
+        {
+          "leaf": 98,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "dc67b8b03fd88aed1c60415f8969ffa7b498aacb60eaca76198dfbcb7b770d7c",
+          "direct": 3414480,
+          "packed": 1818971,
+          "exceptions": 27496
+        },
+        {
+          "leaf": 143,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "2fd110f23a93bca7f9d7bd074abbc77fd1ec3fb749a676c726cafee9025db710",
+          "direct": 3498372,
+          "packed": 1855528,
+          "exceptions": 28541
+        },
+        {
+          "leaf": 146,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "991b34db74dfe916f96c3ae71990c8193dc8ac4babfe0d8e9a5773a6e6e0a400",
+          "direct": 3148903,
+          "packed": 1647041,
+          "exceptions": 25036
+        },
+        {
+          "leaf": 154,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "f37a65418b8d5c7bdcbd58662e8a1b26413a52dd4eaac475732956de2845005b",
+          "direct": 3445512,
+          "packed": 1680079,
+          "exceptions": 29374
+        },
+        {
+          "leaf": 159,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "12d96d2b7467e66b0726b6f84bf6891d0c0f833ddf830e15afcb83f0b157c3a2",
+          "direct": 3306419,
+          "packed": 1750721,
+          "exceptions": 27020
+        },
+        {
+          "leaf": 164,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "3834b1123db0592fb2fb1d236749f463b8779a8c9bdb70c73560bb79fd1a49d7",
+          "direct": 3400328,
+          "packed": 1803844,
+          "exceptions": 27041
+        },
+        {
+          "leaf": 196,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "52e59cc606f323e8eb6e80576b5c77972b4797f67726357957f2f4df140233de",
+          "direct": 4082938,
+          "packed": 2211222,
+          "exceptions": 35934
+        },
+        {
+          "leaf": 201,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "1f40514c16ac24e33acb1128cac4401322d14e93fcafbf17c8730c629e1fc09e",
+          "direct": 3387347,
+          "packed": 1797472,
+          "exceptions": 28045
+        },
+        {
+          "leaf": 240,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "757d374b49eeec8836efb3e79560fb752fba864bf26b653b3ea504fd4c5a8d09",
+          "direct": 3766073,
+          "packed": 2063475,
+          "exceptions": 32330
+        },
+        {
+          "leaf": 243,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "7f294a1ad3eeb600f4d2413b3876deee98072ba3472e1675d29c578eafc01991",
+          "direct": 3712142,
+          "packed": 2017734,
+          "exceptions": 31691
+        },
+        {
+          "leaf": 251,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "359fa2b6eed4589e8e6e45ffd9ae76ee1d2959e0fc35ddecd9f78a0a4c5b714e",
+          "direct": 3809340,
+          "packed": 2100874,
+          "exceptions": 32767
+        },
+        {
+          "leaf": 256,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "4f377f8cea0da940ea2728075bc3f2898c8bef2c73d2c729a2037fc066a877e3",
+          "direct": 3541218,
+          "packed": 1831001,
+          "exceptions": 27628
+        },
+        {
+          "leaf": 261,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "55514a78e4c1ac9fb2972deb89cd07af9dd154ad70666a3e624ac28cb95e7667",
+          "direct": 3826485,
+          "packed": 2094814,
+          "exceptions": 32456
+        },
+        {
+          "leaf": 293,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "ea9f1167a136ac386b6fd781e8b2e160b6a7311f89e0d39741d097652f4588f6",
+          "direct": 3769926,
+          "packed": 2069314,
+          "exceptions": 32280
+        },
+        {
+          "leaf": 298,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "bdae48451127d84c4a3b9b2ad3b82ade3bda449f05e3b0247fa60ef120b2c34a",
+          "direct": 3683289,
+          "packed": 1845011,
+          "exceptions": 29010
+        }
+      ],
+      "pairs": 13371904,
+      "direct": 90283008,
+      "packed": 46857813,
+      "exceptions": 736504
+    },
+    {
+      "source": "87ca35f58ab1ad6f5b31d5409820af336383abfcc7af01b21512049e5abedf63",
+      "iteration": 512,
+      "leaves": [
+        {
+          "leaf": 3,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "40c4a2da52e4fe913f1b400c24b2d3483bcdd47c76ba701fabc70e0fb4a47612",
+          "direct": 3744838,
+          "packed": 2032756,
+          "exceptions": 33080
+        },
+        {
+          "leaf": 6,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "d4e96111dfef6f9f78a3c40527153fcf49aa9c84156cca5ea65e220b82ff699e",
+          "direct": 3753255,
+          "packed": 2068050,
+          "exceptions": 32857
+        },
+        {
+          "leaf": 9,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "7da479a594444eb20f3e3ff623f2d413fdf447b9435774dd428f9ed324cb6841",
+          "direct": 3729525,
+          "packed": 2041486,
+          "exceptions": 32759
+        },
+        {
+          "leaf": 21,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "21a84e3021c73da2cc701e506d5676d85507d51a1ac5fb0332ca0b777aa0fb11",
+          "direct": 3624035,
+          "packed": 1979063,
+          "exceptions": 30732
+        },
+        {
+          "leaf": 24,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "924ff9327ff7365898ae3ce446bce1fd8d57958c49126f7a4552e88483efff27",
+          "direct": 3725996,
+          "packed": 2036374,
+          "exceptions": 31849
+        },
+        {
+          "leaf": 40,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "b8ddacf909fdcd1845c6bc155e086e5b19a000ccb4a9f13a7d07c39cdd964ede",
+          "direct": 3327586,
+          "packed": 1476771,
+          "exceptions": 24812
+        },
+        {
+          "leaf": 43,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "77b5621ba072942f71351e8d6c2a1562ae588a6a5e35e53d9251df8004b76dd0",
+          "direct": 2941104,
+          "packed": 1096671,
+          "exceptions": 17806
+        },
+        {
+          "leaf": 51,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "537a15eabf55b2cf2ac86e6a29355ff6993045b34bddcddaa8a6ffc13ee743ee",
+          "direct": 3497789,
+          "packed": 1824671,
+          "exceptions": 27895
+        },
+        {
+          "leaf": 56,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "02e0b8ac0683d81a76261d933c488d9990b0e57bd229fbe28aeafbb509ac3c1d",
+          "direct": 3220032,
+          "packed": 1721168,
+          "exceptions": 26206
+        },
+        {
+          "leaf": 61,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "90e452e12737275e537182425c00fe3534d8a825d85617e73a55aa4e98530fb1",
+          "direct": 3267296,
+          "packed": 1225040,
+          "exceptions": 19830
+        },
+        {
+          "leaf": 93,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "4f86971a64c94e34d50103d88939fed6935884400f609ea106cf2aebbc36003a",
+          "direct": 3396856,
+          "packed": 1755599,
+          "exceptions": 26051
+        },
+        {
+          "leaf": 98,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "caa91308440803a72a1e90944d6258ff0946763d734e5106cd7e48171353cd08",
+          "direct": 3533610,
+          "packed": 1909567,
+          "exceptions": 28695
+        },
+        {
+          "leaf": 143,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "5b5eff3ba6a939b5506bf65a73a9dceb31b4b13d82566a14df72d4ba11a33939",
+          "direct": 3550546,
+          "packed": 1879305,
+          "exceptions": 28651
+        },
+        {
+          "leaf": 146,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "1a4719c1cdd983d86fa9843c2b5a78d18c146848965edc50262c698b20c3d681",
+          "direct": 3353700,
+          "packed": 1785934,
+          "exceptions": 26659
+        },
+        {
+          "leaf": 154,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "df3f7df651080027fffeb4514074cae1733f912af8f787afd0dc142f63852116",
+          "direct": 3624456,
+          "packed": 1764765,
+          "exceptions": 30213
+        },
+        {
+          "leaf": 159,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "25f2ae0b7378857f10c67890b3912c2362428a23424a13b9a3991ce391162e4e",
+          "direct": 3283888,
+          "packed": 1717000,
+          "exceptions": 26728
+        },
+        {
+          "leaf": 164,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "3ab82723d03a41d1c43288c317b581b10bcde44c7740a128aa1f96218b42855a",
+          "direct": 3544442,
+          "packed": 1909027,
+          "exceptions": 28910
+        },
+        {
+          "leaf": 196,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "65d8895efe880603073ce73908c4349d97af85ddc719fee4778128e8972e4928",
+          "direct": 4060662,
+          "packed": 2182325,
+          "exceptions": 34675
+        },
+        {
+          "leaf": 201,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "b91a8cd2c8fec24d28f7cf4b15b2e378c4ea93112a554027638149920f34a173",
+          "direct": 3335070,
+          "packed": 1756048,
+          "exceptions": 27093
+        },
+        {
+          "leaf": 240,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "0ef2bed3fc70ddc19d7720cf196b7ddf8e7c990bdd5d9a01828c376594b672e4",
+          "direct": 3755707,
+          "packed": 2058230,
+          "exceptions": 32250
+        },
+        {
+          "leaf": 243,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "945aa54cdf2e5e862bb63e97f3c270f0bcd51e6a79e08f9cc5eec5e3295c7b39",
+          "direct": 3693727,
+          "packed": 2013814,
+          "exceptions": 31735
+        },
+        {
+          "leaf": 251,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "2cb113a40d1b41c929a38f3c8e0a99c05f5e25e1a3a51504cd1d35bf8256f0e6",
+          "direct": 3789969,
+          "packed": 2087111,
+          "exceptions": 32433
+        },
+        {
+          "leaf": 256,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "e52bc78820e9ae6ce8f37730af8a81392189b602f6f3603fdc3bbc44abcdef05",
+          "direct": 3567447,
+          "packed": 1887667,
+          "exceptions": 28618
+        },
+        {
+          "leaf": 261,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "53a0d0cf59b7f448cf79a2b25a390501decc7c93e1dadb14abe9fc54cc293710",
+          "direct": 3814824,
+          "packed": 2099789,
+          "exceptions": 32403
+        },
+        {
+          "leaf": 293,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "b623218b5f9a9e8330a32e865d780423b29294a0942d6ae2c6c891e3d0638aa3",
+          "direct": 3695352,
+          "packed": 2026618,
+          "exceptions": 31575
+        },
+        {
+          "leaf": 298,
+          "pairs": 514304,
+          "slots": 1028608,
+          "digest": "16cd808aae897464b95cf619b57851fc1648bc5e4cd2e9dfe0455ca19946bb9d",
+          "direct": 3504935,
+          "packed": 1660076,
+          "exceptions": 26212
+        }
+      ],
+      "pairs": 13371904,
+      "direct": 92336647,
+      "packed": 47994925,
+      "exceptions": 750727
+    }
+  ],
+  "averages": [
+    {
+      "seed": 971,
+      "archive": {
+        "source": "8616b5bc3d0cf21465e91aa1407736c7e800a53e56de0aa0d183eba767decbb0",
+        "bank": "dea16b87bd834115b03d127953e85ba520f730b51b78bac4bb8a5467721ea06d",
+        "rows": 2571520,
+        "policies": "8d1d4b7b71c407fa42fd7b66ca5bd6bb1624b174144bdd28c53d2f078a298c91",
+        "codes": [
+          1402402,
+          52059,
+          27163,
+          28614,
+          27057,
+          381434,
+          288964,
+          108410,
+          86777,
+          168640
+        ],
+        "non_unit": 168640,
+        "raw": 41144320,
+        "direct": 19364646,
+        "packed": 10609729,
+        "seconds": [
+          0.11234079988207668,
+          0.20816339971497655,
+          0.0976017004577443
+        ],
+        "replay": "b34ed9593ce54723d2f0d531edddd1ebd2587b6895618896c2663839bb1ac3b4"
+      },
+      "original_grade": "1286c176bf74b0e1e6fe0b41540fb83bd7eeed69dc6abf0e34ed3f780cf5b664",
+      "rows": "78ea4ac9710cc5dc22a1f669a70cb010443b092230db7c64c82beb6b812076bd"
+    },
+    {
+      "seed": 1013,
+      "archive": {
+        "source": "dbc0b0a7505fbe69387ffc11739f4dbf51cf77b96d8d7352f9184376e8cd9a90",
+        "bank": "dea16b87bd834115b03d127953e85ba520f730b51b78bac4bb8a5467721ea06d",
+        "rows": 2571520,
+        "policies": "29ce54f0c13b3bee4bf26a6d6d44ac466ba218e6cf3073fb979e164f575d87f4",
+        "codes": [
+          1400522,
+          52458,
+          27217,
+          28738,
+          27243,
+          382994,
+          287535,
+          108701,
+          86948,
+          169164
+        ],
+        "non_unit": 169164,
+        "raw": 41144320,
+        "direct": 19392429,
+        "packed": 10626285,
+        "seconds": [
+          0.11071299982722849,
+          0.20522480050567538,
+          0.09488570014946163
+        ],
+        "replay": "63ca9d5bbd0101ef138d8515c859558a1d36df3949c178f5410093b8e03d90ba"
+      },
+      "original_grade": "b5e6b5703a19932b3fed32f0129a6dd3318fdd13c26a40261c4882261085f497",
+      "rows": "a44f8ea850a9615778f8cc2862a70e990c97081d1806d1f7d4ccd807b60f8a3a"
+    }
+  ],
+  "rust": [
+    {
+      "seed": 971,
+      "sizes": [
+        19364646,
+        10609729
+      ],
+      "seconds": [
+        0.15364640000000002,
+        0.0608918,
+        0.057484999999999994,
+        0.041172699999999986
+      ]
+    },
+    {
+      "seed": 1013,
+      "sizes": [
+        19392429,
+        10626285
+      ],
+      "seconds": [
+        0.09034300000000002,
+        0.039362400000000006,
+        0.037483100000000005,
+        0.0254447
+      ]
+    },
+    {
+      "seed": 1013,
+      "sizes": [
+        19392429,
+        10626285
+      ],
+      "seconds": [
+        0.0925545,
+        0.040831900000000004,
+        0.037877900000000006,
+        0.025848900000000005
+      ]
+    },
+    {
+      "seed": 971,
+      "sizes": [
+        19364646,
+        10609729
+      ],
+      "seconds": [
+        0.10670290000000002,
+        0.04488759999999999,
+        0.0415445,
+        0.0271453
+      ]
+    }
+  ],
+  "block_rows": 65536,
+  "proof": "f79a918da640244fd52be548402f8816dc6b584605f2738778a0cd9a831e1976",
+  "shape": "144854e9f78dfa35e5b92bcfb436e668bb750f1bf226fabf5d8f4ee611f88bc0",
+  "native": "eb57eec82c3b79e7b0b230687b1ee4301bff83e2d7570a4de6da7088b3064090"
+}

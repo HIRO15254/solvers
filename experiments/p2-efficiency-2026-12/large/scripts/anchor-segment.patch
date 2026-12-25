@@ -1,0 +1,133 @@
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1240,6 +1240,87 @@
+         Ok(out)
+     }
+ 
++    // Interpolate the two sets of terminal payments (opponents' reach
++    // included) rather than interpolating gains or action values. The latter
++    // already include our own subsequent decisions at the two endpoints.
++    fn segment(
++        tree: &Tree,
++        model: &Model<'_>,
++        start: (&Profile, &Edges, &[f64]),
++        end: (&Profile, &Edges, &[f64]),
++    ) -> Result<(Profile, serde_json::Value)> {
++        let (a, left, first) = start;
++        let (b, right, last) = end;
++        let mut candidates = Vec::new();
++        let mut scores = Vec::new();
++        let mut buffer = vec![[[0.; 2]; 169]; tree.nodes.len()];
++        for i in 0..=8 {
++            let t = i as f64 * 0.125;
++            buffer.fill([[0.; 2]; 169]);
++            let mut gain = vec![0.; tree.seats];
++            for (z, node) in tree.nodes.iter().enumerate().rev() {
++                let Some(s) = node.actor else { continue };
++                let dest = edge(tree, z, s);
++                for c in 0..169 {
++                    let mut old = 0.;
++                    let mut new = 0.;
++                    let mut played = 0.;
++                    let mut best = f64::NEG_INFINITY;
++                    let p = a.row(tree, z, c);
++                    let q = b.row(tree, z, c);
++                    for (j, &v) in node.children.iter().enumerate() {
++                        let x = left[v][c].value;
++                        let y = right[v][c].value;
++                        old += p[j] * x;
++                        new += q[j] * y;
++                        let value = (1. - t) * x + t * y;
++                        played += ((1. - t) * p[j] + t * q[j]) * (value + buffer[v][c][0]);
++                        best = best.max(value + buffer[v][c][1]);
++                    }
++                    if let Some(v) = dest {
++                        let reference = (1. - t) * old + t * new;
++                        buffer[v][c][0] += played - reference;
++                        buffer[v][c][1] += best - reference;
++                    } else {
++                        gain[s] +=
++                            (best - played) * Classes::get().n(c) as f64 * model.weights[s][c]
++                                / model.normalizers[s];
++                    }
++                }
++            }
++            ensure!(gain.iter().all(|x| x.is_finite() && *x >= -1e-10));
++            if i == 0 || i == 8 {
++                let control = if i == 0 { first } else { last };
++                ensure!(gain.iter().zip(control).all(|(x, y)| (x - y).abs() < 1e-10));
++            }
++            let total = gain.iter().sum::<f64>();
++            let max = gain.iter().copied().fold(0., f64::max);
++            candidates.push((total, max));
++            scores.push(gain);
++        }
++        // A shared step for the table. Reject a larger maximum than the
++        // incumbent; among the remaining points minimize mean gain.
++        let limit = candidates[0].1;
++        let selected = (0..=8)
++            .filter(|&i| candidates[i].1 <= limit)
++            .min_by(|&i, &j| candidates[i].0.total_cmp(&candidates[j].0))
++            .unwrap();
++        let t = selected as f64 * 0.125;
++        let mut choice = a.clone();
++        for (z, node) in tree.nodes.iter().enumerate() {
++            if node.actor.is_none() {
++                continue;
++            }
++            for c in 0..169 {
++                for (x, &y) in choice.row_mut(tree, z, c).iter_mut().zip(b.row(tree, z, c)) {
++                    *x = (1. - t) * *x + t * y;
++                }
++            }
++        }
++        choice.validate(tree)?;
++        Ok((choice, json!({"selected":selected,"gain":scores})))
++    }
++
+     #[test]
+     #[ignore = "local cash refinement with a calibrated checkdown model"]
+     fn local_refinement() -> Result<()> {
+@@ -1335,6 +1416,42 @@
+             writer.flush()?;
+             Ok(())
+         };
++        if std::env::var_os("FIT_SEGMENT").is_some() {
++            let timer = Instant::now();
++            let probe = step(&tree, &base, &base, &values, 0.125)?;
++            let (second, naive) = anchor.evaluate(&probe, settle(&tree, &model, &probe)?)?;
++            let corrected = step(&tree, &base, &probe, &second, 0.125)?;
++            let first_time = timer.elapsed().as_secs_f64();
++            let timer = Instant::now();
++            let (damped, fast) = segment(
++                &tree,
++                &model,
++                (&base, &values, &gaps),
++                (&probe, &second, &naive),
++            )?;
++            let fast_time = timer.elapsed().as_secs_f64();
++            drop(second);
++            let timer = Instant::now();
++            let (third, extra) = anchor.evaluate(&corrected, settle(&tree, &model, &corrected)?)?;
++            let (refined, slow) = segment(
++                &tree,
++                &model,
++                (&base, &values, &gaps),
++                (&corrected, &third, &extra),
++            )?;
++            let slow_time = timer.elapsed().as_secs_f64();
++            let ready = start.elapsed().as_secs_f64();
++            save("naive", &probe)?;
++            save("extra1", &corrected)?;
++            save("damped", &damped)?;
++            save("refined", &refined)?;
++            serde_json::to_writer(
++                std::fs::File::create_new(out.join("segment.json"))?,
++                &json!({"gaps":gaps,"error":error,"fast":fast,"slow":slow,"first_time":first_time,
++                         "fast_time":fast_time,"slow_time":slow_time,"ready":ready}),
++            )?;
++            return Ok(());
++        }
+         if std::env::var_os("FIT_PREVIEW").is_some() {
+             let eta = 0.125;
+             let probe = step(&tree, &base, &base, &values, eta)?;

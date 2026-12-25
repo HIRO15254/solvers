@@ -1,0 +1,172 @@
+{
+  "seed": 12661,
+  "boards": 64,
+  "binary": "c05b97538bc5d04e297c96abd74be236c0d47c7e353f66cd335f3ea9e96fd8b8",
+  "banks": [
+    {
+      "checkpoint": "dea16b87bd834115b03d127953e85ba520f730b51b78bac4bb8a5467721ea06d",
+      "reference": {
+        "conv": 0.04492935228442994,
+        "held": 0.021018282711634927,
+        "worst": 0.06032014989911755,
+        "aux": 0.8990520734026705
+      },
+      "replay_error": 0.0,
+      "rows": [
+        {
+          "seed": 136,
+          "arm": "seed3+shallow+launch=8",
+          "t": 96,
+          "seconds": 291.4152772,
+          "limit": 291.4152772,
+          "fraction": 1.0,
+          "labels": [
+            "completed",
+            "ceiling",
+            "horizon"
+          ],
+          "profile": "de8aacfc32ec4c04c9a0e4b40025d1ad062ae9ab21d45a1e995ad9ef55c23408",
+          "config": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+          "native": {
+            "conv": 0.0942151409153534,
+            "held": 0.07508469537640834,
+            "worst": 0.12731659210245638,
+            "aux": 0.8481213187689581
+          },
+          "conv": 0.056807654160349774,
+          "held": 0.032533499211376826,
+          "worst": 0.08186358018141587,
+          "aux": 0.9443118399428204,
+          "tv": 0.17359599772249415
+        },
+        {
+          "seed": 136,
+          "arm": "seed3+shallow+launch=8+joint=1",
+          "t": 96,
+          "seconds": 239.0571378,
+          "limit": 291.4152772,
+          "fraction": 1.0,
+          "labels": [
+            "completed",
+            "horizon"
+          ],
+          "profile": "058c059d551094b48875de8cec333c764a280d6a028c1c91acbfc4dd982587da",
+          "config": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+          "native": {
+            "conv": 0.07637579758623518,
+            "held": 0.05874948419249761,
+            "worst": 0.11098056416067759,
+            "aux": 0.8303433775485302
+          },
+          "conv": 0.05554416747019201,
+          "held": 0.029875632533933227,
+          "worst": 0.08451548930066521,
+          "aux": 0.9480708027225603,
+          "tv": 0.16719141957867972
+        },
+        {
+          "seed": 136,
+          "arm": "seed3+shallow+launch=8+joint=2",
+          "t": 96,
+          "seconds": 229.7891003,
+          "limit": 291.4152772,
+          "fraction": 1.0,
+          "labels": [
+            "completed",
+            "horizon"
+          ],
+          "profile": "b0a493f0d61a882b15ee21098163c990c3cf4e64508ecb1da95844d3fedbed61",
+          "config": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+          "native": {
+            "conv": 0.093771789811861,
+            "held": 0.07689958059154664,
+            "worst": 0.13945139969993403,
+            "aux": 0.8320870230504117
+          },
+          "conv": 0.0574710118467339,
+          "held": 0.03373734365114248,
+          "worst": 0.07787764307409917,
+          "aux": 0.9304802582132222,
+          "tv": 0.17111963980193892
+        },
+        {
+          "seed": 137,
+          "arm": "seed3+shallow+launch=8",
+          "t": 96,
+          "seconds": 326.8708316,
+          "limit": 326.8708316,
+          "fraction": 1.0,
+          "labels": [
+            "completed",
+            "ceiling",
+            "horizon"
+          ],
+          "profile": "211af467602cdf62e7f43efd9189691714aececf8559d75355e804ecfe948f5f",
+          "config": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+          "native": {
+            "conv": 0.09538561877837748,
+            "held": 0.0799196812199205,
+            "worst": 0.12536251193766657,
+            "aux": 0.8752493675272556
+          },
+          "conv": 0.05478672157413809,
+          "held": 0.026075940818592908,
+          "worst": 0.07980984936983265,
+          "aux": 0.9752268493175116,
+          "tv": 0.18843327885738964
+        },
+        {
+          "seed": 137,
+          "arm": "seed3+shallow+launch=8+joint=1",
+          "t": 96,
+          "seconds": 233.4410115,
+          "limit": 326.8708316,
+          "fraction": 1.0,
+          "labels": [
+            "completed",
+            "horizon"
+          ],
+          "profile": "cdc0f6842460d4acbc189602a313f34d56e437f1bdc561348d6ffd470e100be2",
+          "config": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+          "native": {
+            "conv": 0.07570560744955611,
+            "held": 0.0586120732866156,
+            "worst": 0.10556217533571649,
+            "aux": 0.884027084334913
+          },
+          "conv": 0.05082114803866885,
+          "held": 0.023559109076729756,
+          "worst": 0.08074985608079444,
+          "aux": 0.9484958488698224,
+          "tv": 0.18283134010070734
+        },
+        {
+          "seed": 137,
+          "arm": "seed3+shallow+launch=8+joint=2",
+          "t": 96,
+          "seconds": 236.191574,
+          "limit": 326.8708316,
+          "fraction": 1.0,
+          "labels": [
+            "completed",
+            "horizon"
+          ],
+          "profile": "383597f8960a55fd07bbd73403c6a2e49ca1294b8251162fa65c1a6e1e2199bf",
+          "config": "aa8b57186427566a1d7c74bd0275e59ee9c99b8e01c22c85d9e976dd83441a1e",
+          "native": {
+            "conv": 0.088254387585943,
+            "held": 0.0720180677696607,
+            "worst": 0.11587790753087401,
+            "aux": 0.8777511326622379
+          },
+          "conv": 0.05395116155678135,
+          "held": 0.02619452052226719,
+          "worst": 0.08350030025946237,
+          "aux": 0.979796174092742,
+          "tv": 0.186713141382082
+        }
+      ]
+    }
+  ],
+  "screen": "original"
+}

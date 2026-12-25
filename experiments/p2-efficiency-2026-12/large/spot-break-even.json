@@ -1,0 +1,147 @@
+{
+ "start": "2026-12-18T07:00:00+00:00",
+ "end": "2026-12-21T07:00:00+00:00",
+ "first_hours": 3.9128383342002775,
+ "warm_hours": 7.015958239846378,
+ "reference_cost": 6.005536823041539,
+ "remaining": 7.252185909052592,
+ "reserve": 6.75,
+ "spent": 35.99781409094741,
+ "disk_ip": 0.015,
+ "transfer": 0.23,
+ "cases": [
+  {
+   "machine": "c6i.24xlarge",
+   "ram": 192,
+   "threads": 96,
+   "rule": "full",
+   "estimate": 104.963274307549,
+   "required_visible": 131.20409288443625,
+   "rate": {
+    "zone": "sa-east-1a",
+    "spot": 0.8082,
+    "time": "2026-12-21T05:00:00+00:00",
+    "low": 0.804,
+    "high": 0.837
+   },
+   "equal": 7.015958239846378,
+   "equal_high": 6.778799088076924,
+   "budget_high": 8.242002240672056,
+   "ratio": 1.0
+  },
+  {
+   "machine": "c6i.16xlarge",
+   "ram": 128,
+   "threads": 64,
+   "rule": "full",
+   "estimate": 92.96589881926775,
+   "required_visible": 116.20737352408469,
+   "rate": {
+    "zone": "sa-east-1a",
+    "spot": 0.5668,
+    "time": "2026-12-21T01:00:00+00:00",
+    "low": 0.5668,
+    "high": 0.6069
+   },
+   "equal": 9.927014133794327,
+   "equal_high": 9.286922050235631,
+   "budget_high": 11.291503310906242,
+   "ratio": 1.4149192162255073
+  },
+  {
+   "machine": "c6i.12xlarge",
+   "ram": 96,
+   "threads": 16,
+   "rule": "full",
+   "estimate": 72.14780838042498,
+   "required_visible": 90.18476047553122,
+   "rate": {
+    "zone": "sa-east-1c",
+    "spot": 0.4019,
+    "time": "2026-12-21T02:00:00+00:00",
+    "low": 0.3893,
+    "high": 0.408
+   },
+   "equal": 13.853530398276659,
+   "equal_high": 13.65375135470813,
+   "budget_high": 16.600912314545134,
+   "ratio": 1.9745742384264815
+  },
+  {
+   "machine": "c6i.8xlarge",
+   "ram": 64,
+   "threads": 24,
+   "rule": "any_noIPover",
+   "estimate": 50.17395620793104,
+   "required_visible": 62.7174452599138,
+   "rate": {
+    "zone": "sa-east-1c",
+    "spot": 0.2107,
+    "time": "2026-12-21T06:00:00+00:00",
+    "low": 0.2096,
+    "high": 0.2119
+   },
+   "equal": 25.58944095277598,
+   "equal_high": 25.45410675646337,
+   "budget_high": 30.948373332096043,
+   "ratio": 2.3414692349151176
+  },
+  {
+   "machine": "c6i.8xlarge",
+   "ram": 64,
+   "threads": 20,
+   "rule": "any_noIPover",
+   "estimate": 47.88921957463026,
+   "required_visible": 59.861524468287826,
+   "rate": {
+    "zone": "sa-east-1c",
+    "spot": 0.2107,
+    "time": "2026-12-21T06:00:00+00:00",
+    "low": 0.2096,
+    "high": 0.2119
+   },
+   "equal": 25.58944095277598,
+   "equal_high": 25.45410675646337,
+   "budget_high": 30.948373332096043,
+   "ratio": 2.3414692349151176
+  },
+  {
+   "machine": "c6i.8xlarge",
+   "ram": 64,
+   "threads": 32,
+   "rule": "HJ_noIPover",
+   "estimate": 45.4502412751317,
+   "required_visible": 56.81280159391463,
+   "rate": {
+    "zone": "sa-east-1c",
+    "spot": 0.2107,
+    "time": "2026-12-21T06:00:00+00:00",
+    "low": 0.2096,
+    "high": 0.2119
+   },
+   "equal": 25.58944095277598,
+   "equal_high": 25.45410675646337,
+   "budget_high": 30.948373332096043,
+   "ratio": 2.3414692349151176
+  },
+  {
+   "machine": "c6i.8xlarge",
+   "ram": 64,
+   "threads": 32,
+   "rule": "CO",
+   "estimate": 42.985181756317616,
+   "required_visible": 53.73147719539702,
+   "rate": {
+    "zone": "sa-east-1c",
+    "spot": 0.2107,
+    "time": "2026-12-21T06:00:00+00:00",
+    "low": 0.2096,
+    "high": 0.2119
+   },
+   "equal": 25.58944095277598,
+   "equal_high": 25.45410675646337,
+   "budget_high": 30.948373332096043,
+   "ratio": 2.3414692349151176
+  }
+ ]
+}

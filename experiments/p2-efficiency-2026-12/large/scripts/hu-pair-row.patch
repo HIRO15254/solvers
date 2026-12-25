@@ -1,0 +1,41 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -1247,6 +1247,38 @@
+             return;
+         }
+         let update_offset = walk.update_offsets[z];
++        if k == 2
++            && !auxiliary
++            && let Some((regrets, sums, weight)) = updates.as_mut()
++        {
++            // The strategy and update slabs can have different starting offsets.
++            // A pair is contiguous in either slab, but actions use separate
++            // combo planes. Keep the board's order for all bucket reductions.
++            let rows = rows[offset..].as_chunks::<2>().0;
++            let regrets = regrets[update_offset..].as_chunks_mut::<2>().0;
++            let sums = sums[update_offset..].as_chunks_mut::<2>().0;
++            let (parent, child) = self.values.split_at_mut(children);
++            let dest = &mut parent[out..out + NUM_COMBOS];
++            let (left, right) = child[..2 * NUM_COMBOS].split_at(NUM_COMBOS);
++            let own = &self.own[own..own + NUM_COMBOS];
++            for &h in &board.sorted {
++                let bucket = map[h] as usize;
++                let [p, q] = rows[bucket];
++                let a = left[h];
++                let b = right[h];
++                let value = (0.0 + a * p) + b * q;
++                dest[h] = value;
++                let cf = *weight * scale[h];
++                let avg = *weight * own[h];
++                let regret = &mut regrets[bucket];
++                let sum = &mut sums[bucket];
++                regret[0] += cf * (a - value);
++                regret[1] += cf * (b - value);
++                sum[0] += avg * p;
++                sum[1] += avg * q;
++            }
++            return;
++        }
+         let mut combine = |width: usize| {
+             for &h in &board.sorted {
+                 let bucket = map[h] as usize * width;

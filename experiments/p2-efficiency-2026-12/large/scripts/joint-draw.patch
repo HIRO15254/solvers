@@ -1,0 +1,131 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -1321,5 +1321,9 @@
+         ensure!(n >= 12 && n.is_multiple_of(2));
+     }
+-    let full = if dual == 2 { 2 * n.div_ceil(3) } else { n };
++    let full = match dual {
++        1 => 2 * n.div_ceil(3),
++        2 => 2 * n.div_ceil(4),
++        _ => n,
++    };
+     let mut cheap_rng = ChaCha8Rng::seed_from_u64(seed ^ 0x6475616c5f706169);
+     for (s, values) in active.iter_mut().enumerate() {
+@@ -1326,6 +1330,17 @@
+         // The opposite half estimates one coefficient per seat, centered
+         // separately within each class. Never use that half to score itself.
+-        let mut correction = vec![[0.0; 2]; if dual != 0 { NUM_CLASSES } else { 0 }];
+-        let mut stats = [[0.0; 2]; 2];
++        // Encode the size of the pot at risk approximately from the
++        // strength of both sides before the river, not from future policy.
++        let controls = |d: &Deal| {
++            let x = terminal.payoffs[d.ordering.index()][terminal.active[s]];
++            let mut level = 0.0;
++            for j in 0..2 {
++                let stronger = d.buckets[(s + 1) % 3][j].max(d.buckets[(s + 2) % 3][j]);
++                level += f64::from(d.buckets[s][j]) + f64::from(stronger);
++            }
++            [x, x * (level / (2.0 * options.buckets as f64) - 1.0)]
++        };
++        let mut correction = vec![[[0.0; 2]; 2]; if dual != 0 { NUM_CLASSES } else { 0 }];
++        let mut stats = [[0.0; 5]; 2];
+         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
+         'class: for (class, value) in values.iter_mut().enumerate() {
+@@ -1342,6 +1357,6 @@
+             let own = own.as_ref().map(|own| (s, own));
+             let mut sum = 0.0;
+-            let mut moments = [[0.0; 4]; 2];
+-            let mut unpaired = [0.0; 2];
++            let mut moments = [[0.0; 8]; 2];
++            let mut unpaired = [[0.0; 2]; 2];
+             // Preserve the main random stream for later classes and seats,
+             // including when only part of it gets a full traversal.
+@@ -1351,5 +1366,7 @@
+                 };
+                 if i >= full {
+-                    unpaired[i % 2] += terminal.payoffs[deal.ordering.index()][terminal.active[s]];
++                    let [x, z] = controls(&deal);
++                    unpaired[i % 2][0] += x;
++                    unpaired[i % 2][1] += z;
+                     continue;
+                 }
+@@ -1368,8 +1385,13 @@
+                 if dual != 0 {
+                     let m = &mut moments[i % 2];
+-                    m[0] += showdown;
+-                    m[1] += utility;
+-                    m[2] += showdown * showdown;
+-                    m[3] += showdown * utility;
++                    let [x, z] = controls(&deal);
++                    m[0] += x;
++                    m[1] += z;
++                    m[2] += utility;
++                    m[3] += x * x;
++                    m[4] += x * z;
++                    m[5] += z * z;
++                    m[6] += x * utility;
++                    m[7] += z * utility;
+                 }
+             }
+@@ -1379,12 +1401,21 @@
+                         continue 'class;
+                     };
+-                    unpaired[i % 2] += terminal.payoffs[deal.ordering.index()][terminal.active[s]];
++                    let [x, z] = controls(&deal);
++                    unpaired[i % 2][0] += x;
++                    unpaired[i % 2][1] += z;
+                 }
+                 for j in 0..2 {
+-                    let [x, y, xx, xy] = moments[j];
+-                    let mean = x / (full / 2) as f64;
+-                    stats[j][0] += xx - mean * x;
+-                    stats[j][1] += xy - mean * y;
+-                    correction[class][j] = (x - unpaired[j] / 3.0) / full as f64;
++                    let [x, z, y, xx, xz, zz, xy, zy] = moments[j];
++                    let a = x / (full / 2) as f64;
++                    let b = z / (full / 2) as f64;
++                    stats[j][0] += xx - a * x;
++                    stats[j][1] += xz - a * z;
++                    stats[j][2] += zz - b * z;
++                    stats[j][3] += xy - a * y;
++                    stats[j][4] += zy - b * y;
++                    correction[class][j] = [
++                        (x - unpaired[j][0] / 3.0) / full as f64,
++                        (z - unpaired[j][1] / 3.0) / full as f64,
++                    ];
+                 }
+             }
+@@ -1392,18 +1423,27 @@
+         }
+         if dual != 0 {
+-            let slope = stats.map(|[var, cov]| {
+-                if var > 0.0 {
+-                    (cov / var).clamp(-4.0, 4.0)
++            let slope = stats.map(|[xx, xz, zz, xy, zy]| {
++                if xx <= 0.0 {
++                    return [0.0; 2];
++                }
++                let residual = zz - xz * (xz / xx);
++                let b = if residual > 1e-8 * xx {
++                    ((zy - xz * (xy / xx)) / residual).clamp(-8.0, 8.0)
+                 } else {
+                     0.0
+-                }
++                };
++                [((xy - b * xz) / xx).clamp(-8.0, 8.0), b]
+             });
++            let dot = |a: [f64; 2], b: [f64; 2]| a[0] * b[0] + a[1] * b[1];
+             for (v, [x, y]) in values.iter_mut().zip(correction) {
+                 if let Some(v) = v {
+-                    *v -= 0.75 * (slope[1] * x + slope[0] * y);
++                    *v -= 0.75 * (dot(slope[1], x) + dot(slope[0], y));
+                     ensure!(v.is_finite());
+                 }
+             }
+-            eprintln!("DUAL_DRAW {dual} {full} {n} {s} {} {}", slope[0], slope[1]);
++            eprintln!(
++                "JOINT_DRAW {dual} {full} {n} {s} {} {} {} {}",
++                slope[0][0], slope[0][1], slope[1][0], slope[1][1]
++            );
+         }
+     }

@@ -1,0 +1,93 @@
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -517,6 +517,9 @@
+     new_entries: Vec<(u64, [f64; 9])>,
+ }
+ 
++#[cfg(test)]
++mod rank_trial;
++
+ fn sample_value(
+     t: &Terminal,
+     hero: usize,
+@@ -526,6 +529,18 @@
+     key: [u8; 32],
+     random_words: &[[u32; 64]],
+ ) -> Result<f64> {
++    sample_run::<3>(t, hero, c, model, reach, key, random_words)
++}
++
++fn sample_run<const MODE: u8>(
++    t: &Terminal,
++    hero: usize,
++    c: usize,
++    model: &Model<'_>,
++    reach: &Reach,
++    key: [u8; 32],
++    random_words: &[[u32; 64]],
++) -> Result<f64> {
+     let mass = reach.others(model.weights.len(), hero, c);
+     if mass == 0.0 {
+         return Ok(0.0);
+@@ -588,7 +603,7 @@
+     new_entries.clear();
+     let mut total = 0.0;
+     let mut dealt = 0_u64;
+-    for (s, words) in random_words.iter().enumerate() {
++    'sample: for (s, words) in random_words.iter().enumerate() {
+         let mut rng = SampleRng {
+             words,
+             position: 0,
+@@ -616,7 +631,13 @@
+             };
+             let v = live[rng.gen_range(0..live.len())];
+             combos[others[a]] = v;
+-            shared |= dead & catalog.combo_mask(v) != 0;
++            if MODE >= 2 {
++                if model.joint.is_some() && dead & catalog.combo_mask(v) != 0 {
++                    continue 'sample;
++                }
++            } else {
++                shared |= dead & catalog.combo_mask(v) != 0;
++            }
+             dead |= catalog.combo_mask(v);
+         }
+         if shared && model.joint.is_some() {
+@@ -634,8 +655,15 @@
+             }
+         });
+         let mut ranks = [0; 9];
+-        for (i, &j) in t.active.iter().enumerate() {
+-            ranks[i] = rank_of(board.into_iter().chain(catalog.cards(combos[j]))).0;
++        if MODE >= 1 {
++            let ranker = nlh::BoardRanker::new(board);
++            for (i, &j) in t.active.iter().enumerate() {
++                ranks[i] = ranker.rank(catalog.cards(combos[j])).0;
++            }
++        } else {
++            for (i, &j) in t.active.iter().enumerate() {
++                ranks[i] = rank_of(board.into_iter().chain(catalog.cards(combos[j]))).0;
++            }
+         }
+         let mut pattern = 0_u64;
+         for (i, &rank) in ranks[..t.active.len()].iter().enumerate() {
+@@ -646,7 +674,18 @@
+                 + 1;
+             pattern |= order << (4 * i);
+         }
+-        if let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(pattern) {
++        let entry = match cache.entry(pattern) {
++            std::collections::hash_map::Entry::Occupied(entry) => {
++                total += if MODE >= 3 {
++                    entry.get()[hero]
++                } else {
++                    cache[&pattern][hero]
++                };
++                continue;
++            }
++            std::collections::hash_map::Entry::Vacant(entry) => entry,
++        };
++        {
+             let shared = t
+                 .cache
+                 .read()

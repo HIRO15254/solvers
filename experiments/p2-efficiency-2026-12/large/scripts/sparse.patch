@@ -1,0 +1,91 @@
+--- a/rank_run.rs
++++ b/rank_run.rs
+@@ -68,6 +68,9 @@
+         ensure!(state.iteration() == 1000);
+         Some(state)
+     };
++    ensure!(!warm);
++    // Validate the archived identity first, then grade on unseen boards.
++    o.l1_eval_seed += std::env::var("SPARSE_SHIFT")?.parse::<u64>()?;
+     let result = l1::solve_with_state(&tree, &model, &source, o, initial, |p| {
+         if warm && p.finished {
+             ensure!(p.iteration == 1000);
+--- a/trunk/l1/rank.rs
++++ b/trunk/l1/rank.rs
+@@ -224,11 +224,12 @@
+     fn build(tree: &Tree, model: &Model<'_>, mode: &str, training: bool) -> Result<Self> {
+         ensure!(matches!(
+             mode,
+-            "1" | "rank" | "ordered" | "fresh" | "ordered4" | "mass" | "delta1" | "delta8"
++            "1" | "rank" | "ordered" | "fresh" | "ordered4" | "mass" | "delta1" | "delta8" | "pulse"
+         ));
+         let interval = match mode {
+             "delta1" => Some(1),
+             "delta8" => Some(8),
++            "pulse" => Some(64),
+             _ => None,
+         };
+         ensure!(
+@@ -545,7 +546,7 @@
+         let seat = n.actor?;
+         Some(json!({"id":id,"seat":seat,"path":tree.path(id),"actions":n.labels,"strategy":profile.rows[id],"ev":av.0[id]}))
+     }).collect::<Vec<_>>();
+-    let label = std::env::var("RANK_TRAIN").unwrap_or_else(|_| "native".into());
++    let label = std::env::var("SPARSE_ARM")?;
+     let arm = if label == "1" { "rank" } else { label.as_str() };
+     let judge = if judge == "rank" {
+         std::env::var("ORDERED_JUDGE").unwrap_or_else(|_| "rank".into())
+@@ -984,7 +985,8 @@
+     }
+ 
+     fn refresh(&self, t: usize) -> bool {
+-        t <= 4 || (t - 1).is_multiple_of(self.interval)
++        // A warm start needs no launch phase: one calibration per pulse.
++        (t <= 4 && self.interval < 64) || (t - 1).is_multiple_of(self.interval)
+     }
+ }
+ 
+--- a/trunk/l1/solve.rs
++++ b/trunk/l1/solve.rs
+@@ -524,7 +524,10 @@
+         elapsed,
+         identity,
+     ) = if let Some(mut state) = state {
+-        let identity = super::state::identity(tree, model, source, options, &state.postflop)?;
++        // Only the held-out boards differ from the archived fork.
++        let mut origin = options;
++        origin.l1_eval_seed -= std::env::var("SPARSE_SHIFT")?.parse::<u64>()?;
++        let identity = super::state::identity(tree, model, source, origin, &state.postflop)?;
+         ensure!(
+             state.identity == identity,
+             crate::checkpoint::CheckpointError::InvalidSnapshot(
+@@ -595,6 +598,20 @@
+             identity,
+         )
+     };
++    // Shrink accumulated preflop regrets once. Regret matching is scale free,
++    // so the policy at the fork is unchanged; only later updates weigh more.
++    let temper: f64 = std::env::var("SPARSE_TEMPER")?.parse()?;
++    ensure!(temper > 0.0 && temper <= 1.0);
++    if temper != 1.0 {
++        for r in regrets.rows.iter_mut().flatten() {
++            *r *= temper;
++        }
++    }
++    let dates = std::env::var("SPARSE_DATES")?
++        .split_whitespace()
++        .map(str::parse::<u64>)
++        .collect::<Result<Vec<_>, _>>()?;
++    ensure!(dates.last() == Some(&o.iterations));
+     let mut monitor = Monitor::open(tree, options.state_phase)?;
+     // The average carries no learning state: this pure, fixed-order function
+     // of sums reconstructs exactly the same rows as a saved checkpoint.
+@@ -989,7 +1006,7 @@
+         };
+         let mut last = t == o.iterations || time_limit() || stopped_by_stop_file;
+         // L1's zero interval explicitly disables evaluation (B7 timing runs).
+-        let take = o.eval_every > 0 && (last || t.is_multiple_of(o.eval_every));
++        let take = o.eval_every > 0 && (last || dates.contains(&t));
+         if (take || last) && average_iteration != iterations {
+             average = average_profile(tree, &sums, model);
+             average_iteration = iterations;

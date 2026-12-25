@@ -1,0 +1,92 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -651,6 +651,48 @@
+     mapped: Vec<u32>,
+ }
+ 
++// Find a row common to every possible relative bucket of this board.
++// Only opponent actions: the hero needs the actual bucket for the update.
++fn common_row(strength: &Strength, variant: usize, rows: &[f64], k: usize) -> Option<usize> {
++    let levels = strength.opponent.as_ref()?;
++    let (p, classes, shift, n) = if variant == 0 {
++        (strength.count, strength.classes, 0, levels.levels)
++    } else {
++        let (p, classes, shift) = strength.variants[variant - 1];
++        (p, classes, shift, levels.variants[variant - 1])
++    };
++    let width = levels.stride * levels.levels;
++    let start = strength.class[*strength.order.first()?] as usize / width * width;
++    let base = start.checked_add_signed(shift)?;
++    let unit = n * levels.stride;
++    if base + unit > classes {
++        return None;
++    }
++    let first = &rows[base * k..(base + 1) * k];
++    for j in 0..p {
++        let b = (j * classes + base) * k;
++        if rows[b..b + unit * k].chunks_exact(k).any(|r| r != first) {
++            return None;
++        }
++    }
++    // Opponent levels change the middle bit field; they never move
++    // a class out of its band. Prove that the band covers all live hands.
++    if strength
++        .order
++        .iter()
++        .any(|&h| (strength.class[h] as usize).wrapping_sub(start) >= width)
++    {
++        return None;
++    }
++    static HIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++    if !HIT.load(std::sync::atomic::Ordering::Relaxed)
++        && !HIT.swap(true, std::sync::atomic::Ordering::Relaxed)
++    {
++        eprintln!("COMMON_OPPONENT_ROW {k} {p} {unit}");
++    }
++    Some(base * k)
++}
++
+ /// Buckets each live combo by the mid-point of its equal-strength group in the
+ /// actor's reach-weighted strength distribution (with no reach, by position),
+ /// crossed with the combo's class.
+@@ -1182,7 +1224,25 @@
+         let street = n.street.index() - 1;
+         let tracked = board.tracked(street);
+         let at = depth * NUM_COMBOS;
+-        let relative = if !UNIFORM && let Some(strength) = &board.relative {
++        static FAST: std::sync::LazyLock<bool> =
++            std::sync::LazyLock::new(|| std::env::var_os("STREAM_LEAF").is_some());
++        let mut offset = storage.offsets[z];
++        let common = if !mine
++            && !MAPPING
++            && !UNIFORM
++            && *FAST
++            && let Some(strength) = &board.relative
++            && let Some(at) = common_row(&strength[street], storage.variant, &rows[offset..], k)
++        {
++            offset += at;
++            true
++        } else {
++            false
++        };
++        let relative = if !UNIFORM
++            && !common
++            && let Some(strength) = &board.relative
++        {
+             let (own_slab, opponent_slab) = if MAPPING {
+                 (&self.map_own, &self.map_opponent)
+             } else {
+@@ -1211,12 +1271,11 @@
+         } else {
+             false
+         };
+-        let buckets = if UNIFORM {
++        let buckets = if UNIFORM || common {
+             &[0; NUM_COMBOS]
+         } else {
+             &board.buckets[street]
+         };
+-        let offset = storage.offsets[z];
+         let next = (depth + 1) * NUM_COMBOS;
+         let children = (depth + 1) * walk.width * NUM_COMBOS;
+         for (a, &child) in n.children.iter().enumerate() {

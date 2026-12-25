@@ -1,0 +1,161 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -450,6 +450,7 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "dual" => ensure!(matches!(value, 0.0 | 1.0 | 2.0)),
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+--- a/crates/mw-preflop/src/trunk/l0/values.rs
++++ b/crates/mw-preflop/src/trunk/l0/values.rs
+@@ -215,6 +215,7 @@
+             let provider = super::three::ThreeProvider {
+                 boards: boards.as_ref().unwrap(),
+                 options: &self.options.solver,
++                paired: iteration > 1,
+             };
+             let average_reach = (!sums.rows.iter().flatten().all(|&x| x == 0.0))
+                 .then(|| solver_reaches(tree, &average_profile(tree, sums, model), model));
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -125,6 +125,7 @@
+ pub(super) struct ThreeProvider<'a> {
+     pub boards: &'a ThreeBoards,
+     pub options: &'a ThreeOptions,
++    pub paired: bool,
+ }
+ 
+ impl StatelessFlopProvider for ThreeProvider<'_> {
+@@ -145,7 +146,15 @@
+             return Ok(None);
+         }
+         let seed = self.options.seed ^ (node as u64).wrapping_mul(0x9e3779b97f4a7c15);
+-        solve_leaf(game, leaf, ranges, self.boards, self.options, seed)
++        paired_leaf(
++            game,
++            leaf,
++            ranges,
++            self.boards,
++            self.options,
++            seed,
++            self.paired,
++        )
+     }
+ }
+ 
+@@ -1215,6 +1224,18 @@
+     options: &ThreeOptions,
+     seed: u64,
+ ) -> Result<Option<ThreeTable>> {
++    paired_leaf(game, terminal, ranges, boards, options, seed, false)
++}
++
++fn paired_leaf(
++    game: &HoldemGame,
++    terminal: &Terminal,
++    ranges: &[[f64; NUM_CLASSES]; 3],
++    boards: &ThreeBoards,
++    options: &ThreeOptions,
++    seed: u64,
++    paired: bool,
++) -> Result<Option<ThreeTable>> {
+     ensure!(
+         terminal.active.len() == 3 && terminal.state.flop_players == 3,
+         "expected a three-player flop leaf"
+@@ -1287,7 +1310,25 @@
+         _ => 0.0,
+     };
+     anyhow::ensure!(game.is_chip_ev());
++    let dual = if paired && checkdown_weight == 0.0 {
++        arm.split('+')
++            .find_map(|x| x.strip_prefix("dual="))
++            .unwrap_or("0")
++            .parse::<u8>()?
++    } else {
++        0
++    };
++    let n = options.samples;
++    if dual != 0 {
++        ensure!(n >= 12 && n.is_multiple_of(2));
++    }
++    let full = if dual == 2 { 2 * n.div_ceil(3) } else { n };
++    let mut cheap_rng = ChaCha8Rng::seed_from_u64(seed ^ 0x6475616c5f706169);
+     for (s, values) in active.iter_mut().enumerate() {
++        // The opposite half estimates one coefficient per seat, centered
++        // separately within each class. Never use that half to score itself.
++        let mut correction = vec![[0.0; 2]; if dual != 0 { NUM_CLASSES } else { 0 }];
++        let mut stats = [[0.0; 2]; 2];
+         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
+         'class: for (class, value) in values.iter_mut().enumerate() {
+             let share = ranges[s][class] / heaviest;
+@@ -1302,10 +1343,18 @@
+             let own = response.as_ref().map(Own::Response);
+             let own = own.as_ref().map(|own| (s, own));
+             let mut sum = 0.0;
+-            for _ in 0..options.samples {
++            let mut moments = [[0.0; 4]; 2];
++            let mut unpaired = [0.0; 2];
++            // Preserve the main random stream for later classes and seats,
++            // including when only part of it gets a full traversal.
++            for i in 0..n {
+                 let Some(deal) = engine.deal(&mut rng, 0, Some((s, class)))? else {
+                     continue 'class;
+                 };
++                if i >= full {
++                    unpaired[i % 2] += terminal.payoffs[deal.ordering.index()][terminal.active[s]];
++                    continue;
++                }
+                 let shared = engine.evaluate(0, &deal, terminal.active[s], None)?;
+                 let utility = match own {
+                     Some(_) => {
+@@ -1318,8 +1367,46 @@
+                 // active-seat order used by the engine's showdown settlement.
+                 let showdown = terminal.payoffs[deal.ordering.index()][terminal.active[s]];
+                 sum += utility - checkdown_weight * showdown;
+-            }
+-            *value = Some(sum / options.samples as f64);
++                if dual != 0 {
++                    let m = &mut moments[i % 2];
++                    m[0] += showdown;
++                    m[1] += utility;
++                    m[2] += showdown * showdown;
++                    m[3] += showdown * utility;
++                }
++            }
++            if dual != 0 {
++                for i in n..4 * full {
++                    let Some(deal) = engine.deal(&mut cheap_rng, 0, Some((s, class)))? else {
++                        continue 'class;
++                    };
++                    unpaired[i % 2] += terminal.payoffs[deal.ordering.index()][terminal.active[s]];
++                }
++                for j in 0..2 {
++                    let [x, y, xx, xy] = moments[j];
++                    let mean = x / (full / 2) as f64;
++                    stats[j][0] += xx - mean * x;
++                    stats[j][1] += xy - mean * y;
++                    correction[class][j] = (x - unpaired[j] / 3.0) / full as f64;
++                }
++            }
++            *value = Some(sum / full as f64);
++        }
++        if dual != 0 {
++            let slope = stats.map(|[var, cov]| {
++                if var > 0.0 {
++                    (cov / var).clamp(-4.0, 4.0)
++                } else {
++                    0.0
++                }
++            });
++            for (v, [x, y]) in values.iter_mut().zip(correction) {
++                if let Some(v) = v {
++                    *v -= 0.75 * (slope[1] * x + slope[0] * y);
++                    ensure!(v.is_finite());
++                }
++            }
++            eprintln!("DUAL_DRAW {dual} {full} {n} {s} {} {}", slope[0], slope[1]);
+         }
+     }
+     let folded_seats: Vec<_> = (0..seats)

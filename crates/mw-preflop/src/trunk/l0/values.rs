@@ -233,7 +233,13 @@ impl SolveValues {
                             std::array::from_fn(|c| model.weights[seat][c] * reach[z].pi(seat, c))
                         })
                         .collect();
-                    let table = provider.value(model.game(), leaf, z, &ranges)?;
+                    let table = if let Some(ordered) = reach[z].ordered() {
+                        // The prior already integrates the folded seats on the full deal.
+                        // Keep the active ranges raw rather than applying the folded-card fit.
+                        provider.value_with_folds(model.game(), leaf, z, &ranges, Some(ordered))?
+                    } else {
+                        provider.value(model.game(), leaf, z, &ranges)?
+                    };
                     if table.is_some() { &solved } else { &fallback }
                         .fetch_add(1, Ordering::Relaxed);
                     Ok(table)
@@ -369,6 +375,24 @@ impl SolveValues {
         )
     }
 
+    /// Seats for which `apply` replaces the entire checkdown row. A single
+    /// missing class keeps the fallback for that seat, not for its opponents.
+    pub(crate) fn mark_complete(&self, tree: &Tree, covered: &mut Vec<u16>) {
+        covered.resize(tree.nodes.len(), 0);
+        let tables = self.tables.lock().unwrap();
+        for (&z, table) in self.leaves.iter().zip(tables.iter()) {
+            covered[z] = 0;
+            if let Some(table) = table {
+                let terminal = tree.nodes[z].terminal.as_ref().unwrap();
+                for (&s, row) in terminal.active.iter().zip(table.active()) {
+                    if row.iter().all(Option::is_some) {
+                        covered[z] |= 1 << s;
+                    }
+                }
+            }
+        }
+    }
+
     pub(crate) fn apply<const N: usize>(
         &self,
         tree: &Tree,
@@ -388,6 +412,14 @@ impl SolveValues {
                 }
             };
             if let Some(pos) = terminal.active.iter().position(|&s| s == seat) {
+                if r.ordered().is_some() {
+                    for &c in &model.support[seat] {
+                        if let Some(value) = table.active()[pos][c] {
+                            replace(c, r.others(tree.seats, seat, c) * value);
+                        }
+                    }
+                    continue;
+                }
                 let weighted = r.cards.as_ref().map(|_| {
                     let [a, b] = [
                         terminal.active[(pos + 1) % 3],

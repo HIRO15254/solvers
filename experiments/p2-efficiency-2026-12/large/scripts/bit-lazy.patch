@@ -1,0 +1,147 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -41,8 +41,8 @@
+     /// The leaf's card mapping (`BucketSource::leaf_variant`; 0 = the source's).
+     pub variant: usize,
+     pub offsets: Vec<usize>,
+-    pub regrets: Vec<f64>,
+-    pub sums: Vec<f64>,
++    pub(super) regrets: Vec<f64>,
++    pub(super) sums: Vec<f64>,
+     pub(super) packed_slots: Option<usize>,
+ }
+ 
+@@ -132,14 +132,27 @@
+         source: &dyn BucketSource,
+         keep: Option<&[usize]>,
+     ) -> Result<Self> {
++        Self::allocate(tree, source, keep, false)
++    }
++
++    pub(super) fn allocate(
++        tree: &Tree,
++        source: &dyn BucketSource,
++        keep: Option<&[usize]>,
++        packed: bool,
++    ) -> Result<Self> {
+         let mut leaves = Vec::new();
+         let layout = Self::plan(tree, source, Some(&mut leaves))?;
+         let mut slots = 0;
+         for (leaf, size) in leaves.iter_mut().zip(layout.leaf_slots) {
+             if keep.is_none_or(|k| k.contains(&leaf.terminal)) {
+                 slots += size;
+-                leaf.regrets.resize(size, 0.0);
+-                leaf.sums.resize(size, 0.0);
++                if packed {
++                    leaf.packed_slots = Some(size);
++                } else {
++                    leaf.regrets.resize(size, 0.0);
++                    leaf.sums.resize(size, 0.0);
++                }
+             }
+         }
+         Ok(Self {
+@@ -456,6 +469,10 @@
+ fn encode_words(src: &mut Vec<f64>) {
+     let masks = src.len().div_ceil(64);
+     let count = src.iter().filter(|x| x.to_bits() != 0).count();
++    if count == 0 {
++        *src = Vec::new();
++        return;
++    }
+     if masks + count >= src.len() {
+         return;
+     }
+@@ -477,6 +494,9 @@
+ fn decode_words(src: &[f64], n: usize) -> std::borrow::Cow<'_, [f64]> {
+     if src.len() == n {
+         return std::borrow::Cow::Borrowed(src);
++    }
++    if src.is_empty() {
++        return std::borrow::Cow::Owned(vec![0.; n]);
+     }
+     let (flags, values) = src.split_at(n.div_ceil(64));
+     let mut out = vec![0.; n];
+@@ -513,6 +533,17 @@
+             }
+         }
+         true
++    }
++
++    pub(super) fn empty_average(&self) -> bool {
++        // Sparse storage has at least one nonzero bit, or is empty.
++        // A false negative for -0.0 selects normal evaluation, which is safe.
++        if let Some(n) = self.packed_slots
++            && self.sums.len() < n
++        {
++            return self.sums.is_empty();
++        }
++        self.sums.iter().all(|&x| x == 0.)
+     }
+ 
+     pub(super) fn read_words(&self, average: bool) -> std::borrow::Cow<'_, [f64]> {
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -498,6 +498,8 @@
+         Vec::new()
+     };
+     timings.evaluation_board_preparation = phase.elapsed().as_secs_f64();
++    let packed = std::env::var_os("BITSTORE").is_some();
++    let resumed = state.is_some();
+     let (
+         mut profile,
+         mut regrets,
+@@ -545,7 +547,7 @@
+         if let Some(solve) = tree.solve_values() {
+             solve.reset();
+         }
+-        let postflop = Strategies::try_new_for(tree, source, None)?;
++        let postflop = Strategies::allocate(tree, source, None, packed)?;
+         let identity = super::state::identity(tree, model, source, options, &postflop)?;
+         let profile = Profile::uniform(tree);
+         let mut regrets = profile.clone();
+@@ -582,8 +584,7 @@
+             identity,
+         )
+     };
+-    let packed = std::env::var_os("BITSTORE").is_some();
+-    if packed {
++    if packed && resumed {
+         postflop.leaves.par_iter_mut().for_each(LeafStrategy::store);
+     }
+     // The average carries no learning state: this pure, fixed-order function
+@@ -968,9 +969,9 @@
+         observe_boundary!(Progress, take, Some(&average), true);
+         stopped_by_cancel |= cancel_requested();
+     }
+-    // Preserve the dense Solution API for all callers. Report resident bytes
+-    // separately during training; final expansion still costs the dense peak.
+-    if packed {
++    // Only the lab CLI can retain packed storage. A research consumer needs
++    // the materialized rows, and checkpoint writers always emit dense f64.
++    if packed && cfg!(any(test, feature = "research")) {
+         postflop.leaves.par_iter_mut().for_each(|l| {
+             l.load();
+         });
+--- a/crates/mw-preflop/src/trunk/l1/eval.rs
++++ b/crates/mw-preflop/src/trunk/l1/eval.rs
+@@ -471,7 +471,7 @@
+                 let mut beta = vec![[0.0; 169]; 2];
+                 let mut moments = vec![[[0.0; 169]; 2]; 4];
+                 if opponent.iter().any(|&r| r != 0.0) {
+-                    let uniform = storage.read_words(true).iter().all(|&v| v == 0.0);
++                    let uniform = storage.empty_average();
+                     let rows = storage.profile(subtree, true);
+                     let chunks: Vec<_> = boards
+                         .par_chunks(CHUNK)
+--- a/crates/mw-preflop/src/trunk/l1/state.rs
++++ b/crates/mw-preflop/src/trunk/l1/state.rs
+@@ -157,7 +157,7 @@
+         hash.update(&postcard::to_allocvec(&(
+             l.terminal,
+             &l.offsets,
+-            l.sums.len(),
++            l.packed_slots.unwrap_or(l.sums.len()),
+         ))?);
+         let subtree = tree.nodes[l.terminal]
+             .terminal

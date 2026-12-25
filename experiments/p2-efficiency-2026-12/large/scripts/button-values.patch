@@ -1,0 +1,53 @@
+--- a/crates/mw-preflop/src/trunk/l0/values.rs
++++ b/crates/mw-preflop/src/trunk/l0/values.rs
+@@ -195,6 +195,20 @@
+         iteration: u64,
+         stop: impl Fn() -> bool + Sync,
+     ) -> Result<Option<ValueRefresh>> {
++        self.refresh_ranges(tree, model, Some(sums), reach, iteration, stop)
++    }
++
++    // With no sums, the caller has already formed the average reaches within
++    // the active prefix, preserving all earlier folds.
++    pub(crate) fn refresh_ranges(
++        &self,
++        tree: &Tree,
++        model: &Model<'_>,
++        sums: Option<&Profile>,
++        reach: &[Reach],
++        iteration: u64,
++        stop: impl Fn() -> bool + Sync,
++    ) -> Result<Option<ValueRefresh>> {
+         if self.leaves.is_empty()
+             || (iteration != 1 && !iteration.is_multiple_of(self.options.every))
+             || self.options.until.is_some_and(|until| iteration > until)
+@@ -216,12 +230,16 @@
+                 boards: boards.as_ref().unwrap(),
+                 options: &self.options.solver,
+             };
+-            let average_reach = (!sums.rows.iter().flatten().all(|&x| x == 0.0))
+-                .then(|| solver_reaches(tree, &average_profile(tree, sums, model), model));
++            let average_reach = sums
++                .filter(|s| s.rows.iter().flatten().any(|&x| x != 0.0))
++                .map(|s| solver_reaches(tree, &average_profile(tree, s, model), model));
+             let reach = average_reach.as_deref().unwrap_or(reach);
+             self.leaves
+                 .par_iter()
+                 .map(|&z| {
++                    if z >= reach.len() {
++                        return Ok(None);
++                    }
+                     if stop() {
+                         return Err(RefreshInterrupted.into());
+                     }
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -13,6 +13,8 @@
+     cards::{runouts_into, weighted_runouts_into},
+ };
+ use crate::input::invalid;
++#[cfg(test)]
++mod paired_leaf;
+ use crate::trunk::l0::{
+     Model, Profile, SolveOptions, SolveTimings, Tree,
+     eval::{Reach, solver_reaches, update_reach},

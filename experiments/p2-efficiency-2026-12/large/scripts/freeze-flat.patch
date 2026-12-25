@@ -1,0 +1,58 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -216,7 +216,7 @@
+     // Each decision is evaluated under one fixed postflop continuation. The
+     // two best responses use reverse action values from independent halves.
+     fn score(&self, pf: &Profile, leaves: &[LeafStrategy], boards: &[Board]) -> Result<Value> {
+-        self.price(pf, leaves, boards, &mut Vec::new(), false)
++        self.price(pf, leaves, boards, &mut Vec::new(), false, None)
+     }
+     fn price(
+         &self,
+@@ -225,6 +225,7 @@
+         boards: &[Board],
+         plans: &mut Vec<Vec<usize>>,
+         replay: bool,
++        frozen: Option<&[Reach]>,
+     ) -> Result<Value> {
+         let reach = self.reach(pf);
+         let mut scores = Vec::new();
+@@ -282,6 +283,7 @@
+                     continue;
+                 }
+                 let rows = storage.profile(subtree, true);
++                let source = frozen.map(|r| inputs(tree, self.model, &r[z], z, p));
+                 let samples: Vec<_> = boards
+                     .par_iter()
+                     .map_init(scratch, |s, board| {
+@@ -296,7 +298,11 @@
+                                 own: &own,
+                                 scale: &scale,
+                                 auxiliary: false,
+-                                mapping: None,
++                                mapping: source.as_ref().map(|(opponent, own, _)| Mapping {
++                                    opponent,
++                                    own,
++                                    rows: &rows,
++                                }),
+                             },
+                             None,
+                         );
+@@ -648,9 +654,16 @@
+                 ensure!(keep.iter().any(|z| (root..end).contains(z)));
+                 let mut scores = Vec::new();
+                 let mut plans = Vec::new();
++                let frozen = focus.reach(&old);
+                 for (i, pf) in [&old, &new].into_iter().enumerate() {
+-                    scores.push(focus.price(pf, &hu.leaves, &boards, &mut plans, i != 0)?);
++                    scores.push(focus.price(pf, &hu.leaves, &boards, &mut plans, i != 0, None)?);
+                 }
++                let fixed =
++                    focus.price(&new, &hu.leaves, &boards, &mut plans, true, Some(&frozen))?;
++                let shift =
++                    |k: &str| fixed[0][k].as_f64().unwrap() - scores[0][0][k].as_f64().unwrap();
++                report["fixed_respondent_shift"] = json!(shift("value") + shift("gain"));
++                report["fixed"] = fixed;
+                 for (i, &hero) in [0, 1, 2, opener].iter().enumerate() {
+                     let first = &scores[0][i];
+                     let second = &scores[1][i];

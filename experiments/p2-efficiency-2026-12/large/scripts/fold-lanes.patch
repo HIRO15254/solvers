@@ -1,0 +1,181 @@
+--- a/crates/mw-preflop/src/trunk/l0/fold_cards.rs
++++ b/crates/mw-preflop/src/trunk/l0/fold_cards.rs
+@@ -397,6 +397,152 @@
+     }
+ }
+ 
++// Full-range cash only. Each lane follows a different hero hand in the
++// same node order. A horizontal reduction would change the rounding.
++struct Hands<'a, const N: usize> {
++    tree: &'a Tree,
++    reach: &'a [Reach],
++    classes: &'a [u8; COMBOS],
++    order: &'a [usize],
++    edge: &'a [usize],
++    counts: [[f64; N]; 169],
++    out: [Vec<[f64; 4]>; N],
++}
++
++impl<const N: usize> Hands<'_, N> {
++    fn step(&self, deck: &mut [[f64; N]; 52], node: usize, seat: usize) -> [[f64; 3]; N] {
++        let line = &self.reach[node].pi[seat * 169..(seat + 1) * 169];
++        let mut mass = [0.; N];
++        for (&weight, counts) in line.iter().zip(&self.counts) {
++            for i in 0..N {
++                mass[i] += counts[i] * weight;
++            }
++        }
++        if mass.iter().all(|&x| x == 0.) {
++            return [[0.; 3]; N];
++        }
++        let mut total = [0.; N];
++        let mut taken = [0.; N];
++        let mut used = [[0.; N]; 52];
++        let mut cursor = 0;
++        for hi in 1..52 {
++            let mut row = [0.; N];
++            let high = deck[hi];
++            for lo in 0..hi {
++                let weight = line[usize::from(self.classes[cursor])];
++                cursor += 1;
++                for i in 0..N {
++                    let free = high[i] * deck[lo][i];
++                    total[i] += free;
++                    let x = free * weight;
++                    taken[i] += x;
++                    row[i] += x;
++                    used[lo][i] += x;
++                }
++            }
++            used[hi] = row;
++        }
++        std::array::from_fn(|i| {
++            if mass[i] == 0. {
++                return [0.; 3];
++            }
++            if taken[i] == 0. {
++                return [0., 0., total[i]];
++            }
++            for (card, row) in deck.iter_mut().zip(&used) {
++                card[i] = (card[i] - row[i] / taken[i]).max(0.);
++            }
++            let chance = taken[i] / total[i];
++            // All 1,225 pairs of the 50 remaining cards are available.
++            [chance, chance / (mass[i] / 1225.), total[i]]
++        })
++    }
++
++    fn visit(&mut self, node: usize, deck: &[[f64; N]; 52], state: [[f64; 3]; N], active: u32) {
++        let tree = self.tree;
++        let Some(actor) = tree.nodes[node].actor else {
++            return;
++        };
++        for &child in &tree.nodes[node].children {
++            let index = self.edge[child];
++            if index == usize::MAX {
++                self.visit(child, deck, state, active | 1 << actor);
++                continue;
++            }
++            let mut others = state.map(|s| s[1]);
++            let mut left = *deck;
++            for &seat in self.order {
++                if seat == actor || active & (1 << seat) == 0 {
++                    continue;
++                }
++                if others.iter().all(|&x| x == 0.) {
++                    break;
++                }
++                let step = self.step(&mut left, child, seat);
++                for i in 0..N {
++                    if others[i] > 0. {
++                        others[i] *= step[i][1];
++                    }
++                }
++            }
++            let mut left = *deck;
++            let step = self.step(&mut left, child, actor);
++            let mut next = [[0.; 3]; N];
++            for i in 0..N {
++                if state[i][0] == 0. {
++                    continue;
++                }
++                next[i] = std::array::from_fn(|j| state[i][j] * step[i][j]);
++                self.out[i][index] = [next[i][0], next[i][1], others[i], next[i][2]];
++            }
++            if next.iter().any(|v| v[0] > 0.) {
++                self.visit(child, &left, next, active & !(1 << actor));
++            }
++        }
++    }
++}
++
++type FoldRows = (Vec<[f64; 4]>, Vec<[f64; 13]>, Vec<[f64; 3]>);
++
++fn batched<const N: usize>(
++    tree: &Tree,
++    reach: &[Reach],
++    classes: &[u8; COMBOS],
++    order: &[usize],
++    edge: &[usize],
++    edges: usize,
++) -> Vec<FoldRows> {
++    let catalog = Classes::get();
++    (0..NONE / N)
++        .into_par_iter()
++        .map(|chunk| {
++            let first = chunk * N;
++            let mut deck = [[1.; N]; 52];
++            for i in 0..N {
++                for card in catalog.cards(catalog.representative(first + i)) {
++                    deck[card.index()][i] = 0.;
++                }
++            }
++            let mut walk = Hands {
++                tree,
++                reach,
++                classes,
++                order,
++                edge,
++                counts: std::array::from_fn(|d| {
++                    std::array::from_fn(|i| f64::from(catalog.k(first + i, d)))
++                }),
++                out: std::array::from_fn(|_| vec![[0.; 4]; edges]),
++            };
++            walk.visit(0, &deck, [[1.; 3]; N], 0);
++            walk.out.map(|out| (out, Vec::new(), Vec::new()))
++        })
++        .collect::<Vec<_>>()
++        .into_iter()
++        .flatten()
++        .collect()
++}
++
+ /// Recompute the factors of every terminal from the reaches' `pi` and `mass`.
+ pub(crate) fn refresh(tree: &Tree, model: &Model<'_>, reach: &mut [Reach]) {
+     let catalog = Classes::get();
+@@ -461,7 +607,16 @@
+         Vec::new()
+     };
+     let shared: &[Reach] = reach;
+-    let mut walks: Vec<_> = (0..=NONE)
++    let mut walks = if partial || prizes {
++        Vec::new()
++    } else {
++        match std::env::var("FOLD_LANES").as_deref() {
++            Ok("4") => batched::<4>(tree, shared, &classes, &order, &edge, edges),
++            Ok("8") => batched::<8>(tree, shared, &classes, &order, &edge, edges),
++            _ => Vec::new(),
++        }
++    };
++    let mut tail: Vec<_> = (walks.len()..=NONE)
+         .into_par_iter()
+         .map(|hero| {
+             let mut deck = [1.0; 52];
+@@ -507,6 +662,7 @@
+             (walk.out, walk.ranks, walk.sub)
+         })
+         .collect();
++    walks.append(&mut tail);
+     let ranks = std::mem::take(&mut walks[NONE].1);
+     let (walks, subs): (Vec<_>, Vec<_>) = walks.into_iter().map(|walk| (walk.0, walk.2)).unzip();
+     reach

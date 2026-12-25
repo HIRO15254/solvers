@@ -1,0 +1,130 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -664,6 +664,7 @@
+     Choice {
+         row: usize,
+         first: u32,
++        memo: u32,
+         len: u8,
+         actor: u8,
+         street: u8,
+@@ -674,6 +675,7 @@
+         if let Some(d) = engine.decision(&mut node) {
+             return Self::Choice {
+                 row: engine.infos.rows[d.info_row],
++                memo: 0,
+                 first: d.first_child as u32,
+                 len: d.len as u8,
+                 actor: d.actor as u8,
+@@ -696,6 +698,50 @@
+     }
+ }
+ 
++// Only a choice with terminal children is independent of all other buckets.
++// Cache rows only for the current requesting seat, never across leaf solves.
++struct SharedPlan {
++    steps: Vec<SharedStep>,
++    amounts: Vec<[std::cell::Cell<f64>; 13]>,
++    seat: usize,
++}
++
++impl SharedPlan {
++    fn new(mut steps: Vec<SharedStep>, buckets: usize) -> Self {
++        let mut count = 0usize;
++        for i in 0..steps.len() {
++            let SharedStep::Choice { row, first, len, .. } = steps[i] else {
++                continue;
++            };
++            let first = first as usize;
++            let width = if row == 0 { 1 } else { buckets };
++            if count + width <= 4096
++                && steps[first..first + len as usize]
++                    .iter()
++                    .all(|x| matches!(x, SharedStep::Terminal { .. }))
++                && let SharedStep::Choice { memo, .. } = &mut steps[i]
++            {
++                *memo = count as u32 + 1;
++                count += width;
++            }
++        }
++        Self {
++            steps,
++            amounts: vec![[const { std::cell::Cell::new(f64::NAN) }; 13]; count],
++            seat: usize::MAX,
++        }
++    }
++
++    fn begin(&mut self, seat: usize) {
++        if self.seat != usize::MAX {
++            for entry in self.amounts.iter_mut().flatten() {
++                *entry.get_mut() = f64::NAN;
++            }
++        }
++        self.seat = seat;
++    }
++}
++
+ #[derive(Clone, Copy, Hash, PartialEq, Eq)]
+ struct Key {
+     node: usize,
+@@ -1001,7 +1047,7 @@
+     #[inline(always)]
+     fn shared_value(
+         &mut self,
+-        steps: &[SharedStep],
++        steps: &SharedPlan,
+         step: &SharedStep,
+         deal: &Deal,
+         seat: usize,
+@@ -1017,24 +1063,35 @@
+             SharedStep::Choice {
+                 row,
+                 first,
++                memo,
+                 len,
+                 actor,
+                 street,
+             } => {
+-                let children = &steps[first as usize..first as usize + len as usize];
+-                let index = if row == 0 {
++                let children = &steps.steps[first as usize..first as usize + len as usize];
++                let offset = if row == 0 {
+                     0
+                 } else {
+-                    row + deal.buckets[actor as usize][street as usize] as usize
++                    deal.buckets[actor as usize][street as usize] as usize
+                 };
+-                self.shared_choice(steps, children, index, deal, seat)
++                if memo == 0 || seat != steps.seat {
++                    return self.shared_choice(steps, children, row + offset, deal, seat);
++                }
++                let cell = &steps.amounts[memo as usize - 1 + offset][deal.ordering.index()];
++                let old = cell.get();
++                if !old.is_nan() {
++                    return Ok(old);
++                }
++                let result = self.shared_choice(steps, children, row + offset, deal, seat)?;
++                cell.set(result);
++                Ok(result)
+             }
+         }
+     }
+ 
+     fn shared_choice(
+         &mut self,
+-        steps: &[SharedStep],
++        steps: &SharedPlan,
+         children: &[SharedStep],
+         index: usize,
+         deal: &Deal,
+@@ -1391,8 +1448,10 @@
+         .iter()
+         .map(|&child| SharedStep::new(&engine, child))
+         .collect();
++    let mut steps = SharedPlan::new(steps, options.buckets);
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+     for (s, values) in active.iter_mut().enumerate() {
++        steps.begin(terminal.active[s]);
+         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
+         'class: for (class, value) in values.iter_mut().enumerate() {
+             let share = ranges[s][class] / heaviest;

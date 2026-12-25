@@ -130,22 +130,49 @@ pub struct TrunkStopResolved {
     pub check_every: u64,
 }
 
+/// The legacy boolean and named choices for modeling folded cards.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum Bunching {
+    Boolean(bool),
+    Mode(BunchingMode),
+}
+
+impl Default for Bunching {
+    fn default() -> Self {
+        Self::Boolean(true)
+    }
+}
+
+impl Bunching {
+    pub(crate) fn enabled(self) -> bool {
+        self != Self::Boolean(false)
+    }
+
+    pub(crate) fn ordered(self) -> bool {
+        self == Self::Mode(BunchingMode::Ordered)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum BunchingMode {
+    Ordered,
+}
+
 #[derive(Clone, Debug)]
 pub struct TrunkSettings {
     pub stop: TrunkStopResolved,
     pub leaves: Leaves,
     pub values: Values,
-    /// The trunk model accounts for the cards that folded seats hold.
-    pub bunching: bool,
+    pub bunching: Bunching,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 struct TrunkSolver {
     kind: Kind,
-    /// Omitted: on; `Settings::parse` writes the resolved value.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    bunching: Option<bool>,
+    bunching: Bunching,
     leaves: Leaves,
     values: Values,
     stop: spot::stop::Stop<DEFAULT_MAX_ITERATIONS>,
@@ -403,6 +430,18 @@ impl Settings {
             &["probability_encoding", "action_ev"],
             &["solution_streets"],
         )?;
+        if let Some(value) = solver.get("bunching")
+            && !value.is_bool()
+            && value.as_str() != Some("ordered")
+        {
+            let key = "solver.bunching";
+            let expected = "expected true, false, or \"ordered\"";
+            return Err(if value.is_str() {
+                invalid(key, expected)
+            } else {
+                SpotError::new(Code::NLH002, key, expected)
+            });
+        }
         check_value_keys(spot, solver)?;
         if let Some(t) = nested(solver, "leaves", "solver.leaves")? {
             keys(
@@ -438,11 +477,10 @@ impl Settings {
             spot::stop::max_iterations(t, DEFAULT_MAX_ITERATIONS)?;
             spot::stop::target(t)?;
         }
-        let mut trunk: TrunkSolver = toml::Value::Table(solver.clone())
+        let trunk: TrunkSolver = toml::Value::Table(solver.clone())
             .try_into()
             .map_err(|e: toml::de::Error| decode_error("solver", e))?;
         validate_trunk(spot, &trunk)?;
-        trunk.bunching.get_or_insert(true);
         Ok(Self {
             output: toml::Value::Table(output.clone())
                 .try_into()
@@ -571,7 +609,7 @@ pub fn lower(spot: &Spot, settings: &Settings) -> Result<Lowered, SpotError> {
             },
             leaves: t.leaves.clone(),
             values: t.values.clone(),
-            bunching: t.bunching.unwrap_or(true),
+            bunching: t.bunching,
         },
     })
 }

@@ -1,0 +1,67 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,9 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut mixed = 0;
++    let mut counts = [0u64; 3];
++    let mut touched = 0u64;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +453,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "mixed" => {
++                ensure!(matches!(value, 0.0 | 1.0 | 2.0));
++                mixed = value as usize;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -998,6 +1005,43 @@
+                 &reach,
+                 &dcfr,
+             );
++            if mixed != 0 && t >= launch {
++                ensure!(
++                    launch == 8
++                        && !hold
++                        && !warm_beta
++                        && prediction == 0.
++                        && o.alpha == 1.5
++                        && o.beta == 1.
++                );
++                // Adjust the memory of favorable actions only. Scaling all
++                // positive regrets together preserves this turn's strategy.
++                let ratio = dcfr.nonpositive / dcfr.positive;
++                ensure!(ratio > 0. && ratio < 1.);
++                for (z, n) in tree.nodes.iter().enumerate() {
++                    if n.actor != Some(p) || n.children.len() < 2 {
++                        continue;
++                    }
++                    for &c in &model.support[p] {
++                        let past = regrets.row_mut(tree, z, c);
++                        let group = past.iter().filter(|&&v| v > 0.).take(2).count();
++                        counts[group] += 1;
++                        if group != 3 - mixed {
++                            continue;
++                        }
++                        for v in past.iter_mut().filter(|v| **v > 0.) {
++                            *v *= ratio;
++                            touched += 1;
++                        }
++                    }
++                }
++                if t == o.iterations && p + 1 == tree.seats {
++                    eprintln!(
++                        "MIXED_DECAY {mixed} {} {} {} {touched}",
++                        counts[0], counts[1], counts[2]
++                    );
++                }
++            }
+             if t < launch
+                 && let Some(first) = &prior
+             {

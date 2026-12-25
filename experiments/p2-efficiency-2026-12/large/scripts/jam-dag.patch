@@ -1,0 +1,99 @@
+--- a/jam_step.rs
++++ b/jam_step.rs
+@@ -153,6 +153,60 @@
+     Ok(json!({"drift":drift,"folded_error":folded,"seconds":start.elapsed().as_secs_f64()}))
+ }
+ 
++// Serialize only the ancestors at which this shover can change its mind.
++// Static alternatives at the same decision need just one maximum per class.
++fn jam_dag(
++    tree: &Tree,
++    seat: usize,
++    sites: &[JamSite],
++    chain: &[usize],
++    edges: &[[f64; 169]],
++) -> Result<Value> {
++    let mut dag = Vec::new();
++    let mut key = vec![None; tree.nodes.len()];
++    for (i, r) in sites.iter().enumerate().filter(|(_, r)| r.other == seat) {
++        key[r.z] = Some(dag.len());
++        dag.push(json!({"site":i,"coefficient":r.response.as_slice()}));
++    }
++    for &z in chain {
++        if key[z].is_some() {
++            continue;
++        }
++        let node = &tree.nodes[z];
++        let children: Vec<_> = node.children.iter().filter_map(|&u| key[u]).collect();
++        if children.is_empty() {
++            continue;
++        }
++        if node.actor != Some(seat) && children.len() == 1 {
++            key[z] = Some(children[0]);
++            continue;
++        }
++        let mut item = json!({"children":children});
++        if node.actor == Some(seat) {
++            let mut terms = Vec::new();
++            let mut fixed = [f64::NEG_INFINITY; 169];
++            for &u in &node.children {
++                if key[u].is_some() {
++                    terms.push(edges[u].as_slice());
++                } else {
++                    for (v, &x) in fixed.iter_mut().zip(&edges[u]) {
++                        *v = v.max(x);
++                    }
++                }
++            }
++            if fixed[0].is_finite() {
++                item["fixed"] = json!(&fixed[..]);
++            }
++            ensure!(terms.len() == children.len());
++            item["slack"] = json!(terms);
++        }
++        key[z] = Some(dag.len());
++        dag.push(item);
++    }
++    ensure!(key[0] == dag.len().checked_sub(1));
++    Ok(json!(dag))
++}
++
+ // A closed response cannot affect any other changed node's incoming reach.
+ // For the caller its best response is unchanged. For the shover the terminal
+ // delta is affine because the fold history before the call is fixed and the
+@@ -164,6 +218,7 @@
+     q: &[Vec<f64>],
+     checks: &[Value],
+     prices: &[f64],
++    graphs: &mut Vec<Value>,
+ ) -> Result<Vec<Vec<f64>>> {
+     let n = tree.nodes.len();
+     let mut scores = vec![vec![0.; tree.seats]; prices.len()];
+@@ -190,6 +245,7 @@
+     let zero = [0.; 169];
+     for s in 0..tree.seats {
+         let initial = price_edges(tree, base, q, s, &mut edges);
++        graphs.push(jam_dag(tree, s, sites, &chain, &edges)?);
+         ensure!((initial - checks[s]["gain"].as_f64().unwrap()).abs() < 1e-10);
+         let value: f64 = sites
+             .iter()
+@@ -290,7 +346,8 @@
+     let mut target = base.clone();
+     let diagnostics = jam_prices(&tree, &model, &base, &mut target, &mut sites, &q)?;
+     let steps: Vec<_> = (0..=16).map(|x| x as f64 / 16.).collect();
+-    let scores = jam_curve(&tree, &base, &sites, &q, &checks, &steps)?;
++    let mut graphs = Vec::new();
++    let scores = jam_curve(&tree, &base, &sites, &q, &checks, &steps, &mut graphs)?;
+     let sum = |x: &Vec<f64>| x.iter().sum::<f64>();
+     let best = (0..steps.len())
+         .min_by(|&a, &b| sum(&scores[a]).total_cmp(&sum(&scores[b])))
+@@ -320,6 +377,9 @@
+     drop(q);
+     let output = path("OUT_DIR");
+     std::fs::create_dir(&output)?;
++    let mut file = std::io::BufWriter::new(std::fs::File::create_new(output.join("graphs.json"))?);
++    serde_json::to_writer(&mut file, &graphs)?;
++    file.flush()?;
+     serde_json::to_writer(
+         std::fs::File::create_new(output.join("report.json"))?,
+         &report,

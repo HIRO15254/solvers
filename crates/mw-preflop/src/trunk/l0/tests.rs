@@ -22,7 +22,11 @@ fn parallel_backward_and_updates_match_serial_arena_bitwise() {
     let profile = random_profile(&tree, 912);
     let reach = reaches(&tree, &profile, &model);
     let initial: Vec<[f64; 169]> = (0..tree.nodes.len())
-        .map(|z| std::array::from_fn(|c| ((z * 17 + c * 11) % 97) as f64 - 48.0))
+        .map(|z| {
+            let mut row = std::array::from_fn(|c| ((z * 17 + c * 11) % 97) as f64 - 48.0);
+            row[5] = -0.0;
+            row
+        })
         .collect();
     let discount = Discounts::new(7, SolveOptions::default()).unwrap();
     for seat in [0, tree.seats - 1] {
@@ -44,6 +48,18 @@ fn parallel_backward_and_updates_match_serial_arena_bitwise() {
                     node.children.iter().map(|&child| serial[child][c]).sum()
                 };
             }
+        }
+        // Only supported classes should be overwritten, even within a
+        // subtree that uses the serial reverse pass.
+        let sparse = [0, 5, 61, 168];
+        let mut partial = initial.clone();
+        backward_values(&tree, &profile, &sparse, seat, &mut partial);
+        for (z, row) in partial.iter().enumerate() {
+            let mut expected = initial[z];
+            for c in sparse {
+                expected[c] = serial[z][c];
+            }
+            assert_eq!(row.map(f64::to_bits), expected.map(f64::to_bits));
         }
         let mut expected = (profile.clone(), profile.clone(), profile.clone());
         for (z, node) in tree.nodes.iter().enumerate() {
@@ -2433,6 +2449,41 @@ fn sampler_three_way_matches_fixed_table_within_five_standard_errors() {
 }
 
 #[test]
+fn conditioned_mass_matches_ordered_combo_counts_with_folds_and_empty_lines() {
+    let game = game(include_str!("../../../../../examples/bench/6max_20bb.toml"));
+    let model = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
+    let classes: Vec<_> = (0..169).collect();
+    let fit = std::array::from_fn(|d| ((d * 17) % 47) as f64 / 29.0);
+    let mut reach = super::eval::Reach {
+        pi: (0..169).map(|d| ((d * 23) % 19) as f64 / 19.0).collect(),
+        mass: Vec::new(),
+        cards: None,
+    };
+    let catalog = Classes::get();
+    for empty in [false, true] {
+        if empty {
+            reach.pi.fill(0.0);
+        }
+        let rho = reach.rho(&model, 0);
+        for support in [&classes[..], &[0, 1, 13, 168]] {
+            for tilt in [None, Some(&fit)] {
+                let got = reach.class_masses(&model, 0, support, tilt);
+                for &c in support {
+                    let expected: f64 = rho
+                        .iter()
+                        .map(|&(d, r)| {
+                            let plain = f64::from(catalog.k(c, d)) * r;
+                            tilt.map_or(plain, |w| plain * w[d])
+                        })
+                        .sum();
+                    assert_eq!(got[c].to_bits(), expected.to_bits(), "class {c}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn incremental_reaches_match_full_rebuild_bitwise() {
     use super::eval::{reaches, solver_reaches, update_reach};
     for players in [3, 4] {
@@ -2927,6 +2978,104 @@ fn fold_cards_config(partial: bool) -> String {
     format!("{}{ranges_block}{}", &raw[..ranges], &raw[tree..])
 }
 
+#[test]
+fn shared_opponent_pairs_match_individual_counts_with_blocked_hands() {
+    use super::joint::{Ranges, Sums, all_shares};
+    let catalog = Classes::get();
+    for seats in [3, 4, 9] {
+        let mut rows: Vec<[f64; 169]> = (0..seats)
+            .map(|s| {
+                std::array::from_fn(|c| match s {
+                    0 => f64::from(c == 0),
+                    1 => f64::from(c == 0 || c == 14),
+                    _ => ((c * 7 + s) % 17) as f64 / 19.0,
+                })
+            })
+            .collect();
+        for w in &rows {
+            let sums = Sums::new(*w);
+            let mut total = 0.0;
+            let mut held = [0.0; 52];
+            for (d, &v) in w.iter().enumerate() {
+                for &hand in catalog.combos(d) {
+                    total += v;
+                    for card in catalog.cards(hand) {
+                        held[card.index()] += v;
+                    }
+                }
+            }
+            for (c, &v) in w.iter().enumerate() {
+                let [a, b] = catalog.cards(catalog.representative(c));
+                let expected = total - held[a.index()] + v - held[b.index()];
+                assert_eq!(sums.left(c).to_bits(), expected.to_bits());
+            }
+        }
+        for empty in [false, true] {
+            if empty {
+                rows[1].fill(0.0);
+            }
+            let reference = Ranges::new(&rows);
+            let mut actual = rows.clone();
+            all_shares(&mut actual);
+            for (seat, row) in actual.iter().enumerate() {
+                for (c, v) in row.iter().enumerate() {
+                    assert_eq!(v.to_bits(), reference.share(seat, c).to_bits());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn folded_card_lanes_preserve_terminal_factors_with_unreachable_lines() {
+    use super::{eval::solver_reaches, fold_cards::refresh_in_pool};
+
+    let game = game(&fold_cards_config(false));
+    let tree = Tree::build_with(&game, FlopValues::CHECKDOWN).unwrap();
+    let model = Model::new(&game, &Disjoint(Synthetic), DISJOINT_HANDS).unwrap();
+    let mut profile = random_profile(&tree, 18468);
+    for pure in [false, true] {
+        if pure {
+            for (z, node) in tree.nodes.iter().enumerate() {
+                if node.actor.is_none() {
+                    continue;
+                }
+                for c in 0..169 {
+                    let row = profile.row_mut(&tree, z, c);
+                    row.fill(0.0);
+                    // Leave one class on the second action and no
+                    // support at all on subsequent actions.
+                    let action = usize::from(c == 0 && row.len() > 1);
+                    row[action] = 1.0;
+                }
+            }
+        }
+        let mut reach = solver_reaches(&tree, &profile, &model);
+        let mut factors = |workers| {
+            refresh_in_pool(&tree, &model, &mut reach, workers);
+            reach
+                .iter()
+                .filter_map(|r| r.cards.as_ref())
+                .flat_map(|f| {
+                    f.folded
+                        .iter()
+                        .chain(&f.range)
+                        .chain(f.others.iter().flatten())
+                        .chain(&f.board)
+                })
+                .map(|v| v.to_bits())
+                .collect::<Vec<_>>()
+        };
+        let scalar = factors(43);
+        assert!(!scalar.is_empty());
+        for workers in [21, 22] {
+            let batched = factors(workers);
+            assert_eq!(scalar.len(), batched.len());
+            assert_eq!(scalar.iter().zip(batched).position(|(&a, b)| a != b), None);
+        }
+    }
+}
+
 /// Seats mostly fold their weak hands, so a fold leaves strong cards behind.
 fn folding_profile(tree: &Tree) -> Profile {
     let catalog = Classes::get();
@@ -3398,6 +3547,110 @@ impl Tables for Tilted {
 }
 
 #[test]
+fn hu_counts_preserve_scalar_payoffs_for_full_partial_and_empty_reaches() {
+    use super::eval::solver_reaches;
+    use super::leaves::{K4Plan, leaf_values};
+
+    for partial in [false, true] {
+        let game = game(&fold_cards_config(partial));
+        let tree = Tree::build_with(&game, FlopValues::CHECKDOWN).unwrap();
+        let model = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
+        let (z, terminal, parent, action, other) = tree
+            .nodes
+            .iter()
+            .enumerate()
+            .find_map(|(z, node)| {
+                let t = node.terminal.as_ref()?;
+                let (parent, action) = node.parent?;
+                let other = tree.nodes[parent].actor?;
+                (t.active.len() == 2
+                    && t.active.contains(&other)
+                    && tree.nodes[parent].children.len() > 1)
+                    .then_some((z, t, parent, action, other))
+            })
+            .unwrap();
+        let hero = *terminal.active.iter().find(|&&p| p != other).unwrap();
+        let payoff = terminal.hero_payoffs(hero);
+        let mut profile = random_profile(&tree, 9251);
+        for keep in [model.support[other].len(), 7, 0] {
+            for &c in &model.support[other][keep..] {
+                let row = profile.row_mut(&tree, parent, c);
+                let next = (action + 1) % row.len();
+                row[next] += row[action];
+                row[action] = 0.0;
+            }
+            let reach = solver_reaches(&tree, &profile, &model);
+            let leaves =
+                leaf_values(&tree, &model, &reach, &[hero], K4Plan::model(&model)).unwrap();
+            let rho = reach[z].active_rho(&model, other);
+            assert_eq!(rho.len(), keep);
+            for &c in &model.support[hero] {
+                let expected: f64 = payoff
+                    .iter()
+                    .enumerate()
+                    .map(|(o, amount)| {
+                        let count: f64 = rho
+                            .iter()
+                            .map(|&(d, w)| Synthetic.t2(c, d).unwrap()[o] * w)
+                            .sum();
+                        amount * count
+                    })
+                    .sum();
+                let value = expected * reach[z].folded(tree.seats, &terminal.active, hero, c);
+                assert_eq!(
+                    leaves.values[hero][z][c].to_bits(),
+                    value.to_bits(),
+                    "hero class {c}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn cash_board_stripes_match_pair_values_including_the_last_class() {
+    use super::eval::{BoardGains, solver_reaches};
+    use super::leaves::{K4Plan, leaf_values};
+
+    let game = game(&fold_cards_config(false));
+    let tree = Tree::build_with(&game, FlopValues::CHECKDOWN).unwrap();
+    let mut model = Model::new(
+        &game,
+        &Tilted,
+        EvaluationOptions {
+            board_cards: true,
+            ..DISJOINT_HANDS
+        },
+    )
+    .unwrap();
+    let profile = random_profile(&tree, 19032);
+    let reach = solver_reaches(&tree, &profile, &model);
+    let mut pairs = BoardGains::load(&Tilted, false).unwrap();
+    assert!(matches!(model.board, BoardGains::Stripes(_)));
+    let evaluate = |model: &Model<'_>| {
+        leaf_values(&tree, model, &reach, &[0, 1, 2], K4Plan::model(model)).unwrap()
+    };
+    let striped = evaluate(&model);
+    std::mem::swap(&mut model.board, &mut pairs);
+    let direct = evaluate(&model);
+    let mut checked = 0;
+    for (z, node) in tree.nodes.iter().enumerate() {
+        if let Some(t) = &node.terminal
+            && t.active.len() == 2
+        {
+            for &p in &t.active {
+                assert_eq!(
+                    striped.values[p][z].map(f64::to_bits),
+                    direct.values[p][z].map(f64::to_bits)
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0);
+}
+
+#[test]
 fn board_cards_with_prizes_move_the_showdown_of_a_folded_seat_too() {
     let game = prizes_three(false);
     let tree = Tree::build(&game).unwrap();
@@ -3608,8 +3861,115 @@ const DISJOINT_HANDS: EvaluationOptions = EvaluationOptions {
     fold_cards: true,
     disjoint_hands: true,
     board_cards: false,
+    ordered: false,
     sample_three_way: false,
 };
+
+const ORDERED: EvaluationOptions = EvaluationOptions {
+    ordered: true,
+    board_cards: true,
+    k4_samples: 32,
+    ..DISJOINT_HANDS
+};
+
+#[test]
+fn ordered_one_fold_matches_physical_deals_and_call_fold_mass() {
+    let game = game(&fold_cards_config(false));
+    let tree = Tree::build_with(&game, FlopValues::CHECKDOWN).unwrap();
+    let model = Model::new(&game, &Tilted, ORDERED).unwrap();
+    let reach = reaches(&tree, &folding_profile(&tree), &model);
+    let mut seen = [false; 2];
+    for (z, node) in tree.nodes.iter().enumerate() {
+        let Some(t) = &node.terminal else { continue };
+        if t.active.len() > 2 {
+            continue;
+        }
+        assert!(reach[z].ordered().is_some());
+        seen[t.active.len() - 1] = true;
+        let p = t.active[0];
+        let mut other = (0..3).filter(|&s| s != p);
+        let opponents = [other.next().unwrap(), other.next().unwrap()];
+        let (lines, total) = dealt_lines(&model, &reach, z, 1, opponents);
+        let exact = lines.iter().sum::<f64>() / total;
+        let actual = reach[z].others(3, p, 1) / 1225_f64.powi(2);
+        assert!(
+            (actual - exact).abs() < 1e-10,
+            "node={z} {actual} vs {exact}"
+        );
+        let (parent, action) = node.parent.unwrap();
+        if t.active.len() == 1 && tree.nodes[parent].labels[action] == "fold" {
+            let caller = tree.nodes[parent].actor.unwrap();
+            for &sibling in &tree.nodes[parent].children {
+                if let Some(call) = &tree.nodes[sibling].terminal
+                    && call.active.len() == 2
+                {
+                    for c in 0..169 {
+                        assert_eq!(
+                            reach[z].others(3, caller, c),
+                            reach[sibling].others(3, caller, c)
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(seen, [true, true]);
+}
+
+#[test]
+fn ordered_multiway_checkdown_conditions_on_the_actual_board() {
+    // Everyone can just call. One informative fold leaves a three-way
+    // showdown, while the no-fold branch is a four-way showdown.
+    let game = game(
+        "schema='solvers.nlh/v1'\n[table]\nplayers=4\nstack=10\n[tree]\nscript='''preflop { remove raise }\nflop, turn, river { checkdown }'''",
+    );
+    let tree = Tree::build_with(&game, FlopValues::CHECKDOWN).unwrap();
+    let model = Model::new(&game, &Tilted, ORDERED).unwrap();
+    let mut profile = Profile::uniform(&tree);
+    let fold = tree.nodes[0]
+        .labels
+        .iter()
+        .position(|a| a == "fold")
+        .unwrap();
+    let set = |profile: &mut Profile, class: usize| {
+        for c in 0..169 {
+            let row = profile.row_mut(&tree, 0, c);
+            row[fold] = f64::from(c == class);
+            row[1 - fold] = 1. - row[fold];
+        }
+    };
+    let (z, hero) = tree
+        .nodes
+        .iter()
+        .enumerate()
+        .find_map(|(z, n)| {
+            let t = n.terminal.as_ref()?;
+            (t.active.len() == 3 && !t.active.contains(&tree.nodes[0].actor.unwrap()))
+                .then_some((z, t.active[0]))
+        })
+        .unwrap();
+    let score = |profile: &Profile| {
+        let reach = reaches(&tree, profile, &model);
+        let leaves = super::leaves::leaf_values(
+            &tree,
+            &model,
+            &reach,
+            &[hero],
+            super::leaves::K4Plan::model(&model),
+        )
+        .unwrap();
+        let mass = reach[z].others(4, hero, 0);
+        assert!(mass > 0.);
+        leaves.values[hero][z][0] / mass
+    };
+    set(&mut profile, 0);
+    let aces = score(&profile);
+    set(&mut profile, 168);
+    let deuces = score(&profile);
+    // Hero AA: a folded AA makes another ace on the board impossible.
+    // Static T3 or a scalar reach correction gives identical conditional EVs.
+    assert!((aces - deuces).abs() > 1e-6, "{aces} vs {deuces}");
+}
 
 #[test]
 fn disjoint_hands_need_fold_cards_and_matching_tables() {

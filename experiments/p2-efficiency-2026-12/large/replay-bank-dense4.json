@@ -1,0 +1,36 @@
+{
+ "bank": "dense4",
+ "sha256": {
+  "prefix-6.json": "d5bcfdd5fd0f1b0ec2952ad107a3842cc9af9c1129bc16c5eab337a7b4da8851",
+  "input.toml": "0ca0c2ef1cf2f1fe0326d5c20d07d776da11696124752b32737b1cdf331976e5",
+  "hu-all.bin.zst": "967f50aeba854bcaf55921e39550d9fbe308c2587a30b8f15e0ee70ac8432783",
+  "frozen-tables.bin": "6dd7f180ad499efc5cd41f7228782cc9388bafd0ef68beabe3877027feef0fdc",
+  "pf-all.json": "8feaf0982c95e374a1e4cd96ca8d0c2d460d82aa6ca319a4aa994db31de0deea"
+ },
+ "binary": "3cd39ae2f25941c6dbd5fb286827fa2549e44b902b4f7943021f0e020ea7e3b6",
+ "profiles": [
+  "8feaf0982c95e374a1e4cd96ca8d0c2d460d82aa6ca319a4aa994db31de0deea",
+  "90c7f39ab96f5fc9c21f9a61efa14d7c393c1f011205814f2bdff88f9aa402d0",
+  "fa76ecd2ea21b4c8273df2fb71e2ac0d96d983281b77a4e0f3ffcae2b1a8bccd",
+  "5d93ade52ab4f6467b730fe26029a76710e89a533a6093ee2defed3bbe797844",
+  "2741c3416405cd8d749b9288422714ed9d4de18f2c1b5d54b0dc1e7ff78f5c17"
+ ],
+ "wall": 42.54926220001653,
+ "eval_seed": 32251,
+ "eval_boards": 48,
+ "threads": 3,
+ "checked": {
+  "all-all-32251.jsonl.zst": "036e0028f52ab214d61ea37616b5c83c3bd1bf7dced6b936abfab247400b44c7",
+  "all-all-32252.jsonl.zst": "1c8affb42d5482b9f1b05d4e9559eddd41727652ef195ff9a27b1c9c591b7b7e",
+  "control0-all-32251.jsonl.zst": "a83a77d62749d356b0fffaf27941e8e0f1b02a7c3c1a8616802e22d96ada4965",
+  "control0-all-32252.jsonl.zst": "d398560df42ca384e647d90b7f3b4c39720b019e5540675c410c31ce1afd4645",
+  "control1-all-32251.jsonl.zst": "7ce1fbf2bccc5bc815c55c2aa617eae45842c73709cdef2462a4e066242bac38",
+  "control1-all-32252.jsonl.zst": "ee3add45d6c8f92649b7f8fac50e8a3ae03ea87d4207860801a41e3691619986",
+  "control2-all-32251.jsonl.zst": "3bf63550308b418a7427053006f708db82d771d4f53cc74b06551997ca85d587",
+  "control2-all-32252.jsonl.zst": "ceca7a28007446c9f72768845bebc54f8a1dd73436f9064b7810ad65a2a804da",
+  "control3-all-32251.jsonl.zst": "74742992c278336acccc5d42688e167214ff92d16724e7396f7b28565eca20aa",
+  "control3-all-32252.jsonl.zst": "6a56a69706019601112bd375338ce0bbac75930a9dcb18b0c5ac97506cae9b02"
+ },
+ "original_wall": 136.71131959999911,
+ "original_training": 74.1981277
+}

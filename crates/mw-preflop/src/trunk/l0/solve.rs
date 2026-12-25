@@ -191,21 +191,7 @@ fn backward_subtree(
         let node = &tree.nodes[root];
         let (row, descendants) = values.split_first_mut().unwrap();
         backward_children(tree, profile, support, seat, &node.children, descendants);
-        for &c in support {
-            row[c] = if node.actor == Some(seat) {
-                let probabilities = profile.row(tree, root, c);
-                let mut value = 0.0;
-                for (a, &child) in node.children.iter().enumerate() {
-                    value += probabilities[a] * descendants[child - root - 1][c];
-                }
-                value
-            } else {
-                node.children
-                    .iter()
-                    .map(|&child| descendants[child - root - 1][c])
-                    .sum()
-            };
-        }
+        collect_node(tree, profile, support, seat, root, row, descendants);
         return;
     }
     for z in (root..root + values.len()).rev() {
@@ -213,20 +199,47 @@ fn backward_subtree(
         if node.terminal.is_some() {
             continue;
         }
+        let (row, descendants) = values[z - root..].split_first_mut().unwrap();
+        collect_node(tree, profile, support, seat, z, row, descendants);
+    }
+}
+
+#[inline]
+fn collect_node(
+    tree: &Tree,
+    profile: &Profile,
+    support: &[usize],
+    seat: usize,
+    z: usize,
+    row: &mut [f64; 169],
+    descendants: &[[f64; 169]],
+) {
+    let node = &tree.nodes[z];
+    if node.actor == Some(seat) {
         for &c in support {
-            values[z - root][c] = if node.actor == Some(seat) {
-                let row = profile.row(tree, z, c);
-                let mut value = 0.0;
-                for (a, &child) in node.children.iter().enumerate() {
-                    value += row[a] * values[child - root][c];
-                }
-                value
-            } else {
-                node.children
-                    .iter()
-                    .map(|&child| values[child - root][c])
-                    .sum()
-            };
+            let probabilities = profile.row(tree, z, c);
+            let mut value = 0.0;
+            for (a, &child) in node.children.iter().enumerate() {
+                value += probabilities[a] * descendants[child - z - 1][c];
+            }
+            row[c] = value;
+        }
+    } else if support.len() == row.len() {
+        // Complete support allows summing the action planes in contiguous
+        // class order. Keep the action order and the signed zero of f64::sum.
+        row.fill(-0.0);
+        for &child in &node.children {
+            for (sum, &v) in row.iter_mut().zip(&descendants[child - z - 1]) {
+                *sum += v;
+            }
+        }
+    } else {
+        for &c in support {
+            row[c] = node
+                .children
+                .iter()
+                .map(|&child| descendants[child - z - 1][c])
+                .sum();
         }
     }
 }
@@ -422,13 +435,18 @@ pub fn solve(
     for t in 1..=options.iterations {
         let discount = Discounts::new(t, options)?;
         let plan = options.k4_plan(model, t);
-        if model.options.fold_cards {
-            // Once per iteration: the seats updated below see factors of its start.
+        if model.options.fold_cards && (!model.options.ordered || t > 1) {
+            // Ordered's first iteration already has fresh factors from solver_reaches.
             let phase = Instant::now();
             super::fold_cards::refresh(tree, model, &mut reach);
             timings.reaches += phase.elapsed().as_secs_f64();
         }
         for p in 0..tree.seats {
+            if model.options.ordered && p != 0 {
+                let phase = Instant::now();
+                super::fold_cards::refresh(tree, model, &mut reach);
+                timings.reaches += phase.elapsed().as_secs_f64();
+            }
             let mut leaves = leaf_values(tree, model, &reach, &[p], plan)?;
             timings.t2 += leaves.t2;
             timings.t3 += leaves.t3;

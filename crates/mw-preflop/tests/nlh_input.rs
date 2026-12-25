@@ -915,11 +915,50 @@ fn trunk_bunching_defaults_to_true_for_chips_and_prizes() {
     for raw in [cash, icm] {
         let normalized = document(&raw).normalize(&P2Sections).unwrap();
         assert!(normalized.contains("bunching = true"), "{normalized}");
-        assert!(lower(&normalized).trunk.bunching);
+        assert_eq!(
+            lower(&normalized).trunk.bunching,
+            input::Bunching::Boolean(true)
+        );
         let off = raw + "[solver]\nbunching = false\n";
         let normalized = document(&off).normalize(&P2Sections).unwrap();
         assert!(normalized.contains("bunching = false"), "{normalized}");
-        assert!(!lower(&normalized).trunk.bunching);
+        assert_eq!(
+            lower(&normalized).trunk.bunching,
+            input::Bunching::Boolean(false)
+        );
+    }
+}
+
+#[test]
+fn ordered_bunching_round_trips_as_a_named_mode() {
+    let raw =
+        config(3, "[]", "flop, turn, river { checkdown }") + "[solver]\nbunching = 'ordered'\n";
+    let effective = document(&raw).normalize(&P2Sections).unwrap();
+    assert!(effective.contains("bunching = \"ordered\""), "{effective}");
+    assert_eq!(
+        document(&effective).normalize(&P2Sections).unwrap(),
+        effective
+    );
+    assert_eq!(
+        lower(&effective).trunk.bunching,
+        input::Bunching::Mode(input::BunchingMode::Ordered)
+    );
+
+    for (literal, code) in [
+        ("'true'", spot::Code::NLH003),
+        ("'unknown'", spot::Code::NLH003),
+        ("1", spot::Code::NLH002),
+    ] {
+        let invalid = raw.replace("'ordered'", literal);
+        let error = document(&invalid).normalize(&P2Sections).unwrap_err();
+        assert_eq!(
+            error,
+            spot::SpotError::new(
+                code,
+                "solver.bunching",
+                "expected true, false, or \"ordered\""
+            )
+        );
     }
 }
 

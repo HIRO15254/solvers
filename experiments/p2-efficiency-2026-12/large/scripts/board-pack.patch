@@ -1,0 +1,110 @@
+--- a/crates/mw-preflop/src/trunk/l1/cards.rs
++++ b/crates/mw-preflop/src/trunk/l1/cards.rs
+@@ -853,6 +853,66 @@
+     assert!(REORDERED.set(table).is_ok());
+ }
+ 
++// Training schedule only: a product implementation can share all prepared
++// boards across leaves and substitute the per-leaf permutation of indices.
++static SCHEDULE: OnceLock<Vec<[Card; 5]>> = OnceLock::new();
++
++pub(super) fn schedule(
++    groups: &super::FlopClusters,
++    seed: u64,
++    iterations: u64,
++    batch: u32,
++    window: usize,
++) -> [usize; 2] {
++    let batch = batch as usize;
++    assert!(window > 0 && batch > 0 && REORDERED.get().is_none());
++    let mut result = Vec::with_capacity(iterations as usize * batch);
++    let mut visits = [0; 2];
++    let count = |row: &[[Card; 5]]| {
++        let mut seen = [false; 49];
++        for b in row {
++            seen[groups.group(b)] = true;
++        }
++        seen.into_iter().filter(|v| *v).count()
++    };
++    for start in (0..iterations as usize).step_by(window) {
++        let n = window.min(iterations as usize - start);
++        let mut raw = Vec::with_capacity(batch * n);
++        for i in start..start + n {
++            let offset =
++                stratified_offset(b"solvers.p2.trunk.l1.board.v1", seed, Some(i as u64 + 1));
++            for j in 0..batch {
++                raw.push(board_at((offset + j as f64) / batch as f64 * 22100.));
++            }
++        }
++        visits[0] += raw.chunks_exact(batch).map(count).sum::<usize>();
++        let mut indices: Vec<_> = (0..raw.len()).collect();
++        indices.sort_by_cached_key(|&j| groups.group(&raw[j]));
++        let mut seen = vec![false; raw.len()];
++        let mut counts = vec![[0usize; 49]; n];
++        let pos = result.len();
++        for i in 0..n {
++            // A different circular origin in each window.
++            let column = (i + start / window) % n;
++            for &j in indices[column..].iter().step_by(n) {
++                assert!(!std::mem::replace(&mut seen[j], true));
++                result.push(raw[j]);
++                counts[i][groups.group(&raw[j])] += 1;
++            }
++        }
++        assert!(seen.into_iter().all(|x| x));
++        for g in 0..49 {
++            let lo = counts.iter().map(|r| r[g]).min().unwrap();
++            let hi = counts.iter().map(|r| r[g]).max().unwrap();
++            assert!(hi - lo <= 1);
++        }
++        visits[1] += result[pos..].chunks_exact(batch).map(count).sum::<usize>();
++    }
++    assert_eq!(result.len(), iterations as usize * batch);
++    assert!(SCHEDULE.set(result).is_ok());
++    visits
++}
++
+ /// The board at `x` in [0, 22,100): the canonical flop whose multiplicity
+ /// interval holds `x`, then the turn and river from the fractional position,
+ /// so a uniform `x` deals a uniform board up to suit symmetry.
+@@ -916,6 +976,14 @@
+     output: &mut Vec<Board>,
+ ) {
+     if sampling == Sampling::Stratified {
++        if let (Some(t), Some(schedule)) = (iteration, SCHEDULE.get()) {
++            let end = t as usize * count as usize;
++            schedule[end - count as usize..end]
++                .par_iter()
++                .map(|&cards| Board::new(cards, source))
++                .collect_into_vec(output);
++            return;
++        }
+         let offset = stratified_offset(domain, seed, iteration);
+         let total = f64::from(*flops().ends.last().unwrap());
+         (0..count)
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -141,8 +141,14 @@
+     let mut young = base.profile(subtree, true).to_vec();
+     drop(baseline);
+     let candidate_start = Instant::now();
+-    l1::cards::reorder_flops(&order, &groups);
+     let batch = number("OTHER_BATCH").try_into()?;
++    let window = number("WINDOW").try_into()?;
++    let visits = if order == "pack" {
++        l1::cards::schedule(&groups, options.l1_seed, late, batch, window)
++    } else {
++        l1::cards::reorder_flops(&order, &groups);
++        [0; 2]
++    };
+     let result = solve_postflop_fixed(
+         &tree,
+         &model,
+@@ -200,6 +206,7 @@
+     }
+     let report = json!({"line":line, "seats":tree.seats, "early":early, "late":late,
+         "order":order,"other_batch":batch,"control_time":control_time,
++        "window":window,"visits":visits,
+         "slots":young.len(), "nodes":subtree.nodes.len(), "train_seed":options.l1_seed,
+         "batch":options.l1_boards,"eval_seed":options.l1_eval_seed,"train_time":train_time,
+         "wall":start.elapsed().as_secs_f64(),"yy":yy,"mm":mm,"my":my,"ym":ym,"check":check});

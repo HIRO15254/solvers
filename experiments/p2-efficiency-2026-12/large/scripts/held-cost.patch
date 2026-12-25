@@ -1,0 +1,70 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -947,8 +947,16 @@
+             crate::trunk::l0::fold_cards::refresh(tree, model, &mut reach);
+             timings.trunk.reaches += phase.elapsed().as_secs_f64();
+         }
+-        for p in 0..tree.seats {
+-            let mut leaves = leaf_values(tree, model, &reach, &[p], o.k4_plan(model, t))?;
++        // CO does not act again below CO fold. Its chip payoff there is zero;
++        // changing play after that fold cannot alter either of its accumulators.
++        let active_end = if hold_first {
++            after_fold.end
++        } else {
++            reach.len()
++        };
++        for p in 0..tree.seats - usize::from(hold_first) {
++            let mut leaves =
++                leaf_values(tree, model, &reach[..active_end], &[p], o.k4_plan(model, t))?;
+             timings.trunk.t2 += leaves.t2;
+             timings.trunk.t3 += leaves.t3;
+             timings.trunk.k4 += leaves.k4;
+@@ -1117,7 +1125,13 @@
+             }
+             let phase = Instant::now();
+             if let Some(solve) = solve_values {
+-                solve.apply(tree, model, &reach, p, [&mut leaves.values[p]]);
++                solve.apply(
++                    tree,
++                    model,
++                    &reach[..active_end],
++                    p,
++                    [&mut leaves.values[p]],
++                );
+             }
+             let values = &mut leaves.values[p];
+             backward_values(tree, &profile, &model.support[p], p, values);
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -842,6 +842,10 @@
+     plan: K4Plan,
+ ) -> Result<LeafValues> {
+     let n = tree.nodes.len();
++    // A partial pass is only valid for a closed DFS prefix in a cash game.
++    // Retain the full slab for the normal reverse traversal: values outside
++    // the prefix will be discarded and must not be used for a root update.
++    assert!(reach.len() == n || model.game().is_chip_ev());
+     let mut leaves: Vec<_> = (0..tree.seats)
+         .map(|p| {
+             if heroes.contains(&p) {
+@@ -902,7 +906,7 @@
+         let mut deferred = Reused::take(&DEFERRED);
+         deferred.clear();
+         deferred.par_extend(
+-            tree.nodes
++            tree.nodes[..reach.len()]
+                 .par_iter()
+                 .zip(seat_leaves.par_iter_mut())
+                 .enumerate()
+--- a/crates/mw-preflop/src/trunk/l0/values.rs
++++ b/crates/mw-preflop/src/trunk/l0/values.rs
+@@ -380,6 +380,9 @@
+         let tables = self.tables.lock().unwrap();
+         for (&z, table) in self.leaves.iter().zip(tables.iter()) {
+             let Some(table) = table else { continue };
++            if z >= reach.len() {
++                continue;
++            }
+             let terminal = tree.nodes[z].terminal.as_ref().unwrap();
+             let r = &reach[z];
+             let mut replace = |c: usize, value| {

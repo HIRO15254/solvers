@@ -1,0 +1,65 @@
+--- a/crates/mw-preflop/src/trunk/l0/tests.rs
++++ b/crates/mw-preflop/src/trunk/l0/tests.rs
+@@ -11,6 +11,62 @@
+ struct Synthetic;
+ 
++#[test]
++#[ignore = "real tree, nonuniform strategy, dense and sparse support"]
++fn backup_row_benchmark() {
++    let path = std::path::PathBuf::from(std::env::var_os("GAME_FILE").unwrap());
++    let game=game_from_config(&std::fs::read_to_string(&path).unwrap(), &path).unwrap();
++    let tree=Tree::build_with(&game,FlopValues::CHECKDOWN).unwrap();
++    let profile=random_profile(&tree,31742);
++    let initial:Vec<[f64;169]>=(0..tree.nodes.len()).map(|z|std::array::from_fn(|c|{
++        if c==5 || (c+z)%61==0 {-0.0} else {
++            ((z*13+c*19+97)%131)as f64/113.0-0.57
++        }
++    })).collect();
++    let mut output=initial.clone();
++    for n in [169,43] {
++        let support=(0..n).map(|i|i*169/n).collect::<Vec<_>>();
++        for threads in [1,4] {
++            let pool=rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
++            let mut hash=blake3::Hasher::new();
++            let mut seconds=Vec::new();
++            for seat in 0..tree.seats {
++                output.copy_from_slice(&initial);
++                let mut pass=||pool.install(||super::solve::backward_values(
++                    &tree,&profile,&support,seat,std::hint::black_box(&mut output)));
++                pass();
++                let start=std::time::Instant::now();
++                pass();
++                pass();
++                seconds.push(start.elapsed().as_secs_f64()/2.0);
++                for z in (0..tree.nodes.len()).rev(){
++                    let node=&tree.nodes[z];
++                    for c in 0..169 {
++                        let value=if node.terminal.is_some()||support.binary_search(&c).is_err(){
++                            initial[z][c]
++                        }else if node.actor==Some(seat){
++                            let probs=profile.row(&tree,z,c);
++                            let mut total=0.0;
++                            for (a,&child) in node.children.iter().enumerate(){
++                                total+=probs[a]*output[child][c];
++                            }
++                            total
++                        }else{
++                            node.children.iter().map(|&child|output[child][c]).sum::<f64>()
++                        };
++                        assert_eq!(value.to_bits(),output[z][c].to_bits(),"{seat} {z} {c}");
++                    }
++                }
++                for x in output[0] {hash.update(&x.to_le_bytes());}
++            }
++            println!("BACKUP_TIME {}",serde_json::json!({
++                "threads":threads,"classes":n,"nodes":tree.nodes.len(),"seats":tree.seats,
++                "seconds":seconds,"digest":hash.finalize().to_hex().to_string()
++            }));
++        }
++    }
++}
++
+ #[test]
+ fn parallel_backward_and_updates_match_serial_arena_bitwise() {
+     use super::eval::reaches;
+     use super::solve::{Discounts, backward_values, regret_matching, update_row, update_rows};

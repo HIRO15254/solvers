@@ -1,0 +1,2821 @@
+{
+ "display": [
+  [
+   "\u6a19\u6e96",
+   "10\u201390%",
+   102,
+   66,
+   3,
+   0.05443803418697081,
+   0.023739141061160117
+  ],
+  [
+   "\u6a19\u6e96",
+   "25\u201375%",
+   41,
+   35,
+   1,
+   0.052535234595832654,
+   0.04094929964886807
+  ],
+  [
+   "\u6a19\u6e96",
+   "40\u201360%",
+   11,
+   9,
+   0,
+   0.03360164408365152,
+   0.027798232420938224
+  ],
+  [
+   "\u516c\u958b",
+   "10\u201390%",
+   68,
+   60,
+   1,
+   0.05729570060962017,
+   0.05372094350712861
+  ],
+  [
+   "\u516c\u958b",
+   "25\u201375%",
+   41,
+   39,
+   0,
+   0.06160327585746158,
+   0.059972128278019114
+  ],
+  [
+   "\u516c\u958b",
+   "40\u201360%",
+   20,
+   18,
+   0,
+   0.051393046424248794,
+   0.04756725944919113
+  ]
+ ],
+ "stable": [
+  {
+   "seed": 22031,
+   "step": 32,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": -0.661846887038857,
+    "absolute": 0.8049736322304568,
+    "loss": 0.09406261391960913,
+    "positive": 0.23616048123915928,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -1.613498379507212,
+    "absolute": 1.613498379507212,
+    "loss": 0.1876103221191711,
+    "positive": 0.0,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 32,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "A7s",
+    "A4s",
+    "A3s",
+    "A2s",
+    "KQs",
+    "KTs",
+    "K9s",
+    "K7s",
+    "K4s",
+    "K2s",
+    "QTs",
+    "Q9s",
+    "Q5s",
+    "KJo",
+    "QJo",
+    "JTs",
+    "J9s",
+    "ATo",
+    "KTo",
+    "T9s",
+    "T8s",
+    "A9o",
+    "98s",
+    "97s",
+    "92s",
+    "J8o",
+    "98o",
+    "82s",
+    "A7o",
+    "76s",
+    "J6o",
+    "96o",
+    "55",
+    "54s",
+    "53s",
+    "J4o",
+    "64o",
+    "42s",
+    "Q3o",
+    "83o"
+   ],
+   "native": {
+    "signed": -0.1362032638660361,
+    "absolute": 1.8224912477791317,
+    "loss": 0.7803084869421979,
+    "positive": 0.5756513763783425,
+    "near": 0.005198533515922074,
+    "bothPositive": 21,
+    "bothNegative": 15
+   },
+   "bank": {
+    "signed": -1.2819019928682271,
+    "absolute": 1.8991991562063049,
+    "loss": 0.8416892769879045,
+    "positive": 0.44850554932978276,
+    "near": 0.009761059557581333,
+    "bothPositive": 19,
+    "bothNegative": 18
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 32,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": -0.42127648872939827,
+    "absolute": 1.951056520967441,
+    "loss": 0.013295094703732559,
+    "positive": 0.46557678845769307,
+    "near": 0.0,
+    "bothPositive": 4,
+    "bothNegative": 7
+   },
+   "bank": {
+    "signed": -2.8529198931870994,
+    "absolute": 2.9237840292286035,
+    "loss": 1.7839559105643459,
+    "positive": 0.08815609357882609,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 9
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 64,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": 0.11495505392029098,
+    "absolute": 0.11495505392029098,
+    "loss": 0.09630152580284225,
+    "positive": 1.0,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": 0.017701928977092003,
+    "absolute": 0.11603549159061358,
+    "loss": 0.060605743449296465,
+    "positive": 0.5,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 0
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 64,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "A3s",
+    "K4s",
+    "K2s",
+    "QTs",
+    "Q7s",
+    "KJo",
+    "QJo",
+    "J4s",
+    "J2s",
+    "KTo",
+    "QTo",
+    "T7s",
+    "T4s",
+    "98s",
+    "97s",
+    "92s",
+    "J8o",
+    "82s",
+    "J7o",
+    "76s",
+    "T6o",
+    "96o",
+    "A5o",
+    "J4o",
+    "54o",
+    "T3o",
+    "83o",
+    "32s"
+   ],
+   "native": {
+    "signed": 0.5492620549056297,
+    "absolute": 0.7124891391811766,
+    "loss": 0.23397689205774802,
+    "positive": 0.7148425471032949,
+    "near": 0.0,
+    "bothPositive": 15,
+    "bothNegative": 5
+   },
+   "bank": {
+    "signed": -0.884315757140882,
+    "absolute": 1.4509135897915098,
+    "loss": 0.8271111216488121,
+    "positive": 0.49261673501179537,
+    "near": 0.0,
+    "bothPositive": 13,
+    "bothNegative": 11
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 64,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": 0.1238348890951164,
+    "absolute": 2.0432927202333997,
+    "loss": 0.01115190259978649,
+    "positive": 0.6255967624018997,
+    "near": 0.0,
+    "bothPositive": 6,
+    "bothNegative": 5
+   },
+   "bank": {
+    "signed": -2.849790632667416,
+    "absolute": 2.9241365385049143,
+    "loss": 2.114807179740911,
+    "positive": 0.12408803376151632,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 8
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 128,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": 0.14120212844104338,
+    "absolute": 0.1457479112825268,
+    "loss": 0.10191090848423023,
+    "positive": 0.6180802406195797,
+    "near": 0.3819197593804204,
+    "bothPositive": 1,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": -0.06851990628566523,
+    "absolute": 0.14961655822344128,
+    "loss": 0.060629625087500326,
+    "positive": 0.5,
+    "near": 0.3819197593804204,
+    "bothPositive": 0,
+    "bothNegative": 0
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 128,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "A3s",
+    "K4s",
+    "Q7s",
+    "QJo",
+    "JTo",
+    "T5s",
+    "K9o",
+    "98s",
+    "97s",
+    "82s",
+    "J7o",
+    "96o",
+    "65o",
+    "84o",
+    "83o",
+    "T2o"
+   ],
+   "native": {
+    "signed": 0.21787917950468996,
+    "absolute": 0.2811286194827106,
+    "loss": 0.11808971823264694,
+    "positive": 0.7162986671936682,
+    "near": 0.09930736845975975,
+    "bothPositive": 8,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -0.7313847230325081,
+    "absolute": 1.2094948300581942,
+    "loss": 0.6603714053224393,
+    "positive": 0.4412141248075141,
+    "near": 0.04502768582179834,
+    "bothPositive": 5,
+    "bothNegative": 7
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 128,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": 0.2446974340063265,
+    "absolute": 2.340562636210986,
+    "loss": 0.011167067339025326,
+    "positive": 0.5250448989840868,
+    "near": 0.05946811052639374,
+    "bothPositive": 4,
+    "bothNegative": 6
+   },
+   "bank": {
+    "signed": -3.5432854273567047,
+    "absolute": 3.5754747390641066,
+    "loss": 2.6557468981511865,
+    "positive": 0.12408803376151632,
+    "near": 0.05946811052639374,
+    "bothPositive": 1,
+    "bothNegative": 8
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 256,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": 0.021185262358416997,
+    "absolute": 0.140459257203748,
+    "loss": 0.05902226971541036,
+    "positive": 0.6180802406195797,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": -0.18155332684781333,
+    "absolute": 0.23229641646199534,
+    "loss": 0.11246424629212708,
+    "positive": 0.11808024061957964,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 256,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "K4s",
+    "Q4s",
+    "K9o",
+    "98s",
+    "97s",
+    "J7o"
+   ],
+   "native": {
+    "signed": -0.08982715860821695,
+    "absolute": 0.21214725996122735,
+    "loss": 0.09726708181644736,
+    "positive": 0.38407068484936735,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -0.08028346273747579,
+    "absolute": 0.2690683650377204,
+    "loss": 0.14521972830600796,
+    "positive": 0.42559803827883735,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 256,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": 0.3397468803537057,
+    "absolute": 2.5960733887062037,
+    "loss": 0.013418752739399353,
+    "positive": 0.5250448989840868,
+    "near": 0.0,
+    "bothPositive": 4,
+    "bothNegative": 6
+   },
+   "bank": {
+    "signed": -4.079041002178305,
+    "absolute": 4.1020307423164954,
+    "loss": 3.09580401428887,
+    "positive": 0.06461992323512258,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 9
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 512,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": -0.05597145306457993,
+    "absolute": 0.10760986414971509,
+    "loss": 0.06333328339912343,
+    "positive": 0.5,
+    "near": 0.11808024061957964,
+    "bothPositive": 0,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": -0.24500105698905722,
+    "absolute": 0.27041976782968513,
+    "loss": 0.14405431524383017,
+    "positive": 0.11808024061957964,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 512,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "QJo",
+    "KTo",
+    "QTo",
+    "T4s",
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": -0.19604368310189577,
+    "absolute": 0.24142445174785562,
+    "loss": 0.15142983273897093,
+    "positive": 0.25649019155419855,
+    "near": 0.03595416984833516,
+    "bothPositive": 0,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": 0.20938595731803147,
+    "absolute": 0.4337286019654649,
+    "loss": 0.16548855313534894,
+    "positive": 0.48537798920673825,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 512,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": 0.29283699114279615,
+    "absolute": 2.6585730728685237,
+    "loss": 0.012007018882997014,
+    "positive": 0.5250448989840868,
+    "near": 0.0,
+    "bothPositive": 4,
+    "bothNegative": 6
+   },
+   "bank": {
+    "signed": -4.292059255046803,
+    "absolute": 4.307981354565744,
+    "loss": 3.243852759124027,
+    "positive": 0.044078046789413045,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 9
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 32,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": -0.661846887038857,
+    "absolute": 0.8049736322304568,
+    "loss": 0.09406261391960913,
+    "positive": 0.23616048123915928,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -1.613498379507212,
+    "absolute": 1.613498379507212,
+    "loss": 0.1876103221191711,
+    "positive": 0.0,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 32,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "A7s",
+    "A3s",
+    "A2s",
+    "KTs",
+    "K4s",
+    "K2s",
+    "Q9s",
+    "KJo",
+    "JTs",
+    "J9s",
+    "T9s",
+    "T8s",
+    "A9o",
+    "98s",
+    "98o",
+    "82s",
+    "A7o",
+    "76s",
+    "J6o",
+    "55",
+    "64o"
+   ],
+   "native": {
+    "signed": -0.11540691769207465,
+    "absolute": 1.746987074882084,
+    "loss": 0.8528634879000629,
+    "positive": 0.6208708217274731,
+    "near": 0.0,
+    "bothPositive": 12,
+    "bothNegative": 9
+   },
+   "bank": {
+    "signed": -1.1070871299445961,
+    "absolute": 1.7400183237024232,
+    "loss": 0.8113716763837269,
+    "positive": 0.44217601238531135,
+    "near": 0.01536197643386457,
+    "bothPositive": 10,
+    "bothNegative": 10
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 32,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.1831250878898068,
+    "absolute": 1.7044258428924244,
+    "loss": 0.016373707015946724,
+    "positive": 0.5744616100906029,
+    "near": 0.0,
+    "bothPositive": 4,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -2.8891338417177668,
+    "absolute": 2.97657103080732,
+    "loss": 2.2011435494967793,
+    "positive": 0.10877323077972166,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 6
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 64,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": 0.11495505392029098,
+    "absolute": 0.11495505392029098,
+    "loss": 0.09630152580284225,
+    "positive": 1.0,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": 0.017701928977092003,
+    "absolute": 0.11603549159061358,
+    "loss": 0.060605743449296465,
+    "positive": 0.5,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 0
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 64,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "A3s",
+    "K4s",
+    "K2s",
+    "QJo",
+    "J4s",
+    "J2s",
+    "KTo",
+    "QTo",
+    "T4s",
+    "J7o",
+    "96o",
+    "A5o",
+    "54o",
+    "T3o",
+    "83o"
+   ],
+   "native": {
+    "signed": 0.5885436455566851,
+    "absolute": 0.6907914738945147,
+    "loss": 0.2692378798277709,
+    "positive": 0.731107917605782,
+    "near": 0.0,
+    "bothPositive": 9,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -0.8559581386730322,
+    "absolute": 1.420976393550774,
+    "loss": 0.7033999197094192,
+    "positive": 0.48787924165459723,
+    "near": 0.0,
+    "bothPositive": 7,
+    "bothNegative": 7
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 64,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.7980866944798485,
+    "absolute": 1.8758688088662665,
+    "loss": 0.013756399724886056,
+    "positive": 0.7719055853007168,
+    "near": 0.0,
+    "bothPositive": 6,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -3.003064269270565,
+    "absolute": 3.094797512486007,
+    "loss": 2.6093959833850935,
+    "positive": 0.1531086029949178,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 5
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 128,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": 0.14120212844104338,
+    "absolute": 0.1457479112825268,
+    "loss": 0.10191090848423023,
+    "positive": 0.6180802406195797,
+    "near": 0.3819197593804204,
+    "bothPositive": 1,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": -0.06851990628566523,
+    "absolute": 0.14961655822344128,
+    "loss": 0.060629625087500326,
+    "positive": 0.5,
+    "near": 0.3819197593804204,
+    "bothPositive": 0,
+    "bothNegative": 0
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 128,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "K4s",
+    "Q7s",
+    "QJo",
+    "JTo",
+    "K9o",
+    "98s",
+    "J7o",
+    "96o",
+    "65o",
+    "84o",
+    "83o"
+   ],
+   "native": {
+    "signed": 0.15825838477946377,
+    "absolute": 0.2140105725408023,
+    "loss": 0.10980428132226097,
+    "positive": 0.7083537422428262,
+    "near": 0.11597823223547382,
+    "bothPositive": 6,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -0.9645447439580968,
+    "absolute": 1.1789995263431163,
+    "loss": 0.6801232054146662,
+    "positive": 0.4016060806531127,
+    "near": 0.052586545029461494,
+    "bothPositive": 3,
+    "bothNegative": 4
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 128,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.9975456982297597,
+    "absolute": 2.1923312442178045,
+    "loss": 0.013778226678134626,
+    "positive": 0.6478375759225903,
+    "near": 0.07337596583198733,
+    "bothPositive": 4,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": -3.7936338653802473,
+    "absolute": 3.8333513175590785,
+    "loss": 3.276848173230995,
+    "positive": 0.1531086029949178,
+    "near": 0.07337596583198733,
+    "bothPositive": 1,
+    "bothNegative": 5
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 256,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": 0.021185262358416997,
+    "absolute": 0.140459257203748,
+    "loss": 0.05902226971541036,
+    "positive": 0.6180802406195797,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": -0.18155332684781333,
+    "absolute": 0.23229641646199534,
+    "loss": 0.11246424629212708,
+    "positive": 0.11808024061957964,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 256,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "K4s",
+    "K9o",
+    "98s",
+    "97s",
+    "J7o"
+   ],
+   "native": {
+    "signed": -0.10872997199560265,
+    "absolute": 0.20236602540071824,
+    "loss": 0.09726186653919022,
+    "positive": 0.3781091546895145,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -0.027040909477720827,
+    "absolute": 0.2255338557470463,
+    "loss": 0.10256038648358828,
+    "positive": 0.44748392225802547,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 256,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 1.1538968691396556,
+    "absolute": 2.4685260705598746,
+    "loss": 0.016556942037001983,
+    "positive": 0.6478375759225903,
+    "near": 0.0,
+    "bothPositive": 4,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": -4.405266737893072,
+    "absolute": 4.433633107228406,
+    "loss": 3.819822157558114,
+    "positive": 0.07973263716293048,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 6
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 512,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": -0.05597145306457993,
+    "absolute": 0.10760986414971509,
+    "loss": 0.06333328339912343,
+    "positive": 0.5,
+    "near": 0.11808024061957964,
+    "bothPositive": 0,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": -0.24500105698905722,
+    "absolute": 0.27041976782968513,
+    "loss": 0.14405431524383017,
+    "positive": 0.11808024061957964,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 512,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "QJo",
+    "KTo",
+    "QTo",
+    "T4s",
+    "K9o",
+    "98s"
+   ],
+   "native": {
+    "signed": -0.19604368310189577,
+    "absolute": 0.24142445174785562,
+    "loss": 0.15142983273897093,
+    "positive": 0.25649019155419855,
+    "near": 0.03595416984833516,
+    "bothPositive": 0,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": 0.20938595731803147,
+    "absolute": 0.4337286019654649,
+    "loss": 0.16548855313534894,
+    "positive": 0.48537798920673825,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 512,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 1.1180068199757343,
+    "absolute": 2.5236519126816814,
+    "loss": 0.014815101708733798,
+    "positive": 0.6478375759225903,
+    "near": 0.0,
+    "bothPositive": 4,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": -4.622080650161248,
+    "absolute": 4.641726464025751,
+    "loss": 4.002495230874374,
+    "positive": 0.05438661538986083,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 6
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 32,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22031,
+   "step": 32,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "A7s",
+    "A3s",
+    "KTs",
+    "K4s",
+    "KJo",
+    "J9s",
+    "A9o",
+    "76s",
+    "J6o",
+    "64o"
+   ],
+   "native": {
+    "signed": -0.765666463877948,
+    "absolute": 1.6652973108163796,
+    "loss": 0.8043357671858093,
+    "positive": 0.6680532767897969,
+    "near": 0.0,
+    "bothPositive": 6,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -0.8286167947887515,
+    "absolute": 1.6328950119393455,
+    "loss": 0.7824668844853696,
+    "positive": 0.5829320573036361,
+    "near": 0.027144143556102545,
+    "bothPositive": 6,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 32,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 1.41198847543424,
+    "absolute": 1.4441065381970353,
+    "loss": 0.013827518784269882,
+    "positive": 0.9011268265428515,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -3.2757042058337564,
+    "absolute": 3.3612686878446807,
+    "loss": 3.340426153438873,
+    "positive": 0.09887317345714854,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 64,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22031,
+   "step": 64,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "K2s",
+    "QJo",
+    "J4s",
+    "KTo",
+    "T4s",
+    "J7o",
+    "83o"
+   ],
+   "native": {
+    "signed": 0.07170213868608619,
+    "absolute": 0.21723724970090497,
+    "loss": 0.0987128369396463,
+    "positive": 0.5696035725041513,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -0.045814761509890056,
+    "absolute": 0.7020571879472126,
+    "loss": 0.3054597070893977,
+    "positive": 0.7369008553678138,
+    "near": 0.0,
+    "bothPositive": 5,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 64,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 2.10698507077415,
+    "absolute": 2.1831016360851767,
+    "loss": 0.0023266456982893274,
+    "positive": 0.9011268265428515,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -4.11195385676335,
+    "absolute": 4.1680258695108225,
+    "loss": 4.163554174434739,
+    "positive": 0.04943658672857427,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 128,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22031,
+   "step": 128,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "K4s",
+    "Q7s",
+    "96o",
+    "83o"
+   ],
+   "native": {
+    "signed": 0.1387862745808344,
+    "absolute": 0.16728832131379692,
+    "loss": 0.0823217954865787,
+    "positive": 0.7499549529193283,
+    "near": 0.18900930191053092,
+    "bothPositive": 2,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": -0.4915950291971377,
+    "absolute": 0.7378183941174936,
+    "loss": 0.38112136873305963,
+    "positive": 0.18677924179827307,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 128,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 2.5280197260634907,
+    "absolute": 2.656792936178565,
+    "loss": 0.0003460758224932655,
+    "positive": 0.9011268265428515,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -5.304696743422653,
+    "absolute": 5.334668165628102,
+    "loss": 5.317276037638621,
+    "positive": 0.04943658672857427,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 256,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22031,
+   "step": 256,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "K4s",
+    "K9o",
+    "J7o"
+   ],
+   "native": {
+    "signed": -0.10884427159944217,
+    "absolute": 0.185598002782883,
+    "loss": 0.09965797594937002,
+    "positive": 0.3578801886922578,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": 0.012404106257050674,
+    "absolute": 0.21036390787669987,
+    "loss": 0.09445430762164601,
+    "positive": 0.5004541030549683,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 256,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 2.898618207842165,
+    "absolute": 3.0439473842134257,
+    "loss": 4.844961684327385e-05,
+    "positive": 0.9011268265428515,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -6.207722451396728,
+    "absolute": 6.235998824866485,
+    "loss": 6.215172135273125,
+    "positive": 0.04943658672857427,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 512,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22031,
+   "step": 512,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "K9o"
+   ],
+   "native": {
+    "signed": -0.09613991528749466,
+    "absolute": 0.11668109148740768,
+    "loss": 0.067136552203691,
+    "positive": 0.5,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": -0.2503493167459965,
+    "absolute": 0.2503493167459965,
+    "loss": 0.14807954861308348,
+    "positive": 0.0,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22031,
+   "step": 512,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 2.930539424793265,
+    "absolute": 3.0965441140401477,
+    "loss": 6.074173245274662e-06,
+    "positive": 0.9011268265428515,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -6.485318971936149,
+    "absolute": 6.509358472015818,
+    "loss": 6.48503789180178,
+    "positive": 0.04943658672857427,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 32,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "T4s",
+    "95s",
+    "96o"
+   ],
+   "native": {
+    "signed": 0.25369070234168334,
+    "absolute": 0.25369070234168334,
+    "loss": 0.18207141990054587,
+    "positive": 1.0,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": 0.11763691624675454,
+    "absolute": 0.3900650426020187,
+    "loss": 0.14545515056227373,
+    "positive": 0.5154058931128249,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 32,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "A9s",
+    "A8s",
+    "A6s",
+    "A5s",
+    "A4s",
+    "A3s",
+    "A2s",
+    "K8s",
+    "K6s",
+    "K5s",
+    "K4s",
+    "K2s",
+    "QTs",
+    "Q8s",
+    "Q6s",
+    "Q5s",
+    "Q4s",
+    "Q2s",
+    "QJo",
+    "J8s",
+    "J6s",
+    "J5s",
+    "J4s",
+    "J3s",
+    "J2s",
+    "JTo",
+    "T9s",
+    "T8s",
+    "T4s",
+    "T3s",
+    "K9o",
+    "J9o",
+    "T9o",
+    "98s",
+    "95s",
+    "A8o",
+    "K8o",
+    "Q8o",
+    "J8o",
+    "T8o",
+    "98o",
+    "88",
+    "86s",
+    "73s",
+    "72s",
+    "A6o",
+    "K6o",
+    "Q6o",
+    "J6o",
+    "65s",
+    "64s",
+    "63s",
+    "A5o",
+    "K5o",
+    "Q5o",
+    "75o",
+    "65o",
+    "55",
+    "54s",
+    "53s",
+    "A4o",
+    "74o",
+    "44",
+    "43s",
+    "A3o",
+    "Q3o",
+    "73o",
+    "A2o",
+    "K2o",
+    "22"
+   ],
+   "native": {
+    "signed": 0.006092706162970694,
+    "absolute": 0.6097430490103184,
+    "loss": 0.24685697170565615,
+    "positive": 0.6555170717322549,
+    "near": 0.019823165800621094,
+    "bothPositive": 42,
+    "bothNegative": 19
+   },
+   "bank": {
+    "signed": -0.20825374124915647,
+    "absolute": 0.8099335892523551,
+    "loss": 0.3577765463884551,
+    "positive": 0.6112947456005944,
+    "near": 0.03255494298126585,
+    "bothPositive": 42,
+    "bothNegative": 23
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 32,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": 0.05350630631358786,
+    "absolute": 0.6612385870141373,
+    "loss": 0.1647919267455048,
+    "positive": 0.4621464734099794,
+    "near": 0.0,
+    "bothPositive": 5,
+    "bothNegative": 5
+   },
+   "bank": {
+    "signed": -0.7567410518792685,
+    "absolute": 0.8911905554809642,
+    "loss": 0.6311015014110368,
+    "positive": 0.2994321037593675,
+    "near": 0.08873463937764352,
+    "bothPositive": 4,
+    "bothNegative": 7
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 64,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "T4s",
+    "95s",
+    "96o"
+   ],
+   "native": {
+    "signed": 0.10538200016799297,
+    "absolute": 0.13818235080884658,
+    "loss": 0.09208032770838283,
+    "positive": 0.7482712791081857,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": 0.0003609447266440455,
+    "absolute": 0.37321213509317663,
+    "loss": 0.14209485925089652,
+    "positive": 0.5154058931128249,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 64,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "A8s",
+    "A6s",
+    "K6s",
+    "K4s",
+    "K2s",
+    "Q2s",
+    "J8s",
+    "J5s",
+    "J2s",
+    "T6s",
+    "K9o",
+    "J9o",
+    "T9o",
+    "95s",
+    "A8o",
+    "K8o",
+    "Q8o",
+    "J8o",
+    "T8o",
+    "86s",
+    "73s",
+    "72s",
+    "K6o",
+    "96o",
+    "64s",
+    "63s",
+    "A5o",
+    "Q5o",
+    "75o",
+    "A4o",
+    "44",
+    "43s",
+    "J3o",
+    "T3o"
+   ],
+   "native": {
+    "signed": 0.11443000944749368,
+    "absolute": 0.21296502575963216,
+    "loss": 0.09311859417436574,
+    "positive": 0.6978093216234762,
+    "near": 0.009951158675430182,
+    "bothPositive": 20,
+    "bothNegative": 8
+   },
+   "bank": {
+    "signed": -0.09685627902680838,
+    "absolute": 0.5359395745401653,
+    "loss": 0.29733023589631025,
+    "positive": 0.6768012094476685,
+    "near": 0.0,
+    "bothPositive": 20,
+    "bothNegative": 5
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 64,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": 0.27287793558749013,
+    "absolute": 0.4888545145251211,
+    "loss": 0.04109475619294283,
+    "positive": 0.6310616526400958,
+    "near": 0.0,
+    "bothPositive": 7,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -0.5334956467735997,
+    "absolute": 0.8006779267721378,
+    "loss": 0.6170326306658034,
+    "positive": 0.5355778366911128,
+    "near": 0.0,
+    "bothPositive": 6,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 128,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "T4s",
+    "95s",
+    "96o"
+   ],
+   "native": {
+    "signed": 0.05325610428330338,
+    "absolute": 0.12929949454349882,
+    "loss": 0.0754057705602299,
+    "positive": 0.7482712791081857,
+    "near": 0.1318385861105053,
+    "bothPositive": 2,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -0.13794558142171817,
+    "absolute": 0.3939678361072174,
+    "loss": 0.22704879620735233,
+    "positive": 0.5154058931128249,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 128,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "A6s",
+    "K4s",
+    "Q2s",
+    "J6s",
+    "T4s",
+    "95s",
+    "A8o",
+    "Q8o",
+    "K6o",
+    "96o",
+    "53s",
+    "A4o",
+    "J3o",
+    "Q2o"
+   ],
+   "native": {
+    "signed": 0.05423800719006866,
+    "absolute": 0.16744613099484182,
+    "loss": 0.0751375620317353,
+    "positive": 0.6608830244846375,
+    "near": 0.03586430044713968,
+    "bothPositive": 8,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -0.018562442068612177,
+    "absolute": 0.3841027135724064,
+    "loss": 0.1919796476479118,
+    "positive": 0.6419470446865072,
+    "near": 0.0,
+    "bothPositive": 9,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 128,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": 0.19774250047431435,
+    "absolute": 0.4517061418308963,
+    "loss": 0.01578175669174477,
+    "positive": 0.7688501680925456,
+    "near": 0.0,
+    "bothPositive": 8,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": -0.6283741561791238,
+    "absolute": 0.8294302726764303,
+    "loss": 0.6564754093083602,
+    "positive": 0.5172973190602141,
+    "near": 0.06889425772622489,
+    "bothPositive": 6,
+    "bothNegative": 4
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 256,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "T4s",
+    "95s",
+    "96o"
+   ],
+   "native": {
+    "signed": -0.007180319680898658,
+    "absolute": 0.10350078786572058,
+    "loss": 0.04693239576155478,
+    "positive": 0.37413563955409285,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -0.284764553312463,
+    "absolute": 0.46644156437869155,
+    "loss": 0.3088817805165701,
+    "positive": 0.3835673070023196,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 256,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "J2s",
+    "T6s",
+    "T4s",
+    "95s",
+    "J8o",
+    "86s",
+    "96o",
+    "53s",
+    "A4o",
+    "J3o",
+    "Q2o"
+   ],
+   "native": {
+    "signed": -0.027161627969106233,
+    "absolute": 0.15520621823219644,
+    "loss": 0.06400401894823066,
+    "positive": 0.3232461793436067,
+    "near": 0.07871868339832575,
+    "bothPositive": 2,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -0.01089067404210735,
+    "absolute": 0.5129238321839362,
+    "loss": 0.2312305166861278,
+    "positive": 0.4322537929445541,
+    "near": 0.022424226696508835,
+    "bothPositive": 3,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 256,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": 0.14086974614951758,
+    "absolute": 0.4236745592093405,
+    "loss": 0.013817986478725945,
+    "positive": 0.59431790527605,
+    "near": 0.08717477535712352,
+    "bothPositive": 5,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": -0.7549871161722842,
+    "absolute": 0.8929154723073749,
+    "loss": 0.7227115754990512,
+    "positive": 0.320788749920535,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 5
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 512,
+   "threshold": 10,
+   "selector": "late",
+   "hands": [
+    "T4s",
+    "95s",
+    "96o"
+   ],
+   "native": {
+    "signed": -0.06958820539687166,
+    "absolute": 0.10458364624630903,
+    "loss": 0.039283049026677626,
+    "positive": 0.1318385861105053,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -0.4313923383115611,
+    "absolute": 0.5516820604284951,
+    "loss": 0.13969792563809286,
+    "positive": 0.2517287208918143,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 512,
+   "threshold": 10,
+   "selector": "current",
+   "hands": [
+    "T4s",
+    "95s",
+    "J8o",
+    "86s",
+    "96o",
+    "K2o"
+   ],
+   "native": {
+    "signed": -0.11074690928285655,
+    "absolute": 0.13619855407120518,
+    "loss": 0.08581023460855607,
+    "positive": 0.09199790372516098,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -0.28762489736700486,
+    "absolute": 0.4130778813869751,
+    "loss": 0.16949781619178672,
+    "positive": 0.23079090182243103,
+    "near": 0.030874467778519845,
+    "bothPositive": 1,
+    "bothNegative": 4
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 512,
+   "threshold": 10,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "K3s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o",
+    "73o",
+    "A2o"
+   ],
+   "native": {
+    "signed": 0.07055914763445935,
+    "absolute": 0.423360639190279,
+    "loss": 0.025464843192982152,
+    "positive": 0.47195924657540067,
+    "near": 0.0,
+    "bothPositive": 4,
+    "bothNegative": 5
+   },
+   "bank": {
+    "signed": -0.8999702886249918,
+    "absolute": 0.989410280860019,
+    "loss": 0.8179640193473519,
+    "positive": 0.2400303335127886,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 5
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 32,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 32,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "A8s",
+    "A6s",
+    "A5s",
+    "K8s",
+    "K6s",
+    "K5s",
+    "K2s",
+    "Q8s",
+    "Q6s",
+    "Q5s",
+    "Q4s",
+    "Q2s",
+    "J8s",
+    "J2s",
+    "T4s",
+    "T3s",
+    "K9o",
+    "J9o",
+    "T9o",
+    "95s",
+    "A8o",
+    "K8o",
+    "T8o",
+    "98o",
+    "86s",
+    "73s",
+    "72s",
+    "Q6o",
+    "63s",
+    "A5o",
+    "Q5o",
+    "75o",
+    "55",
+    "54s",
+    "53s",
+    "74o",
+    "44",
+    "43s",
+    "73o",
+    "K2o"
+   ],
+   "native": {
+    "signed": 0.08040126261837567,
+    "absolute": 0.5741345923784312,
+    "loss": 0.27773900960899456,
+    "positive": 0.714734030946484,
+    "near": 0.030204314735664237,
+    "bothPositive": 28,
+    "bothNegative": 9
+   },
+   "bank": {
+    "signed": -0.24247252901395105,
+    "absolute": 0.7947213519838952,
+    "loss": 0.3717413636164519,
+    "positive": 0.6196500539398986,
+    "near": 0.015615029119749815,
+    "bothPositive": 24,
+    "bothNegative": 12
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 32,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": -0.018288839029292694,
+    "absolute": 0.694081149832536,
+    "loss": 0.13520337109933564,
+    "positive": 0.36178656917472374,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -0.8322911090659533,
+    "absolute": 0.9370460933335201,
+    "loss": 0.6810597194514685,
+    "positive": 0.282635799617095,
+    "near": 0.10948708155437215,
+    "bothPositive": 3,
+    "bothNegative": 5
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 64,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 64,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "A6s",
+    "K4s",
+    "Q2s",
+    "J8s",
+    "J2s",
+    "A8o",
+    "K8o",
+    "Q8o",
+    "T8o",
+    "86s",
+    "73s",
+    "K6o",
+    "96o",
+    "63s",
+    "75o",
+    "A4o",
+    "T3o"
+   ],
+   "native": {
+    "signed": 0.09185107111057632,
+    "absolute": 0.19497838127103986,
+    "loss": 0.09854515034736214,
+    "positive": 0.7268681502589645,
+    "near": 0.01479740129123187,
+    "bothPositive": 9,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": -0.09853980302837775,
+    "absolute": 0.484783066202822,
+    "loss": 0.22547229245887135,
+    "positive": 0.626107067006123,
+    "near": 0.0,
+    "bothPositive": 8,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 64,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.16838840116985868,
+    "absolute": 0.43487559802814,
+    "loss": 0.03650117455869116,
+    "positive": 0.5447777417112456,
+    "near": 0.0,
+    "bothPositive": 4,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -0.3533700449249399,
+    "absolute": 0.6131126652127132,
+    "loss": 0.45250555771668155,
+    "positive": 0.5485807900504686,
+    "near": 0.0,
+    "bothPositive": 4,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 128,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 128,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "95s",
+    "A8o",
+    "96o",
+    "53s",
+    "A4o",
+    "J3o"
+   ],
+   "native": {
+    "signed": -0.012905649651097749,
+    "absolute": 0.1453376452113159,
+    "loss": 0.06965587219487082,
+    "positive": 0.5961149913459003,
+    "near": 0.035187324700495445,
+    "bothPositive": 3,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -0.17747155401015868,
+    "absolute": 0.47382852886505183,
+    "loss": 0.2527439388597713,
+    "positive": 0.5098763809217821,
+    "near": 0.0,
+    "bothPositive": 3,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 128,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.10670060364461124,
+    "absolute": 0.42005892806080314,
+    "loss": 0.018010891074678872,
+    "positive": 0.7147909691769464,
+    "near": 0.0,
+    "bothPositive": 5,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": -0.4458101238157721,
+    "absolute": 0.6420395072450901,
+    "loss": 0.45870532154122223,
+    "positive": 0.5260249929147831,
+    "near": 0.08500661373285039,
+    "bothPositive": 4,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 256,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 256,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "T6s",
+    "T4s",
+    "J8o",
+    "96o",
+    "53s",
+    "J3o"
+   ],
+   "native": {
+    "signed": -0.08284125525049946,
+    "absolute": 0.17954441556455525,
+    "loss": 0.07420520305094386,
+    "positive": 0.1905879706823419,
+    "near": 0.12249541509430813,
+    "bothPositive": 1,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -0.06540748277437594,
+    "absolute": 0.7038319914821562,
+    "loss": 0.3315739356934202,
+    "positive": 0.2913972858008541,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 256,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.05564204305010271,
+    "absolute": 0.3993155571621856,
+    "loss": 0.01425361556965966,
+    "positive": 0.5428530710254094,
+    "near": 0.10756241086853588,
+    "bothPositive": 3,
+    "bothNegative": 3
+   },
+   "bank": {
+    "signed": -0.5677389510593384,
+    "absolute": 0.707305626986072,
+    "loss": 0.51316437731789,
+    "positive": 0.32697117183229113,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 4
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 512,
+   "threshold": 25,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 512,
+   "threshold": 25,
+   "selector": "current",
+   "hands": [
+    "T4s",
+    "95s"
+   ],
+   "native": {
+    "signed": -0.10308508598868445,
+    "absolute": 0.1709838844251561,
+    "loss": 0.0703987095866844,
+    "positive": 0.2557956512958326,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": 0.05829604599838881,
+    "absolute": 0.17509228681720412,
+    "loss": 0.10789113423106864,
+    "positive": 0.4884086974083349,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 512,
+   "threshold": 25,
+   "selector": "fixed",
+   "hands": [
+    "K6s",
+    "J5s",
+    "T4s",
+    "K9o",
+    "J9o",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.0033826840141108813,
+    "absolute": 0.42763784201868316,
+    "loss": 0.02587745892699462,
+    "positive": 0.43529066015687357,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 4
+   },
+   "bank": {
+    "signed": -0.7052025268776961,
+    "absolute": 0.7978155455875284,
+    "loss": 0.5952210243780067,
+    "positive": 0.24003988741360446,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 4
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 32,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 32,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "K6s",
+    "K2s",
+    "Q2s",
+    "T4s",
+    "95s",
+    "86s",
+    "63s",
+    "A5o",
+    "54s",
+    "53s",
+    "43s",
+    "73o"
+   ],
+   "native": {
+    "signed": 0.03875188801846968,
+    "absolute": 0.5192657125918294,
+    "loss": 0.2544692751832717,
+    "positive": 0.8138078246603195,
+    "near": 0.030608280613867053,
+    "bothPositive": 8,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": 0.07701281113583949,
+    "absolute": 0.42236282189721275,
+    "loss": 0.20792080235210475,
+    "positive": 0.6866486384794076,
+    "near": 0.031495205660596694,
+    "bothPositive": 9,
+    "bothNegative": 3
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 32,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.3100716240461656,
+    "absolute": 0.7734491377025257,
+    "loss": 0.04410760263258766,
+    "positive": 0.4527899266755491,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -0.778446493138317,
+    "absolute": 0.8458484502359245,
+    "loss": 0.7410413231785383,
+    "positive": 0.3948441193889087,
+    "near": 0.14798547296588008,
+    "bothPositive": 2,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 64,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 64,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "Q2s",
+    "J2s",
+    "A8o",
+    "Q8o",
+    "T8o",
+    "86s",
+    "K6o",
+    "96o",
+    "63s",
+    "T3o"
+   ],
+   "native": {
+    "signed": 0.07861185197267859,
+    "absolute": 0.19578657838547883,
+    "loss": 0.10133820748469283,
+    "positive": 0.7052132397689741,
+    "near": 0.02310975544430694,
+    "bothPositive": 5,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": 0.01719585016536332,
+    "absolute": 0.3588065271460631,
+    "loss": 0.17960949495022643,
+    "positive": 0.6132695613834696,
+    "near": 0.0,
+    "bothPositive": 5,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 64,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.2110302889813178,
+    "absolute": 0.6349647246579284,
+    "loss": 0.039455246430853845,
+    "positive": 0.6007753996414292,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -0.6624454405827411,
+    "absolute": 0.9318526220400118,
+    "loss": 0.7369121395163098,
+    "positive": 0.3948441193889087,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 128,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 128,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "A4o",
+    "J3o"
+   ],
+   "native": {
+    "signed": -0.06909217315497657,
+    "absolute": 0.18047694257435748,
+    "loss": 0.09689780271480652,
+    "positive": 0.5008812249087596,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -0.342446871709285,
+    "absolute": 0.5582714677021828,
+    "loss": 0.3005539420653307,
+    "positive": 0.5008812249087596,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 128,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.09150070850617001,
+    "absolute": 0.5988708193911948,
+    "loss": 0.017857296971084437,
+    "positive": 0.6007753996414292,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -0.810175843159643,
+    "absolute": 1.0013755995610136,
+    "loss": 0.7554732980758323,
+    "positive": 0.3948441193889087,
+    "near": 0.0,
+    "bothPositive": 2,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 256,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 256,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "J3o"
+   ],
+   "native": {
+    "signed": -0.3019093871116638,
+    "absolute": 0.3019093871116638,
+    "loss": 0.1374715175863492,
+    "positive": 0.0,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   },
+   "bank": {
+    "signed": -0.5959533154964447,
+    "absolute": 0.5959533154964447,
+    "loss": 0.27136157466217287,
+    "positive": 0.0,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 256,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": 0.028830850692581678,
+    "absolute": 0.5665814435341325,
+    "loss": 0.006400814943678419,
+    "positive": 0.4527899266755491,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -0.9492875132898582,
+    "absolute": 1.0726340231880582,
+    "loss": 0.7894544193418023,
+    "positive": 0.3454075326603344,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 2
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 512,
+   "threshold": 40,
+   "selector": "late",
+   "hands": [],
+   "native": null,
+   "bank": null
+  },
+  {
+   "seed": 22032,
+   "step": 512,
+   "threshold": 40,
+   "selector": "current",
+   "hands": [
+    "95s"
+   ],
+   "native": {
+    "signed": 0.01230117678642273,
+    "absolute": 0.12041960656642914,
+    "loss": 0.059200121801725826,
+    "positive": 0.5,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 0
+   },
+   "bank": {
+    "signed": -0.11414994765073061,
+    "absolute": 0.11414994765073061,
+    "loss": 0.06644440979535014,
+    "positive": 0.0,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 1
+   }
+  },
+  {
+   "seed": 22032,
+   "step": 512,
+   "threshold": 40,
+   "selector": "fixed",
+   "hands": [
+    "J5s",
+    "86o",
+    "76o",
+    "A4o"
+   ],
+   "native": {
+    "signed": -0.026948159242216566,
+    "absolute": 0.5989414343291544,
+    "loss": 0.008119650829176416,
+    "positive": 0.4527899266755491,
+    "near": 0.0,
+    "bothPositive": 1,
+    "bothNegative": 2
+   },
+   "bank": {
+    "signed": -1.1268038220929104,
+    "absolute": 1.1961343573506953,
+    "loss": 0.8823935188268606,
+    "positive": 0.19742205969445434,
+    "near": 0.0,
+    "bothPositive": 0,
+    "bothNegative": 2
+   }
+  }
+ ]
+}

@@ -1,0 +1,70 @@
+[
+  {
+    "deals": 5000000,
+    "file": "prior-long01/138-base/256.json",
+    "independent": [
+      22649,
+      900907,
+      4076444
+    ],
+    "leaves": 17,
+    "physical": [
+      18940,
+      880851,
+      4100209
+    ],
+    "seats": 3,
+    "threshold": 400,
+    "sha256": "c8c0715822f8d7d383aa3d7cb5722d73cb6e2bb129f6fd58d7aeb43ea1448fad"
+  },
+  {
+    "deals": 5000000,
+    "file": "prior-long01/138-base/256.json",
+    "independent": [
+      11091,
+      966603,
+      4022306
+    ],
+    "leaves": 17,
+    "physical": [
+      8972,
+      943777,
+      4047251
+    ],
+    "seats": 3,
+    "threshold": 400,
+    "window": {
+      "empty_rows": 10292,
+      "end": 256,
+      "prefix": "prior-long01/138-base/192.json",
+      "start": 192,
+      "prefix_sha256": "348a062d5bfc9db8ea14774e58adf65f8670cb71973f8181b03e2558ad5b6ac7"
+    },
+    "sha256": "c8c0715822f8d7d383aa3d7cb5722d73cb6e2bb129f6fd58d7aeb43ea1448fad"
+  },
+  {
+    "deals": 5000000,
+    "file": "prior-long01/138-seed3/256.json",
+    "independent": [
+      34,
+      1052723,
+      3947243
+    ],
+    "leaves": 17,
+    "physical": [
+      14,
+      1025132,
+      3974854
+    ],
+    "seats": 3,
+    "threshold": 400,
+    "window": {
+      "empty_rows": 10238,
+      "end": 256,
+      "prefix": "prior-long01/138-seed3/192.json",
+      "start": 192,
+      "prefix_sha256": "3cf1aa848910622bdf18f5565bb27c154c82869c6b7b6e184989d55ade8cd5e1"
+    },
+    "sha256": "0dffcbc8f5cb7fb7c406c16c128a94803719bf21c077e44b71f92b2e893d605c"
+  }
+]

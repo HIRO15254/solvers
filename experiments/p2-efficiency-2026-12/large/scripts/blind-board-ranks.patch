@@ -1,0 +1,19 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -473,13 +473,15 @@
+     let cache = path("EQUITY_DIR");
+     let t2 = HuShowdownTable::load_or_build(&cache)?;
+     let t3 = ThreeWayTable::load_or_build_dealt(&cache, 4096, 0, OpponentDeal::Disjoint)?;
+-    let tables = (&t2, &t3);
++    let ranks = crate::trunk::tables::BoardRankTable::load_or_build(&cache, &t2)?;
++    let tables = (&t2, &t3, Some(&ranks));
+     let model = &Model::new(
+         &game,
+         &tables,
+         l0::EvaluationOptions {
+             fold_cards: true,
+             disjoint_hands: true,
++            board_cards: true,
+             ..Default::default()
+         },
+     )?;

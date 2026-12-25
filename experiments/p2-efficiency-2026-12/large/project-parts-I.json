@@ -1,0 +1,66 @@
+[
+ {
+  "learner": "a",
+  "seed": 10823,
+  "source": "2e555fffade06052498c2f27f4429a20d377187d61c3c10abed3e2a275612417",
+  "split": "b1392850d3126566294c0ce737744f0d9609e44baacec66623b6f3e7a1167d56",
+  "original": "d2726f7daf4bc51a7273e00333d9a288d5fbd1e39426544757cb64038c3acad2",
+  "proposal": "9a450106a296e00fcffb792a32cbf8f1a1343c279cb58e24982f116f506f7582",
+  "costs": {
+   "first": {
+    "seconds": 0.015778800006955862,
+    "rows": 8,
+    "iterations": 23,
+    "peak": 3,
+    "before": 6.322392701157355,
+    "after": 2.4158453015843406e-12,
+    "unconstrained": 6.608771004608485,
+    "overall": 3.0445384353326403
+   },
+   "flow": {
+    "seconds": 0.043253100011497736,
+    "rows": 87,
+    "iterations": 507,
+    "peak": 14,
+    "before": 6.608771004608485,
+    "after": 3.1661784305470064e-11,
+    "unconstrained": 6.608771004608485,
+    "overall": 3.1661784305470064e-11
+   }
+  },
+  "first": "5fcb07641f887fdf33ed66bd605629a221f3428dc87803fcbda8792489df67fc",
+  "flow": "61a185e513d5bdf0a8ec5fecf6e2f24cae42d94d392da0385dad63d44c48f1cd"
+ },
+ {
+  "learner": "b",
+  "seed": 10833,
+  "source": "d5a99e9fe45b97d3e18381a38de021c96903bb48503b3d13f8efdb8525ebf618",
+  "split": "b1392850d3126566294c0ce737744f0d9609e44baacec66623b6f3e7a1167d56",
+  "original": "c2622d20d36b19f0cfe9cc66deb924e8771f63e6fdc7cbdec6b022a7843d72d3",
+  "proposal": "db388c35e795059fc070befb751e5b9920902bcadcaf14664fb58639c802313d",
+  "costs": {
+   "first": {
+    "seconds": 0.0159480000147596,
+    "rows": 8,
+    "iterations": 22,
+    "peak": 4,
+    "before": 5.874649033380024,
+    "after": 2.0463630789890885e-12,
+    "unconstrained": 5.9638014694007495,
+    "overall": 2.8475909917971762
+   },
+   "flow": {
+    "seconds": 0.041792099946178496,
+    "rows": 87,
+    "iterations": 525,
+    "peak": 20,
+    "before": 5.9638014694007495,
+    "after": 2.205524651799351e-11,
+    "unconstrained": 5.9638014694007495,
+    "overall": 2.205524651799351e-11
+   }
+  },
+  "first": "c373983de23d1ad72bf243d683e8a866fe8c1db38657095e93a14e026e8e642c",
+  "flow": "4ee7310f40c1a2e9dc0ea924b2f2908e7a3cd6b973451e290c4eb3287c1f37de"
+ }
+]

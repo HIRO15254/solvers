@@ -1,0 +1,43 @@
+{
+  "first": "16",
+  "last": "96",
+  "dump": "4acd7ceb2d6babe41a1afb94d8de6b78c34719df1f43c3169678b8da1b4649e9",
+  "old": "673f5907ae6bec2e1a2d9a7aa15e985ddd21213372e0330f38b8e47516e90688",
+  "new": "085e6982068de346bbf0c709da32ced64a45132353d25ea372bfe34b30b0a483",
+  "results": [
+    {
+      "group": "deep",
+      "n": 30,
+      "mae": {
+        "stale": 1.303780700290843,
+        "residual": 1.1359202588995343,
+        "anchored": 1.2591525774292585,
+        "half_step": 1.2783964737238322,
+        "mixed": 1.1890612483600973
+      },
+      "better": {
+        "residual": 29,
+        "anchored": 22,
+        "half_step": 23,
+        "mixed": 28
+      }
+    },
+    {
+      "group": "short",
+      "n": 21,
+      "mae": {
+        "stale": 38.80344196605935,
+        "residual": 17.623294248606825,
+        "anchored": 23.634536954059243,
+        "half_step": 28.75041435331178,
+        "mixed": 18.92075486427096
+      },
+      "better": {
+        "residual": 20,
+        "anchored": 19,
+        "half_step": 21,
+        "mixed": 21
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -1731,10 +1731,10 @@
+     #[ignore = "pair the same board cache, seeds and complete value tables"]
+     fn leaf3_action_width_trial() {
+         let options = ThreeOptions {
+-            flops: 4,
++            flops: 128,
+             buckets: 16,
+-            iterations: 16_000,
+-            samples: 32,
++            iterations: 31_250,
++            samples: 64,
+             ..Default::default()
+         };
+         let boards = ThreeBoards::new(&options).unwrap();

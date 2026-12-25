@@ -1,0 +1,142 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -709,9 +709,31 @@
+ }
+ 
+ impl SharedPlan {
+-    fn new(mut edges: Vec<SharedStep>, buckets: usize) -> Self {
++    fn new(mut edges: Vec<SharedStep>, buckets: usize, infos: &Infos) -> Self {
+         const MAX_ROWS: usize = 4096;
+         let mut rows = 0;
++        let mode = std::env::var("SUBTREE").unwrap_or_default();
++        let mut fixed = vec![false; edges.len()];
++        for i in (0..edges.len()).rev() {
++            fixed[i] = match edges[i] {
++                SharedStep::Terminal { .. } => true,
++                SharedStep::Choice {
++                    row, first, len, ..
++                } => {
++                    let j = first as usize;
++                    assert!(j > i);
++                    (mode != "0"
++                        && (row == 0
++                            || mode == "2"
++                                && infos.averages[row..row + buckets]
++                                    .windows(2)
++                                    .all(|pair| pair[0] == pair[1])))
++                        && fixed[j..j + len as usize].iter().all(|&v| v)
++                }
++            };
++        }
++        let mut extra = 0;
++        let mut count = 0;
+         for i in 0..edges.len() {
+             let SharedStep::Choice {
+                 row, first, len, ..
+@@ -722,16 +744,20 @@
+             // Unvisited decisions use the same uniform mix for every bucket.
+             let width = if row == 0 { 1 } else { buckets };
+             let first = first as usize;
+-            if rows + width <= MAX_ROWS
+-                && edges[first..first + len as usize]
+-                    .iter()
+-                    .all(|child| matches!(child, SharedStep::Terminal { .. }))
+-                && let SharedStep::Choice { cache, .. } = &mut edges[i]
+-            {
+-                *cache = rows as u16;
++            if rows + width <= MAX_ROWS && fixed[first..first + len as usize].iter().all(|&v| v) {
++                extra += usize::from(
++                    edges[first..first + len as usize]
++                        .iter()
++                        .any(|child| matches!(child, SharedStep::Choice { .. })),
++                );
++                if let SharedStep::Choice { cache, .. } = &mut edges[i] {
++                    *cache = rows as u16;
++                }
++                count += 1;
+                 rows += width;
+             }
+         }
++        eprintln!("FIXED_PLAN {mode} {} {count} {extra} {rows}", edges.len());
+         Self {
+             edges,
+             seat: None,
+@@ -1055,7 +1081,7 @@
+             .collect();
+         (
+             SharedStep::new(self, 0),
+-            SharedPlan::new(steps, self.options.buckets),
++            SharedPlan::new(steps, self.options.buckets, &self.infos),
+         )
+     }
+ 
+@@ -1544,6 +1570,8 @@
+         "flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }";
+     const CHECKDOWN: &str = "flop, turn, river when flop_players == 3 { checkdown }";
+ 
++    include!("fixed_workload.rs");
++
+     #[test]
+     fn leaf3_checkdown_conservation_and_thread_determinism() {
+         let (game, tree) = fixture(3, [6; 3], CHECKDOWN);
+--- /dev/null
++++ b/crates/mw-preflop/src/trunk/l0/fixed_workload.rs
+@@ -0,0 +1,58 @@
++
++#[test]
++#[ignore = "paired workload for deep, narrow, short and response-enabled leaves"]
++fn leaf3_action_width_trial() {
++    let base = ThreeOptions {
++        flops: 128,
++        buckets: 16,
++        iterations: std::env::var("ITER_SUB").unwrap().parse().unwrap(),
++        samples: 250,
++        ..Default::default()
++    };
++    let boards = ThreeBoards::new(&base).unwrap();
++    for (name, script, stacks, players, thin) in [
++        ("regular", STANDARD, [150; 3], 3, false),
++        ("narrow", STANDARD, [150; 3], 4, true),
++        ("asymmetric", STANDARD, [6, 8, 7], 4, true),
++        (
++            "response",
++            "flop when flop_players == 3 { replace bet [33%, 75%, a] remove raise } turn, river { checkdown }",
++            [30; 3],
++            3,
++            true,
++        ),
++        ("forced", CHECKDOWN, [12; 3], 3, false),
++    ] {
++        let options = if name == "response" {
++            ThreeOptions {
++                own: 4,
++                responses: 4,
++                exploit: 8,
++                dealt_flops: true,
++                ..base
++            }
++        } else {
++            base
++        };
++        let ranges = std::array::from_fn(|s| {
++            std::array::from_fn(|c| {
++                if thin && (c + s) % (s + 5) != 0 {
++                    0.0
++                } else {
++                    1.0 - (c % (2 + s)) as f64 * 0.125
++                }
++            })
++        });
++        let (game, tree) = fixture(players, stacks, script);
++        let terminal = three_way(&tree, players == 4);
++        for seed in 21..24 {
++            let start = std::time::Instant::now();
++            let table = solve_leaf(&game, terminal, &ranges, &boards, &options, seed)
++                .unwrap()
++                .unwrap();
++            let elapsed = start.elapsed().as_secs_f64();
++            let hash = blake3::hash(&postcard::to_allocvec(&table).unwrap());
++            println!("three_case {name} {seed} {elapsed:.6} {hash}");
++        }
++    }
++}

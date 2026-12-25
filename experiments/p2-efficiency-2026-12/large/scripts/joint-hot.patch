@@ -1,0 +1,90 @@
+--- a/crates/mw-preflop/src/trunk/l0/joint/joint_trial.rs
++++ b/crates/mw-preflop/src/trunk/l0/joint/joint_trial.rs
+@@ -260,6 +260,13 @@
+     }
+ }
+ 
++pub(crate) fn packed_shares(weights: &[Row]) -> Vec<Row> {
++    static PLANS:std::sync::LazyLock<Vec<Plan>>=std::sync::LazyLock::new(||(0..169).map(plan).collect());
++    let mut out=vec![[1.;169]; weights.len()];
++    group::<2>(weights,&PLANS,&mut out);
++    out
++}
++
+ pub(crate) fn group_measure(samples: &[Vec<Row>]) -> serde_json::Value {
+     use serde_json::json;
+     let plans: Vec<_> = (0..169).map(plan).collect();
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1213,6 +1213,34 @@
+     let start = std::time::Instant::now();
+     let mut reach = solver_reaches(&tree, &profile, &model);
+     let initial = start.elapsed().as_secs_f64();
++    if let Ok(order)=std::env::var("JOINT_ORDER"){
++        let mut gold=None;
++        let mut samples=Vec::new();
++        for k in order.bytes(){
++            ensure!(matches!(k,b'A'|b'B'));
++            super::super::fold_cards::PAIR_GROUP.store(k==b'B',std::sync::atomic::Ordering::Relaxed);
++            let start=std::time::Instant::now();
++            super::super::fold_cards::refresh(&tree,&model,&mut reach);
++            let elapsed=start.elapsed().as_secs_f64();
++            let mut h=blake3::Hasher::new();
++            let mut count=0usize;
++            for r in &reach{
++                if let Some(f)=&r.cards{
++                    for v in f.folded.iter().chain(&f.range).chain(f.fit.iter().flatten()).chain(f.others.iter().flatten()).chain(&f.board){
++                        ensure!(v.is_finite());
++                        h.update(&v.to_le_bytes());
++                        count+=1;
++                    }
++                }
++            }
++            let state=(count,h.finalize().to_hex().to_string());
++            ensure!(gold.get_or_insert_with(||state.clone())==&state);
++            samples.push(json!([k as char,elapsed]));
++            eprintln!("PAIR_FACTOR {} {count} {elapsed}",k as char);
++        }
++        serde_json::to_writer(std::fs::File::create_new(path("REPORT"))?, &json!({"samples":samples,"gold":gold,"initial":initial}))?;
++        return Ok(());
++    }
+     if std::env::var_os("JOINT_MEASURE").is_some() {
+         let mut samples = Vec::new();
+         for (r, node) in reach.iter().zip(&tree.nodes) {
+--- a/crates/mw-preflop/src/trunk/l0/fold_cards.rs
++++ b/crates/mw-preflop/src/trunk/l0/fold_cards.rs
+@@ -468,6 +468,7 @@
+     } else {
+         Vec::new()
+     };
++    let group_pairs=PAIR_GROUP.load(std::sync::atomic::Ordering::Relaxed);
+     let shared: &[Reach] = reach;
+     let scalar = |hero: usize| {
+         let mut deck = [1.0; 52];
+@@ -632,13 +633,18 @@
+                         })
+                     })
+                     .collect();
+-                let ranges = super::joint::Ranges::new(&ranges);
++                let pairs=group_pairs.then(||super::joint::joint_trial::packed_shares(&ranges));
++                let plain=(!group_pairs).then(||super::joint::Ranges::new(&ranges));
+                 for (slot, &p) in t.active.iter().enumerate() {
+                     let others: Vec<usize> = t.active.iter().copied().filter(|&j| j != p).collect();
+                     for &c in &model.support[p] {
+                         let start = roots.share(c, &others);
+                         factors.others[p][c] *= if start > 0.0 {
+-                            ranges.share(slot, c) / start
++                            let v=match &pairs{
++                                None=>plain.as_ref().unwrap().share(slot,c),
++                                Some(shares)=>shares[slot][c],
++                            };
++                            v / start
+                         } else {
+                             0.0
+                         };
+@@ -648,3 +654,5 @@
+             reach.cards = Some(Box::new(factors));
+         });
+ }
++
++pub(crate) static PAIR_GROUP:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);

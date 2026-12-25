@@ -1,0 +1,68 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -1117,6 +1117,65 @@
+         let offset = storage.offsets[z];
+         let next = (depth + 1) * NUM_COMBOS;
+         let children = (depth + 1) * walk.width * NUM_COMBOS;
++        // Opponent can only fold or call to showdown. Nothing downstream
++        // reads partial streets or mapping reaches. The two opponent ranges
++        // are separate products; neither can be reconstructed by subtraction.
++        if !mine
++            && let [f, c] = n.children.as_slice()
++            && tree.nodes[*f].payoffs.len() == 1
++            && tree.nodes[*c].payoffs.len() == 3
++            && tree.boundary(*f).is_none()
++            && tree.boundary(*c).is_none()
++        {
++            let map = if relative {
++                &self.mapped[at..at + NUM_COMBOS]
++            } else {
++                &buckets[..]
++            };
++            let catalog = Classes::get();
++            let mut folded = Mass::default();
++            let mut called = Mass::default();
++            let (sources, call_slab) = self.opponent.split_at_mut(next);
++            let src = &sources[opponent..opponent + NUM_COMBOS];
++            let call = &mut call_slab[..NUM_COMBOS];
++            let (parents, children) = self.values.split_at_mut(children);
++            let fold = &mut children[..NUM_COMBOS];
++            let dest = &mut parents[out..out + NUM_COMBOS];
++            dest.fill(0.);
++            for &h in &board.sorted {
++                let row = offset + map[h] as usize * 2;
++                fold[h] = src[h] * rows[row];
++                call[h] = src[h] * rows[row + 1];
++                folded.add(catalog, h, fold[h]);
++                called.add(catalog, h, call[h]);
++            }
++            self.fresh[depth + 1] = false;
++            let seat = walk.payoff_seat;
++            let uncontested = tree.nodes[*f].payoffs[0][seat];
++            let pay = &tree.nodes[*c].payoffs;
++            let win = pay[2 * local][seat];
++            let tie = pay[1][seat];
++            let lose = pay[2 * (1 - local)][seat];
++            let mut lower = Mass::default();
++            for &(start, end) in &board.groups {
++                let mut equal = Mass::default();
++                for &h in &board.sorted[start..end] {
++                    equal.add(catalog, h, call[h]);
++                }
++                for &h in &board.sorted[start..end] {
++                    let w = lower.disjoint(catalog, h);
++                    let t = equal.disjoint(catalog, h) + call[h];
++                    let l = called.disjoint(catalog, h) + call[h] - w - t;
++                    let a = (folded.disjoint(catalog, h) + fold[h]) * uncontested;
++                    dest[h] = 0.0 + a + (win * w + tie * t + lose * l);
++                }
++                lower.absorb(&equal);
++            }
++            if auxiliary {
++                self.best[out..out + NUM_COMBOS].copy_from_slice(dest);
++            }
++            return;
++        }
+         for (a, &child) in n.children.iter().enumerate() {
+             let out = children + a * NUM_COMBOS;
+             // A terminal consumes only the opponent's reach; no bucket or

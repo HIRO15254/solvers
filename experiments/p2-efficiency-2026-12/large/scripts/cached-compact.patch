@@ -1,0 +1,81 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -658,13 +658,13 @@
+ enum SharedStep {
+     Terminal {
+         node: u32,
+-        payoff: usize,
++        payoff: u32,
+         contested: bool,
+     },
+     Choice {
+-        row: usize,
++        row: u32,
+         first: u32,
+-        memo: u32,
++        memo: u16,
+         len: u8,
+         actor: u8,
+         street: u8,
+@@ -675,7 +675,7 @@
+     fn new(engine: &Engine<'_>, mut node: usize) -> Self {
+         if let Some(d) = engine.decision(&mut node) {
+             return Self::Choice {
+-                row: engine.infos.rows[d.info_row],
++                row: engine.infos.rows[d.info_row].try_into().unwrap(),
+                 memo: 0,
+                 first: d.first_child as u32,
+                 len: d.len as u8,
+@@ -693,7 +693,7 @@
+         };
+         Self::Terminal {
+             node: node as u32,
+-            payoff: first_payoff,
++            payoff: first_payoff.try_into().unwrap(),
+             contested: !uncontested,
+         }
+     }
+@@ -709,6 +709,7 @@
+ 
+ impl SharedPlan {
+     fn new(mut steps: Vec<SharedStep>, buckets: usize) -> Self {
++        assert_eq!(std::mem::size_of::<SharedStep>(), 16);
+         let mut count = 0usize;
+         for i in 0..steps.len() {
+             let SharedStep::Choice {
+@@ -725,7 +726,7 @@
+                     .all(|x| matches!(x, SharedStep::Terminal { .. }))
+                 && let SharedStep::Choice { memo, .. } = &mut steps[i]
+             {
+-                *memo = count as u32 + 1;
++                *memo = count as u16 + 1;
+                 count += width;
+             }
+         }
+@@ -1060,7 +1061,7 @@
+                 payoff,
+                 contested,
+             } => {
+-                let slot = payoff + usize::from(contested) * deal.ordering.index();
++                let slot = payoff as usize + usize::from(contested) * deal.ordering.index();
+                 self.payoff(node as usize, slot, deal.ordering, seat)
+             }
+             SharedStep::Choice {
+@@ -1078,14 +1079,15 @@
+                     deal.buckets[actor as usize][street as usize] as usize
+                 };
+                 if memo == 0 || seat != steps.seat {
+-                    return self.shared_choice(steps, children, row + offset, deal, seat);
++                    return self.shared_choice(steps, children, row as usize + offset, deal, seat);
+                 }
+                 let cell = &steps.amounts[memo as usize - 1 + offset][deal.ordering.index()];
+                 let old = cell.get();
+                 if !old.is_nan() {
+                     return Ok(old);
+                 }
+-                let result = self.shared_choice(steps, children, row + offset, deal, seat)?;
++                let result =
++                    self.shared_choice(steps, children, row as usize + offset, deal, seat)?;
+                 cell.set(result);
+                 Ok(result)
+             }

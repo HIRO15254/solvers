@@ -1,0 +1,49 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -629,6 +629,20 @@
+     for &h in order {
+         all.add(catalog, h, opponent[h]);
+     }
++    // Nonnegative reach: every compatible mass is exactly zero. The
++    // percentile pass has already written the old level for every combo.
++    if all.total == 0.0 {
++        if n != base {
++            for &h in order {
++                let old = strength.class[h] as usize / stride % base;
++                let level = old * n / base;
++                out[h] = out[h]
++                    .wrapping_add((level * stride) as u32)
++                    .wrapping_sub((old * stride) as u32);
++            }
++        }
++        return;
++    }
+     let mut below = Mass::default();
+     for &(start, end) in groups {
+         let mut tie = Mass::default();
+@@ -794,6 +808,25 @@
+     output: &mut [f64],
+ ) {
+     output.fill(0.0);
++    if total.total == 0.0 {
++        // Even here the signs of live zeros depend on the settlement;
++        // board-blocked entries must remain positive zero.
++        let zero = total.total;
++        let value = if payoffs.len() == 1 {
++            zero * payoffs[0][hero]
++        } else {
++            let win = payoffs[if local == 0 { 0 } else { 2 }][hero];
++            let tie = payoffs[1][hero];
++            let lose = payoffs[if local == 0 { 2 } else { 0 }][hero];
++            win * zero + tie * zero + lose * zero
++        };
++        if value.is_sign_negative() {
++            for &h in &board.sorted {
++                output[h] = value;
++            }
++        }
++        return;
++    }
+     if payoffs.len() == 1 {
+         for &h in &board.sorted {
+             output[h] = (total.disjoint(catalog, h) + opponent[h]) * payoffs[0][hero];

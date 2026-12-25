@@ -1,0 +1,11 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -693,7 +693,7 @@
+     let variance = (squares / n - mean * mean).max(0.0);
+     [mean, (variance / (n - 1.0).max(1.0)).sqrt()]
+ }
+-const DRAW_BINS: usize = 256;
++const DRAW_BINS: usize = 2048;
+ 
+ struct RangeDraw {
+     cumulative: Vec<f64>,

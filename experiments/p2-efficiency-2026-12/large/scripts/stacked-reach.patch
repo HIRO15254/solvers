@@ -1,0 +1,196 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -739,6 +739,11 @@
+     }
+ }
+ 
++thread_local! {
++    pub(super) static SKIP_EMPTY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++    pub(super) static EMPTY_COUNTS: std::cell::Cell<[usize;2]> = const { std::cell::Cell::new([0;2]) };
++}
++
+ impl Mass {
+     /// The opponent's reach summed over the board's live combos.
+     fn of(board: &Board, catalog: &Classes, opponent: &[f64]) -> Self {
+@@ -1074,9 +1079,33 @@
+             }
+             return;
+         }
+-        self.grow::<MAPPING>(walk, depth + 1);
+         let mine = n.actor == Some(local);
+         let k = n.children.len();
++        let stacked = !MAPPING && !UNIFORM && SKIP_EMPTY.get();
++        let paired = stacked
++            && k == 2
++            && (!mine
++                || n.children
++                    .iter()
++                    .all(|&v| tree.nodes[v].actor.is_some() || tree.boundary(v).is_some()));
++        // Push in reverse visit order. Descendants of the first child
++        // cannot overwrite the second's slot. Each actor has its own top.
++        let from = if mine { own } else { opponent };
++        let next = if stacked {
++            from + NUM_COMBOS
++        } else {
++            (depth + 1) * NUM_COMBOS
++        };
++        self.grow::<MAPPING>(walk, depth + 1);
++        if stacked {
++            let end = next + (1 + usize::from(paired)) * NUM_COMBOS;
++            if self.opponent.len() < end {
++                self.opponent.resize(end, 0.);
++                self.own.resize(end, 0.);
++                self.fresh.resize(end / NUM_COMBOS, false);
++                self.totals.resize(end / NUM_COMBOS, Mass::default());
++            }
++        }
+         let street = n.street.index() - 1;
+         let tracked = board.tracked(street);
+         let at = depth * NUM_COMBOS;
+@@ -1115,8 +1144,31 @@
+             &board.buckets[street]
+         };
+         let offset = storage.offsets[z];
+-        let next = (depth + 1) * NUM_COMBOS;
+         let children = (depth + 1) * walk.width * NUM_COMBOS;
++        if paired {
++            let mut hits = EMPTY_COUNTS.get();
++            hits[usize::from(mine)] += 1;
++            EMPTY_COUNTS.set(hits);
++            let (slab, from) = if mine {
++                (&mut self.own, own)
++            } else {
++                (&mut self.opponent, opponent)
++            };
++            let map = if relative {
++                &self.mapped[at..at + NUM_COMBOS]
++            } else {
++                &buckets[..]
++            };
++            let (inputs, outputs) = slab.split_at_mut(next);
++            let src = &inputs[from..from + NUM_COMBOS];
++            let (second, first) = outputs[..2 * NUM_COMBOS].split_at_mut(NUM_COMBOS);
++            let pairs = rows[offset..].as_chunks::<2>().0;
++            for &h in tracked {
++                let [p, q] = pairs[map[h] as usize];
++                first[h] = src[h] * p;
++                second[h] = src[h] * q;
++            }
++        }
+         for (a, &child) in n.children.iter().enumerate() {
+             let out = children + a * NUM_COMBOS;
+             // A terminal consumes only the opponent's reach; no bucket or
+@@ -1142,8 +1194,11 @@
+             } else {
+                 &buckets[..]
+             };
+-            for &h in tracked {
+-                slab[next + h] = slab[from + h] * rows[offset + map[h] as usize * k + a];
++            let next = next + usize::from(paired && a == 0) * NUM_COMBOS;
++            if !paired {
++                for &h in tracked {
++                    slab[next + h] = slab[from + h] * rows[offset + map[h] as usize * k + a];
++                }
+             }
+             if MAPPING {
+                 let mapping_rows = mapping.as_ref().unwrap().rows;
+@@ -1158,7 +1213,7 @@
+                 }
+             }
+             if !mine {
+-                self.fresh[depth + 1] = false;
++                self.fresh[next / NUM_COMBOS] = false;
+             }
+             let reach = if mine { [opponent, next] } else { [next, own] };
+             if let Some(boundary) = tree.boundary(child) {
+--- a/crates/mw-preflop/src/trunk/l1/eval.rs
++++ b/crates/mw-preflop/src/trunk/l1/eval.rs
+@@ -471,6 +471,73 @@
+                 let mut beta = vec![[0.0; 169]; 2];
+                 let mut moments = vec![[[0.0; 169]; 2]; 4];
+                 if opponent.iter().any(|&r| r != 0.0) {
++                    if std::env::var_os("TRAINED_PROBE").is_some() {
++                        use super::pass::{EMPTY_COUNTS, SKIP_EMPTY};
++                        let current = storage.profile(subtree, false);
++                        let (offsets, slots) = storage.update_offsets(subtree, p);
++                        let mut deltas = vec![0.; slots];
++                        let mut sums = vec![0.; slots];
++                        let mut runner = scratch();
++                        let mut reference = None;
++                        let mut elapsed = [0u128; 5];
++                        let mut count = [0; 2];
++                        assert!(boards.len() >= 8);
++                        for (j, fast) in [false, false, true, true, false].into_iter().enumerate() {
++                            deltas.fill(0.);
++                            sums.fill(0.);
++                            SKIP_EMPTY.set(fast);
++                            EMPTY_COUNTS.set([0; 2]);
++                            let start = std::time::Instant::now();
++                            for board in boards.iter().take(8) {
++                                runner.pass_with_offsets(
++                                    &Pass {
++                                        tree: subtree,
++                                        storage,
++                                        rows: &current,
++                                        board,
++                                        hero: p,
++                                        opponent: &opponent,
++                                        own: &own,
++                                        scale: &scale,
++                                        auxiliary: false,
++                                        mapping: None,
++                                    },
++                                    Some((&mut deltas, &mut sums, 0.125)),
++                                    &offsets,
++                                );
++                            }
++                            elapsed[j] = start.elapsed().as_nanos();
++                            SKIP_EMPTY.set(false);
++                            let mut hash = blake3::Hasher::new();
++                            for x in deltas
++                                .iter()
++                                .chain(&sums)
++                                .chain(runner.values.iter().take(1326))
++                            {
++                                hash.update(&x.to_bits().to_le_bytes());
++                            }
++                            let digest = hash.finalize();
++                            assert_eq!(*reference.get_or_insert(digest), digest);
++                            if fast {
++                                let hits = EMPTY_COUNTS.get();
++                                if j == 3 {
++                                    assert_eq!(hits, count);
++                                }
++                                count = hits;
++                            }
++                        }
++                        eprintln!(
++                            "TRAINED {z} {p} {} {} {} {} {} {} {} {}",
++                            subtree.nodes.len(),
++                            count[0],
++                            count[1],
++                            elapsed[1],
++                            elapsed[2],
++                            elapsed[3],
++                            elapsed[4],
++                            reference.unwrap()
++                        );
++                    }
+                     let uniform = storage.sums.iter().all(|&v| v == 0.0);
+                     let rows = storage.profile(subtree, true);
+                     let chunks: Vec<_> = boards
+@@ -556,9 +623,12 @@
+                         let mean = m[0][h][c] / n;
+                         let second = m[1][h][c] / n;
+                         let variance = second - mean * mean;
+-                        if regression && variance > 1e-12 * second && variance <= 1e-12 * (t2 * t2) {
++                        if regression && variance > 1e-12 * second && variance <= 1e-12 * (t2 * t2)
++                        {
+                             let slope = (m[2][h][c] / n - s[h][c] * mean) / variance;
+-                            eprintln!("SLOPE {p} {z} {c} {h} {mean} {t2} {second} {variance} {slope}");
++                            eprintln!(
++                                "SLOPE {p} {z} {c} {h} {mean} {t2} {second} {variance} {slope}"
++                            );
+                         }
+                         if regression && variance > 1e-12 * second.max(t2 * t2) {
+                             let primary = (m[2][h][c] / n - s[h][c] * mean) / variance;

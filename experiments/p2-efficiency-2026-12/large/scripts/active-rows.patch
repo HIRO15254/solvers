@@ -1,0 +1,128 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -510,6 +510,99 @@
+     }
+ }
+ 
++// In RelativeCards one board shares the group above level and hand
++// features. Keep all levels and features and every percentile.
++fn used_spans(boards: &[Board], street: usize, variant: usize) -> Option<Vec<(usize, usize)>> {
++    let first = &boards.first()?.relative.as_ref()?[street];
++    let (n, classes, _) = percentile_layout(first, variant);
++    let levels = first.opponent.as_ref()?;
++    let count = if variant == 0 {
++        levels.levels
++    } else {
++        levels.variants[variant - 1]
++    };
++    let span = count * levels.stride;
++    if span == classes {
++        return None;
++    }
++    let block = levels.levels * levels.stride;
++    let mut groups = Vec::with_capacity(boards.len());
++    for b in boards {
++        let s = &b.relative.as_ref()?[street];
++        let (_, _, shift) = percentile_layout(s, variant);
++        let base = (s.class[s.order[0]] as usize / block * block).checked_add_signed(shift)?;
++        assert!(base + span <= classes && base.is_multiple_of(span));
++        groups.push(base);
++    }
++    groups.sort_unstable();
++    groups.dedup();
++    if groups.len() * span == classes {
++        return None;
++    }
++    let mut result: Vec<(usize, usize)> = Vec::with_capacity(n * groups.len());
++    for i in 0..n {
++        for &g in &groups {
++            let start = i * classes + g;
++            if let Some(pair) = result.last_mut()
++                && pair.1 == start
++            {
++                pair.1 += span;
++            } else {
++                result.push((start, start + span));
++            }
++        }
++    }
++    Some(result)
++}
++
++impl LeafStrategy {
++    pub(super) fn active_profile(
++        &self,
++        tree: &Subtree,
++        boards: &[Board],
++        poison: bool,
++    ) -> (Reused<Vec<f64>>, usize) {
++        let mut rows = Reused::take_bounded(&ROWS, LEAF_POOL, Vec::new);
++        rows.resize(self.regrets.len(), 0.);
++        if poison {
++            rows.fill(f64::NAN);
++        }
++        let intervals: [_; 3] = std::array::from_fn(|i| used_spans(boards, i, self.variant));
++        let mut used = 0;
++        for (z, n) in tree.nodes.iter().enumerate() {
++            if n.actor.is_none() {
++                continue;
++            }
++            let w = n.children.len();
++            let pos = self.offsets[z];
++            let end = self.offsets.get(z + 1).copied().unwrap_or(rows.len());
++            if !tree.plays_street(n.street) {
++                rows[pos..end].fill(0.);
++                continue;
++            }
++            let mut write = |a, b| {
++                let src = &self.regrets[a..b];
++                let out = &mut rows[a..b];
++                used += b - a;
++                match w {
++                    2 => normalize_rows(src, out, 2),
++                    3 => normalize_rows(src, out, 3),
++                    4 => normalize_rows(src, out, 4),
++                    k => normalize_rows(src, out, k),
++                }
++            };
++            if let Some(spans) = &intervals[n.street.index() - 1] {
++                for &(lo, hi) in spans {
++                    write(pos + lo * w, pos + hi * w);
++                }
++            } else {
++                write(pos, end);
++            }
++        }
++        (rows, used)
++    }
++}
++
+ #[inline(always)]
+ fn normalize_rows(source: &[f64], rows: &mut [f64], width: usize) {
+     let uniform = 1.0 / width as f64;
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -1286,7 +1286,22 @@
+         return Some((vec![0.0; 169], None));
+     }
+     let phase = Instant::now();
+-    let rows = storage.profile_against(subtree, false, align.then_some(p));
++    static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    let active = *ACTIVE.get_or_init(|| match std::env::var("ACTIVE_ROWS").as_deref() {
++        Ok("full") | Err(_) => false,
++        Ok("subset") => true,
++        _ => panic!("invalid ACTIVE_ROWS"),
++    });
++    let rows = if !align && active {
++        let (rows, used) = storage.active_profile(subtree, boards, false);
++        if used < rows.len() {
++            static FIRST: std::sync::Once = std::sync::Once::new();
++            FIRST.call_once(|| eprintln!("ACTIVE_ROWS {used} {}", rows.len()));
++        }
++        rows
++    } else {
++        storage.profile_against(subtree, false, align.then_some(p))
++    };
+     let mapping = mapping.map(|reach| {
+         (
+             inputs(tree, model, &reach[z], z, p),

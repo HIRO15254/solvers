@@ -1,0 +1,35 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -427,7 +427,9 @@
+     let mut prediction = 0.0;
+     let mut warm_beta = false;
+     let mut post_gamma = None;
+-    for term in arm.split('+') {
++    let seed_three = arm.split('+').any(|term| term == "seed3");
++    // Isolate final-pass changes: no tuning of the profile or bucket source.
++    for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+             continue;
+         }
+@@ -776,7 +778,7 @@
+         }
+         // Only the input to the first table changes. Both players' strategies,
+         // regret, averaging, clocks and later refresh rules start as in base.
+-        let first_reach = if t == 1 && options.state_phase == 2 && arm == "seed3" {
++        let first_reach = if t == 1 && options.state_phase == 2 && seed_three {
+             let file = std::fs::File::open(std::env::var("FIRST_PROFILE")?)?;
+             let doc: crate::trunk::l0::ClassProfileDocument =
+                 serde_json::from_reader(std::io::BufReader::new(file))?;
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -1267,7 +1267,9 @@
+     }
+     engine.infos.freeze(&engine.tree.nodes, options.buckets);
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+-    let checkdown_weight = match std::env::var("PROBE_ARM")?.as_str() {
++    let arm = std::env::var("PROBE_ARM")?;
++    let correction = arm.split('+').find(|term| matches!(*term, "excess" | "half" | "shallow"));
++    let checkdown_weight = match correction.unwrap_or("none") {
+         "excess" => 1.0,
+         "half" => 0.5,
+         "shallow" => {

@@ -1,0 +1,23 @@
+{
+  "change": "706d04d34a3f10331c69a00678c2aa79583de07e0dbcfbb3cc73070709083daa",
+  "sample": "690eb66afa395f9cd8539e0d274a3ce5c9c84ef403135e142ddcbbdfd3592bad",
+  "game": "g3",
+  "result": {
+    "hu_count": 29,
+    "selected": 12,
+    "digest": "7891c189e699323391eb811062e47e341eda559d615af8b21f2952c252c7bbee",
+    "ms": [
+      [
+        711.9033,
+        649.9039,
+        689.7215
+      ],
+      [
+        698.5408,
+        786.1194,
+        707.9053
+      ]
+    ],
+    "speed": 0.9743132308798931
+  }
+}

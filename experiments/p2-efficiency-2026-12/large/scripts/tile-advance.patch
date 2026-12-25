@@ -1,0 +1,41 @@
+--- a/crates/mw-preflop/src/trunk/l0/fold_cards/whole.rs
++++ b/crates/mw-preflop/src/trunk/l0/fold_cards/whole.rs
+@@ -140,6 +140,26 @@
+         } else {
+             last_draw(deck, self.batch.classes, line)
+         };
++        if ADVANCE {
++            // The lanes that do not remove cards must retain their original
++            // deck. Use a harmless divisor there; do not replace division by
++            // multiplication by a rounded reciprocal.
++            let divisor: [f64; N] = std::array::from_fn(|i| {
++                if taken[i] == 0.0 || mass[i] == 0.0 {
++                    1.0
++                } else {
++                    taken[i]
++                }
++            });
++            for (card, row) in deck.iter_mut().zip(&used) {
++                for i in 0..N {
++                    let next = (card[i] - row[i] / divisor[i]).max(0.0);
++                    if mass[i] != 0.0 && taken[i] != 0.0 {
++                        card[i] = next;
++                    }
++                }
++            }
++        }
+         std::array::from_fn(|i| {
+             if mass[i] == 0.0 {
+                 return [0.0; 3];
+@@ -147,11 +167,6 @@
+             if taken[i] == 0.0 {
+                 return [0.0, 0.0, total[i]];
+             }
+-            if ADVANCE {
+-                for (card, row) in deck.iter_mut().zip(&used) {
+-                    card[i] = (card[i] - row[i] / taken[i]).max(0.0);
+-                }
+-            }
+             let chance = taken[i] / total[i];
+             // Every lane removes a hero hand, leaving 50 choose 2 pairs.
+             [chance, chance / (mass[i] / 1225.0), total[i]]

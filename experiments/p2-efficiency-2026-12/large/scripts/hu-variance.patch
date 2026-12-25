@@ -1,0 +1,198 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,8 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut target_boards = 32usize;
++    let mut max_boards = 32usize;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -443,7 +445,9 @@
+             .split_once('=')
+             .ok_or_else(|| anyhow::anyhow!("bad arm"))?;
+         let value: f64 = value.parse()?;
+-        ensure!(value.is_finite() && (0.0..=16.0).contains(&value));
++        if !matches!(name, "pilot" | "pilot64" | "flat") {
++            ensure!(value.is_finite() && (0.0..=16.0).contains(&value));
++        }
+         match name {
+             "alpha" => options.trunk.alpha = value,
+             "beta" => options.trunk.beta = value,
+@@ -454,6 +458,22 @@
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+                 hold = name == "hold";
++            }
++            "pilot" | "pilot64" | "flat" => {
++                ensure!(
++                    matches!(value, 16.0 | 24.0 | 32.0)
++                        && model.game().is_chip_ev()
++                        && options.training_variates() == (true, true)
++                );
++                target_boards = value as usize;
++                max_boards = match name {
++                    "pilot64" => 64,
++                    "pilot" => 32,
++                    _ => {
++                        ensure!(target_boards != 24);
++                        target_boards
++                    }
++                };
+             }
+             "hu_beta" => options.l1_postflop_beta = value,
+             _ => anyhow::bail!("unknown arm"),
+@@ -774,7 +794,11 @@
+                 .is_some_and(|limit| elapsed + start.elapsed().as_secs_f64() >= limit)
+             || options.stop_file_requested()
+     };
+-    let mut training_boards = Vec::new();
++    let mut pools: [Vec<Board>; 4] = std::array::from_fn(|_| Vec::new());
++    let mut size_index = vec![2usize; postflop.leaves.len()];
++    let mut losses = vec![0.; postflop.leaves.len() * tree.seats];
++    let mut offers = Vec::with_capacity(postflop.leaves.len() * 3);
++    let adaptive = max_boards > target_boards;
+     let average_mapping =
+         source.relative() && source.relative_reach() == super::RelativeReach::Average;
+     let update_pool = UpdatePool::default();
+@@ -857,7 +881,69 @@
+         )?;
+         let phase = Instant::now();
+         if !postflop.leaves.is_empty() {
+-            prepare_boards(source, options, t, &mut training_boards);
++            // Allocate before the draw, using only previous iterations. The first
++            // eight passes form an identical, fully sampled learning prefix.
++            if t > 8 && adaptive {
++                offers.clear();
++                size_index.fill(0);
++                let mut total = 0;
++                for (i, storage) in postflop.leaves.iter().enumerate() {
++                    let cost = tree.nodes[storage.terminal]
++                        .terminal
++                        .as_ref()
++                        .unwrap()
++                        .joint()
++                        .unwrap()
++                        .nodes
++                        .len();
++                    total += cost;
++                    let variance = losses[i * tree.seats..(i + 1) * tree.seats]
++                        .iter()
++                        .sum::<f64>();
++                    for k in 0..3 {
++                        let n = 8usize << k;
++                        if n >= max_boards {
++                            break;
++                        }
++                        // Doubling n reduces v/n by v/(2n); work grows by c*n.
++                        let rank = variance / (n * n * cost) as f64;
++                        offers.push((rank, i, k, n * cost));
++                    }
++                }
++                offers.sort_unstable_by(|a, b| {
++                    b.0.total_cmp(&a.0).then(a.2.cmp(&b.2)).then(a.1.cmp(&b.1))
++                });
++                let mut available = total * (target_boards - 8);
++                for &(_, i, k, cost) in &offers {
++                    if size_index[i] == k && cost <= available {
++                        size_index[i] += 1;
++                        available -= cost;
++                    }
++                }
++                if t.is_multiple_of(16) {
++                    let counts: [usize; 4] =
++                        std::array::from_fn(|j| size_index.iter().filter(|&&k| k == j).count());
++                    eprintln!(
++                        "PILOT_BOARD {t} {} {counts:?}",
++                        target_boards as f64 - available as f64 / total as f64
++                    );
++                }
++            } else if t > 8 {
++                size_index.fill(target_boards.trailing_zeros() as usize - 3);
++            }
++            for (k, pool) in pools.iter_mut().enumerate() {
++                if size_index.contains(&k) {
++                    prepare_boards(
++                        source,
++                        Options {
++                            l1_boards: 8 << k,
++                            ..options
++                        },
++                        t,
++                        pool,
++                    );
++                }
++            }
+         }
+         timings.board_preparation += phase.elapsed().as_secs_f64();
+         // Folded-seat expectations depend only on the two active reaches and
+@@ -893,7 +979,7 @@
+                         }
+                         let sums = cached.get_or_insert_with(|| {
+                             let rows = storage.profile(subtree, true);
+-                            let boards = &training_boards;
++                            let boards = &pools[size_index[i]];
+                             let chunks: Vec<_> = boards
+                                 .par_chunks(CHUNK)
+                                 .map_init(scratch, |scratch, chunk| {
+@@ -924,7 +1010,7 @@
+                         &reach,
+                         average_reach.as_deref(),
+                         p,
+-                        &training_boards,
++                        &pools[size_index[i]],
+                         train_control,
+                         train_regression,
+                         &postflop_dcfr,
+@@ -933,8 +1019,21 @@
+                     Some((i, z, values, moments))
+                 })
+                 .collect();
+-            let n = training_boards.len() as f64;
+             for (i, z, v, moments) in outputs.into_iter().flatten() {
++                let n = pools[size_index[i]].len() as f64;
++                if adaptive {
++                    let catalog = crate::trunk::classes::Classes::get();
++                    let observation = moments.as_ref().map_or(0., |m| {
++                        (0..169)
++                            .map(|c| {
++                                let v = (m[4][c] - m[2][c] * m[2][c] / n).max(0.) / (n - 1.);
++                                v * catalog.n(c) as f64
++                            })
++                            .sum::<f64>()
++                    });
++                    let prior = &mut losses[i * tree.seats + p];
++                    *prior = 0.8 * *prior + 0.2 * observation;
++                }
+                 if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
+                     leaves.values[p][z].copy_from_slice(&v);
+                 } else if train_control {
+@@ -992,7 +1091,9 @@
+                 &reach,
+                 &dcfr,
+             );
+-            if t < launch && let Some(first) = &prior {
++            if t < launch
++                && let Some(first) = &prior
++            {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {
+                     if n.actor == Some(p) {
+@@ -1179,7 +1280,7 @@
+             let mut additions = updates(update_pool, update_slots);
+             // On the heap like inputs().
+             let mut values = vec![0.0; 169];
+-            let mut moments = vec![[0.0; 169]; 4];
++            let mut moments = vec![[0.0; 169]; 5];
+             for board in chunk {
+                 scratch.pass_with_offsets(
+                     &Pass {
+@@ -1217,6 +1318,7 @@
+                         moments[1][c] += x * x;
+                         moments[2][c] += d;
+                         moments[3][c] += d * x;
++                        moments[4][c] += d * d;
+                     }
+                 }
+             }

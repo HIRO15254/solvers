@@ -1,0 +1,107 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -21,7 +21,22 @@
+ }
+ fn profile(tree: &Tree, name: &str) -> Result<Profile> {
+     let doc = serde_json::from_slice(&fs::read(path(name))?)?;
+-    let pf = Profile::from_json(tree, &doc)?;
++    let mut pf = Profile::from_json(tree, &doc)?;
++    if name != "BASIS" {
++        let mut rows = doc.nodes.iter();
++        for (z, node) in tree.nodes.iter().enumerate() {
++            let Some(p) = node.actor else { continue };
++            let r = rows
++                .next()
++                .ok_or_else(|| anyhow::anyhow!("missing PF decision"))?;
++            ensure!(r.actor == p && r.path == tree.path(z) && r.actions == node.labels);
++            for (c, row) in r.probabilities.iter().enumerate() {
++                ensure!((row.iter().sum::<f64>() - 1.).abs() < 1e-12);
++                pf.row_mut(tree, z, c).copy_from_slice(row);
++            }
++        }
++        ensure!(rows.next().is_none());
++    }
+     pf.validate(tree)?;
+     ensure!(
+         tree.nodes
+@@ -364,13 +379,15 @@
+     let cache = path("EQUITY_DIR");
+     let t2 = HuShowdownTable::load_or_build(&cache)?;
+     let t3 = ThreeWayTable::load_or_build_dealt(&cache, 4096, 0, OpponentDeal::Disjoint)?;
+-    let tables = (&t2, &t3);
++    let ranks = crate::trunk::tables::BoardRankTable::load_or_build(&cache, &t2)?;
++    let tables = (&t2, &t3, Some(&ranks));
+     let model = &Model::new(
+         &game,
+         &tables,
+         l0::EvaluationOptions {
+             fold_cards: true,
+             disjoint_hands: true,
++            board_cards: true,
+             ..Default::default()
+         },
+     )?;
+@@ -384,6 +401,15 @@
+     };
+     let mut pf = profile(tree, "REFERENCE")?;
+     focus.verify(&pf)?;
++    let mut comparisons = vec![
++        ("reference", pf.rows[root..end].to_vec()),
++        ("other", profile(tree, "OTHER")?.rows[root..end].to_vec()),
++    ];
++    if std::env::var_os("JOINED").is_some() {
++        let joined = profile(tree, "JOINED")?;
++        ensure!(joined.rows[..root] == pf.rows[..root] && joined.rows[end..] == pf.rows[end..]);
++        comparisons.push(("joined", joined.rows[root..end].to_vec()));
++    }
+     let strength = Ehs2Abstraction::load_or_build(
+         Ehs2Params {
+             flop_buckets: 128,
+@@ -446,10 +472,6 @@
+         hu.slots,
+         hu.slots * 16
+     );
+-    let comparison = [
+-        pf.rows[root..end].to_vec(),
+-        profile(tree, "OTHER")?.rows[root..end].to_vec(),
+-    ];
+     let initial = std::env::var("START")?;
+     match initial.as_str() {
+         "uniform" => {
+@@ -461,7 +483,7 @@
+             }
+         }
+         "reference" => (),
+-        "other" => pf.rows[root..end].clone_from_slice(&comparison[1]),
++        "other" => pf.rows[root..end].clone_from_slice(&comparisons[1].1),
+         _ => anyhow::bail!("unknown initial profile"),
+     }
+     let mut avg = pf.clone();
+@@ -604,8 +626,11 @@
+             }
+             update_reach(tree, &pf, model, &mut reach, p);
+         }
+-        if t.is_power_of_two() || t % 50 == 0 || t == limit {
++        if t.is_power_of_two() || t % 16 == 0 || t % 50 == 0 || t == limit {
+             focus.mean(&mut avg, &sums);
++            if t == limit / 2 && limit >= 32 {
++                comparisons.push(("half", avg.rows[root..end].to_vec()));
++            }
+             serde_json::to_writer(
+                 fs::File::create_new(folder.join(format!("rows-{t}.json")))?,
+                 &focus.rows(&avg),
+@@ -631,9 +656,11 @@
+     }
+     let test = evaluation_boards(&source, &opt);
+     let mut scores = Vec::new();
+-    for (i, name) in ["trained", "reference", "other"].into_iter().enumerate() {
+-        if i > 0 {
+-            avg.rows[root..end].clone_from_slice(&comparison[i - 1]);
++    for (name, rows) in std::iter::once(("trained", None))
++        .chain(comparisons.iter().map(|(name, rows)| (*name, Some(rows))))
++    {
++        if let Some(rows) = rows {
++            avg.rows[root..end].clone_from_slice(rows);
+         }
+         avg.validate(tree)?;
+         ensure!(avg.rows[..root] == pf.rows[..root] && avg.rows[end..] == pf.rows[end..]);

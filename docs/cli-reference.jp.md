@@ -618,7 +618,7 @@ solvers evaluate <RUN|CHECKPOINT.mwckpt|SOLUTION.mwsol> [--eval-boards N] [--see
 ```
 
 run directoryまたは`.mwckpt`では、保存済みのPostflop平均と3人の値の表を復元し、解き直さずにseat別利得とNashConvを再評価する。`--eval-boards`は評価board数（既定はconfigの`eval_boards`、通常1024）、`--seed`は評価seed（既定0）である。run directoryを渡したときは`solution.mwsol`を読まないので、solutionが読み込めない版でも、configが現行でcheckpointがversion 11なら再評価できる。`.mwsol`を直接指定すると保存済みの最終評価を表示する。この場合は`--eval-boards`と`--seed`を指定すると入力error（exit 2）になる。出力の`seats[].seat`は0始まりのseat indexであり、`position`にposition名を持つ。run directoryとcheckpointの出力は`unit`（`BB`または`prizes`）を持つ。
-再評価は、checkpointに埋め込んだconfigの`solver.bunching`で行い、使う表のidentityを照合する。一致しないcheckpointは現行configから解き直す。
+再評価は、checkpointに埋め込んだconfigの`solver.bunching`（`true`、`false`、`"ordered"`）で行い、使う表のidentityを照合する。一致しないcheckpointは現行configから解き直す。
 ICMの評価では、foldした席の賞金の値をterminalごとに一度求め、その席がどのcardを持っていたかで、残った席の結果を変えない。`bunching = true`では、その値の重みに、foldした席のcardを山から抜く補正と、残った席どうしが同じcardを持たないという条件を入れる。賞金単位のEVとNashConvには近似誤差が残る。
 
 ## `solvers derive`

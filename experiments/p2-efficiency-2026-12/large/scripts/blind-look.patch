@@ -1,0 +1,58 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -656,6 +656,19 @@
+     let mut avg = pf.clone();
+     let mut regret: Vec<_> = pf.rows[..end].iter().map(|r| vec![0.; r.len()]).collect();
+     let mut sums = regret.clone();
++    let look = std::env::var("LOOK")?;
++    ensure!(matches!(look.as_str(), "none" | "last" | "pair"));
++    // The estimate changes the *next* policy only. Do not add imaginary
++    // observations to the discounted regrets or the reported strategy sum.
++    let mut previous = (look == "pair").then(|| regret.clone());
++    let mut hint = vec![
++        0.;
++        tree.nodes[root..end]
++            .iter()
++            .map(|n| n.children.len())
++            .max()
++            .unwrap()
++    ];
+     let mut reach = focus.reach(&pf);
+     let mut past = vec![
+         [
+@@ -776,7 +789,25 @@
+                         reach[z].pi(p, c),
+                         &pf_clock,
+                     );
+-                    regret_matching(r, row);
++                    if look == "none" {
++                        regret_matching(r, row);
++                    } else {
++                        for (i, &a) in node.children.iter().enumerate() {
++                            let delta = values[a][c] - values[z][c];
++                            let predicted = if let Some(last) = &mut previous {
++                                let prior = std::mem::replace(&mut last[z][c * k + i], delta);
++                                if prior.signum() == delta.signum() {
++                                    prior.abs().min(delta.abs()).copysign(delta)
++                                } else {
++                                    0.
++                                }
++                            } else {
++                                delta
++                            };
++                            hint[i] = r[i] + predicted;
++                        }
++                        regret_matching(&hint[..k], row);
++                    }
+                 }
+             }
+             update_reach(tree, &pf, model, &mut reach, p);
+@@ -874,7 +905,7 @@
+         ensure!(own == scores[fixed]["scores"]);
+         println!("DIRECT_CROSS_EXACT");
+     }
+-    let report = json!({"period":every,"updates":updates,"seats":tree.seats,"iteration":limit,"start":initial,"nodes":tree.nodes.len(),"focus":end-root,"keep":keep,"slots":hu.slots,"seed":opt.l1_seed,"eval_seed":opt.l1_eval_seed,"batch":opt.l1_boards,"boards":test.len(),"train":train,"wall":start.elapsed().as_secs_f64(),"scores":scores});
++    let report = json!({"look":look,"period":every,"updates":updates,"seats":tree.seats,"iteration":limit,"start":initial,"nodes":tree.nodes.len(),"focus":end-root,"keep":keep,"slots":hu.slots,"seed":opt.l1_seed,"eval_seed":opt.l1_eval_seed,"batch":opt.l1_boards,"boards":test.len(),"train":train,"wall":start.elapsed().as_secs_f64(),"scores":scores});
+     serde_json::to_writer(fs::File::create_new(folder.join("result.json"))?, &report)?;
+     Ok(())
+ }

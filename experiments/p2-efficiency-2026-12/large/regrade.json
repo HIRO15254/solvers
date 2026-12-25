@@ -1,0 +1,47 @@
+{
+  "dump": "4acd7ceb2d6babe41a1afb94d8de6b78c34719df1f43c3169678b8da1b4649e9",
+  "showdown": "085e6982068de346bbf0c709da32ced64a45132353d25ea372bfe34b30b0a483",
+  "current": "96",
+  "results": [
+    {
+      "group": "deep",
+      "source": "16",
+      "seat_locations": 30,
+      "stale": 1.303780700290843,
+      "corrected": 1.1359202588995343,
+      "fresh_correction": 0.2983203527311657,
+      "checkdown_only": 1.1847882375897247,
+      "improved": 29
+    },
+    {
+      "group": "deep",
+      "source": "uniform",
+      "seat_locations": 30,
+      "stale": 1.5860604858727532,
+      "corrected": 1.311279309086909,
+      "fresh_correction": 0.2983203527311657,
+      "checkdown_only": 1.1847882375897247,
+      "improved": 29
+    },
+    {
+      "group": "short",
+      "source": "16",
+      "seat_locations": 21,
+      "stale": 38.80344196605935,
+      "corrected": 17.623294248606825,
+      "fresh_correction": 17.727877962925316,
+      "checkdown_only": 17.64356968804397,
+      "improved": 20
+    },
+    {
+      "group": "short",
+      "source": "uniform",
+      "seat_locations": 21,
+      "stale": 75.20532597907793,
+      "corrected": 17.600990458253698,
+      "fresh_correction": 17.727877962925316,
+      "checkdown_only": 17.64356968804397,
+      "improved": 21
+    }
+  ]
+}

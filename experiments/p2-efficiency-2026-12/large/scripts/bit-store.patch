@@ -1,0 +1,238 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -43,6 +43,7 @@
+     pub offsets: Vec<usize>,
+     pub regrets: Vec<f64>,
+     pub sums: Vec<f64>,
++    pub(super) packed_slots: Option<usize>,
+ }
+ 
+ #[derive(Clone, Debug)]
+@@ -215,6 +216,7 @@
+                     offsets,
+                     regrets: Vec::new(),
+                     sums: Vec::new(),
++                    packed_slots: None,
+                 });
+             }
+         }
+@@ -448,7 +450,76 @@
+     }
+ }
+ 
++// Lab-only storage. A full-size vector is always dense, otherwise its first
++// ceil(n/64) words are nonzero bitmaps. Work on bits, not floating point:
++// -0.0, subnormals and NaN payloads have to survive too.
++fn encode_words(src: &mut Vec<f64>) {
++    let masks = src.len().div_ceil(64);
++    let count = src.iter().filter(|x| x.to_bits() != 0).count();
++    if masks + count >= src.len() {
++        return;
++    }
++    let mut out = Vec::with_capacity(masks + count);
++    out.resize(masks, 0.0);
++    for (i, chunk) in src.chunks(64).enumerate() {
++        let mut mask = 0u64;
++        for (k, &x) in chunk.iter().enumerate() {
++            if x.to_bits() != 0 {
++                mask |= 1 << k;
++                out.push(x);
++            }
++        }
++        out[i] = f64::from_bits(mask);
++    }
++    *src = out;
++}
++
++fn decode_words(src: &[f64], n: usize) -> std::borrow::Cow<'_, [f64]> {
++    if src.len() == n {
++        return std::borrow::Cow::Borrowed(src);
++    }
++    let (flags, values) = src.split_at(n.div_ceil(64));
++    let mut out = vec![0.; n];
++    let mut cursor = 0;
++    for (i, &word) in flags.iter().enumerate() {
++        let mut bits = word.to_bits();
++        while bits != 0 {
++            let k = bits.trailing_zeros() as usize;
++            out[i * 64 + k] = values[cursor];
++            cursor += 1;
++            bits &= bits - 1;
++        }
++    }
++    assert_eq!(cursor, values.len());
++    std::borrow::Cow::Owned(out)
++}
++
+ impl LeafStrategy {
++    pub(super) fn store(&mut self) {
++        let n = self.regrets.len();
++        assert_eq!(self.sums.len(), n);
++        self.packed_slots = Some(n);
++        encode_words(&mut self.regrets);
++        encode_words(&mut self.sums);
++    }
++
++    pub(super) fn load(&mut self) -> bool {
++        let Some(n) = self.packed_slots.take() else {
++            return false;
++        };
++        for a in [&mut self.regrets, &mut self.sums] {
++            if a.len() != n {
++                *a = decode_words(a, n).into_owned();
++            }
++        }
++        true
++    }
++
++    pub(super) fn read_words(&self, average: bool) -> std::borrow::Cow<'_, [f64]> {
++        let a = if average { &self.sums } else { &self.regrets };
++        decode_words(a, self.packed_slots.unwrap_or(a.len()))
++    }
++
+     /// A pass reads the full strategy, but only writes the updating player's rows.
+     /// Keep the full offsets (and checkpoint layout) independent of this scratch map.
+     pub(super) fn update_offsets(&self, tree: &Subtree, hero: usize) -> (Vec<usize>, usize) {
+@@ -475,8 +546,8 @@
+ 
+     pub(crate) fn profile(&self, tree: &Subtree, average: bool) -> Reused<Vec<f64>> {
+         let mut rows = Reused::take_bounded(&ROWS, LEAF_POOL, Vec::new);
+-        rows.resize(self.regrets.len(), 0.0);
+-        let source = if average { &self.sums } else { &self.regrets };
++        let source = self.read_words(average);
++        rows.resize(source.len(), 0.0);
+         for (z, n) in tree.nodes.iter().enumerate() {
+             if n.actor.is_none() {
+                 continue;
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -582,6 +582,10 @@
+             identity,
+         )
+     };
++    let packed = std::env::var_os("BITSTORE").is_some();
++    if packed {
++        postflop.leaves.par_iter_mut().for_each(LeafStrategy::store);
++    }
+     // The average carries no learning state: this pure, fixed-order function
+     // of sums reconstructs exactly the same rows as a saved checkpoint.
+     let mut average = if iterations == 0 {
+@@ -610,7 +614,10 @@
+         )?;
+         timings.trunk.evaluation += e.seconds;
+         if std::env::var_os("LARGE_TELEMETRY").is_some() {
+-            eprintln!("QUALITY {}", serde_json::json!({"t":iteration,"phase":options.state_phase,"eval":&e}));
++            eprintln!(
++                "QUALITY {}",
++                serde_json::json!({"t":iteration,"phase":options.state_phase,"eval":&e})
++            );
+         }
+         *action_values = values;
+         Ok(Checkpoint {
+@@ -862,8 +869,15 @@
+             let root = Path::new(&dir);
+             let phase = options.state_phase;
+             let save = matches!(t, 1 | 5 | 10 | 25 | 50 | 150 | 250 | 350 | 750)
+-                || t.is_multiple_of(100) || t == o.iterations;
++                || t.is_multiple_of(100)
++                || t == o.iterations;
++            let retained = postflop
++                .leaves
++                .iter()
++                .map(|l| (l.regrets.capacity() + l.sums.capacity()) * 8)
++                .sum::<usize>();
+             let stats = serde_json::json!({
++                "retained":retained,"dense":postflop.slots*16,
+                 "t": t, "phase": phase, "target": o.iterations, "s": elapsed + start.elapsed().as_secs_f64(),
+                 "times": &timings, "save": save
+             });
+@@ -872,7 +886,7 @@
+                 let dest = root.join(format!("{phase}-{t}.json"));
+                 let avg = average_profile(tree, &sums, model);
+                 let file = std::fs::File::create(dest.with_extension("part"))?;
+-                let mut buf = std::io::BufWriter::with_capacity(1024*1024, file);
++                let mut buf = std::io::BufWriter::with_capacity(1024 * 1024, file);
+                 serde_json::to_writer(&mut buf, &avg.export(tree))?;
+                 std::io::Write::flush(&mut buf)?;
+                 drop(buf);
+@@ -953,6 +967,13 @@
+         }
+         observe_boundary!(Progress, take, Some(&average), true);
+         stopped_by_cancel |= cancel_requested();
++    }
++    // Preserve the dense Solution API for all callers. Report resident bytes
++    // separately during training; final expansion still costs the dense peak.
++    if packed {
++        postflop.leaves.par_iter_mut().for_each(|l| {
++            l.load();
++        });
+     }
+     let action_values = action_values.filter(|_| {
+         checkpoints
+@@ -1008,6 +1029,7 @@
+         return Some((vec![0.0; 169], None));
+     }
+     let phase = Instant::now();
++    let packed = storage.load();
+     let rows = storage.profile(subtree, false);
+     let mapping = mapping.map(|reach| {
+         (
+@@ -1117,6 +1139,9 @@
+     );
+     update_pool.put(increments);
+     update_pool.put(additions);
++    if packed {
++        storage.store();
++    }
+     if trace_phases() {
+         eprintln!(
+             "l1_phase terminal={z} player={p} profile={profile_seconds:.6} pass={pass_seconds:.6} reduce={reduce_seconds:.6} update={:.6}",
+--- a/crates/mw-preflop/src/trunk/l1/eval.rs
++++ b/crates/mw-preflop/src/trunk/l1/eval.rs
+@@ -471,7 +471,7 @@
+                 let mut beta = vec![[0.0; 169]; 2];
+                 let mut moments = vec![[[0.0; 169]; 2]; 4];
+                 if opponent.iter().any(|&r| r != 0.0) {
+-                    let uniform = storage.sums.iter().all(|&v| v == 0.0);
++                    let uniform = storage.read_words(true).iter().all(|&v| v == 0.0);
+                     let rows = storage.profile(subtree, true);
+                     let chunks: Vec<_> = boards
+                         .par_chunks(CHUNK)
+@@ -556,9 +556,12 @@
+                         let mean = m[0][h][c] / n;
+                         let second = m[1][h][c] / n;
+                         let variance = second - mean * mean;
+-                        if regression && variance > 1e-12 * second && variance <= 1e-12 * (t2 * t2) {
++                        if regression && variance > 1e-12 * second && variance <= 1e-12 * (t2 * t2)
++                        {
+                             let slope = (m[2][h][c] / n - s[h][c] * mean) / variance;
+-                            eprintln!("SLOPE {p} {z} {c} {h} {mean} {t2} {second} {variance} {slope}");
++                            eprintln!(
++                                "SLOPE {p} {z} {c} {h} {mean} {t2} {second} {variance} {slope}"
++                            );
+                         }
+                         if regression && variance > 1e-12 * second.max(t2 * t2) {
+                             let primary = (m[2][h][c] / n - s[h][c] * mean) / variance;
+--- a/crates/mw-preflop/src/trunk/l1/state.rs
++++ b/crates/mw-preflop/src/trunk/l1/state.rs
+@@ -246,8 +246,18 @@
+             write_numbers(&r.mass, &mut scratch, f64::to_le_bytes, &mut put)?;
+         }
+         for l in &self.postflop.leaves {
+-            write_numbers(&l.regrets, &mut scratch, f64::to_le_bytes, &mut put)?;
+-            write_numbers(&l.sums, &mut scratch, f64::to_le_bytes, &mut put)?;
++            write_numbers(
++                &l.read_words(false),
++                &mut scratch,
++                f64::to_le_bytes,
++                &mut put,
++            )?;
++            write_numbers(
++                &l.read_words(true),
++                &mut scratch,
++                f64::to_le_bytes,
++                &mut put,
++            )?;
+         }
+         for m in self.regression {
+             put(&m.weight.to_le_bytes())?;

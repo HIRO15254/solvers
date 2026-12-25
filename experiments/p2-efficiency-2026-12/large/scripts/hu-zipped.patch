@@ -1,0 +1,23 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -490,7 +490,19 @@
+             }
+             let input = &source[start..end];
+             match n.children.len() {
+-                2 => normalize_rows(input, out, 2),
++                2 => {
++                    let pairs = input.as_chunks::<2>().0;
++                    for (row, &[a, b]) in out.as_chunks_mut::<2>().0.iter_mut().zip(pairs) {
++                        let x = a.max(0.0);
++                        let y = b.max(0.0);
++                        let sum = x + y;
++                        *row = if sum > 0.0 {
++                            [x / sum, y / sum]
++                        } else {
++                            [0.5, 0.5]
++                        };
++                    }
++                }
+                 3 => normalize_rows(input, out, 3),
+                 4 => normalize_rows(input, out, 4),
+                 k => normalize_rows(input, out, k),

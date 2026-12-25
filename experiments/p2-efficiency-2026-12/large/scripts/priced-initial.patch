@@ -1,0 +1,141 @@
+--- a/crates/mw-preflop/src/trunk/l1/tree.rs
++++ b/crates/mw-preflop/src/trunk/l1/tree.rs
+@@ -97,6 +97,7 @@
+     pub actor: Option<usize>,
+     pub street: Street,
+     pub labels: Vec<String>,
++    pub(super) initial: Vec<f64>,
+     pub children: Vec<usize>,
+     /// Whole-table chip utilities: one fold vector or win/tie/loss vectors.
+     pub payoffs: Vec<Vec<f64>>,
+@@ -222,16 +223,25 @@
+             actor,
+             street: state.street,
+             labels: actions.iter().map(HoldemGame::action_label).collect(),
++            initial: Vec::with_capacity(actions.len()),
+             children: Vec::new(),
+             payoffs,
+         });
+-        for a in 0..actions.len() {
+-            let child = self.visit(
+-                game,
+-                game.next_state_with(&state, &actions, a),
+-                Some((z, a)),
+-            )?;
+-            self.nodes[z].children.push(child);
++        if let Some(local) = actor {
++            let seat = nlh::SeatId(self.active[local] as u8);
++            let pot = state.pot_size().raw() as f64;
++            for a in 0..actions.len() {
++                let next = game.next_state_with(&state, &actions, a);
++                let cost = (state.seats[seat].remaining - next.seats[seat].remaining).raw() as f64;
++                self.nodes[z].initial.push(pot / (pot + cost));
++                let child = self.visit(game, next, Some((z, a)))?;
++                self.nodes[z].children.push(child);
++            }
++            let total: f64 = self.nodes[z].initial.iter().sum();
++            for w in &mut self.nodes[z].initial {
++                *w /= total;
++                ensure!(*w > 0. && *w <= 1.);
++            }
+         }
+         #[cfg(test)]
+         if actor.is_some()
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -477,6 +477,7 @@
+         let mut rows = Reused::take_bounded(&ROWS, LEAF_POOL, Vec::new);
+         rows.resize(self.regrets.len(), 0.0);
+         let source = if average { &self.sums } else { &self.regrets };
++        let priced = !average && PRICE_INITIAL.load(std::sync::atomic::Ordering::Relaxed);
+         for (z, n) in tree.nodes.iter().enumerate() {
+             if n.actor.is_none() {
+                 continue;
+@@ -489,6 +490,15 @@
+                 continue;
+             }
+             let input = &source[start..end];
++            if priced {
++                match n.children.len() {
++                    2 => priced_rows(input, out, 2, &n.initial),
++                    3 => priced_rows(input, out, 3, &n.initial),
++                    4 => priced_rows(input, out, 4, &n.initial),
++                    k => priced_rows(input, out, k, &n.initial),
++                }
++                continue;
++            }
+             match n.children.len() {
+                 2 => normalize_rows(input, out, 2),
+                 3 => normalize_rows(input, out, 3),
+@@ -500,7 +510,26 @@
+     }
+ }
+ 
++pub(super) static PRICE_INITIAL: std::sync::atomic::AtomicBool =
++    std::sync::atomic::AtomicBool::new(false);
++
+ #[inline(always)]
++fn priced_rows(source: &[f64], rows: &mut [f64], width: usize, initial: &[f64]) {
++    for (out, input) in rows.chunks_exact_mut(width).zip(source.chunks_exact(width)) {
++        let sum: f64 = input.iter().map(|&r| r.max(0.0)).sum();
++        if sum > 0.0 {
++            for (a, &r) in out.iter_mut().zip(input) {
++                *a = r.max(0.0) / sum;
++            }
++        } else if input.iter().all(|&r| r == 0.) {
++            out.copy_from_slice(initial);
++        } else {
++            out.fill(1.0 / width as f64);
++        }
++    }
++}
++
++#[inline(always)]
+ fn normalize_rows(source: &[f64], rows: &mut [f64], width: usize) {
+     let uniform = 1.0 / width as f64;
+     for (out, input) in rows.chunks_exact_mut(width).zip(source.chunks_exact(width)) {
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -141,8 +141,22 @@
+     let mut young = base.profile(subtree, true).to_vec();
+     drop(baseline);
+     let candidate_start = Instant::now();
+-    l1::cards::reorder_flops(&order, &groups);
++    let priced = std::env::var("PRICED")?.parse::<bool>()?;
+     let batch = number("OTHER_BATCH").try_into()?;
++    ensure!(order == "same" && batch == options.l1_boards);
++    l1::pass::PRICE_INITIAL.store(priced, std::sync::atomic::Ordering::Relaxed);
++    for n in &subtree.nodes {
++        if n.actor.is_some() {
++            ensure!(
++                n.labels.len() == n.initial.len()
++                    && (n.initial.iter().sum::<f64>() - 1.).abs() < 1e-12
++            );
++        }
++    }
++    println!(
++        "INITIAL {:?} {:?}",
++        subtree.nodes[0].labels, subtree.nodes[0].initial
++    );
+     let result = solve_postflop_fixed(
+         &tree,
+         &model,
+@@ -183,7 +197,7 @@
+     let ym = score(&mature);
+     all_checks(subtree, leaf, &mut young)?;
+     let check = score(&young);
+-    if order == "same" && batch == options.l1_boards {
++    if !priced {
+         ensure!(yy == my && my == ym && ym == mm);
+     }
+     for (i, &[mass, sb, bb]) in check.iter().enumerate() {
+@@ -199,7 +213,8 @@
+         }
+     }
+     let report = json!({"line":line, "seats":tree.seats, "early":early, "late":late,
+-        "order":order,"other_batch":batch,"control_time":control_time,
++        "order":order,"priced":priced,"initial":subtree.nodes[0].initial,"actions":subtree.nodes[0].labels,
++        "other_batch":batch,"control_time":control_time,
+         "slots":young.len(), "nodes":subtree.nodes.len(), "train_seed":options.l1_seed,
+         "batch":options.l1_boards,"eval_seed":options.l1_eval_seed,"train_time":train_time,
+         "wall":start.elapsed().as_secs_f64(),"yy":yy,"mm":mm,"my":my,"ym":ym,"check":check});

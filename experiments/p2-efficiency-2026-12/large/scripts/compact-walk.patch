@@ -1,0 +1,119 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -719,6 +719,85 @@
+         start + self.cumulative[start..end].partition_point(|v| *v <= x)
+     }
+ }
++// Compile just the shared continuation. Child links are independent of
++// bucket; retain each link once. Offsets index the original payoff states.
++struct Frozen {
++    nodes: Vec<Walk>,
++    children: Vec<u32>,
++    weights: Vec<f64>,
++}
++
++#[derive(Clone, Copy, Default)]
++struct Walk {
++    offset: usize,
++    child: u32,
++    actor: u8,
++    street: u8,
++    width: u8,
++    stride: u8,
++}
++
++impl Frozen {
++    fn new(engine: &Engine<'_>) -> Self {
++        let tree = &engine.tree;
++        let mut nodes = vec![Walk::default(); tree.nodes.len()];
++        let mut children = Vec::with_capacity(tree.children.len());
++        let mut weights = Vec::new();
++        for (z, node) in tree.nodes.iter().enumerate().rev() {
++            let Node::Decision(d) = *node else {
++                nodes[z].offset = z;
++                continue;
++            };
++            if d.len == 1 {
++                nodes[z] = nodes[tree.child(d, 0)];
++                continue;
++            }
++            let start = engine.infos.rows[d.info_row];
++            nodes[z] = Walk {
++                offset: weights.len(),
++                child: children.len() as u32,
++                actor: d.actor as u8,
++                street: d.street as u8,
++                width: d.len as u8,
++                stride: if start == 0 { 0 } else { d.len as u8 },
++            };
++            for a in 0..d.len {
++                children.push(tree.child(d, a) as u32);
++            }
++            if start == 0 {
++                weights.resize(weights.len() + d.len, 1.0 / d.len as f64);
++            } else {
++                for p in &engine.infos.averages[start..start + engine.options.buckets] {
++                    weights.extend_from_slice(&p[..d.len]);
++                }
++            }
++        }
++        Self {
++            nodes,
++            children,
++            weights,
++        }
++    }
++
++    fn value(&self, engine: &mut Engine<'_>, deal: &Deal, seat: usize, node: u32) -> Result<f64> {
++        let d = self.nodes[node as usize];
++        if d.width == 0 {
++            return engine.award(d.offset, deal, seat);
++        }
++        let b = deal.buckets[d.actor as usize][d.street as usize] as usize;
++        let i = d.offset + b * d.stride as usize;
++        let j = d.child as usize;
++        let n = d.width as usize;
++        let mut value = 0.0;
++        for (&p, &child) in self.weights[i..i + n].iter().zip(&self.children[j..j + n]) {
++            if p > 0.0 {
++                value += p * self.value(engine, deal, seat, child)?;
++            }
++        }
++        Ok(value)
++    }
++}
++
+ struct Engine<'a> {
+     game: &'a HoldemGame,
+     terminal: &'a Terminal,
+@@ -1263,6 +1342,7 @@
+         engine.train(0, &deal, t % 3, &mut rng)?;
+     }
+     engine.infos.freeze(&engine.tree.nodes, options.buckets);
++    let walk = Frozen::new(&engine);
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+     for (s, values) in active.iter_mut().enumerate() {
+         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
+@@ -1283,7 +1363,7 @@
+                 let Some(deal) = engine.deal(&mut rng, 0, Some((s, class)))? else {
+                     continue 'class;
+                 };
+-                let shared = engine.evaluate(0, &deal, terminal.active[s], None)?;
++                let shared = walk.value(&mut engine, &deal, terminal.active[s], 0)?;
+                 sum += match own {
+                     Some(_) => {
+                         share * shared
+@@ -1305,10 +1385,11 @@
+             return Ok(None);
+         };
+         for (seat, value) in &mut folded {
+-            *value += engine.evaluate(0, &deal, *seat, None)? / options.samples as f64;
++            *value += walk.value(&mut engine, &deal, *seat, 0)? / options.samples as f64;
+         }
+         for (i, mean) in range_means.iter_mut().enumerate() {
+-            *mean += engine.evaluate(0, &deal, terminal.active[i], None)? / options.samples as f64;
++            *mean +=
++                walk.value(&mut engine, &deal, terminal.active[i], 0)? / options.samples as f64;
+         }
+     }
+     let response = if options.responses > 0 || options.exploit > 0 {

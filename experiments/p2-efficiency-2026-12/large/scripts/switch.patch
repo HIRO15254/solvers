@@ -1,0 +1,67 @@
+--- a/rank_run.rs
++++ b/rank_run.rs
+@@ -58,4 +58,23 @@
+-    let result = l1::solve(&tree, &model, &source, o, |_| {})?;
++    let fork = std::env::var("SWITCH_STATE")?;
++    let warm = o.trunk.iterations == 1000;
++    let initial = if warm {
++        ensure!(std::env::var_os("RANK_TRAIN").is_none());
++        None
++    } else {
++        let mut file = std::fs::File::open(&fork)?;
++        let state = l1::read_state(&tree, &model, &source, o, &mut file)?;
++        ensure!(state.iteration() == 1000);
++        Some(state)
++    };
++    let result = l1::solve_with_state(&tree, &model, &source, o, initial, |p| {
++        if warm && p.finished {
++            ensure!(p.iteration == 1000);
++            let mut out = std::fs::File::create_new(&fork)?;
++            p.write_state(&mut out)?;
++            out.sync_all()?;
++        }
++        Ok(())
++    })?;
+     ensure!(result.iterations == o.trunk.iterations);
+     Ok(())
+ }
+--- a/trunk/l1/real.rs
++++ b/trunk/l1/real.rs
+@@ -942,6 +942,7 @@
+                 sum += gain;
+             }
+             gain_sums[s].add(sum, b);
++            eprintln!("BOARD {b} {s} {sum} {}",board_counts[1]);
+         }
+     }
+     let n = boards.len() as u64;
+--- a/trunk/l1/solve.rs
++++ b/trunk/l1/solve.rs
+@@ -617,7 +617,7 @@
+         // Only the last evaluation's values are kept; free the earlier ones first.
+         *action_values = None;
+         let formal = monitor.filter(|m| m.formal_due(iteration, o.eval_every));
+-        let (e, values) = evaluate_with_action_values::<false>(
++        let (e, values) = evaluate_with_action_values::<true>(
+             tree,
+             average,
+             model,
+@@ -631,12 +631,16 @@
+-        if iteration > 0 {
++        if iteration >= 1000 {
+             let elapsed = elapsed_training.get();
+             super::rank::record(tree, average, values.as_ref().unwrap(), &e, &options, iteration, elapsed, "native")?;
+-            let (other, prices) = super::eval::score::<false>(
++            let (other, prices) = super::eval::score::<true>(
+                 tree, average, model, postflop, &eval_boards, eval_control, eval_regression, true, true,
+             )?;
+             super::rank::record(tree, average, prices.as_ref().unwrap(), &other, &options, iteration, elapsed, "rank")?;
++            let mut responses = e.half_best_responses.to_vec();
++            responses.extend(other.half_best_responses);
++            eprintln!("PHYSICAL {iteration}");
++            physical(tree, average, model, source, postflop, options, &responses)?;
+         }
+         if let Some(monitor) = formal {
+             monitor.write_evaluation(
+                 iteration,
+                 eval_boards.len(),

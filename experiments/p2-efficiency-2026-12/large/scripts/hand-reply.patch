@@ -1,0 +1,42 @@
+--- a/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
++++ b/crates/mw-preflop/src/trunk/l0/values/seat_price.rs
+@@ -1034,6 +1034,39 @@
+         checks
+     };
+     let mut report = json!({"checks":checks});
++    if let Ok(amount) = std::env::var("OPEN_SIZE") {
++        let label = format!("raise-to:{amount}");
++        ensure!(checks.iter().all(|r| r["absent"] == 0));
++        let mut rows = Vec::new();
++        for (z, n) in tree.nodes.iter().enumerate() {
++            let Some(seat) = n.actor else { continue };
++            let route = tree.path(z);
++            let Some(at) = route.iter().position(|s| *s == label) else {
++                continue;
++            };
++            if at >= tree.seats - 2
++                || route.len() >= tree.seats
++                || route.iter().filter(|s| s.as_str() != "fold").count() != 1
++            {
++                continue;
++            }
++            ensure!(route[..at].iter().all(|s| s == "fold"));
++            let opener = tree.nodes[at].actor.unwrap();
++            ensure!(
++                opener != seat
++                    && q[z].len() == 169 * n.labels.len()
++                    && q[z].iter().all(|x| x.is_finite())
++            );
++            rows.push(
++                json!({"path":route,"actor":seat,"opener":opener,"actions":n.labels,"q":&q[z]}),
++            );
++        }
++        ensure!(rows.len() == tree.seats * (tree.seats - 1) / 2 - 1);
++        report["responses"] = json!(rows);
++        report["identity"] = json!({"hash":run["configHash"],"iterations":run["iterations"],"first":run["pass1Iterations"]});
++        serde_json::to_writer(std::fs::File::create_new(path("REPORT"))?, &report)?;
++        return Ok(());
++    }
+     if std::env::var_os("STAGE_BR").is_some() {
+         report["responses"] = json!(responses::<0>(&tree, &profile, &q, &checks)?);
+     }

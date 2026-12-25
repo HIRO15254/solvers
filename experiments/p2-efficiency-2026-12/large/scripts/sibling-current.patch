@@ -1,0 +1,30 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -474,13 +474,23 @@
+     }
+ 
+     pub(crate) fn profile(&self, tree: &Subtree, average: bool) -> Reused<Vec<f64>> {
++        self.profile_against(tree, average, None)
++    }
++    pub(super) fn profile_against(
++        &self,
++        tree: &Subtree,
++        average: bool,
++        hero: Option<usize>,
++    ) -> Reused<Vec<f64>> {
+         let mut rows = Reused::take_bounded(&ROWS, LEAF_POOL, Vec::new);
+         rows.resize(self.regrets.len(), 0.0);
+-        let source = if average { &self.sums } else { &self.regrets };
+         for (z, n) in tree.nodes.iter().enumerate() {
+-            if n.actor.is_none() {
+-                continue;
+-            }
++            let Some(actor) = n.actor else { continue };
++            let source = if average || hero.is_some_and(|p| tree.active[actor] != p) {
++                &self.sums
++            } else {
++                &self.regrets
++            };
+             let start = self.offsets[z];
+             let end = self.offsets.get(z + 1).copied().unwrap_or(rows.len());
+             let out = &mut rows[start..end];

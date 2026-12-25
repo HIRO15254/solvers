@@ -1,0 +1,211 @@
+--- a/crates/mw-preflop/src/trunk/l0/eval.rs
++++ b/crates/mw-preflop/src/trunk/l0/eval.rs
+@@ -410,6 +410,54 @@
+             })
+             .collect()
+     }
++    /// The seat's mass next to each requested hero class, optionally tilted by
++    /// folded cards. Keep both the order of opponent classes and (K * rho) * fit.
++    pub(super) fn class_masses(
++        &self,
++        model: &Model<'_>,
++        seat: usize,
++        classes: &[usize],
++        fit: Option<&[f64; 169]>,
++    ) -> [f64; 169] {
++        use std::sync::LazyLock;
++        // Iterate contiguous hero classes inside each opponent class, so each
++        // lane is an independent sum. Do not substitute K(d,c): K is asymmetric.
++        static BY_OPPONENT: LazyLock<[[u8; 169]; 169]> = LazyLock::new(|| {
++            let catalog = Classes::get();
++            std::array::from_fn(|d| std::array::from_fn(|c| catalog.k(c, d)))
++        });
++        if classes.len() == 169 {
++            let counts = &*BY_OPPONENT;
++            // Preserve the sign of the iterator sum for unreachable lines.
++            let mut mass = [std::iter::empty::<f64>().sum::<f64>(); 169];
++            for &d in &model.support[seat] {
++                let r = model.weights[seat][d] * self.pi(seat, d);
++                if r > 0.0 {
++                    let factor = fit.map_or(1.0, |weights| weights[d]);
++                    for (m, &k) in mass.iter_mut().zip(&counts[d]) {
++                        *m += f64::from(k) * r * factor;
++                    }
++                }
++            }
++            return mass;
++        }
++        let mut mass = [0.0; 169];
++        let catalog = Classes::get();
++        let rho = self.rho(model, seat);
++        for &c in classes {
++            mass[c] = rho
++                .iter()
++                .map(|&(d, r)| f64::from(catalog.k(c, d)) * r * fit.map_or(1.0, |w| w[d]))
++                .sum();
++        }
++        mass
++    }
++
++    fn update_mass(&mut self, model: &Model<'_>, seat: usize, classes: &[usize]) {
++        let mass = self.class_masses(model, seat, classes, None);
++        self.mass[seat * 169..(seat + 1) * 169].copy_from_slice(&mass);
++    }
++
+     /// The positive class weights of an active seat's range at a terminal.
+     pub(crate) fn active_rho(&self, model: &Model<'_>, seat: usize) -> Vec<(usize, f64)> {
+         model.support[seat]
+@@ -447,13 +495,7 @@
+         .collect();
+     reaches.par_iter_mut().for_each(|reach| {
+         for seat in 0..tree.seats {
+-            let rho = reach.rho(model, seat);
+-            for &c in &classes {
+-                reach.mass[seat * 169 + c] = rho
+-                    .iter()
+-                    .map(|&(d, r)| f64::from(Classes::get().k(c, d)) * r)
+-                    .sum();
+-            }
++            reach.update_mass(model, seat, &classes);
+         }
+     });
+     if model.options.fold_cards {
+@@ -512,13 +554,7 @@
+         .collect();
+     reach.par_iter_mut().zip(&tree.nodes).for_each(|(r, node)| {
+         if node.terminal.is_some() {
+-            let rho = r.rho(model, seat);
+-            for &c in &classes {
+-                r.mass[offset + c] = rho
+-                    .iter()
+-                    .map(|&(d, v)| f64::from(Classes::get().k(c, d)) * v)
+-                    .sum();
+-            }
++            r.update_mass(model, seat, &classes);
+         }
+     });
+ }
+--- a/crates/mw-preflop/src/trunk/l0/tests.rs
++++ b/crates/mw-preflop/src/trunk/l0/tests.rs
+@@ -2433,6 +2433,41 @@
+ }
+ 
+ #[test]
++fn conditioned_mass_matches_ordered_combo_counts_with_folds_and_empty_lines() {
++    let game = game(include_str!("../../../../../examples/bench/6max_20bb.toml"));
++    let model = Model::new(&game, &Synthetic, EvaluationOptions::default()).unwrap();
++    let classes: Vec<_> = (0..169).collect();
++    let fit = std::array::from_fn(|d| ((d * 17) % 47) as f64 / 29.0);
++    let mut reach = super::eval::Reach {
++        pi: (0..169).map(|d| ((d * 23) % 19) as f64 / 19.0).collect(),
++        mass: Vec::new(),
++        cards: None,
++    };
++    let catalog = Classes::get();
++    for empty in [false, true] {
++        if empty {
++            reach.pi.fill(0.0);
++        }
++        let rho = reach.rho(&model, 0);
++        for support in [&classes[..], &[0, 1, 13, 168]] {
++            for tilt in [None, Some(&fit)] {
++                let got = reach.class_masses(&model, 0, support, tilt);
++                for &c in support {
++                    let expected: f64 = rho
++                        .iter()
++                        .map(|&(d, r)| {
++                            let plain = f64::from(catalog.k(c, d)) * r;
++                            tilt.map_or(plain, |w| plain * w[d])
++                        })
++                        .sum();
++                    assert_eq!(got[c].to_bits(), expected.to_bits(), "class {c}");
++                }
++            }
++        }
++    }
++}
++
++#[test]
+ fn incremental_reaches_match_full_rebuild_bitwise() {
+     use super::eval::{reaches, solver_reaches, update_reach};
+     for players in [3, 4] {
+--- a/crates/mw-preflop/src/trunk/l0/fold_cards.rs
++++ b/crates/mw-preflop/src/trunk/l0/fold_cards.rs
+@@ -324,7 +324,6 @@
+     partial: bool,
+     states: impl Fn(usize) -> [f64; 3],
+ ) -> [f64; 169] {
+-    let catalog = Classes::get();
+     let all = states(NONE);
+     let mut others = [1.0; 169];
+     let mut range = [1.0; 169];
+@@ -349,17 +348,7 @@
+         }
+     }
+     for &other in &t.active {
+-        let rho = reach.rho(model, other);
+-        for &c in &model.support[p] {
+-            let mass = reach.mass(other, c);
+-            if mass > 0.0 {
+-                others[c] *= rho
+-                    .iter()
+-                    .map(|&(d, r)| f64::from(catalog.k(c, d)) * r * range[d])
+-                    .sum::<f64>()
+-                    / mass;
+-            }
+-        }
++        apply_fit(model, reach, p, other, &range, &mut others);
+     }
+     if t.active.len() >= 2 {
+         let roots = model
+@@ -382,6 +371,24 @@
+         }
+     }
+     others
++}
++
++fn apply_fit(
++    model: &Model<'_>,
++    reach: &Reach,
++    hero: usize,
++    other: usize,
++    range: &[f64; 169],
++    factors: &mut [f64; 169],
++) {
++    let classes = &model.support[hero];
++    let weighted = reach.class_masses(model, other, classes, Some(range));
++    for &c in classes {
++        let mass = reach.mass(other, c);
++        if mass > 0.0 {
++            factors[c] *= weighted[c] / mass;
++        }
++    }
+ }
+ 
+ /// Recompute the factors of every terminal from the reaches' `pi` and `mass`.
+@@ -536,17 +543,14 @@
+                     }
+                 }
+                 for &other in t.active.iter().filter(|&&other| other != p) {
+-                    let rho = reach.rho(model, other);
+-                    for &c in &model.support[p] {
+-                        let mass = reach.mass(other, c);
+-                        if mass > 0.0 {
+-                            factors.others[p][c] *= rho
+-                                .iter()
+-                                .map(|&(d, r)| f64::from(catalog.k(c, d)) * r * factors.range[d])
+-                                .sum::<f64>()
+-                                / mass;
+-                        }
+-                    }
++                    apply_fit(
++                        model,
++                        reach,
++                        p,
++                        other,
++                        &factors.range,
++                        &mut factors.others[p],
++                    );
+                 }
+             }
+             if let Some(roots) = &model.joint

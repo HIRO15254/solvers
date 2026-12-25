@@ -1,0 +1,351 @@
+{
+  "bins": {
+    "A": "a59ade15521bad13f1a715ccb32143c05494eea6280857eccb107b462db4db7d",
+    "B": "9e7eba8bd4dbf37462cf8156403e19ad60d9fe04811de0f9042cc6817af06517"
+  },
+  "threads": 2,
+  "micro": [
+    {
+      "arm": "A",
+      "rows": [
+        {
+          "cash": true,
+          "hash": "c269f223fb75d7a6b6ddeec6b63a42d8be2971246271d03fb91213e96435ae07",
+          "nodes": 13,
+          "partial": false,
+          "pure": false,
+          "seconds": 0.0051953
+        },
+        {
+          "cash": true,
+          "hash": "8c645d7fd890c523d412457eeeda2f874fba1ffeed037d91ecfecdc83583df47",
+          "nodes": 13,
+          "partial": false,
+          "pure": true,
+          "seconds": 0.0043599
+        },
+        {
+          "cash": false,
+          "hash": "cf7aada448436446292414cb911f7f834bd705e7168196abfa5f2264c6827dff",
+          "nodes": 13,
+          "partial": false,
+          "pure": false,
+          "seconds": 0.012175
+        },
+        {
+          "cash": false,
+          "hash": "8558f4c5d36b873927b7458bf6d78eb26faf3f3293c5b8f1317e9d6f1a22306b",
+          "nodes": 13,
+          "partial": false,
+          "pure": true,
+          "seconds": 0.0204119
+        },
+        {
+          "cash": true,
+          "hash": "643c146277176189bab6eace841d47936b3a8af67e45fc28ba70025e2272389e",
+          "nodes": 13,
+          "partial": true,
+          "pure": false,
+          "seconds": 0.0073517
+        },
+        {
+          "cash": true,
+          "hash": "cd01d270b90ce5935e7b66e1808867eb4c9c97e62b32dd06d39dc32ddb4372d0",
+          "nodes": 13,
+          "partial": true,
+          "pure": true,
+          "seconds": 0.0071931
+        },
+        {
+          "cash": false,
+          "hash": "5932e0163704b44f4f8418270991dec75f92ae2aade634e9232f9020fcae2d31",
+          "nodes": 13,
+          "partial": true,
+          "pure": false,
+          "seconds": 0.0084154
+        },
+        {
+          "cash": false,
+          "hash": "2099eb3788f941c0e477a4f1c4286234a6e044b679a893bb77992fd1c61ffc6b",
+          "nodes": 13,
+          "partial": true,
+          "pure": true,
+          "seconds": 0.0083119
+        }
+      ]
+    },
+    {
+      "arm": "B",
+      "rows": [
+        {
+          "cash": true,
+          "hash": "c269f223fb75d7a6b6ddeec6b63a42d8be2971246271d03fb91213e96435ae07",
+          "nodes": 13,
+          "partial": false,
+          "pure": false,
+          "seconds": 0.0065499
+        },
+        {
+          "cash": true,
+          "hash": "8c645d7fd890c523d412457eeeda2f874fba1ffeed037d91ecfecdc83583df47",
+          "nodes": 13,
+          "partial": false,
+          "pure": true,
+          "seconds": 0.0065728
+        },
+        {
+          "cash": false,
+          "hash": "cf7aada448436446292414cb911f7f834bd705e7168196abfa5f2264c6827dff",
+          "nodes": 13,
+          "partial": false,
+          "pure": false,
+          "seconds": 0.012069
+        },
+        {
+          "cash": false,
+          "hash": "8558f4c5d36b873927b7458bf6d78eb26faf3f3293c5b8f1317e9d6f1a22306b",
+          "nodes": 13,
+          "partial": false,
+          "pure": true,
+          "seconds": 0.0117974
+        },
+        {
+          "cash": true,
+          "hash": "643c146277176189bab6eace841d47936b3a8af67e45fc28ba70025e2272389e",
+          "nodes": 13,
+          "partial": true,
+          "pure": false,
+          "seconds": 0.0073978
+        },
+        {
+          "cash": true,
+          "hash": "cd01d270b90ce5935e7b66e1808867eb4c9c97e62b32dd06d39dc32ddb4372d0",
+          "nodes": 13,
+          "partial": true,
+          "pure": true,
+          "seconds": 0.0071339
+        },
+        {
+          "cash": false,
+          "hash": "5932e0163704b44f4f8418270991dec75f92ae2aade634e9232f9020fcae2d31",
+          "nodes": 13,
+          "partial": true,
+          "pure": false,
+          "seconds": 0.0081376
+        },
+        {
+          "cash": false,
+          "hash": "2099eb3788f941c0e477a4f1c4286234a6e044b679a893bb77992fd1c61ffc6b",
+          "nodes": 13,
+          "partial": true,
+          "pure": true,
+          "seconds": 0.0081191
+        }
+      ]
+    },
+    {
+      "arm": "B",
+      "rows": [
+        {
+          "cash": true,
+          "hash": "c269f223fb75d7a6b6ddeec6b63a42d8be2971246271d03fb91213e96435ae07",
+          "nodes": 13,
+          "partial": false,
+          "pure": false,
+          "seconds": 0.0065022
+        },
+        {
+          "cash": true,
+          "hash": "8c645d7fd890c523d412457eeeda2f874fba1ffeed037d91ecfecdc83583df47",
+          "nodes": 13,
+          "partial": false,
+          "pure": true,
+          "seconds": 0.0063229
+        },
+        {
+          "cash": false,
+          "hash": "cf7aada448436446292414cb911f7f834bd705e7168196abfa5f2264c6827dff",
+          "nodes": 13,
+          "partial": false,
+          "pure": false,
+          "seconds": 0.0120072
+        },
+        {
+          "cash": false,
+          "hash": "8558f4c5d36b873927b7458bf6d78eb26faf3f3293c5b8f1317e9d6f1a22306b",
+          "nodes": 13,
+          "partial": false,
+          "pure": true,
+          "seconds": 0.0120061
+        },
+        {
+          "cash": true,
+          "hash": "643c146277176189bab6eace841d47936b3a8af67e45fc28ba70025e2272389e",
+          "nodes": 13,
+          "partial": true,
+          "pure": false,
+          "seconds": 0.007576
+        },
+        {
+          "cash": true,
+          "hash": "cd01d270b90ce5935e7b66e1808867eb4c9c97e62b32dd06d39dc32ddb4372d0",
+          "nodes": 13,
+          "partial": true,
+          "pure": true,
+          "seconds": 0.0070842
+        },
+        {
+          "cash": false,
+          "hash": "5932e0163704b44f4f8418270991dec75f92ae2aade634e9232f9020fcae2d31",
+          "nodes": 13,
+          "partial": true,
+          "pure": false,
+          "seconds": 0.0081407
+        },
+        {
+          "cash": false,
+          "hash": "2099eb3788f941c0e477a4f1c4286234a6e044b679a893bb77992fd1c61ffc6b",
+          "nodes": 13,
+          "partial": true,
+          "pure": true,
+          "seconds": 0.010292
+        }
+      ]
+    },
+    {
+      "arm": "A",
+      "rows": [
+        {
+          "cash": true,
+          "hash": "c269f223fb75d7a6b6ddeec6b63a42d8be2971246271d03fb91213e96435ae07",
+          "nodes": 13,
+          "partial": false,
+          "pure": false,
+          "seconds": 0.0043801
+        },
+        {
+          "cash": true,
+          "hash": "8c645d7fd890c523d412457eeeda2f874fba1ffeed037d91ecfecdc83583df47",
+          "nodes": 13,
+          "partial": false,
+          "pure": true,
+          "seconds": 0.0043389
+        },
+        {
+          "cash": false,
+          "hash": "cf7aada448436446292414cb911f7f834bd705e7168196abfa5f2264c6827dff",
+          "nodes": 13,
+          "partial": false,
+          "pure": false,
+          "seconds": 0.0119526
+        },
+        {
+          "cash": false,
+          "hash": "8558f4c5d36b873927b7458bf6d78eb26faf3f3293c5b8f1317e9d6f1a22306b",
+          "nodes": 13,
+          "partial": false,
+          "pure": true,
+          "seconds": 0.0117491
+        },
+        {
+          "cash": true,
+          "hash": "643c146277176189bab6eace841d47936b3a8af67e45fc28ba70025e2272389e",
+          "nodes": 13,
+          "partial": true,
+          "pure": false,
+          "seconds": 0.0072957
+        },
+        {
+          "cash": true,
+          "hash": "cd01d270b90ce5935e7b66e1808867eb4c9c97e62b32dd06d39dc32ddb4372d0",
+          "nodes": 13,
+          "partial": true,
+          "pure": true,
+          "seconds": 0.0071067
+        },
+        {
+          "cash": false,
+          "hash": "5932e0163704b44f4f8418270991dec75f92ae2aade634e9232f9020fcae2d31",
+          "nodes": 13,
+          "partial": true,
+          "pure": false,
+          "seconds": 0.0093728
+        },
+        {
+          "cash": false,
+          "hash": "2099eb3788f941c0e477a4f1c4286234a6e044b679a893bb77992fd1c61ffc6b",
+          "nodes": 13,
+          "partial": true,
+          "pure": true,
+          "seconds": 0.0082766
+        }
+      ]
+    }
+  ],
+  "small": [
+    {
+      "arm": "A",
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "initial": 0.0296138,
+      "nodes": 334,
+      "refresh": 0.0260616,
+      "values": 171600
+    },
+    {
+      "arm": "B",
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "initial": 0.0420267,
+      "nodes": 334,
+      "refresh": 0.0380973,
+      "values": 171600
+    },
+    {
+      "arm": "B",
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "initial": 0.0449332,
+      "nodes": 334,
+      "refresh": 0.0384362,
+      "values": 171600
+    },
+    {
+      "arm": "A",
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "initial": 0.0298861,
+      "nodes": 334,
+      "refresh": 0.0258734,
+      "values": 171600
+    },
+    {
+      "arm": "A",
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "initial": 0.032534,
+      "nodes": 334,
+      "refresh": 0.0291541,
+      "values": 171600
+    },
+    {
+      "arm": "B",
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "initial": 0.0446329,
+      "nodes": 334,
+      "refresh": 0.0376895,
+      "values": 171600
+    },
+    {
+      "arm": "B",
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "initial": 0.0431244,
+      "nodes": 334,
+      "refresh": 0.0390651,
+      "values": 171600
+    },
+    {
+      "arm": "A",
+      "hash": "faed80aae7c3254fc502bc20cadef00740d63d563918613787083966742007b4",
+      "initial": 0.0313388,
+      "nodes": 334,
+      "refresh": 0.0256962,
+      "values": 171600
+    }
+  ]
+}

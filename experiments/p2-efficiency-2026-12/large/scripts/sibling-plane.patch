@@ -1,0 +1,100 @@
+--- a/crates/mw-preflop/src/trunk/l1/pass.rs
++++ b/crates/mw-preflop/src/trunk/l1/pass.rs
+@@ -1259,6 +1259,39 @@
+         let offset = storage.offsets[z];
+         let next = (depth + 1) * NUM_COMBOS;
+         let children = (depth + 1) * walk.width * NUM_COMBOS;
++        // If the actor still reads an earlier plane, this depth's plane
++        // is idle. Park the second reach there while visiting the first.
++        // Descendants only write at their own depth or below.
++        let from = if mine { own } else { opponent };
++        let paired = !MAPPING
++            && !UNIFORM
++            && k == 2
++            && from < at
++            && (!mine
++                || n.children
++                    .iter()
++                    .all(|&v| tree.nodes[v].actor.is_some() || tree.boundary(v).is_some()));
++        if paired {
++            let slab = if mine {
++                &mut self.own
++            } else {
++                &mut self.opponent
++            };
++            let (inputs, outputs) = slab.split_at_mut(at);
++            let src = &inputs[from..from + NUM_COMBOS];
++            let (second, first) = outputs[..2 * NUM_COMBOS].split_at_mut(NUM_COMBOS);
++            let map = if relative {
++                &self.mapped[at..at + NUM_COMBOS]
++            } else {
++                &buckets[..]
++            };
++            let pairs = rows[offset..].as_chunks::<2>().0;
++            for &h in tracked {
++                let [p, q] = pairs[map[h] as usize];
++                first[h] = src[h] * p;
++                second[h] = src[h] * q;
++            }
++        }
+         for (a, &child) in n.children.iter().enumerate() {
+             let out = children + a * NUM_COMBOS;
+             // A terminal consumes only the opponent's reach; no bucket or
+@@ -1274,33 +1307,36 @@
+                 );
+                 continue;
+             }
+-            let (slab, from) = if mine {
+-                (&mut self.own, own)
+-            } else {
+-                (&mut self.opponent, opponent)
+-            };
+-            let map = if relative {
+-                &self.mapped[at..at + NUM_COMBOS]
+-            } else {
+-                &buckets[..]
+-            };
+-            for &h in tracked {
+-                slab[next + h] = slab[from + h] * rows[offset + map[h] as usize * k + a];
+-            }
+-            if MAPPING {
+-                let mapping_rows = mapping.as_ref().unwrap().rows;
+-                let (slab, from) = if mine {
+-                    (&mut self.map_own, own)
++            let next = if paired && a == 1 { at } else { next };
++            if !paired {
++                let map = if relative {
++                    &self.mapped[at..at + NUM_COMBOS]
+                 } else {
+-                    (&mut self.map_opponent, opponent)
++                    &buckets[..]
+                 };
++                let slab = if mine {
++                    &mut self.own
++                } else {
++                    &mut self.opponent
++                };
+                 for &h in tracked {
+-                    slab[next + h] =
+-                        slab[from + h] * mapping_rows[offset + map[h] as usize * k + a];
++                    slab[next + h] = slab[from + h] * rows[offset + map[h] as usize * k + a];
+                 }
++                if MAPPING {
++                    let mapping_rows = mapping.as_ref().unwrap().rows;
++                    let slab = if mine {
++                        &mut self.map_own
++                    } else {
++                        &mut self.map_opponent
++                    };
++                    for &h in tracked {
++                        slab[next + h] =
++                            slab[from + h] * mapping_rows[offset + map[h] as usize * k + a];
++                    }
++                }
+             }
+             if !mine {
+-                self.fresh[depth + 1] = false;
++                self.fresh[next / NUM_COMBOS] = false;
+             }
+             let reach = if mine { [opponent, next] } else { [next, own] };
+             if let Some(boundary) = tree.boundary(child) {

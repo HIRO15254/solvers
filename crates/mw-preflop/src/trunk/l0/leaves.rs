@@ -7,7 +7,7 @@ use rustc_hash::FxHashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{cell::RefCell, collections::BTreeMap, time::Instant};
 
-use super::eval::Reach;
+use super::eval::{BoardGains, Reach};
 use super::{Model, Terminal, Tree};
 use crate::trunk::classes::{Classes, Ordering3};
 use crate::trunk::scratch::Reused;
@@ -90,6 +90,8 @@ type Deferred = Vec<(usize, Option<ThreeItem>)>;
 type ThreeOutput = (usize, usize, f64);
 type ThreeBlock = [ThreeOutput; 16];
 type ThreeOutputs = Vec<Vec<ThreeOutput>>;
+const HU_LANES: usize = 8;
+type HuStripe = [[f64; HU_LANES]; 3];
 
 thread_local! {
     static VALUES: RefCell<Vec<Vec<[f64; 169]>>> = const { RefCell::new(Vec::new()) };
@@ -97,6 +99,7 @@ thread_local! {
     static DEFERRED: RefCell<Vec<Deferred>> = const { RefCell::new(Vec::new()) };
     static SAMPLED: RefCell<Vec<Vec<(usize, usize, usize)>>> = const { RefCell::new(Vec::new()) };
     static T2_SLAB: RefCell<Vec<Vec<[f64; 3]>>> = const { RefCell::new(Vec::new()) };
+    static T2_STRIPES: RefCell<Vec<Vec<HuStripe>>> = const { RefCell::new(Vec::new()) };
     static RANDOM_WORDS: RefCell<Vec<Vec<[u32; 64]>>> = const { RefCell::new(Vec::new()) };
     /// `three_values`'s `[k][d][e]` slab (3.9 MB), kept per thread: allocated
     /// per hero class, it committed fresh zeroed pages for every class, seat
@@ -106,6 +109,169 @@ thread_local! {
     static THREE_OUTPUTS: RefCell<Vec<ThreeOutputs>> = const { RefCell::new(Vec::new()) };
     static THREE_BLOCKS: RefCell<Vec<Vec<ThreeBlock>>> = const { RefCell::new(Vec::new()) };
     static SAMPLE_SCRATCH: RefCell<Vec<SampleScratch>> = const { RefCell::new(Vec::new()) };
+}
+
+enum HuCounts {
+    Pairs(Reused<Vec<[f64; 3]>>),
+    Stripes(Reused<Vec<HuStripe>>),
+}
+
+impl HuCounts {
+    fn load(model: &Model<'_>, support: &[usize], has_hu: bool) -> Result<Self> {
+        if !has_hu {
+            return Ok(Self::Pairs(Reused::empty()));
+        }
+        if !model.support.iter().all(|s| s.len() == 169) {
+            let mut pairs = Reused::take(&T2_SLAB);
+            pairs.resize(169 * 169, [0.0; 3]);
+            for &c in support {
+                for &d in support {
+                    pairs[c * 169 + d] = model.tables.t2(c, d)?;
+                }
+            }
+            return Ok(Self::Pairs(pairs));
+        }
+        let mut stripes = Reused::take(&T2_STRIPES);
+        stripes.resize(169usize.div_ceil(HU_LANES) * 169, [[0.0; HU_LANES]; 3]);
+        for c in 0..169 {
+            let block = &mut stripes[(c / HU_LANES) * 169..][..169];
+            for (d, stripe) in block.iter_mut().enumerate() {
+                for (lane, count) in stripe.iter_mut().zip(model.tables.t2(c, d)?) {
+                    lane[c % HU_LANES] = count;
+                }
+            }
+        }
+        Ok(Self::Stripes(stripes))
+    }
+
+    fn values(
+        &self,
+        row: &mut [f64; 169],
+        support: &[usize],
+        rho: &[(usize, f64)],
+        payoff: &[f64],
+    ) {
+        match self {
+            Self::Pairs(pairs) => {
+                for &c in support {
+                    let mut outcomes = [0.0; 3];
+                    for &(d, r) in rho {
+                        let t2 = pairs[c * 169 + d];
+                        for o in 0..3 {
+                            outcomes[o] += t2[o] * r;
+                        }
+                    }
+                    row[c] = (0..3).map(|o| payoff[o] * outcomes[o]).sum();
+                }
+            }
+            Self::Stripes(stripes) => {
+                // Independent hero hands share the opponent scan. Do not
+                // change the order of either floating-point reduction.
+                let blocks = stripes.as_chunks::<169>().0;
+                for (block, out) in blocks.iter().zip(row.chunks_mut(HU_LANES)) {
+                    let mut sums = [[0.0; HU_LANES]; 3];
+                    for &(d, r) in rho {
+                        for (sum, counts) in sums.iter_mut().zip(&block[d]) {
+                            for i in 0..HU_LANES {
+                                sum[i] += counts[i] * r;
+                            }
+                        }
+                    }
+                    for (i, v) in out.iter_mut().enumerate() {
+                        *v = (0..3).map(|o| payoff[o] * sums[o][i]).sum();
+                    }
+                }
+            }
+        }
+    }
+}
+
+type TerminalRows = [[f64; 16]; 169];
+
+/// Each lane accumulates in the original order. Share the opponent's
+/// 8 weights between two adjacent rows of the first opponent's support.
+#[inline(always)]
+fn add_pair(left: &mut [f64; 8], right: &mut [f64; 8], a: f64, b: f64, r: &[f64; 16], col: usize) {
+    for j in 0..8 {
+        let w = r[col + j];
+        left[j] += a * w;
+        right[j] += b * w;
+    }
+}
+
+fn contract(
+    matrix: &[f64],
+    q: &TerminalRows,
+    r: &TerminalRows,
+    ds: &[usize],
+    es: &[usize],
+) -> [f64; 16] {
+    let mut out = [0.0; 16];
+    let (pairs, rest) = ds.as_chunks::<2>();
+    for &[u, v] in pairs {
+        let a: &[f64; 169] = matrix[u * 169..][..169].try_into().unwrap();
+        let b: &[f64; 169] = matrix[v * 169..][..169].try_into().unwrap();
+        for col in [0, 8] {
+            let mut left = [0.0; 8];
+            let mut right = [0.0; 8];
+            if es.len() == 169 {
+                for e in 0..169 {
+                    add_pair(&mut left, &mut right, a[e], b[e], &r[e], col);
+                }
+            } else {
+                for &e in es {
+                    add_pair(&mut left, &mut right, a[e], b[e], &r[e], col);
+                }
+            }
+            for j in 0..8 {
+                out[col + j] += q[u][col + j] * left[j];
+                out[col + j] += q[v][col + j] * right[j];
+            }
+        }
+    }
+    if let &[d] = rest {
+        let mut inner = [0.0; 16];
+        for &e in es {
+            let value = matrix[d * 169 + e];
+            for i in 0..16 {
+                inner[i] += value * r[e][i];
+            }
+        }
+        for i in 0..16 {
+            out[i] += q[d][i] * inner[i];
+        }
+    }
+    out
+}
+
+#[test]
+fn paired_rows_match_scalar_order_for_sparse_and_full_support() {
+    let slab: Vec<_> = (0..169 * 169)
+        .map(|i| f64::from((i * 31) % 73) / 13.)
+        .collect();
+    let q: TerminalRows =
+        std::array::from_fn(|d| std::array::from_fn(|i| ((d + i) % 13) as f64 / 9.));
+    let r: TerminalRows =
+        std::array::from_fn(|e| std::array::from_fn(|i| ((e * 2 + i) % 17) as f64 / 23.));
+    let indices: Vec<_> = (0..169).collect();
+    for stride in [1, 2, 7, 11] {
+        let ds: Vec<_> = indices.iter().copied().step_by(stride).collect();
+        for n in [0, 1, 2, 3, 8, 31, 168, 169] {
+            let es = &indices[169 - n..];
+            let result = contract(&slab, &q, &r, &ds, es);
+            for (i, actual) in result.iter().enumerate() {
+                let mut expected = 0.0;
+                for &d in &ds {
+                    let mut inner = 0.0;
+                    for &e in es {
+                        inner += slab[d * 169 + e] * r[e][i];
+                    }
+                    expected += q[d][i] * inner;
+                }
+                assert_eq!(actual.to_bits(), expected.to_bits(), "{stride}/{n}/{i}");
+            }
+        }
+    }
 }
 
 /// Fixed-order bilinear forms, batched only with identical correction masks.
@@ -141,9 +307,13 @@ fn three_values_into(
             && folded != 0.0)
             .then_some((index, folded))
     }));
+    // A single nonzero side share makes its whole block evaluate that pair.
+    // Cluster like payouts within each correction mask to avoid unused work.
     selected.sort_by_key(|&(index, _)| {
         let item = &items[index];
-        (item.terms.mask, item.node, item.hero)
+        let w = item.terms.weights;
+        let sides = u8::from(w[1] != 0.0) | (u8::from(w[2] != 0.0) << 1);
+        (item.terms.mask, sides, item.node, item.hero)
     });
     if selected.is_empty() {
         return Ok(());
@@ -160,10 +330,14 @@ fn three_values_into(
     let corrections = selected
         .iter()
         .fold(0, |mask, &(index, _)| mask | items[index].terms.mask);
+    // Pair shares never enter the payout when everybody paid equally.
+    let side_pots = selected.iter().any(|&(i, _)| {
+        let w = items[i].terms.weights;
+        w[1] != 0.0 || w[2] != 0.0
+    });
     let basis = three_basis();
     let catalog = Classes::get();
-    // Every entry read below (support × support, the four basis rows and the
-    // masked corrections) is written first, so a reused slab is not cleared.
+    // Every entry read below is written first, so a reused slab is not cleared.
     let mut slab = Reused::take(&THREE_SLAB);
     slab.resize(17 * 169 * 169, 0.0);
     for &d in support {
@@ -179,9 +353,12 @@ fn three_values_into(
             };
             for o in 0..13 {
                 let value = deals * p[o];
-                for k in 0..4 {
-                    sums[k] += basis[k][o] * value;
+                sums[0] += basis[0][o] * value;
+                if side_pots {
+                    sums[1] += basis[1][o] * value;
+                    sums[2] += basis[2][o] * value;
                 }
+                sums[3] += value;
                 if corrections & (1 << o) != 0 {
                     slab[((4 + o) * 169 + d) * 169 + e] = value;
                 }
@@ -198,11 +375,10 @@ fn three_values_into(
         let count = remaining.partition_point(|&(index, _)| items[index].terms.mask == mask);
         let (group, rest) = remaining.split_at(count);
         remaining = rest;
-        // Preserve mask groups and the original blocks of sixteen: changing a
-        // block's union of d/e support could change additions of zero. Only
-        // independent blocks are scheduled in parallel, never their sums.
+        // Blocks share only the support scan. Each item still visits its
+        // nonzero classes in increasing order with a private accumulator.
         let mut blocks = Reused::take(&THREE_BLOCKS);
-        let contract = |block: &[(usize, f64)]| {
+        let contract_block = |block: &[(usize, f64)]| {
             let mut q = [[0.0; 16]; 169];
             let mut r = [[0.0; 16]; 169];
             for (i, &(index, _)) in block.iter().enumerate() {
@@ -234,19 +410,12 @@ fn three_values_into(
             let es = &es[..count];
             let mut total = [0.0; 16];
             for k in (0..4).chain((0..13).filter(|&o| mask & (1 << o) != 0).map(|o| 4 + o)) {
-                let mut outcome = [0.0; 16];
-                for &d in ds {
-                    let mut inner = [0.0; 16];
-                    for &e in es {
-                        let value = slab[(k * 169 + d) * 169 + e];
-                        for i in 0..16 {
-                            inner[i] += value * r[e][i];
-                        }
-                    }
-                    for i in 0..16 {
-                        outcome[i] += q[d][i] * inner[i];
-                    }
+                if (k == 1 || k == 2)
+                    && (!side_pots || block.iter().all(|&(i, _)| items[i].terms.weights[k] == 0.0))
+                {
+                    continue;
                 }
+                let outcome = contract(&slab[k * 169 * 169..][..169 * 169], &q, &r, ds, es);
                 for (i, &(index, _)) in block.iter().enumerate() {
                     let item = &items[index];
                     let weight = if k < 4 {
@@ -270,11 +439,11 @@ fn three_values_into(
         if unfinished.load(Ordering::Relaxed) <= rayon::current_num_threads() {
             group
                 .par_chunks(16)
-                .map(contract)
+                .map(contract_block)
                 .collect_into_vec(&mut blocks);
         } else {
             blocks.clear();
-            blocks.extend(group.chunks(16).map(contract));
+            blocks.extend(group.chunks(16).map(contract_block));
         }
         for (block, results) in group.chunks(16).zip(blocks.iter()) {
             output.extend_from_slice(&results[..block.len()]);
@@ -532,6 +701,7 @@ fn sample_value(
     }
     let catalog = Classes::get();
     let folded_hero = !t.active.contains(&hero);
+    let ordered = reach.ordered();
     let h = catalog.representative(c);
     let mut scratch = Reused::take(&SAMPLE_SCRATCH);
     let SampleScratch {
@@ -546,9 +716,13 @@ fn sample_value(
         let cdf = &mut cdfs[a];
         cdf.clear();
         let mut sum = 0.0;
-        // Match rho's filtering and class order without allocating a rho Vec.
+        // Ordered applies the joint likelihood after the board is drawn.
         for &d in &model.support[j] {
-            let r = reach.range(model, j, d);
+            let r = if ordered.is_some() {
+                reach.pi(j, d)
+            } else {
+                reach.range(model, j, d)
+            };
             if r > 0.0 {
                 let count = if folded_hero {
                     catalog.n(d) as f64
@@ -572,7 +746,7 @@ fn sample_value(
     // With `disjoint_hands` the draws below are of each opponent's own range, and those where
     // two of them share a card count as zero.
     let mass = match &model.joint {
-        Some(roots) if !folded_hero => {
+        Some(roots) if !folded_hero && ordered.is_none() => {
             reach.folded(model.weights.len(), &t.active, hero, c)
                 * cdfs[..others.len()]
                     .iter()
@@ -588,6 +762,7 @@ fn sample_value(
     new_entries.clear();
     let mut total = 0.0;
     let mut dealt = 0_u64;
+    let mut posterior = 0.;
     for (s, words) in random_words.iter().enumerate() {
         let mut rng = SampleRng {
             words,
@@ -676,7 +851,13 @@ fn sample_value(
             };
             entry.insert(payoff);
         }
-        total += cache[&pattern][hero];
+        if let Some(folds) = ordered {
+            let probability = folds.probability(dead);
+            posterior += probability;
+            total += probability * cache[&pattern][hero];
+        } else {
+            total += cache[&pattern][hero];
+        }
     }
     if !new_entries.is_empty() {
         let mut shared = t
@@ -687,7 +868,15 @@ fn sample_value(
             shared.entry(pattern).or_insert(payoff);
         }
     }
-    Ok(if folded_hero {
+    Ok(if ordered.is_some() {
+        // The counterfactual mass is already conditioned on the other
+        // seats' lines. Estimate the conditional payout on those lines.
+        if posterior > 0. {
+            mass * (total / posterior)
+        } else {
+            0.
+        }
+    } else if folded_hero {
         // A mean over the deals: with `disjoint_hands` those where the seats left share no
         // card. The share of such deals is in the hero's reach (`fold_cards`).
         if dealt == 0 {
@@ -772,11 +961,12 @@ fn dealt_folded_values(t: &Terminal, model: &Model<'_>, reach: &Reach) -> Result
     let mut total = 0.0;
     // With `board_cards`: per rank and outcome, how much the outcome counts of two seats
     // move with the rank's chance to come on the board.
-    let board = reach
-        .cards
-        .as_ref()
-        .filter(|_| !model.board.is_empty() && t.active.len() == 2)
-        .map(|cards| cards.board);
+    let board = match (&model.board, &reach.cards) {
+        (BoardGains::Pairs(pairs), Some(cards)) if t.active.len() == 2 => {
+            Some((&cards.board, pairs))
+        }
+        _ => None,
+    };
     let mut moved = [[0.0; 3]; 13];
     for &(a, ra) in &ranges[0] {
         let wa = ra * catalog.n(a) as f64;
@@ -787,8 +977,8 @@ fn dealt_folded_values(t: &Terminal, model: &Model<'_>, reach: &Reach) -> Result
                     *probability += wa * rb * outcome;
                     total += wa * rb * outcome;
                 }
-                if board.is_some() {
-                    for (moved, gains) in moved.iter_mut().zip(&model.board[a * 169 + b]) {
+                if let Some((_, pairs)) = board {
+                    for (moved, gains) in moved.iter_mut().zip(&pairs[a * 169 + b]) {
                         for (moved, &gain) in moved.iter_mut().zip(gains) {
                             *moved += wa * rb * f64::from(gain);
                         }
@@ -810,7 +1000,7 @@ fn dealt_folded_values(t: &Terminal, model: &Model<'_>, reach: &Reach) -> Result
             }
         }
     }
-    if let Some(board) = board {
+    if let Some((board, _)) = board {
         for (tilt, moved) in board.iter().zip(&moved) {
             for (probability, moved) in probabilities.iter_mut().zip(moved) {
                 *probability += tilt * moved;
@@ -841,6 +1031,19 @@ pub(crate) fn leaf_values(
     heroes: &[usize],
     plan: K4Plan,
 ) -> Result<LeafValues> {
+    training_leaves(tree, model, reach, heroes, plan, &[])
+}
+
+/// Only L1 training supplies a mask. It must apply the corresponding
+/// three-way tables before propagating values to decision nodes.
+pub(crate) fn training_leaves(
+    tree: &Tree,
+    model: &Model<'_>,
+    reach: &[Reach],
+    heroes: &[usize],
+    plan: K4Plan,
+    covered: &[u16],
+) -> Result<LeafValues> {
     let n = tree.nodes.len();
     let mut leaves: Vec<_> = (0..tree.seats)
         .map(|p| {
@@ -862,16 +1065,7 @@ pub(crate) fn leaf_values(
     let support: Vec<_> = (0..169)
         .filter(|&c| model.weights.iter().any(|w| w[c] > 0.0))
         .collect();
-    let mut t2_slab = Reused::take(&T2_SLAB);
-    t2_slab.resize(169 * 169, [0.0; 3]);
-    // Only support × support is read, and it is overwritten below.
-    if tree.terminal_counts()[2] > 0 {
-        for &c in &support {
-            for &d in &support {
-                t2_slab[c * 169 + d] = model.tables.t2(c, d)?;
-            }
-        }
-    }
+    let counts = HuCounts::load(model, &support, tree.terminal_counts()[2] > 0)?;
     // The ordering distribution depends on active seats and their reaches,
     // not on which folded seat is being evaluated. Contract it once per
     // terminal and reuse it for every requested folded hero.
@@ -910,7 +1104,18 @@ pub(crate) fn leaf_values(
                     let t = node.terminal.as_ref()?;
                     // L1 leaves keep their exact checkdown value: the L1 solver and
                     // evaluator replace it, or correct it with sampled boards.
-                    if (t.active.len() >= 4 || (t.active.len() == 3 && model.sample_three_way()))
+                    if t.active.len() == 3
+                        && t.active.contains(&p)
+                        && !covered.is_empty()
+                        && covered[z] & (1 << p) != 0
+                    {
+                        return None;
+                    }
+                    // A static T3 marginal cannot recover blockers of a specific
+                    // complete deal. Use the same joint sampling as larger pots.
+                    if (t.active.len() >= 4
+                        || (t.active.len() == 3
+                            && (model.sample_three_way() || reach[z].ordered().is_some())))
                         && (t.active.contains(&p) || !model.game().is_chip_ev())
                     {
                         return Some((z, None));
@@ -936,40 +1141,28 @@ pub(crate) fn leaf_values(
                     if t.active.len() == 2 && t.active.contains(&p) {
                         let payoff = t.hero_payoffs(p);
                         let other = t.active.iter().copied().find(|&j| j != p).unwrap();
+                        if reach[z].ordered().is_some() {
+                            super::ordered::heads_up(model, &reach[z], other, &payoff, row);
+                            return None;
+                        }
                         let rho = reach[z].active_rho(model, other);
                         // With `board_cards`: per rank and outcome, the payoff times how
                         // much more likely the rank is to come on the board.
                         let tilt: Option<[[f32; 3]; 13]> = reach[z]
                             .cards
                             .as_ref()
-                            .filter(|_| !model.board.is_empty())
+                            .filter(|_| !matches!(model.board, BoardGains::Off))
                             .map(|cards| {
                                 cards
                                     .board
                                     .map(|x| std::array::from_fn(|o| (x * payoff[o]) as f32))
                             });
+                        counts.values(row, &model.support[p], &rho, &payoff);
+                        if let Some(tilt) = &tilt {
+                            model.board.adjust(row, &model.support[p], &rho, tilt);
+                        }
                         for &c in &model.support[p] {
-                            let folded = reach[z].folded(tree.seats, &t.active, p, c);
-                            let mut outcomes = [0.0; 3];
-                            for &(d, r) in &rho {
-                                let t2 = t2_slab[c * 169 + d];
-                                for o in 0..3 {
-                                    outcomes[o] += t2[o] * r;
-                                }
-                            }
-                            let mut value = (0..3).map(|o| payoff[o] * outcomes[o]).sum::<f64>();
-                            if let Some(tilt) = &tilt {
-                                for &(d, r) in &rho {
-                                    let moved: f32 = tilt
-                                        .as_flattened()
-                                        .iter()
-                                        .zip(model.board[c * 169 + d].as_flattened())
-                                        .map(|(tilt, gain)| tilt * gain)
-                                        .sum();
-                                    value += r * f64::from(moved);
-                                }
-                            }
-                            row[c] = folded * value;
+                            row[c] *= reach[z].folded(tree.seats, &t.active, p, c);
                         }
                     } else {
                         for &c in &model.support[p] {

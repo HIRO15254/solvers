@@ -1,0 +1,251 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -650,6 +650,53 @@
+         }
+     }
+ }
++
++// Average-strategy evaluation visits all actions repeatedly. Store each
++// step at its incoming edge so every choice leads to a contiguous slice.
++// MAX_NODES bounds node and edge indices, MAX_ACTIONS bounds the width.
++#[derive(Clone, Copy)]
++enum SharedStep {
++    Terminal {
++        node: u32,
++        payoff: usize,
++        contested: bool,
++    },
++    Choice {
++        row: usize,
++        first: u32,
++        len: u8,
++        actor: u8,
++        street: u8,
++    },
++}
++
++impl SharedStep {
++    fn new(engine: &Engine<'_>, mut node: usize) -> Self {
++        if let Some(d) = engine.decision(&mut node) {
++            return Self::Choice {
++                row: engine.infos.rows[d.info_row],
++                first: d.first_child as u32,
++                len: d.len as u8,
++                actor: d.actor as u8,
++                street: d.street as u8,
++            };
++        }
++        let Node::Terminal {
++            first_payoff,
++            uncontested,
++            ..
++        } = engine.tree.nodes[node]
++        else {
++            unreachable!()
++        };
++        Self::Terminal {
++            node: node as u32,
++            payoff: first_payoff,
++            contested: !uncontested,
++        }
++    }
++}
++
+ #[derive(Clone, Copy, Hash, PartialEq, Eq)]
+ struct Key {
+     node: usize,
+@@ -836,10 +883,21 @@
+             } else {
+                 deal.ordering.index()
+             };
++        self.payoff(node, slot, deal.ordering, seat)
++    }
++
++    #[inline]
++    fn payoff(
++        &mut self,
++        node: usize,
++        slot: usize,
++        ordering: Ordering3,
++        seat: usize,
++    ) -> Result<f64> {
+         if let Some(values) = &self.payoffs[slot] {
+             Ok(values[seat])
+         } else {
+-            self.fill_payoff(node, slot, deal.ordering, seat)
++            self.fill_payoff(node, slot, ordering, seat)
+         }
+     }
+ 
+@@ -936,6 +994,79 @@
+             self.train(self.tree.child(decision, choice), deal, traverser, rng)
+         }
+     }
++
++    fn shared_steps(&self) -> (SharedStep, Vec<SharedStep>) {
++        let steps = self
++            .tree
++            .children
++            .iter()
++            .map(|&child| SharedStep::new(self, child))
++            .collect();
++        (SharedStep::new(self, 0), steps)
++    }
++
++    // Only recurse at a genuine choice. In particular paying a terminal
++    // child should not require setting up another traversal frame.
++    #[inline(always)]
++    fn shared_value(
++        &mut self,
++        steps: &[SharedStep],
++        step: &SharedStep,
++        deal: &Deal,
++        seat: usize,
++    ) -> Result<f64> {
++        match *step {
++            SharedStep::Terminal {
++                node,
++                payoff,
++                contested,
++            } => {
++                let slot = payoff + usize::from(contested) * deal.ordering.index();
++                self.payoff(node as usize, slot, deal.ordering, seat)
++            }
++            SharedStep::Choice {
++                row,
++                first,
++                len,
++                actor,
++                street,
++            } => {
++                let children = &steps[first as usize..first as usize + len as usize];
++                let index = if row == 0 {
++                    0
++                } else {
++                    row + deal.buckets[actor as usize][street as usize] as usize
++                };
++                self.shared_choice(steps, children, index, deal, seat)
++            }
++        }
++    }
++
++    fn shared_choice(
++        &mut self,
++        steps: &[SharedStep],
++        children: &[SharedStep],
++        index: usize,
++        deal: &Deal,
++        seat: usize,
++    ) -> Result<f64> {
++        let mut value = 0.0;
++        if index == 0 {
++            let p = 1.0 / children.len() as f64;
++            for child in children {
++                value += p * self.shared_value(steps, child, deal, seat)?;
++            }
++        } else {
++            for (a, child) in children.iter().enumerate() {
++                let p = self.infos.averages[index][a];
++                if p > 0.0 {
++                    value += p * self.shared_value(steps, child, deal, seat)?;
++                }
++            }
++        }
++        Ok(value)
++    }
++
+     /// The expected utility of `seat` (a table seat) when every seat plays its average strategy,
+     /// except that active seat `own.0` decides by `own.1`.
+     fn evaluate(
+@@ -1263,6 +1394,7 @@
+         engine.train(0, &deal, t % 3, &mut rng)?;
+     }
+     engine.infos.freeze(&engine.tree.nodes, options.buckets);
++    let (root, steps) = engine.shared_steps();
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+     for (s, values) in active.iter_mut().enumerate() {
+         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
+@@ -1283,7 +1415,7 @@
+                 let Some(deal) = engine.deal(&mut rng, 0, Some((s, class)))? else {
+                     continue 'class;
+                 };
+-                let shared = engine.evaluate(0, &deal, terminal.active[s], None)?;
++                let shared = engine.shared_value(&steps, &root, &deal, terminal.active[s])?;
+                 sum += match own {
+                     Some(_) => {
+                         share * shared
+@@ -1305,10 +1437,11 @@
+             return Ok(None);
+         };
+         for (seat, value) in &mut folded {
+-            *value += engine.evaluate(0, &deal, *seat, None)? / options.samples as f64;
++            *value += engine.shared_value(&steps, &root, &deal, *seat)? / options.samples as f64;
+         }
+         for (i, mean) in range_means.iter_mut().enumerate() {
+-            *mean += engine.evaluate(0, &deal, terminal.active[i], None)? / options.samples as f64;
++            *mean += engine.shared_value(&steps, &root, &deal, terminal.active[i])?
++                / options.samples as f64;
+         }
+     }
+     let response = if options.responses > 0 || options.exploit > 0 {
+@@ -1430,6 +1563,60 @@
+             direct += payoff;
+         }
+         assert_eq!(a.active[0][class], Some(direct / options.samples as f64));
++    }
++
++    #[test]
++    fn leaf3_shared_values_match_response_walk_with_unvisited_rows_and_ties() {
++        let script = "flop when flop_players == 3 { replace bet [33%,75%] remove raise }\n\
++                      turn when flop_players == 3 { checkdown }\n\
++                      river when flop_players == 3 { replace bet [50%] remove raise }";
++        let (game, trunk) = fixture(4, [100, 100, 60], script);
++        let terminal = three_way(&trunk, true);
++        let options = ThreeOptions {
++            buckets: 2,
++            flops: 1,
++            ..ThreeOptions::default()
++        };
++        let boards = ThreeBoards::new(&options).unwrap();
++        let tree = ThreeTree::build(&game, terminal).unwrap();
++        let mut infos = Infos::new(tree.info_rows);
++        // Leave every third row unallocated and bucket 1 untrained.
++        // Bucket 0 mixes the first and last actions, skipping middle bets.
++        for node in &tree.nodes {
++            if let Node::Decision(d) = *node
++                && d.len > 1
++                && d.info_row % 3 != 2
++            {
++                let i = infos.visit(d.info_row, 0, options.buckets);
++                infos.entries[i].sum[0] = 1.0;
++                infos.entries[i].sum[d.len - 1] = 2.0;
++            }
++        }
++        infos.freeze(&tree.nodes, options.buckets);
++        let mut engine = Engine {
++            game: &game,
++            terminal,
++            boards: &boards,
++            options: &options,
++            draws: std::array::from_fn(|_| RangeDraw::new(vec![1.0; NUM_COMBOS])),
++            infos,
++            payoffs: vec![None; tree.payoff_slots],
++            tree,
++        };
++        let (root, steps) = engine.shared_steps();
++        for ordering in Ordering3::ALL {
++            let deal = Deal {
++                flop: 0,
++                buckets: [[0, 0, 1], [1, 1, 0], [0, 1, 0]],
++                ordering,
++                attempts: 1,
++            };
++            for seat in 0..terminal.state.seats.len() {
++                let expected = engine.evaluate(0, &deal, seat, None).unwrap();
++                let value = engine.shared_value(&steps, &root, &deal, seat).unwrap();
++                assert_eq!(value.to_bits(), expected.to_bits());
++            }
++        }
+     }
+ 
+     #[test]

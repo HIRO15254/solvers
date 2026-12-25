@@ -1,0 +1,386 @@
+[
+ {
+  "name": "22031-standard",
+  "mode": "standard",
+  "steps": 64,
+  "seed": 22031,
+  "trial": "27c55f93cde7d5375e694f9570d9090bcb70e8df598561962b5d4f26d12134f9",
+  "prefix": "c9ad4e1c4965a203085538aaac953c9818ec32010f110fc56fcab51fe5eaa05e",
+  "binary": "d562c3d932ba32f7aecb240e0508dd54e8a7f295b57598903b41852cf573b7a8",
+  "config": "703c8ae1af78062321bed1eee7655b6d6749b476c0edb08ba3aa33bf3d6325f8",
+  "clock": {
+   "step": 14,
+   "seconds": 7.5994161,
+   "next_seconds": 8.1153868,
+   "final": 33.9102239,
+   "prefix": 4.2935755,
+   "wall": 50.99862229998689,
+   "strategy": "b6240f2bf73ea86003f9c5cd935b7f839e062fad7467546689ac0f962d3805e3"
+  },
+  "seconds": 33.9102239,
+  "wall": 50.99862229998689,
+  "peak": 1080205312,
+  "refresh": [
+   [
+    1,
+    7
+   ],
+   [
+    8,
+    7
+   ],
+   [
+    16,
+    7
+   ]
+  ],
+  "conv": 0.33595884547435856,
+  "held": 0.10283851471284222,
+  "endpoint": {
+   "input.toml": "703c8ae1af78062321bed1eee7655b6d6749b476c0edb08ba3aa33bf3d6325f8",
+   "prefix-8.json": "c9ad4e1c4965a203085538aaac953c9818ec32010f110fc56fcab51fe5eaa05e",
+   "pf-all.json": "a5ee88a68778505b1854971f05b5ca3c8fb68947d681cdc439ef6bc157c539e9",
+   "training.jsonl.zst": "026883bcbd7828ed59e127855a67df15ba45325d67aca1376b77deb318a3fc1c",
+   "frozen-tables.bin": "6385178cde1fde49e44b4be00240429ee694dce34925050c0cfd05e2ffd5fb5b",
+   "hu-all.bin.zst": "f6a818ac85b78e91974b765d2eb337fb300f9798ddef0b3800c0609e51995c30",
+   "all-all-82130.jsonl.zst": "275bc1a81d58b1078f32924aa59a66f7ff509c5d47f757ecb22901dbc86ad50c",
+   "all-all-82131.jsonl.zst": "b6c196db0cb905c3bdf5f92be583e5d7c1e870b38ab8613eaf77d581d7d38e5b"
+  }
+ },
+ {
+  "name": "22031-initial",
+  "mode": "initial",
+  "steps": 64,
+  "seed": 22031,
+  "trial": "824bce7832acc2bcf400692cf961a35c6906b436ce3b156960e828ac64096713",
+  "prefix": "c9ad4e1c4965a203085538aaac953c9818ec32010f110fc56fcab51fe5eaa05e",
+  "binary": "d562c3d932ba32f7aecb240e0508dd54e8a7f295b57598903b41852cf573b7a8",
+  "config": "703c8ae1af78062321bed1eee7655b6d6749b476c0edb08ba3aa33bf3d6325f8",
+  "clock": {
+   "step": 15,
+   "seconds": 7.4009443,
+   "next_seconds": 8.0839143,
+   "final": 32.1901924,
+   "prefix": 4.3120575,
+   "wall": 47.90647960000206,
+   "strategy": "e65c555972c8863b8d27f14dda14bc6b13eb085f909383ce7cf0ff4e0b6ad48e"
+  },
+  "seconds": 32.1901924,
+  "wall": 47.90647960000206,
+  "peak": 1081131008,
+  "refresh": [
+   [
+    1,
+    7
+   ],
+   [
+    8,
+    7
+   ],
+   [
+    16,
+    7
+   ]
+  ],
+  "conv": 0.2665162969397955,
+  "held": -0.007284887357709689,
+  "endpoint": {
+   "input.toml": "703c8ae1af78062321bed1eee7655b6d6749b476c0edb08ba3aa33bf3d6325f8",
+   "prefix-8.json": "c9ad4e1c4965a203085538aaac953c9818ec32010f110fc56fcab51fe5eaa05e",
+   "pf-all.json": "3d31617f9a46f5b523aae348faa176fdc260b0d228ee2fc1da78ec8a45070947",
+   "training.jsonl.zst": "b0712d3c566d87a019dfee99f0fc9b0c5d27f7ad46a2592a30e83266cfd22d3a",
+   "frozen-tables.bin": "f25888a6faae98841472ec6025605c3cbf0a3fe644be2d649b0072306413eddf",
+   "hu-all.bin.zst": "67144c0047d7b997e7c2b1d1ee3aa491938caaf19d06ba0c1f87a458ea1b5e6d",
+   "all-all-82130.jsonl.zst": "c8d33fd047b68679e85963aec57ecf51854670d2ffefefc5a9cecea2ef5c3059",
+   "all-all-82131.jsonl.zst": "2ac8f8c46d8f5b30f280a48a37ecbba04ec934c891983a268b7730f2fbdc179a"
+  }
+ },
+ {
+  "name": "22031-shallow",
+  "mode": "shallow",
+  "steps": 64,
+  "seed": 22031,
+  "trial": "dc3ac232446991312a9dbc76384910fbf982840c9f0f1328476e463239446e17",
+  "prefix": "c9ad4e1c4965a203085538aaac953c9818ec32010f110fc56fcab51fe5eaa05e",
+  "binary": "d562c3d932ba32f7aecb240e0508dd54e8a7f295b57598903b41852cf573b7a8",
+  "config": "703c8ae1af78062321bed1eee7655b6d6749b476c0edb08ba3aa33bf3d6325f8",
+  "clock": {
+   "step": 14,
+   "seconds": 7.7979171,
+   "next_seconds": 8.2867149,
+   "final": 35.0545772,
+   "prefix": 4.6870935,
+   "wall": 51.9146176999202,
+   "strategy": "916cdf0162d3305d2c81de72ef15438d096e2dc3e43224ed460b93a72930dd6c"
+  },
+  "seconds": 35.0545772,
+  "wall": 51.9146176999202,
+  "peak": 1081204736,
+  "refresh": [
+   [
+    1,
+    7
+   ],
+   [
+    8,
+    7
+   ],
+   [
+    16,
+    7
+   ]
+  ],
+  "conv": 0.2722705486200181,
+  "held": 0.008683087614983787,
+  "endpoint": {
+   "input.toml": "703c8ae1af78062321bed1eee7655b6d6749b476c0edb08ba3aa33bf3d6325f8",
+   "prefix-8.json": "c9ad4e1c4965a203085538aaac953c9818ec32010f110fc56fcab51fe5eaa05e",
+   "pf-all.json": "a85e7177e1eec6e6818f021ae28b69469ce79da55ec58b9dd34ab32f2a2d3845",
+   "training.jsonl.zst": "d0a41f3be4806466dfdfeafacbeffc654e02e5fb7870c7e71d060d253199c8a4",
+   "frozen-tables.bin": "cc97a8053b4f1ffdcf8f0ec9921d98bedd16e7955f893852bfe827fcd575f772",
+   "hu-all.bin.zst": "dbfd5a502c1715b126b2d06424cc278ae7534b5b593696be96b4a96ac6ca6164",
+   "all-all-82130.jsonl.zst": "29acc67fdfc25d1ec51ca6f218639f7ee7524bde3e510fa72aa94310500bcaf3",
+   "all-all-82131.jsonl.zst": "3ee9b679b745f5b805561bf34fb301b9d9a2c9c78d8c87966566c6689cfd29d9"
+  }
+ },
+ {
+  "name": "22031-combined",
+  "mode": "combined",
+  "steps": 64,
+  "seed": 22031,
+  "trial": "ac39d51e9268479f61ae8986f2f75b414a74da17a5ebef89e2b20f86360079f8",
+  "prefix": "c9ad4e1c4965a203085538aaac953c9818ec32010f110fc56fcab51fe5eaa05e",
+  "binary": "d562c3d932ba32f7aecb240e0508dd54e8a7f295b57598903b41852cf573b7a8",
+  "config": "703c8ae1af78062321bed1eee7655b6d6749b476c0edb08ba3aa33bf3d6325f8",
+  "clock": {
+   "step": 14,
+   "seconds": 7.6655814,
+   "next_seconds": 8.1276155,
+   "final": 31.2174923,
+   "prefix": 4.1817999,
+   "wall": 46.66070690006018,
+   "strategy": "0632a58e452e89cffd3f312dc2eaab617d2cda7e30911265a1d557d5dec87756"
+  },
+  "seconds": 31.2174923,
+  "wall": 46.66070690006018,
+  "peak": 1081339904,
+  "refresh": [
+   [
+    1,
+    7
+   ],
+   [
+    8,
+    7
+   ],
+   [
+    16,
+    7
+   ]
+  ],
+  "conv": 0.36946538408780294,
+  "held": 0.05576748286923392,
+  "endpoint": {
+   "input.toml": "703c8ae1af78062321bed1eee7655b6d6749b476c0edb08ba3aa33bf3d6325f8",
+   "prefix-8.json": "c9ad4e1c4965a203085538aaac953c9818ec32010f110fc56fcab51fe5eaa05e",
+   "pf-all.json": "dcfa77a567cba12abdb54276daec1f2422d1517640d244d230c85f3ceb8150b6",
+   "training.jsonl.zst": "66603abc8a14b80ffe8f8ed3364c5d716e317ee0cf49bd764f535cd66be2ac98",
+   "frozen-tables.bin": "35066368d7e17f3f3dfdb8f8ad3edc57411b82a2b7a178d839cb8b1ccf5a0cff",
+   "hu-all.bin.zst": "c38829b7a8acaaeeafd1909dbb93a95bcafd6107b8b86f8bec4a4e5cee3ecd05",
+   "all-all-82130.jsonl.zst": "1b30410b8aedc33929529c9679e54a3ed9d0a4f8b92be2a4ee64c45b3ea2c8b8",
+   "all-all-82131.jsonl.zst": "fd0aefbefaea1d3e38500fcba5e303dd76b0ecbb047f242dc6d0167af13a50a0"
+  }
+ },
+ {
+  "name": "22032-combined",
+  "mode": "combined",
+  "steps": 64,
+  "seed": 22032,
+  "trial": "ee356a0fa888e65beb02c411f944aee4b75f0056de944661e8ce80442e529f48",
+  "prefix": "7f3e780533b346c6570dc2236014a0482a5d89b612ce7b730922971d9042216c",
+  "binary": "d562c3d932ba32f7aecb240e0508dd54e8a7f295b57598903b41852cf573b7a8",
+  "config": "04a56c374426a8ec5e2f252f7ccfa21e354e087b6b146d6ac2afc271dc0537b0",
+  "clock": {
+   "step": 15,
+   "seconds": 7.5590025,
+   "next_seconds": 8.1784571,
+   "final": 30.2402083,
+   "prefix": 4.0469895000000005,
+   "wall": 45.447759500006214,
+   "strategy": "daad3069dfe6f8b296ea14afbdf62508431cf5803dfa7177e3be3b4bdfd54fee"
+  },
+  "seconds": 30.2402083,
+  "wall": 45.447759500006214,
+  "peak": 1081753600,
+  "refresh": [
+   [
+    1,
+    7
+   ],
+   [
+    8,
+    7
+   ],
+   [
+    16,
+    7
+   ]
+  ],
+  "conv": 0.3123753571780121,
+  "held": 0.018001558329920227,
+  "endpoint": {
+   "input.toml": "04a56c374426a8ec5e2f252f7ccfa21e354e087b6b146d6ac2afc271dc0537b0",
+   "prefix-8.json": "7f3e780533b346c6570dc2236014a0482a5d89b612ce7b730922971d9042216c",
+   "pf-all.json": "32f1a708fa09e9fee463f79dd4bd5859d2c1bce53abf9f6183d6fc8c1793d910",
+   "training.jsonl.zst": "384c05d3c362e5a653fb1ccc58ffef1d1c8e6bed330a443351efe580a209ec60",
+   "frozen-tables.bin": "fcf56e362ba9cecfe7c2e5f7458ea82a5bf4d47df146bce79235cb601607b3a4",
+   "hu-all.bin.zst": "c55b0ef8159b36b6ebec280424229486e20332b73928876596a9bb0f5aa971ca",
+   "all-all-82130.jsonl.zst": "63369f368b130bdaf68daf9a348513b8e688a4b97b261cdab57ef2c579ac6cb5",
+   "all-all-82131.jsonl.zst": "1064b0a4b2d58755a16f261963cd5f6e31d7c5140fc41aa50379c54379be82ae"
+  }
+ },
+ {
+  "name": "22032-shallow",
+  "mode": "shallow",
+  "steps": 64,
+  "seed": 22032,
+  "trial": "67deaf09d8a9f415f7ea83e3d9fd3d223286c7df29148580c87681fcdbd66fb5",
+  "prefix": "7f3e780533b346c6570dc2236014a0482a5d89b612ce7b730922971d9042216c",
+  "binary": "d562c3d932ba32f7aecb240e0508dd54e8a7f295b57598903b41852cf573b7a8",
+  "config": "04a56c374426a8ec5e2f252f7ccfa21e354e087b6b146d6ac2afc271dc0537b0",
+  "clock": {
+   "step": 15,
+   "seconds": 7.485241,
+   "next_seconds": 8.1937799,
+   "final": 31.0960456,
+   "prefix": 4.1373470999999995,
+   "wall": 46.17842629994266,
+   "strategy": "6b52df58ef1876ecb3f9ef15faea55995066a30b5333c2b3d951ad6007dec5b8"
+  },
+  "seconds": 31.0960456,
+  "wall": 46.17842629994266,
+  "peak": 1081487360,
+  "refresh": [
+   [
+    1,
+    7
+   ],
+   [
+    8,
+    7
+   ],
+   [
+    16,
+    7
+   ]
+  ],
+  "conv": 0.27123515971876627,
+  "held": -0.004546531833513658,
+  "endpoint": {
+   "input.toml": "04a56c374426a8ec5e2f252f7ccfa21e354e087b6b146d6ac2afc271dc0537b0",
+   "prefix-8.json": "7f3e780533b346c6570dc2236014a0482a5d89b612ce7b730922971d9042216c",
+   "pf-all.json": "289af864b9fb004aac48dfb888cd23e56ba4f8e365bd484c7095af2b8a6e1190",
+   "training.jsonl.zst": "65c11794d84be8590fe8000fa7c969d2ac6f7ed422e1fdc6a8fd5d0401667652",
+   "frozen-tables.bin": "00d3611df66109b1821e9b73d7ea984f0fc6e29f63d273388105d32e5d1fdf3a",
+   "hu-all.bin.zst": "a022d6d490128f2c9f5c513414063815b30dde674744bf29a2274f919740699c",
+   "all-all-82130.jsonl.zst": "a99065b84e15efe75bfa02de9719499320112452d3276dc7392d8bf249093301",
+   "all-all-82131.jsonl.zst": "9bc000f749ccd43d3a493ef625a53d1e43360e1ac46072fc514af501ce687793"
+  }
+ },
+ {
+  "name": "22032-initial",
+  "mode": "initial",
+  "steps": 64,
+  "seed": 22032,
+  "trial": "c7b177f78cb291d0e36eddee5b1a1959bed75d890187be2a479ca4d8c8f2eb21",
+  "prefix": "7f3e780533b346c6570dc2236014a0482a5d89b612ce7b730922971d9042216c",
+  "binary": "d562c3d932ba32f7aecb240e0508dd54e8a7f295b57598903b41852cf573b7a8",
+  "config": "04a56c374426a8ec5e2f252f7ccfa21e354e087b6b146d6ac2afc271dc0537b0",
+  "clock": {
+   "step": 16,
+   "seconds": 7.9045722000000005,
+   "next_seconds": 8.3879413,
+   "final": 30.2875649,
+   "prefix": 4.1242692,
+   "wall": 45.56356329994742,
+   "strategy": "38fe651ea55d0e8a77c08975d9761ed2de30cfa6d46f2b312fd0f3e631b83673"
+  },
+  "seconds": 30.2875649,
+  "wall": 45.56356329994742,
+  "peak": 1081430016,
+  "refresh": [
+   [
+    1,
+    7
+   ],
+   [
+    8,
+    7
+   ],
+   [
+    16,
+    7
+   ]
+  ],
+  "conv": 0.24385631944494512,
+  "held": -0.035609952488968886,
+  "endpoint": {
+   "input.toml": "04a56c374426a8ec5e2f252f7ccfa21e354e087b6b146d6ac2afc271dc0537b0",
+   "prefix-8.json": "7f3e780533b346c6570dc2236014a0482a5d89b612ce7b730922971d9042216c",
+   "pf-all.json": "f7ca9e6bd303edccbae8029e15dce7fb389cd04c2cb78a66dac56cf7bdb8a3ef",
+   "training.jsonl.zst": "265e781fa64199c092568bd02dce0679f7c4aa255166dc0f58b35d5df94ae4d6",
+   "frozen-tables.bin": "3aa3c37e025ec866c2d608024c63e4c07abe71712aeab675714b61933237d5b4",
+   "hu-all.bin.zst": "dcc093904a0020c65a64529894883bd73f68ef331f47e8e44f839aa86938294b",
+   "all-all-82130.jsonl.zst": "08531211d8b6cef0b6e560a6230506f3bafafd23ab532d100c1a88dbacc62f79",
+   "all-all-82131.jsonl.zst": "91241158c87df9de153c1e2a17d8059a3ef50f2858764a8efe10eb3a49414ac7"
+  }
+ },
+ {
+  "name": "22032-standard",
+  "mode": "standard",
+  "steps": 64,
+  "seed": 22032,
+  "trial": "c9cc86bae814f6837d9f0b4629623f24077488ecc9deb1cb1f65124c87740212",
+  "prefix": "7f3e780533b346c6570dc2236014a0482a5d89b612ce7b730922971d9042216c",
+  "binary": "d562c3d932ba32f7aecb240e0508dd54e8a7f295b57598903b41852cf573b7a8",
+  "config": "04a56c374426a8ec5e2f252f7ccfa21e354e087b6b146d6ac2afc271dc0537b0",
+  "clock": {
+   "step": 15,
+   "seconds": 7.7295024,
+   "next_seconds": 8.379824,
+   "final": 31.9528174,
+   "prefix": 3.971266,
+   "wall": 47.03396899998188,
+   "strategy": "b428e6e965a4414831eff810097e5cacb87a430fd9eaba606f8af96de5797406"
+  },
+  "seconds": 31.9528174,
+  "wall": 47.03396899998188,
+  "peak": 1081536512,
+  "refresh": [
+   [
+    1,
+    7
+   ],
+   [
+    8,
+    7
+   ],
+   [
+    16,
+    7
+   ]
+  ],
+  "conv": 0.2941214587632165,
+  "held": 0.02072108813117829,
+  "endpoint": {
+   "input.toml": "04a56c374426a8ec5e2f252f7ccfa21e354e087b6b146d6ac2afc271dc0537b0",
+   "prefix-8.json": "7f3e780533b346c6570dc2236014a0482a5d89b612ce7b730922971d9042216c",
+   "pf-all.json": "11d300f1a30e8924c4330f9d08bfef5aa321c9b8953dd43310921e15f1db5b34",
+   "training.jsonl.zst": "6c15802591b50f18b8baf1fa0acfd699b79d49e3382e6afe42712cd919fae560",
+   "frozen-tables.bin": "5472e65b7a28a94c03583cdac81003737367dc6475ee2b3062ae556c9903004f",
+   "hu-all.bin.zst": "37f9b4974a91dadaf63122d38a9c627bf39e18808b1bac4a878c12f3a4762eda",
+   "all-all-82130.jsonl.zst": "653a4951395d39d8e5c06e8f8525e82ff68500e3513981c534da535a97224f5a",
+   "all-all-82131.jsonl.zst": "a7fcbfcb721868f8f5e0ab18ebd72923b32f6805273e8fbeec02a5c471836f79"
+  }
+ }
+]

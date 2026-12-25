@@ -1,0 +1,66 @@
+{
+  "spent": 35.99781409094741,
+  "reserve": 6.75,
+  "remaining": 7.252185909052592,
+  "reference": "f0a3bb36034cf6e1de3b6511464cd2ad9db426f17a61304fe8c82bd29691bcb5",
+  "times": {
+    "paid_seconds": 9651.782248,
+    "step_mean": 13.332125209137653,
+    "step_p90": 13.9074394905002,
+    "renewal_step_mean": 376.46015849020006,
+    "renewal_step_max": 406.492385562,
+    "evaluation": 228.951019952
+  },
+  "zone": "sa-east-1a",
+  "price": 0.8082,
+  "effective": "2026-12-21T05:00:00+00:00",
+  "high": 0.837,
+  "hourly_cap": 0.85,
+  "disk_ip": 0.015,
+  "transfer": 0.23,
+  "minutes": 465,
+  "ceiling": 7.005833333333333,
+  "total_reserved": 49.75364742428074,
+  "projections": [
+    {
+      "iterations": 1000,
+      "hours": 5.100676677479482,
+      "hours_stress": 5.304827150988777,
+      "cost": 4.428877040901111,
+      "cost_stress": 4.818675485605293,
+      "eligible": true
+    },
+    {
+      "iterations": 1250,
+      "hours": 6.090116211434041,
+      "hours_stress": 6.334219065593514,
+      "cost": 5.243383665252503,
+      "cost_stress": 5.70909949173839,
+      "eligible": true
+    },
+    {
+      "iterations": 1500,
+      "hours": 7.015958239846378,
+      "hours_stress": 7.300013474656027,
+      "cost": 6.005536823041539,
+      "cost_stress": 6.544511655577464,
+      "eligible": true
+    },
+    {
+      "iterations": 1750,
+      "hours": 8.005397773800938,
+      "hours_stress": 8.329405389260764,
+      "cost": 6.8200434473929334,
+      "cost_stress": 7.43493566171056,
+      "eligible": false
+    },
+    {
+      "iterations": 2000,
+      "hours": 8.931239802213275,
+      "hours_stress": 9.295199798323278,
+      "cost": 7.582196605181969,
+      "cost_stress": 8.270347825549635,
+      "eligible": false
+    }
+  ]
+}

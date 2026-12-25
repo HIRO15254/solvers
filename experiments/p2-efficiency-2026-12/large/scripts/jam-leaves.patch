@@ -1,0 +1,33 @@
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -841,6 +841,20 @@
+     heroes: &[usize],
+     plan: K4Plan,
+ ) -> Result<LeafValues> {
++    selected_leaves(tree, model, reach, heroes, plan, &[])
++}
++
++pub(crate) fn selected_leaves(
++    tree: &Tree,
++    model: &Model<'_>,
++    reach: &[Reach],
++    heroes: &[usize],
++    plan: K4Plan,
++    selected: &[bool],
++) -> Result<LeafValues> {
++    assert!(
++        selected.is_empty() || (model.game().is_chip_ev() && selected.len() == tree.nodes.len())
++    );
+     let n = tree.nodes.len();
+     let mut leaves: Vec<_> = (0..tree.seats)
+         .map(|p| {
+@@ -908,6 +922,9 @@
+                 .enumerate()
+                 .filter_map(|(z, (node, row))| {
+                     let t = node.terminal.as_ref()?;
++                    if !selected.is_empty() && !selected[z] {
++                        return None;
++                    }
+                     // L1 leaves keep their exact checkdown value: the L1 solver and
+                     // evaluator replace it, or correct it with sampled boards.
+                     if (t.active.len() >= 4 || (t.active.len() == 3 && model.sample_three_way()))

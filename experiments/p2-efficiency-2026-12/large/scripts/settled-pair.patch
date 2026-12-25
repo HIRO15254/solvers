@@ -1,0 +1,80 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -665,6 +665,7 @@
+         row: usize,
+         first: u32,
+         memo: u32,
++        second: Option<(u8, u8)>,
+         len: u8,
+         actor: u8,
+         street: u8,
+@@ -677,6 +678,7 @@
+             return Self::Choice {
+                 row: engine.infos.rows[d.info_row],
+                 memo: 0,
++                second: None,
+                 first: d.first_child as u32,
+                 len: d.len as u8,
+                 actor: d.actor as u8,
+@@ -717,7 +719,39 @@
+                 *memo = count as u32 + 1;
+                 count += width;
+             }
+         }
++        if buckets <= 32 {
++            'parent: for i in 0..steps.len() {
++                let SharedStep::Choice { row, first, len, memo: 0, .. } = steps[i] else {
++                    continue;
++                };
++                let mut dependency = None;
++                for child in &steps[first as usize..first as usize + len as usize] {
++                    match *child {
++                        SharedStep::Terminal { .. } => {}
++                        SharedStep::Choice { row, first, len, actor, street, .. } => {
++                            let next = &steps[first as usize..first as usize + len as usize];
++                            if !next.iter().all(|c| matches!(c, SharedStep::Terminal { .. })) {
++                                continue 'parent;
++                            }
++                            // All non-uniform responses must use the same second bucket.
++                            if row != 0 && dependency.replace((actor, street)).is_some_and(|x| x != (actor, street)) {
++                                continue 'parent;
++                            }
++                        }
++                    }
++                }
++                let width = if row == 0 { 1 } else { buckets };
++                let cells = width * if dependency.is_some() { buckets } else { 1 };
++                if count + cells <= 16_384
++                    && let SharedStep::Choice { memo, second, .. } = &mut steps[i]
++                {
++                    *memo = count as u32 + 1;
++                    *second = dependency;
++                    count += cells;
++                }
++            }
++        }
+         Self {
+             steps,
+             amounts: vec![[const { std::cell::Cell::new(f64::NAN) }; 13]; count],
+@@ -1064,6 +1098,7 @@
+                 row,
+                 first,
+                 memo,
++                second,
+                 len,
+                 actor,
+                 street,
+@@ -1077,7 +1112,12 @@
+                 if memo == 0 || seat != steps.seat {
+                     return self.shared_choice(steps, children, row + offset, deal, seat);
+                 }
+-                let cell = &steps.amounts[memo as usize - 1 + offset][deal.ordering.index()];
++                let key = if let Some((s, t)) = second {
++                    offset * self.options.buckets + deal.buckets[s as usize][t as usize] as usize
++                } else {
++                    offset
++                };
++                let cell = &steps.amounts[memo as usize - 1 + key][deal.ordering.index()];
+                 let old = cell.get();
+                 if !old.is_nan() {
+                     return Ok(old);

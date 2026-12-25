@@ -1,0 +1,232 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -16,23 +16,6 @@
+     Profile::from_json(tree, &doc)
+ }
+ 
+-fn seat_swap(
+-    subtree: &l1::Subtree,
+-    leaf: &LeafStrategy,
+-    a: &mut [f64],
+-    b: &mut [f64],
+-    seat: usize,
+-) {
+-    let n = a.len();
+-    assert_eq!(n, b.len());
+-    for (i, node) in subtree.nodes.iter().enumerate() {
+-        if node.actor.map(|s| subtree.active[s]) == Some(seat) {
+-            let block = leaf.offsets[i]..leaf.offsets.get(i + 1).copied().unwrap_or(n);
+-            a[block.clone()].swap_with_slice(&mut b[block]);
+-        }
+-    }
+-}
+-
+ // Same node, strength percentile, opponent equity level and hand features.
+ // The only pooled dimension is the flop group. None of these weights feed
+ // back into training. A missing pool keeps the original uniform default.
+@@ -319,98 +302,123 @@
+     let mut shared = average.to_vec();
+     pool(subtree, leaf, &spec, &mut shared, 1.);
+     let boards = evaluation_boards(&source, &options);
+-    let reach = solver_reaches(&tree, &fixed, &model);
+-    let mut seats = Vec::new();
+-    for hero in [1, 2] {
+-        let (opponent, own, scale) = inputs(&tree, &model, &reach[z], z, hero);
+-        let mut coeff = Vec::new();
+-        let mut denominator = Vec::new();
+-        for c in 0..169 {
+-            let hands = crate::trunk::classes::Classes::get().combos(c);
+-            let h = hands[0];
+-            ensure!(scale[h] > 0.);
+-            coeff.push(hands.len() as f64 * own[h] / (scale[h] * l1::cards::Q));
+-            denominator.push(reach[z].others(tree.seats, hero, c));
++    drop(fixed);
++    let target_bytes = fs::read(path("TARGET_PF"))?;
++    let target_hash = blake3::hash(&target_bytes).to_hex().to_string();
++    let doc = serde_json::from_slice(&target_bytes)?;
++    drop(target_bytes);
++    let target = Profile::from_json(&tree, &doc)?;
++    drop(doc);
++    target.validate(&tree)?;
++    let reach = solver_reaches(&tree, &target, &model);
++    drop(target);
++    let hero = number("CALLER") as usize;
++    ensure!(
++        matches!(hero, 1 | 2)
++            && line
++                .rsplit('/')
++                .next()
++                .is_some_and(|s| s.starts_with("call:"))
++    );
++    let n = number("EXTRA");
++    ensure!(n > 0 && n <= 64);
++    let mut updated = leaf.clone();
++    let begin = Instant::now();
++    let mut deals = Vec::new();
++    let buffers = UpdatePool::default();
++    for t in early + 1..=early + n {
++        prepare_boards(&source, options, t, &mut deals);
++        let dcfr = Discounts::new(
++            t,
++            SolveOptions {
++                beta: options.l1_postflop_beta,
++                ..options.trunk
++            },
++        )?;
++        for &p in &subtree.active {
++            train_leaf(
++                &tree,
++                &model,
++                &mut updated,
++                &reach,
++                None,
++                p,
++                &deals,
++                false,
++                false,
++                &dcfr,
++                &buffers,
++            )
++            .context("missing participant")?;
+         }
+-        ensure!(denominator.iter().all(|&m| m > 0.));
+-        let mut modes = Vec::new();
+-        let mut rows = average.to_vec();
+-        let mut source_rows = average.to_vec();
+-        let mut raw = Vec::new();
+-        for (mode, mask, alpha) in [
+-            ("average", 0, 0.),
+-            ("full", 7, 0.),
+-            ("flop", 1, 0.),
+-            ("turn", 2, 0.),
+-            ("river", 4, 0.),
+-            ("quarter", 0, 0.25),
+-            ("current", 0, 1.),
+-            ("both", 7, 0.25),
+-        ] {
+-            for (i, node) in subtree.nodes.iter().enumerate() {
+-                if node.actor.is_none() {
+-                    continue;
+-                }
+-                let block = leaf.offsets[i]..leaf.offsets.get(i + 1).copied().unwrap_or(rows.len());
+-                let prior = if mask & (1 << (node.street.index() - 1)) != 0 {
+-                    &shared
++    }
++    let extra_time = begin.elapsed().as_secs_f64();
++    drop(buffers);
++    drop(deals);
++    let (opponent, own, scale) = inputs(&tree, &model, &reach[z], z, hero);
++    let denominator = (0..169)
++        .map(|c| reach[z].others(tree.seats, hero, c))
++        .collect::<Vec<_>>();
++    ensure!(denominator.iter().all(|&x| x > 0.));
++    let control: Vec<Vec<f64>> = boards
++        .par_iter()
++        .map_init(scratch, |s, b| {
++            s.checkdown(b, terminal, hero, &opponent, &scale).to_vec()
++        })
++        .collect();
++    let mut rows = average.to_vec();
++    let mut modes = Vec::new();
++    for mode in ["original", "quarter", "mixed", "short", "eighth"] {
++        match mode {
++            "original" => (),
++            "quarter" | "mixed" => {
++                let prior = if mode == "mixed" {
++                    &shared[..]
+                 } else {
+-                    &average
++                    &average[..]
+                 };
+-                for ((p, a), b) in source_rows[block.clone()]
+-                    .iter_mut()
+-                    .zip(&prior[block.clone()])
+-                    .zip(&latest[block])
+-                {
+-                    *p = if alpha == 1. {
+-                        *b
+-                    } else {
+-                        *a + alpha * (*b - *a)
+-                    };
++                for ((r, &a), &b) in rows.iter_mut().zip(prior).zip(latest.iter()) {
++                    *r = a + 0.25 * (b - a);
+                 }
+             }
+-            rows.copy_from_slice(&average);
+-            seat_swap(subtree, leaf, &mut rows, &mut source_rows, hero);
+-            let values: Vec<Vec<f64>> = boards
+-                .par_iter()
+-                .map_init(scratch, |s, board| {
+-                    s.pass(
+-                        &Pass {
+-                            tree: subtree,
+-                            storage: leaf,
+-                            rows: &rows,
+-                            board,
+-                            hero,
+-                            opponent: &opponent,
+-                            own: &own,
+-                            scale: &scale,
+-                            auxiliary: false,
+-                            mapping: None,
+-                        },
+-                        None,
+-                    );
+-                    class_values(&s.values, &scale).to_vec()
+-                })
+-                .collect();
+-            let payoff: Vec<f64> = values
+-                .iter()
+-                .map(|v| v.iter().zip(&coeff).map(|(x, w)| x * w).sum())
+-                .collect();
+-            let mut delta = vec![0.; 169];
+-            if mode == "average" {
+-                raw = values;
+-            } else {
+-                for (v, old) in values.iter().zip(&raw) {
+-                    for c in 0..169 {
+-                        delta[c] += (v[c] - old[c]) / (denominator[c] * boards.len() as f64);
++            "short" | "eighth" => {
++                if mode == "eighth" {
++                    for (x, &old) in updated.sums.iter_mut().zip(&leaf.sums) {
++                        ensure!(*x >= old);
++                        *x = (*x - old) + 0.125 * old;
+                     }
+                 }
++                rows.copy_from_slice(&updated.profile(subtree, true));
+             }
+-            modes.push(json!({"mode":mode,"payoff":payoff,"delta":delta}));
++            _ => unreachable!(),
+         }
+-        seats.push(json!({"hero":hero,"coeff":coeff,"denominator":denominator,"modes":modes}));
++        let residual: Vec<Vec<f64>> = boards
++            .par_iter()
++            .zip(&control)
++            .map_init(scratch, |s, (board, cd)| {
++                s.pass(
++                    &Pass {
++                        tree: subtree,
++                        storage: leaf,
++                        rows: &rows,
++                        board,
++                        hero,
++                        opponent: &opponent,
++                        own: &own,
++                        scale: &scale,
++                        auxiliary: false,
++                        mapping: None,
++                    },
++                    None,
++                );
++                let v = class_values(&s.values, &scale);
++                (0..169).map(|c| (v[c] - cd[c]) / denominator[c]).collect()
++            })
++            .collect();
++        modes.push(json!({"mode":mode,"residual":residual}));
+     }
+-    let doc = json!({"line":line,"seats":tree.seats,"iteration":early,"boards":boards.len(),"players":seats,
++    let doc = json!({"line":line,"seats":tree.seats,"iteration":early,"boards":boards.len(),"hero":hero,
++        "target":target_hash,"extra":n,"extra_time":extra_time,"modes":modes,"train_seed":options.l1_seed,
+         "offset":offset,"sample":sample,"eval_seed":options.l1_eval_seed,"read_time":read_time,
+         "wall":start.elapsed().as_secs_f64()});
+     serde_json::to_writer(fs::File::create_new(path("REPORT"))?, &doc)?;

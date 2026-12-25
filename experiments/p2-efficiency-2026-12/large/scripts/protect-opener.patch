@@ -1,0 +1,159 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -490,7 +490,7 @@
+                 hold = name == "hold";
+             }
+             "reuse" => {
+-                ensure!(matches!(value, 0.0 | 1.0 | 2.0 | 4.0));
++                ensure!(matches!(value, 0.0 | 1.0 | 2.0 | 4.0 | 5.0));
+                 reuse = value as u64;
+             }
+             "hu_beta" => options.l1_postflop_beta = value,
+@@ -836,6 +836,24 @@
+         None
+     };
+     let mut hu_tick = 0;
++    // Keep the first opener and every continuation after its non-fold on
++    // the measured HU clock. Only the fold subtree gets extra PF updates.
++    let paired_opener = reuse == 5;
++    let after_fold = if paired_opener {
++        let root = &tree.nodes[0];
++        ensure!(tree.seats == 4 && root.actor == Some(3) && root.labels[0] == "fold");
++        ensure!(root.children[0] == 1 && root.children.len() > 1);
++        ensure!(!warm_beta && prediction == 0. && launch <= 16 && o.iterations % 2 == 0);
++        let span = 1..root.children[1];
++        for z in 1..tree.nodes.len() {
++            ensure!(span.contains(&z) == (tree.path(z)[0] == "fold"));
++        }
++        span
++    } else {
++        0..0
++    };
++    let staggered = reuse == 4 || paired_opener;
++    let mode = if paired_opener { 4 } else { reuse };
+     // The two rows per HU leaf correspond to the two active seats, not the
+     // number of seats dealt. Never propagate a value through two skipped turns.
+     let mut saved = if reuse != 0 {
+@@ -900,8 +918,9 @@
+                 ..o
+             },
+         )?;
+-        let split = reuse == 4 && t > 16;
+-        let skip = !split && deferred(reuse, t, 0);
++        let split = staggered && t > 16;
++        let skip = !split && deferred(mode, t, 0);
++        let hold_first = paired_opener && split && t % 2 == 0;
+         let fresh_batch = if split { t % 2 == 1 } else { !skip };
+         if fresh_batch {
+             hu_tick += 1;
+@@ -938,7 +957,8 @@
+                 // Recompute exact checkdowns, including changes in the other
+                 // seats. Only transfer the play premium on the shared mass.
+                 for (i, (s, slots)) in postflop.leaves.iter().zip(&saved).enumerate() {
+-                    if !deferred(reuse, t, i) {
++                    if (paired_opener && !after_fold.contains(&s.terminal)) || !deferred(mode, t, i)
++                    {
+                         continue;
+                     }
+                     let z = s.terminal;
+@@ -972,7 +992,12 @@
+                     .zip(folded_cache.par_iter_mut())
+                     .enumerate()
+                     .map(|(i, (storage, cached))| {
+-                        if split && deferred(reuse, t, i) {
++                        let pause = if paired_opener && !after_fold.contains(&storage.terminal) {
++                            hold_first
++                        } else {
++                            split && deferred(mode, t, i)
++                        };
++                        if pause {
+                             return None;
+                         }
+                         let z = storage.terminal;
+@@ -1031,16 +1056,17 @@
+                     } else if train_control {
+                         // leaf_values left the exact checkdown value (T2) here.
+                         let past = &mut regression[i * tree.seats + p];
+-                        let mut transfer =
+-                            (t < o.iterations && deferred(reuse, t + 1, i)).then(|| {
+-                                let active = &tree.nodes[z].terminal.as_ref().unwrap().active;
+-                                let side = usize::from(active[0] != p);
+-                                let (previous, premium) = &mut saved[i][side];
+-                                *previous = std::array::from_fn(|d| {
+-                                    reach[z].range(model, active[1 - side], d)
+-                                });
+-                                (previous, premium, active)
+-                            });
++                        let mut transfer = (t < o.iterations
++                            && (!paired_opener || after_fold.contains(&z))
++                            && deferred(mode, t + 1, i))
++                        .then(|| {
++                            let active = &tree.nodes[z].terminal.as_ref().unwrap().active;
++                            let side = usize::from(active[0] != p);
++                            let (previous, premium) = &mut saved[i][side];
++                            *previous =
++                                std::array::from_fn(|d| reach[z].range(model, active[1 - side], d));
++                            (previous, premium, active)
++                        });
+                         for (c, (value, mut correction)) in
+                             leaves.values[p][z].iter_mut().zip(v).enumerate()
+                         {
+@@ -1095,15 +1121,49 @@
+             }
+             let values = &mut leaves.values[p];
+             backward_values(tree, &profile, &model.support[p], p, values);
+-            update_rows(
+-                tree,
+-                model,
+-                p,
+-                (&mut profile, &mut regrets, &mut sums),
+-                values,
+-                &reach,
+-                &dcfr,
+-            );
++            if paired_opener && split {
++                use crate::trunk::l0::solve::{regret_matching, update_row};
++                let first_clock = Discounts::new(hu_tick, o)?;
++                if p == 3 {
++                    ensure!(values[1].iter().all(|&v| v == 0.));
++                }
++                for (z, node) in tree.nodes.iter().enumerate() {
++                    if node.actor != Some(p) {
++                        continue;
++                    }
++                    let clock = if after_fold.contains(&z) {
++                        &dcfr
++                    } else if hold_first {
++                        continue;
++                    } else {
++                        &first_clock
++                    };
++                    for &c in &model.support[p] {
++                        let row = profile.row_mut(tree, z, c);
++                        let r = regrets.row_mut(tree, z, c);
++                        update_row(
++                            r,
++                            sums.row_mut(tree, z, c),
++                            row,
++                            node.children.iter().map(|&child| values[child][c]),
++                            values[z][c],
++                            reach[z].pi(p, c),
++                            clock,
++                        );
++                        regret_matching(r, row);
++                    }
++                }
++            } else {
++                update_rows(
++                    tree,
++                    model,
++                    p,
++                    (&mut profile, &mut regrets, &mut sums),
++                    values,
++                    &reach,
++                    &dcfr,
++                );
++            }
+             if t < launch
+                 && let Some(first) = &prior
+             {

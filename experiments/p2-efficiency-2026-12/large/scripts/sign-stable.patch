@@ -1,0 +1,60 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -425,6 +425,7 @@
+         options.l1_eval_seed = seed.parse()?;
+     }
+     let mut prediction = 0.0;
++    let mut stable = false;
+     let mut debt = None;
+     let mut warm_beta = false;
+     let mut post_gamma = None;
+@@ -446,7 +447,10 @@
+             "beta" => options.trunk.beta = value,
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+-            "predict" => prediction = value,
++            "predict" | "stable" => {
++                prediction = value;
++                stable = name == "stable";
++            }
+             "debt" => debt = Some(value),
+             "hu_beta" => options.l1_postflop_beta = value,
+             _ => anyhow::bail!("unknown arm"),
+@@ -717,6 +721,15 @@
+         finished = reached_target || cancel_requested();
+         observe_boundary!(Progress, true, Some(&average), finished);
+     }
++    // Keep a single preceding instantaneous advantage per action. Do not
++    // change the actual accumulated regret, the HU solver or the averaging.
++    let mut previous = stable.then(|| {
++        let mut v = profile.clone();
++        for row in &mut v.rows {
++            row.fill(0.);
++        }
++        v
++    });
+     let mut stopped_by_stop_file = options.stop_file_requested();
+     let mut stopped_by_cancel = cancel_requested();
+     let stopped_before_iteration = reached_target
+@@ -940,8 +953,20 @@
+                     let tmp = &mut prediction_row[..node.children.len()];
+                     for &c in &model.support[p] {
+                         let past = regrets.row(tree, z, c);
++                        let mut prior = previous.as_mut().map(|v| v.row_mut(tree, z, c));
+                         for (a, &child) in node.children.iter().enumerate() {
+-                            tmp[a] = past[a] + prediction * (values[child][c] - values[z][c]);
++                            let gain = values[child][c] - values[z][c];
++                            let forecast = if let Some(last) = &mut prior {
++                                let old = std::mem::replace(&mut last[a], gain);
++                                if old.is_sign_positive() == gain.is_sign_positive() {
++                                    gain.abs().min(old.abs()).copysign(gain)
++                                } else {
++                                    0.
++                                }
++                            } else {
++                                gain
++                            };
++                            tmp[a] = past[a] + prediction * forecast;
+                         }
+                         crate::trunk::l0::solve::regret_matching(tmp, profile.row_mut(tree, z, c));
+                     }

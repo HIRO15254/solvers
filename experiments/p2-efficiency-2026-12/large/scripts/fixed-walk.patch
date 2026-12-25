@@ -1,0 +1,111 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -719,6 +719,77 @@
+         start + self.cumulative[start..end].partition_point(|v| *v <= x)
+     }
+ }
++// Static shared-play walk after training. Every row is either a terminal
++// (original index), or a slice of positive-probability continuations.
++// Original tree, train, response and settlement all remain unchanged.
++struct FixedWalk {
++    root: Step,
++    rows: Vec<std::ops::Range<usize>>,
++    edges: Vec<(Step, f64)>,
++}
++
++#[derive(Clone, Copy)]
++enum Step {
++    Award(usize),
++    Uniform(usize),
++    Bucket(usize, usize, usize),
++}
++
++impl FixedWalk {
++    fn new(engine: &Engine<'_>) -> Self {
++        let tree = &engine.tree;
++        let mut steps = vec![Step::Award(0); tree.nodes.len()];
++        let mut rows = Vec::new();
++        let mut edges = Vec::new();
++        for (z, node) in tree.nodes.iter().enumerate().rev() {
++            let Node::Decision(d) = *node else {
++                steps[z] = Step::Award(z);
++                continue;
++            };
++            if d.len == 1 {
++                steps[z] = steps[tree.child(d, 0)];
++                continue;
++            }
++            let start = engine.infos.rows[d.info_row];
++            let count = if start == 0 {
++                steps[z] = Step::Uniform(rows.len());
++                1
++            } else {
++                steps[z] = Step::Bucket(rows.len(), d.actor, d.street);
++                engine.options.buckets
++            };
++            for b in 0..count {
++                let offset = edges.len();
++                let probs = engine.infos.average(d, b as u16);
++                for (a, &p) in probs[..d.len].iter().enumerate() {
++                    if p > 0.0 {
++                        edges.push((steps[tree.child(d, a)], p));
++                    }
++                }
++                rows.push(offset..edges.len());
++            }
++        }
++        Self {
++            root: steps[0],
++            rows,
++            edges,
++        }
++    }
++
++    fn value(&self, engine: &mut Engine<'_>, deal: &Deal, seat: usize, step: Step) -> Result<f64> {
++        let pos = match step {
++            Step::Award(node) => return engine.award(node, deal, seat),
++            Step::Uniform(i) => i,
++            Step::Bucket(i, s, street) => i + usize::from(deal.buckets[s][street]),
++        };
++        let mut value = 0.0;
++        for &(child, p) in &self.edges[self.rows[pos].clone()] {
++            value += p * self.value(engine, deal, seat, child)?;
++        }
++        Ok(value)
++    }
++}
++
+ struct Engine<'a> {
+     game: &'a HoldemGame,
+     terminal: &'a Terminal,
+@@ -1263,6 +1334,7 @@
+         engine.train(0, &deal, t % 3, &mut rng)?;
+     }
+     engine.infos.freeze(&engine.tree.nodes, options.buckets);
++    let walk = FixedWalk::new(&engine);
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+     for (s, values) in active.iter_mut().enumerate() {
+         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
+@@ -1283,7 +1355,7 @@
+                 let Some(deal) = engine.deal(&mut rng, 0, Some((s, class)))? else {
+                     continue 'class;
+                 };
+-                let shared = engine.evaluate(0, &deal, terminal.active[s], None)?;
++                let shared = walk.value(&mut engine, &deal, terminal.active[s], walk.root)?;
+                 sum += match own {
+                     Some(_) => {
+                         share * shared
+@@ -1305,10 +1377,11 @@
+             return Ok(None);
+         };
+         for (seat, value) in &mut folded {
+-            *value += engine.evaluate(0, &deal, *seat, None)? / options.samples as f64;
++            *value += walk.value(&mut engine, &deal, *seat, walk.root)? / options.samples as f64;
+         }
+         for (i, mean) in range_means.iter_mut().enumerate() {
+-            *mean += engine.evaluate(0, &deal, terminal.active[i], None)? / options.samples as f64;
++            *mean += walk.value(&mut engine, &deal, terminal.active[i], walk.root)?
++                / options.samples as f64;
+         }
+     }
+     let response = if options.responses > 0 || options.exploit > 0 {

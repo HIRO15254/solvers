@@ -1,0 +1,47 @@
+{
+  "seats": 3,
+  "opening": "raise-to:2",
+  "deals": 1326,
+  "seed": null,
+  "profiles": [
+    {
+      "source": "81761fcb4f672d2cba9e3cbaf9037b3de7d36d7108c17aadda5eb7ea3f97f8b2",
+      "btn": 1.0,
+      "opening": 0.5911385012303998,
+      "shares": {
+        "uncontested": 0.09708758581932123,
+        "bb_only": 0.320431787395004,
+        "sb_only": 0.169540683142029,
+        "both_call": 0.23737185157155657,
+        "bb_reraise": 0.08146894941094636,
+        "sb_reraise": 0.0940991426611428
+      }
+    },
+    {
+      "source": "b800b4bbc8037fc4f9ba435ee0922cb8fdbca19a5aeef2d5b25203f78ed8f09b",
+      "btn": 1.0,
+      "opening": 0.5804109644877312,
+      "shares": {
+        "uncontested": 0.10392059954766404,
+        "bb_only": 0.3394622219806048,
+        "sb_only": 0.15673526381715636,
+        "both_call": 0.17732533240653034,
+        "bb_reraise": 0.12685504195432207,
+        "sb_reraise": 0.09570154029372227
+      }
+    },
+    {
+      "source": "97fc0a6695daeef0c399622f7c474bc9f62c3c98a94a4cf29b09ffdb1003c26b",
+      "btn": 1.0,
+      "opening": 0.1602568715279263,
+      "shares": {
+        "uncontested": 0.12861626434099432,
+        "bb_only": 0.13803584538810013,
+        "sb_only": 0.03426708990700908,
+        "both_call": 0.03621741792179193,
+        "bb_reraise": 0.3424311166230722,
+        "sb_reraise": 0.3204322658190322
+      }
+    }
+  ]
+}

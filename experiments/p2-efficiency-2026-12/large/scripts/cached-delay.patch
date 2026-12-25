@@ -1,0 +1,39 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -1071,22 +1071,26 @@
+                 actor,
+                 street,
+             } => {
+-                let children = &steps.steps[first as usize..first as usize + len as usize];
+                 let offset = if row == 0 {
+                     0
+                 } else {
+                     deal.buckets[actor as usize][street as usize] as usize
+                 };
+-                if memo == 0 || seat != steps.seat {
+-                    return self.shared_choice(steps, children, row + offset, deal, seat);
++                let cell = if memo != 0 && seat == steps.seat {
++                    let entry = &steps.amounts[memo as usize - 1 + offset][deal.ordering.index()];
++                    let value = entry.get();
++                    if !value.is_nan() {
++                        return Ok(value);
++                    }
++                    Some(entry)
++                } else {
++                    None
++                };
++                let children = &steps.steps[first as usize..first as usize + len as usize];
++                let result = self.shared_choice(steps, children, row + offset, deal, seat)?;
++                if let Some(entry) = cell {
++                    entry.set(result);
+                 }
+-                let cell = &steps.amounts[memo as usize - 1 + offset][deal.ordering.index()];
+-                let old = cell.get();
+-                if !old.is_nan() {
+-                    return Ok(old);
+-                }
+-                let result = self.shared_choice(steps, children, row + offset, deal, seat)?;
+-                cell.set(result);
+                 Ok(result)
+             }
+         }

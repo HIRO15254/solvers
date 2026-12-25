@@ -1,0 +1,4 @@
+[
+ {"case":"six","seats":6,"steps":6,"boards":2,"evaluation":4,"first":2,"seed":73,"window":2,"mode":"single","check_every":4},
+ {"case":"6-long","seats":6,"steps":48,"boards":4,"evaluation":16,"first":2,"seed":74,"window":12,"eval_seed":25171,"mode":"cross","arm":"base","compare":[["six","all"]]}
+]

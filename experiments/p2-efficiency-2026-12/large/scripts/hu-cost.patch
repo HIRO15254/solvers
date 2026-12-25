@@ -1,0 +1,151 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,8 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut extra_fraction = 1.;
++    let mut price_by_cost = true;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -454,6 +456,11 @@
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+                 hold = name == "hold";
++            }
++            "hu_budget" | "hu_mass" => {
++                ensure!(model.game().is_chip_ev() && options.l1_boards == 32 && value <= 1.);
++                extra_fraction = value;
++                price_by_cost = name == "hu_budget";
+             }
+             "hu_beta" => options.l1_postflop_beta = value,
+             _ => anyhow::bail!("unknown arm"),
+@@ -775,6 +782,9 @@
+             || options.stop_file_requested()
+     };
+     let mut training_boards = Vec::new();
++    let mut small = Vec::new();
++    let mut cheap = vec![false; postflop.leaves.len()];
++    let mut priority = Vec::with_capacity(cheap.len());
+     let average_mapping =
+         source.relative() && source.relative_reach() == super::RelativeReach::Average;
+     let update_pool = UpdatePool::default();
+@@ -857,7 +867,73 @@
+         )?;
+         let phase = Instant::now();
+         if !postflop.leaves.is_empty() {
+-            prepare_boards(source, options, t, &mut training_boards);
++            if t > 8 && extra_fraction < 1. {
++                // Set the allocation before drawing any boards or updating any
++                // seat. With two allowed sample counts, the proxy variance
++                // saved by 16 more draws is proportional to squared exposure.
++                let catalog = crate::trunk::classes::Classes::get();
++                priority.clear();
++                for (i, storage) in postflop.leaves.iter().enumerate() {
++                    let z = storage.terminal;
++                    let leaf = tree.nodes[z].terminal.as_ref().unwrap();
++                    let cost = leaf.joint().unwrap().nodes.len() as f64;
++                    let mut folded = 1.;
++                    let mut max_opponent = 0_f64;
++                    for s in 0..tree.seats {
++                        let m = (0..169)
++                            .map(|c| model.weights[s][c] * catalog.n(c) as f64 * reach[z].pi(s, c))
++                            .sum::<f64>();
++                        if leaf.active.contains(&s) {
++                            max_opponent = max_opponent.max(m);
++                        } else {
++                            folded *= m;
++                        }
++                    }
++                    let pot: u64 = leaf.state.seats.iter().map(|s| s.total_committed().0).sum();
++                    let weight = folded * max_opponent * pot as f64;
++                    let rank = if price_by_cost {
++                        weight * weight / cost
++                    } else {
++                        weight
++                    };
++                    priority.push((i, rank, cost, weight));
++                }
++                priority.sort_unstable_by(|x, y| y.1.total_cmp(&x.1).then(x.0.cmp(&y.0)));
++                let all = priority.iter().map(|p| p.2).sum::<f64>();
++                let total = priority.iter().map(|p| p.3).sum::<f64>();
++                let mut used = 0.;
++                let mut protected = 0.;
++                for &(i, _, cost, weight) in &priority {
++                    cheap[i] = used + cost > all * extra_fraction || weight == 0.;
++                    if !cheap[i] {
++                        used += cost;
++                        protected += weight;
++                    }
++                }
++                if t.is_multiple_of(16) {
++                    eprintln!(
++                        "ALLOCATION {t} {} {} {} {}",
++                        cheap.iter().filter(|&&v| v).count(),
++                        cheap.len(),
++                        used / all,
++                        protected / total.max(f64::MIN_POSITIVE)
++                    );
++                }
++                if cheap.iter().any(|&b| b) {
++                    prepare_boards(
++                        source,
++                        Options {
++                            l1_boards: 16,
++                            ..options
++                        },
++                        t,
++                        &mut small,
++                    );
++                }
++            }
++            if cheap.iter().any(|&b| !b) {
++                prepare_boards(source, options, t, &mut training_boards);
++            }
+         }
+         timings.board_preparation += phase.elapsed().as_secs_f64();
+         // Folded-seat expectations depend only on the two active reaches and
+@@ -893,7 +969,7 @@
+                         }
+                         let sums = cached.get_or_insert_with(|| {
+                             let rows = storage.profile(subtree, true);
+-                            let boards = &training_boards;
++                            let boards = if cheap[i] { &small } else { &training_boards };
+                             let chunks: Vec<_> = boards
+                                 .par_chunks(CHUNK)
+                                 .map_init(scratch, |scratch, chunk| {
+@@ -924,7 +1000,7 @@
+                         &reach,
+                         average_reach.as_deref(),
+                         p,
+-                        &training_boards,
++                        if cheap[i] { &small } else { &training_boards },
+                         train_control,
+                         train_regression,
+                         &postflop_dcfr,
+@@ -933,8 +1009,12 @@
+                     Some((i, z, values, moments))
+                 })
+                 .collect();
+-            let n = training_boards.len() as f64;
+             for (i, z, v, moments) in outputs.into_iter().flatten() {
++                let n = if cheap[i] {
++                    small.len()
++                } else {
++                    training_boards.len()
++                } as f64;
+                 if !tree.nodes[z].terminal.as_ref().unwrap().active.contains(&p) {
+                     leaves.values[p][z].copy_from_slice(&v);
+                 } else if train_control {
+@@ -992,7 +1072,9 @@
+                 &reach,
+                 &dcfr,
+             );
+-            if t < launch && let Some(first) = &prior {
++            if t < launch
++                && let Some(first) = &prior
++            {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {
+                     if n.actor == Some(p) {

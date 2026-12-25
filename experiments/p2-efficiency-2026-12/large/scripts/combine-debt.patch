@@ -1,0 +1,46 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -425,6 +425,7 @@
+         options.l1_eval_seed = seed.parse()?;
+     }
+     let mut prediction = 0.0;
++    let mut debt = None;
+     let mut importance = None;
+     let mut cheap_boards = 16;
+     let mut warm_beta = false;
+@@ -448,6 +449,7 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "debt" => debt = Some(value),
+             "joint" | "counter" => {
+                 ensure!(value <= 1.0 && model.game().is_chip_ev());
+                 importance = Some((name == "counter", value));
+@@ -977,6 +979,27 @@
+                 &reach,
+                 &dcfr,
+             );
++            if let Some(limit) = debt {
++                // Regret matching only reads positive entries. Clip negative
++                // debt after matching, leaving the current policy unchanged.
++                for (z, _) in tree
++                    .nodes
++                    .iter()
++                    .enumerate()
++                    .filter(|(_, n)| n.actor == Some(p))
++                {
++                    for &c in &model.support[p] {
++                        let row = regrets.row_mut(tree, z, c);
++                        let top = row.iter().copied().fold(0.0_f64, f64::max);
++                        if top > 0.0 {
++                            let floor = -limit * top;
++                            for x in row {
++                                *x = x.max(floor);
++                            }
++                        }
++                    }
++                }
++            }
+             if prediction > 0.0 {
+                 // Only the next policy gets the extrapolation. The actual
+                 // regret and strategy accumulators stay as just updated.

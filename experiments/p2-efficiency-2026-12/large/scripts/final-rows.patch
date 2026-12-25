@@ -1,0 +1,194 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -664,6 +664,7 @@
+     Choice {
+         row: usize,
+         first: u32,
++        cache: u16,
+         len: u8,
+         actor: u8,
+         street: u8,
+@@ -676,6 +677,7 @@
+             return Self::Choice {
+                 row: engine.infos.rows[d.info_row],
+                 first: d.first_child as u32,
++                cache: u16::MAX,
+                 len: d.len as u8,
+                 actor: d.actor as u8,
+                 street: d.street as u8,
+@@ -693,6 +695,55 @@
+             node: node as u32,
+             payoff: first_payoff,
+             contested: !uncontested,
++        }
++    }
++}
++
++// Once the strategy is frozen, a choice with only terminal children depends
++// on its own bucket and the showdown ordering, not the other players' buckets.
++// Keep at most 416 KiB per leaf, for one requesting seat at a time.
++struct SharedPlan {
++    edges: Vec<SharedStep>,
++    seat: Option<usize>,
++    values: Vec<[std::cell::Cell<f64>; Ordering3::ALL.len()]>,
++}
++
++impl SharedPlan {
++    fn new(mut edges: Vec<SharedStep>, buckets: usize) -> Self {
++        const MAX_ROWS: usize = 4096;
++        let mut rows = 0;
++        for i in 0..edges.len() {
++            let SharedStep::Choice {
++                row, first, len, ..
++            } = edges[i]
++            else {
++                continue;
++            };
++            // Unvisited decisions use the same uniform mix for every bucket.
++            let width = if row == 0 { 1 } else { buckets };
++            let first = first as usize;
++            if rows + width <= MAX_ROWS
++                && edges[first..first + len as usize]
++                    .iter()
++                    .all(|child| matches!(child, SharedStep::Terminal { .. }))
++                && let SharedStep::Choice { cache, .. } = &mut edges[i]
++            {
++                *cache = rows as u16;
++                rows += width;
++            }
++        }
++        Self {
++            edges,
++            seat: None,
++            values: vec![[const { std::cell::Cell::new(f64::NAN) }; Ordering3::ALL.len()]; rows],
++        }
++    }
++
++    fn begin_seat(&mut self, seat: usize) {
++        if self.seat.replace(seat).is_some() {
++            for cell in self.values.iter_mut().flatten() {
++                *cell.get_mut() = f64::NAN;
++            }
+         }
+     }
+ }
+@@ -995,14 +1046,17 @@
+         }
+     }
+ 
+-    fn shared_steps(&self) -> (SharedStep, Vec<SharedStep>) {
++    fn shared_steps(&self) -> (SharedStep, SharedPlan) {
+         let steps = self
+             .tree
+             .children
+             .iter()
+             .map(|&child| SharedStep::new(self, child))
+             .collect();
+-        (SharedStep::new(self, 0), steps)
++        (
++            SharedStep::new(self, 0),
++            SharedPlan::new(steps, self.options.buckets),
++        )
+     }
+ 
+     // Only recurse at a genuine choice. In particular paying a terminal
+@@ -1010,7 +1064,7 @@
+     #[inline(always)]
+     fn shared_value(
+         &mut self,
+-        steps: &[SharedStep],
++        steps: &SharedPlan,
+         step: &SharedStep,
+         deal: &Deal,
+         seat: usize,
+@@ -1027,24 +1081,35 @@
+             SharedStep::Choice {
+                 row,
+                 first,
++                cache,
+                 len,
+                 actor,
+                 street,
+             } => {
+-                let children = &steps[first as usize..first as usize + len as usize];
+-                let index = if row == 0 {
++                let children = &steps.edges[first as usize..first as usize + len as usize];
++                let bucket = if row == 0 {
+                     0
+                 } else {
+-                    row + deal.buckets[actor as usize][street as usize] as usize
++                    deal.buckets[actor as usize][street as usize] as usize
+                 };
+-                self.shared_choice(steps, children, index, deal, seat)
++                if cache == u16::MAX || steps.seat != Some(seat) {
++                    return self.shared_choice(steps, children, row + bucket, deal, seat);
++                }
++                let cell = &steps.values[cache as usize + bucket][deal.ordering.index()];
++                let old = cell.get();
++                if !old.is_nan() {
++                    return Ok(old);
++                }
++                let value = self.shared_choice(steps, children, row + bucket, deal, seat)?;
++                cell.set(value);
++                Ok(value)
+             }
+         }
+     }
+ 
+     fn shared_choice(
+         &mut self,
+-        steps: &[SharedStep],
++        steps: &SharedPlan,
+         children: &[SharedStep],
+         index: usize,
+         deal: &Deal,
+@@ -1394,9 +1459,10 @@
+         engine.train(0, &deal, t % 3, &mut rng)?;
+     }
+     engine.infos.freeze(&engine.tree.nodes, options.buckets);
+-    let (root, steps) = engine.shared_steps();
++    let (root, mut steps) = engine.shared_steps();
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+     for (s, values) in active.iter_mut().enumerate() {
++        steps.begin_seat(terminal.active[s]);
+         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
+         'class: for (class, value) in values.iter_mut().enumerate() {
+             let share = ranges[s][class] / heaviest;
+@@ -1603,18 +1669,25 @@
+             payoffs: vec![None; tree.payoff_slots],
+             tree,
+         };
+-        let (root, steps) = engine.shared_steps();
+-        for ordering in Ordering3::ALL {
+-            let deal = Deal {
+-                flop: 0,
+-                buckets: [[0, 0, 1], [1, 1, 0], [0, 1, 0]],
+-                ordering,
+-                attempts: 1,
+-            };
+-            for seat in 0..terminal.state.seats.len() {
+-                let expected = engine.evaluate(0, &deal, seat, None).unwrap();
+-                let value = engine.shared_value(&steps, &root, &deal, seat).unwrap();
+-                assert_eq!(value.to_bits(), expected.to_bits());
++        let (root, mut steps) = engine.shared_steps();
++        for &active in &terminal.active {
++            steps.begin_seat(active);
++            for ordering in Ordering3::ALL {
++                // Reuse the ordering with different buckets, then revisit the
++                // first deal. Include off-seat requests as in range_means.
++                for b in [0, 1, 0] {
++                    let deal = Deal {
++                        flop: 0,
++                        buckets: [[b, 0, 1 - b], [1, 1, b], [0, 1, b]],
++                        ordering,
++                        attempts: 1,
++                    };
++                    for seat in 0..terminal.state.seats.len() {
++                        let expected = engine.evaluate(0, &deal, seat, None).unwrap();
++                        let value = engine.shared_value(&steps, &root, &deal, seat).unwrap();
++                        assert_eq!(value.to_bits(), expected.to_bits());
++                    }
++                }
+             }
+         }
+     }

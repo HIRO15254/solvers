@@ -1,0 +1,115 @@
+--- a/crates/mw-preflop/src/trunk/l0/leaves.rs
++++ b/crates/mw-preflop/src/trunk/l0/leaves.rs
+@@ -108,6 +108,50 @@
+     static SAMPLE_SCRATCH: RefCell<Vec<SampleScratch>> = const { RefCell::new(Vec::new()) };
+ }
+ 
++pub(super) static TEST_WIDTH: AtomicUsize = AtomicUsize::new(0);
++
++fn stripe_table<const W: usize>(model: &Model<'_>, width: usize) -> Result<Vec<[[f64; W]; 3]>> {
++    if width != W {
++        return Ok(Vec::new());
++    }
++    let mut rows = Vec::with_capacity(169usize.div_ceil(W) * 169);
++    for start in (0..169).step_by(W) {
++        for d in 0..169 {
++            let mut r = [[0.0; W]; 3];
++            for i in 0..W.min(169 - start) {
++                let v = model.tables.t2(start + i, d)?;
++                for o in 0..3 {
++                    r[o][i] = v[o];
++                }
++            }
++            rows.push(r);
++        }
++    }
++    Ok(rows)
++}
++
++fn striped_base<const W: usize>(
++    table: &[[[f64; W]; 3]],
++    row: &mut [f64; 169],
++    rho: &[(usize, f64)],
++    payoff: &[f64],
++) {
++    for (base, out) in table.chunks_exact(169).zip(row.chunks_mut(W)) {
++        let mut sums = [[0.0; W]; 3];
++        for &(d, r) in rho {
++            let terms = &base[d];
++            for o in 0..3 {
++                for i in 0..W {
++                    sums[o][i] += terms[o][i] * r;
++                }
++            }
++        }
++        for (i, v) in out.iter_mut().enumerate() {
++            *v = (0..3).map(|o| payoff[o] * sums[o][i]).sum::<f64>();
++        }
++    }
++}
++
+ type TerminalRows = [[f64; 16]; 169];
+ 
+ /// Each lane accumulates in the original order. Share the opponent's
+@@ -965,10 +1009,13 @@
+     let support: Vec<_> = (0..169)
+         .filter(|&c| model.weights.iter().any(|w| w[c] > 0.0))
+         .collect();
++    let width = TEST_WIDTH.load(Ordering::Relaxed);
++    let four = stripe_table::<4>(model, width)?;
++    let eight = stripe_table::<8>(model, width)?;
++    let sixteen = stripe_table::<16>(model, width)?;
+     let mut t2_slab = Reused::take(&T2_SLAB);
+-    t2_slab.resize(169 * 169, [0.0; 3]);
+-    // Only support × support is read, and it is overwritten below.
+-    if tree.terminal_counts()[2] > 0 {
++    if width <= 1 && tree.terminal_counts()[2] > 0 {
++        t2_slab.resize(169 * 169, [0.0; 3]);
+         for &c in &support {
+             for &d in &support {
+                 t2_slab[c * 169 + d] = model.tables.t2(c, d)?;
+@@ -1054,15 +1101,22 @@
+                                     .board
+                                     .map(|x| std::array::from_fn(|o| (x * payoff[o]) as f32))
+                             });
+-                        for &c in &model.support[p] {
+-                            let mut outcomes = [0.0; 3];
+-                            for &(d, r) in &rho {
+-                                let t2 = t2_slab[c * 169 + d];
+-                                for o in 0..3 {
+-                                    outcomes[o] += t2[o] * r;
++                        match width {
++                            4 => striped_base(&four, row, &rho, &payoff),
++                            8 => striped_base(&eight, row, &rho, &payoff),
++                            16 => striped_base(&sixteen, row, &rho, &payoff),
++                            _ => {
++                                for &c in &model.support[p] {
++                                    let mut outcomes = [0.0; 3];
++                                    for &(d, r) in &rho {
++                                        let t2 = t2_slab[c * 169 + d];
++                                        for o in 0..3 {
++                                            outcomes[o] += t2[o] * r;
++                                        }
++                                    }
++                                    row[c] = (0..3).map(|o| payoff[o] * outcomes[o]).sum::<f64>();
+                                 }
+                             }
+-                            row[c] = (0..3).map(|o| payoff[o] * outcomes[o]).sum::<f64>();
+                         }
+                         if let Some(tilt) = &tilt {
+                             model.board.adjust(row, &model.support[p], &rho, tilt);
+@@ -1099,6 +1153,14 @@
+         }
+     }
+     let t2_seconds = start.elapsed().as_secs_f64();
++    if width != 0 {
++        return Ok(LeafValues {
++            values: leaves,
++            t2: t2_seconds,
++            t3: 0.,
++            k4: 0.,
++        });
++    }
+     let start = Instant::now();
+     if !three.is_empty() {
+         let classes = &support;

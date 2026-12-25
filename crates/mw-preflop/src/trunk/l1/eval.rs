@@ -1,10 +1,10 @@
 #[cfg(any(test, feature = "research"))]
-use super::pass::{informed_best_response, relative_leaf_buckets, terminal_values};
+use super::pass::{Matchups, informed_best_response, relative_leaf_buckets};
 use super::{
     Board, Options, Strategies,
     pass::{
-        CHUNK, FoldedSums, Pass, class_values, folded_expectations, folded_seat_values,
-        folded_values_all, inputs, scratch,
+        CHUNK, FoldedSums, Mapping, Pass, class_values, folded_expectations, folded_seat_values,
+        folded_values_all, inputs, mapping_inputs, scratch,
     },
 };
 use crate::input::invalid;
@@ -449,6 +449,11 @@ pub(super) fn evaluate_with_action_values<const KEEP_RESPONSES: bool>(
                 let z = storage.terminal;
                 let terminal = tree.nodes[z].terminal.as_ref().unwrap();
                 let subtree = terminal.joint().unwrap();
+                let ordered = reach[z].ordered();
+                // Analytic T2 (including native board tilt) is not the
+                // expectation of an Ordered board sample with folded seats.
+                let control = control && ordered.is_none();
+                let regression = regression && control;
                 if !subtree.active.contains(&p) {
                     let Some(folded) = &folded[index] else {
                         return None;
@@ -463,7 +468,6 @@ pub(super) fn evaluate_with_action_values<const KEEP_RESPONSES: bool>(
                     }
                     return Some((z, values.clone(), values, vec![[[0.0; 169]; 2]; 4]));
                 }
-                let rows = storage.profile(subtree, true);
                 let (opponent, own, scale) = inputs(tree, model, &reach[z], z, p);
                 // Per half; on the heap like inputs(). moments holds the sums of
                 // checkdown, its square, and its products with the primary and
@@ -472,6 +476,10 @@ pub(super) fn evaluate_with_action_values<const KEEP_RESPONSES: bool>(
                 let mut beta = vec![[0.0; 169]; 2];
                 let mut moments = vec![[[0.0; 169]; 2]; 4];
                 if opponent.iter().any(|&r| r != 0.0) {
+                    let uniform = storage.sums.iter().all(|&v| v == 0.0);
+                    let rows = storage.profile(subtree, true);
+                    let mapping = (ordered.is_some() && !uniform && boards[0].relative.is_some())
+                        .then(|| mapping_inputs(model, &reach[z], &subtree.active, p));
                     let chunks: Vec<_> = boards
                         .par_chunks(CHUNK)
                         .enumerate()
@@ -481,21 +489,28 @@ pub(super) fn evaluate_with_action_values<const KEEP_RESPONSES: bool>(
                             let mut moments = vec![[[0.0; 169]; 2]; 4];
                             for (k, board) in chunk.iter().enumerate() {
                                 let j = i * CHUNK + k;
-                                scratch.pass(
-                                    &Pass {
-                                        tree: subtree,
-                                        storage,
+                                let pass = Pass {
+                                    tree: subtree,
+                                    storage,
+                                    rows: &rows,
+                                    board,
+                                    hero: p,
+                                    opponent: &opponent,
+                                    own: &own,
+                                    scale: &scale,
+                                    auxiliary: true,
+                                    mapping: mapping.as_ref().map(|(opponent, own)| Mapping {
+                                        opponent,
+                                        own,
                                         rows: &rows,
-                                        board,
-                                        hero: p,
-                                        opponent: &opponent,
-                                        own: &own,
-                                        scale: &scale,
-                                        auxiliary: true,
-                                        mapping: None,
-                                    },
-                                    None,
-                                );
+                                    }),
+                                    ordered,
+                                };
+                                if uniform {
+                                    scratch.uniform_evaluation(&pass);
+                                } else {
+                                    scratch.pass(&pass, None);
+                                }
                                 let s = class_values(&scratch.values, &scale);
                                 let b = class_values(&scratch.best, &scale);
                                 let checkdown = if control {
@@ -542,7 +557,7 @@ pub(super) fn evaluate_with_action_values<const KEEP_RESPONSES: bool>(
         let n = (boards.len() / 2) as f64;
         for (z, s, b, m) in output.into_iter().flatten() {
             for h in 0..2 {
-                if control {
+                if control && reach[z].ordered().is_none() {
                     // leaf_values left the exact checkdown value (T2) here.
                     for c in 0..169 {
                         let t2 = sigma[h][z][c];
@@ -551,8 +566,11 @@ pub(super) fn evaluate_with_action_values<const KEEP_RESPONSES: bool>(
                         // Regression: mean(L1) - beta (mean(checkdown) - T2) with
                         // beta = Cov(L1, checkdown) / Var(checkdown) from this half.
                         let mean = m[0][h][c] / n;
-                        let variance = m[1][h][c] / n - mean * mean;
-                        if regression && variance > 1e-12 * (m[1][h][c] / n) {
+                        let second = m[1][h][c] / n;
+                        let variance = second - mean * mean;
+                        // A nearly zero sample can still have high relative variance.
+                        // Do not extrapolate its slope out to a much larger T2.
+                        if regression && variance > 1e-12 * second.max(t2 * t2) {
                             let primary = (m[2][h][c] / n - s[h][c] * mean) / variance;
                             let auxiliary = (m[3][h][c] / n - b[h][c] * mean) / variance;
                             sigma[h][z][c] -= primary * (mean - t2);
@@ -702,33 +720,40 @@ pub fn leaf_diagnostic(
     let reach = reaches(tree, profile, model);
     let rows = storage.profile(subtree, true);
     let (opponent, own, scale) = inputs(tree, model, &reach[terminal], terminal, hero);
+    let ordered = reach[terminal].ordered();
+    let mapping = (ordered.is_some() && boards.first().is_some_and(|b| b.relative.is_some()))
+        .then(|| mapping_inputs(model, &reach[terminal], &subtree.active, hero));
     let ones = vec![vec![1.0; tree.seats]];
     let sums = boards
         .par_chunks(CHUNK)
         .map_init(scratch, |scratch, chunk| {
             let mut sums = [[0.0; 169]; 4];
-            let mut mass = vec![0.0; NUM_COMBOS];
+            let mut values = vec![0.0; NUM_COMBOS];
             for board in chunk {
-                scratch.pass(
-                    &Pass {
-                        tree: subtree,
-                        storage,
+                let pass = Pass {
+                    tree: subtree,
+                    storage,
+                    rows: &rows,
+                    board,
+                    hero,
+                    opponent: &opponent,
+                    own: &own,
+                    scale: &scale,
+                    auxiliary: true,
+                    mapping: mapping.as_ref().map(|(opponent, own)| Mapping {
+                        opponent,
+                        own,
                         rows: &rows,
-                        board,
-                        hero,
-                        opponent: &opponent,
-                        own: &own,
-                        scale: &scale,
-                        auxiliary: true,
-                        mapping: None,
-                    },
-                    None,
-                );
+                    }),
+                    ordered,
+                };
+                scratch.pass(&pass, None);
                 let s = class_values(&scratch.values, &scale);
                 let b = class_values(&scratch.best, &scale);
-                let x = scratch.checkdown(board, leaf, hero, &opponent, &scale);
-                terminal_values(board, opponent.as_slice(), &ones, hero, 0, &mut mass);
-                let m = class_values(&mass, &scale);
+                scratch.settle_root(&pass, &leaf.payoffs, &mut values);
+                let x = class_values(&values, &scale);
+                scratch.settle_root(&pass, &ones, &mut values);
+                let m = class_values(&values, &scale);
                 for c in 0..169 {
                     sums[0][c] += s[c];
                     sums[1][c] += b[c];
@@ -810,7 +835,19 @@ pub fn leaf_informed_best_response(
     let reach = reaches(tree, profile, model);
     let rows = storage.profile(subtree, true);
     let (opponent, _, scale) = inputs(tree, model, &reach[terminal], terminal, hero);
-    let values = informed_best_response(subtree, storage, &rows, boards, hero, &opponent);
+    let ordered = reach[terminal].ordered().map(|f| {
+        let (fitted, _) = mapping_inputs(model, &reach[terminal], &subtree.active, hero);
+        (f, fitted)
+    });
+    let values = informed_best_response(
+        subtree,
+        storage,
+        &rows,
+        boards,
+        hero,
+        &opponent,
+        ordered.as_ref().map(|(folds, fitted)| (*folds, &***fitted)),
+    );
     Ok(class_values(&values, &scale).to_vec())
 }
 
@@ -864,6 +901,9 @@ pub fn leaf_strategy(
     let reach = reaches(tree, profile, model);
     let rows = storage.profile(subtree, true);
     let (opponent, own, _) = inputs(tree, model, &reach[terminal], terminal, hero);
+    let ordered = reach[terminal].ordered();
+    let mapping = (ordered.is_some() && boards.first().is_some_and(|b| b.relative.is_some()))
+        .then(|| mapping_inputs(model, &reach[terminal], &subtree.active, hero));
     let nodes = &subtree.nodes;
     let width = |z: usize| 169 * nodes[z].children.len();
     // [root weight, then per node weight [169] followed by frequencies [169 * k]].
@@ -886,12 +926,23 @@ pub fn leaf_strategy(
         .fold(
             || vec![0.0; total],
             |mut sums, board| {
-                let mut own_slab = vec![0.0; nodes.len() * NUM_COMBOS];
-                let mut opponent_slab = vec![0.0; nodes.len() * NUM_COMBOS];
-                for &h in board.tracked(0) {
-                    own_slab[h] = own[h];
-                    opponent_slab[h] = opponent[h];
-                }
+                let size = nodes.len() * NUM_COMBOS;
+                let mut own_slab = vec![0.0; size];
+                let mut opponent_slab = vec![0.0; size];
+                own_slab[..NUM_COMBOS].copy_from_slice(&own[..]);
+                opponent_slab[..NUM_COMBOS].copy_from_slice(&opponent[..]);
+                let mut map_reach = mapping.as_ref().map(|(other, own)| {
+                    let mut my_slab = vec![0.0; size];
+                    let mut other_slab = vec![0.0; size];
+                    my_slab[..NUM_COMBOS].copy_from_slice(&own[..]);
+                    other_slab[..NUM_COMBOS].copy_from_slice(&other[..]);
+                    (my_slab, other_slab)
+                });
+                let mut joint = ordered.map(|folds| {
+                    let mut matchups = Matchups::default();
+                    matchups.prepare(board, folds, &opponent[..]);
+                    (matchups, Vec::new(), vec![[0.0; 3]; NUM_COMBOS])
+                });
                 let mut mapped = vec![0_u32; NUM_COMBOS];
                 let mut stack = vec![0_usize];
                 while let Some(z) = stack.pop() {
@@ -901,10 +952,13 @@ pub fn leaf_strategy(
                     let at = z * NUM_COMBOS;
                     let street = n.street.index() - 1;
                     let map: &[u32] = if let Some(strength) = &board.relative {
+                        let (own_map, other_map) = map_reach
+                            .as_ref()
+                            .map_or((&own_slab, &opponent_slab), |(own, other)| (own, other));
                         let (slab, other) = if mine {
-                            (&own_slab, &opponent_slab)
+                            (own_map, other_map)
                         } else {
-                            (&opponent_slab, &own_slab)
+                            (other_map, own_map)
                         };
                         // The actor's and the opponent's reach at the node.
                         relative_leaf_buckets(
@@ -920,48 +974,45 @@ pub fn leaf_strategy(
                     };
                     let k = n.children.len();
                     let offset = storage.offsets[z];
-                    if mine {
-                        // Opponent combos sharing no card with h, by inclusion-exclusion.
+                    if mine || z == 0 {
+                        let opponent = &opponent_slab[at..at + NUM_COMBOS];
                         let mut cards = [0.0; 52];
                         let mut all = 0.0;
-                        for &h in &board.sorted {
-                            let w = opponent_slab[at + h];
-                            let (a, b) = combo_cards(h);
-                            cards[a.index()] += w;
-                            cards[b.index()] += w;
-                            all += w;
-                        }
+                        let joint_totals = if let Some((matchups, compact, totals)) = &mut joint {
+                            matchups.outcomes(board, opponent, compact, totals);
+                            Some(totals.as_slice())
+                        } else {
+                            // Opponent combos sharing no card with h, by inclusion-exclusion.
+                            for &h in &board.sorted {
+                                let w = opponent[h];
+                                let (a, b) = combo_cards(h);
+                                cards[a.index()] += w;
+                                cards[b.index()] += w;
+                                all += w;
+                            }
+                            None
+                        };
                         let base = layout[z + 1];
                         for &h in &board.sorted {
-                            let (a, b) = combo_cards(h);
-                            let compatible =
-                                all - cards[a.index()] - cards[b.index()] + opponent_slab[at + h];
+                            let compatible = if let Some(totals) = joint_totals {
+                                let [w, t, l] = totals[h];
+                                w + t + l
+                            } else {
+                                let (a, b) = combo_cards(h);
+                                all - cards[a.index()] - cards[b.index()] + opponent[h]
+                            };
                             let w = own_slab[at + h] * compatible;
                             let c = class(h);
                             if z == 0 {
                                 sums[c] += w;
                             }
-                            sums[base + c] += w;
-                            let row = offset + map[h] as usize * k;
-                            for a in 0..k {
-                                sums[base + 169 + c * k + a] += w * rows[row + a];
+                            if mine {
+                                sums[base + c] += w;
+                                let row = offset + map[h] as usize * k;
+                                for a in 0..k {
+                                    sums[base + 169 + c * k + a] += w * rows[row + a];
+                                }
                             }
-                        }
-                    } else if z == 0 {
-                        // The hero's root weight before the opponent acts first.
-                        let mut cards = [0.0; 52];
-                        let mut all = 0.0;
-                        for &h in &board.sorted {
-                            let w = opponent_slab[h];
-                            let (a, b) = combo_cards(h);
-                            cards[a.index()] += w;
-                            cards[b.index()] += w;
-                            all += w;
-                        }
-                        for &h in &board.sorted {
-                            let (a, b) = combo_cards(h);
-                            sums[class(h)] += own_slab[h]
-                                * (all - cards[a.index()] - cards[b.index()] + opponent_slab[h]);
                         }
                     }
                     for (a, &child) in n.children.iter().enumerate() {
@@ -974,6 +1025,14 @@ pub fn leaf_strategy(
                             let (o, m) = (opponent_slab[at + h], own_slab[at + h]);
                             opponent_slab[to + h] = if mine { o } else { o * p };
                             own_slab[to + h] = if mine { m * p } else { m };
+                            if let Some((own, other)) = &mut map_reach {
+                                own[to + h] = if mine { own[at + h] * p } else { own[at + h] };
+                                other[to + h] = if mine {
+                                    other[at + h]
+                                } else {
+                                    other[at + h] * p
+                                };
+                            }
                         }
                         stack.push(child);
                     }

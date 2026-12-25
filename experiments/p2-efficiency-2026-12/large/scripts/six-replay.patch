@@ -1,0 +1,11 @@
+--- a/crates/mw-preflop/src/trunk_run.rs
++++ b/crates/mw-preflop/src/trunk_run.rs
+@@ -304,7 +304,7 @@
+     } = plan_run(&cfg)?;
+     check_memory_limit(&resources)?;
+     let t = &cfg.trunk;
+-    ensure!(t.leaves.leaf_groups == "own" && t.bunching && matches!(tree.seats, 3 | 4));
++    ensure!(t.leaves.leaf_groups == "own" && t.bunching && matches!(tree.seats, 3 | 4 | 6));
+     let tables = ProductTables::load(&cache, tree.seats, true, None, &mut |_| Ok(()))?;
+     let model = l0::Model::new(&game, &tables, evaluation_options(true))?;
+     let params = Ehs2Params::STANDARD;

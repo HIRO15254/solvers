@@ -1,0 +1,66 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve/paired_leaf.rs
+@@ -761,7 +761,17 @@
+     let resume = std::env::var_os("LOAD_FOCUS");
+     ensure!(hu_age == 0 && every == 1 && limit > 0 && !mapping);
+     let extra = number("EXTRA_PF");
+-    ensure!(extra <= 2 && interval == 0 && resume.is_none());
++    ensure!(extra <= 3 && interval == 0 && resume.is_none());
++    // Keep the most recent overlap on the unraised branch, smooth opened pots.
++    let history: Vec<_> = keep
++        .iter()
++        .map(|&z| extra == 2 || (extra == 3 && tree.path(z)[prefix.len()] != "check"))
++        .collect();
++    if extra == 3 {
++        let smoothed = history.iter().filter(|&&x| x).count();
++        ensure!(smoothed > 0 && smoothed < keep.len());
++        println!("PRICE_GROUPS {smoothed} {}", keep.len() - smoothed);
++    }
+     let skip = |t: u64| extra != 0 && t > 16 && t % 2 == 1;
+     let mut saved = vec![[([0.; 169], [0.; 169]); 2]; keep.len()];
+     let mut hash = blake3::Hasher::new();
+@@ -835,14 +845,14 @@
+                 focus.reach(&avg)
+             });
+             if skip(t) {
+-                for (&z, sides) in keep.iter().zip(&saved) {
++                for ((&z, sides), &smooth) in keep.iter().zip(&saved).zip(&history) {
+                     let (previous, premium) = &sides[p - 1];
+                     let mass = masses(&std::array::from_fn(|c| {
+                         let r = reach[z].range(model, 3 - p, c);
+-                        if extra == 2 { r } else { r.min(previous[c]) }
++                        if smooth { r } else { r.min(previous[c]) }
+                     }));
+                     for (c, row) in values[z].iter_mut().enumerate() {
+-                        let price = if extra != 2 {
++                        let price = if !smooth {
+                             premium[c]
+                         } else if previous[c] > 0. {
+                             premium[c] / previous[c]
+@@ -884,14 +894,14 @@
+                         .unwrap()
+                     })
+                     .collect();
+-                for ((&z, v), (stats, sides)) in keep
++                for (((&z, v), (stats, sides)), &smooth) in keep
+                     .iter()
+                     .zip(hu_values)
+                     .zip(past.iter_mut().zip(&mut saved))
++                    .zip(&history)
+                 {
+                     let (previous, premium) = &mut sides[p - 1];
+-                    let transfer =
+-                        t < limit && (skip(t + 1) || (extra == 2 && matches!(t, 12 | 14)));
++                    let transfer = t < limit && (skip(t + 1) || (smooth && matches!(t, 12 | 14)));
+                     let mut part = [0.; 169];
+                     let store = transfer.then_some(&mut part);
+                     apply_control(
+@@ -906,7 +916,7 @@
+                         let n = masses(&current);
+                         for (c, price) in premium.iter_mut().enumerate() {
+                             let mass = n[c] * reach[z].folded(tree.seats, &[1, 2], p, c);
+-                            if extra == 2 {
++                            if smooth {
+                                 // The second row stores the number of paid, valid
+                                 // observations, discounted exactly like the sum.
+                                 *price *= 0.875;

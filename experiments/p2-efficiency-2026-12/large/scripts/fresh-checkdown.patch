@@ -1,0 +1,89 @@
+--- a/crates/mw-preflop/src/trunk/l0/values.rs
++++ b/crates/mw-preflop/src/trunk/l0/values.rs
+@@ -132,6 +132,86 @@
+         "COVERAGE solved={solved} fallbacks={}",
+         tables.len() - solved
+     );
++    Ok(())
++}
++
++#[test]
++#[ignore = "current-range physical T3 value at selected three-seat leaves"]
++fn conditional_three() -> Result<()> {
++    use super::leaves::{ThreeItem, ThreeTerms, three_values};
++    use crate::trunk::tables::{HuShowdownTable, OpponentDeal, ThreeWayTable};
++    let path = |name| PathBuf::from(std::env::var_os(name).unwrap());
++    let input = path("GAME_FILE");
++    let game = super::game_from_config(&std::fs::read_to_string(&input)?, &input)?;
++    ensure!(game.is_chip_ev());
++    let tree = Tree::build_with(&game, FlopValues {
++        three_way: FlopProvider::Solve,
++        ..FlopValues::CHECKDOWN
++    })?;
++    let cache = path("EQUITY_DIR");
++    let t2 = HuShowdownTable::load_or_build(&cache)?;
++    let t3 = ThreeWayTable::load_or_build_dealt(&cache, 4096, 0, OpponentDeal::Disjoint)?;
++    let tables = (&t2, &t3);
++    // board_cards affects only two-seat showdowns, which are not evaluated.
++    let model = Model::new(&game, &tables, super::EvaluationOptions {
++        fold_cards: true, disjoint_hands: true, ..Default::default()
++    })?;
++    let sample: Vec<(usize, f64)> = serde_json::from_slice(&std::fs::read(path("SAMPLE_NODES"))?)?;
++    let profile = Profile::from_json(&tree, &serde_json::from_reader(std::io::BufReader::new(
++        std::fs::File::open(path("CURRENT_PROFILE"))?
++    ))?)?;
++    let reach = solver_reaches(&tree, &profile, &model);
++    drop(profile);
++    let mut items = Vec::new();
++    for &(z, _) in &sample {
++        let leaf = tree.nodes[z].terminal.as_ref().unwrap();
++        ensure!(leaf.provider == Some(FlopProvider::Solve));
++        for &s in &leaf.active {
++            let other: Vec<_> = leaf.active.iter().copied().filter(|&p| p != s).collect();
++            let payoffs = leaf.hero_payoffs(s);
++            items.push(ThreeItem {
++                node: z, hero: s,
++                q: reach[z].active_rho(&model, other[0]),
++                r: reach[z].active_rho(&model, other[1]),
++                terms: ThreeTerms::new(&payoffs), payoffs,
++            });
++        }
++    }
++    let rows = (0..169).into_par_iter().map(|c| {
++        Ok(three_values(c, &items, &tree, &model, &reach)?
++            .into_iter().map(|(z,s,v)| ((z,s),v)).collect::<std::collections::HashMap<_,_>>())
++    }).collect::<Result<Vec<_>>>()?;
++    let mut output = std::io::BufWriter::new(std::fs::File::create(path("REPORT"))?);
++    let catalog = Classes::get();
++    for item in &items {
++        let (z,s) = (item.node,item.hero);
++        let leaf = tree.nodes[z].terminal.as_ref().unwrap();
++        let others: Vec<_> = leaf.active.iter().copied().filter(|&p| p != s).collect();
++        let weights = std::array::from_fn(|j| std::array::from_fn(|d| reach[z].range(&model, others[j],d)));
++        let mass = ThreeMass::new(weights,true);
++        let mut values = Vec::new();
++        let mut frequency = Vec::new();
++        for (c,row) in rows.iter().enumerate() {
++            let deals = mass.deals(c);
++            if matches!(c,0|1|168) {
++                let direct: f64 = item.q.iter().map(|&(d,q)| q*item.r.iter().map(|&(e,r)|
++                    r*f64::from(catalog.k3(c,d,e))
++                ).sum::<f64>()).sum();
++                ensure!((deals-direct).abs() < 1e-8*direct.max(1e-18), "mass discrepancy at {z} {s} {c}");
++            }
++            let m = reach[z].folded(tree.seats,&leaf.active,s,c)
++                * model.joint_scale(c,&others) * deals;
++            let v = if m > 0.0 { Some(row[&(z,s)]/m) } else { None };
++            values.push(v);
++            frequency.push(model.weights[s][c]*reach[z].pi(s,c)*catalog.n(c) as f64);
++        }
++        serde_json::to_writer(&mut output,&serde_json::json!({
++            "node":z,"seat":s,"values":values,"frequency":frequency,"path":tree.path(z)
++        }))?;
++        writeln!(output)?;
++    }
++    output.flush()?;
++    eprintln!("T3_CURRENT {}",items.len());
+     Ok(())
+ }
+ 

@@ -1,0 +1,111 @@
+--- a/crates/mw-preflop/src/trunk/l0/three.rs
++++ b/crates/mw-preflop/src/trunk/l0/three.rs
+@@ -736,6 +736,64 @@
+         }
+     }
+ 
++    // The cash payoff of a folded seat depends on its remaining stack only.
++    // Walk bottom-up on the private plan of this seat. A representative
++    // terminal is valid only if all descendants through all choices agree.
++    fn collapse(&mut self, engine: &mut Engine<'_>, hero: usize, exact: bool) -> Result<usize> {
++        ensure!(engine.game.is_chip_ev());
++        let id = SeatId(hero as u8);
++        let mut count = 0;
++        for i in (0..self.steps.len()).rev() {
++            let SharedStep::Choice {
++                first, len, row, ..
++            } = self.steps[i]
++            else {
++                continue;
++            };
++            let children = &self.steps[first as usize..first as usize + len as usize];
++            let SharedStep::Terminal { node, payoff, .. } = children[0] else {
++                continue;
++            };
++            let Node::Terminal { state, .. } = &engine.tree.nodes[node as usize] else {
++                unreachable!()
++            };
++            let stack = state.seats[id].remaining;
++            if !children.iter().all(|x| {
++                let SharedStep::Terminal { node, .. } = *x else {
++                    return false;
++                };
++                let Node::Terminal { state, .. } = &engine.tree.nodes[node as usize] else {
++                    unreachable!()
++                };
++                state.seats[id].status == SeatStatus::Folded && state.seats[id].remaining == stack
++            }) {
++                continue;
++            }
++            if exact {
++                let amount = engine.payoff(node as usize, payoff, Ordering3::ALL[0], hero)?;
++                let width = if row == 0 { 1 } else { engine.options.buckets };
++                if !(row..row + width).all(|r| {
++                    let mut sum = 0.;
++                    for a in 0..len as usize {
++                        let p = if r == 0 {
++                            1. / len as f64
++                        } else {
++                            engine.infos.averages[r][a]
++                        };
++                        if p > 0. {
++                            sum += p * amount;
++                        }
++                    }
++                    sum.to_bits() == amount.to_bits()
++                }) {
++                    continue;
++                }
++            }
++            self.steps[i] = children[0];
++            count += 1;
++        }
++        Ok(count)
++    }
+     fn begin(&mut self, seat: usize) {
+         if self.seat != usize::MAX {
+             for entry in self.amounts.iter_mut().flatten() {
+@@ -1462,8 +1520,19 @@
+         .map(|&child| SharedStep::new(&engine, child))
+         .collect();
+     let mut steps = SharedPlan::new(steps, options.buckets);
++    let mode = std::env::var("CASH_SKIP").unwrap_or_default();
++    let original = if game.is_chip_ev() && matches!(mode.as_str(), "exact" | "cash") {
++        Some(steps.steps.clone())
++    } else {
++        None
++    };
++    let mut collapsed = 0;
+     let mut active = vec![vec![None; NUM_CLASSES]; 3];
+     for (s, values) in active.iter_mut().enumerate() {
++        if let Some(v) = &original {
++            steps.steps.copy_from_slice(v);
++            collapsed += steps.collapse(&mut engine, terminal.active[s], mode == "exact")?;
++        }
+         steps.begin(terminal.active[s]);
+         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
+         'class: for (class, value) in values.iter_mut().enumerate() {
+@@ -1495,6 +1564,11 @@
+             *value = Some(sum / options.samples as f64);
+         }
+     }
++    if let Some(v) = original {
++        steps.steps = v;
++        steps.begin(usize::MAX);
++        eprintln!("CASH_COLLAPSED {collapsed}");
++    }
+     let folded_seats: Vec<_> = (0..seats)
+         .filter(|s| !terminal.active.contains(s))
+         .collect();
+@@ -1982,6 +2056,11 @@
+                 let elapsed = start.elapsed().as_secs_f64();
+                 let hash = blake3::hash(&postcard::to_allocvec(&table).unwrap());
+                 println!("three_case {name} {seed} {elapsed:.6} {hash}");
++                if let Some(out) = std::env::var_os("CASH_RESULT") {
++                    let path = std::path::PathBuf::from(out).join(format!("{name}-{seed}.json"));
++                    serde_json::to_writer(std::fs::File::create_new(path).unwrap(), &table)
++                        .unwrap();
++                }
+             }
+         }
+     }

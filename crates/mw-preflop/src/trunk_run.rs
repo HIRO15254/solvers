@@ -13,7 +13,7 @@ use spot::stop::StopReason;
 use crate::checkpoint::{
     CheckpointError, TrunkCheckpoint, TrunkCheckpointMetadata, TrunkCheckpointPhase,
 };
-use crate::input::invalid;
+use crate::input::{Bunching, invalid};
 use crate::metrics::TrunkMetricsRow;
 use crate::trunk::tables::{BoardRankTable, DEFAULT_T3_SAMPLES, HuShowdownTable, ThreeWayTable};
 use crate::trunk::{l0, l1};
@@ -51,13 +51,35 @@ fn t3_deal(bunching: bool) -> crate::trunk::tables::OpponentDeal {
 
 /// The trunk model's options: bunching accounts for the cards that folded seats hold, in
 /// the reach, in the opponents' deal and on the board of a two-player showdown.
-fn evaluation_options(bunching: bool) -> l0::EvaluationOptions {
+fn evaluation_options(bunching: Bunching) -> l0::EvaluationOptions {
+    let enabled = bunching.enabled();
     l0::EvaluationOptions {
-        fold_cards: bunching,
-        disjoint_hands: bunching,
-        board_cards: bunching,
+        fold_cards: enabled,
+        disjoint_hands: enabled,
+        board_cards: enabled,
+        ordered: bunching.ordered(),
         ..Default::default()
     }
+}
+
+fn algorithm_fingerprint(
+    options: &l1::Options<'_>,
+    providers: &crate::mwsol::ValueProviders,
+    tree: &l0::Tree,
+    bunching: Bunching,
+) -> Result<[u8; 32]> {
+    let mut algorithm = blake3::Hasher::new();
+    algorithm.update(&serde_json::to_vec(options)?);
+    algorithm.update(&serde_json::to_vec(providers)?);
+    if let Some(solve) = tree.solve_values() {
+        algorithm.update(&serde_json::to_vec(solve.options())?);
+    }
+    if bunching.ordered() {
+        algorithm.update(b"bunching.ordered.v1");
+    } else if bunching.enabled() {
+        algorithm.update(b"bunching.v1");
+    }
+    Ok(*algorithm.finalize().as_bytes())
 }
 
 const TABLE_MISMATCH: &str = "checkpoint table identity mismatch: it was solved with other preflop \
@@ -247,6 +269,23 @@ fn validate_provider_tree(game: &crate::HoldemGame, tree: &l0::Tree) -> Result<(
 
 fn configured_game(config: &crate::input::Lowered) -> Result<crate::HoldemGame> {
     use crate::HoldemGameError;
+    if config.trunk.bunching.ordered() {
+        ensure!(
+            matches!(config.utility, economics::UtilityConfig::ChipEv),
+            invalid("solver.bunching", "\"ordered\" requires cash chip EV")
+        );
+        ensure!(
+            config.game.ranges.iter().all(|seat| seat
+                .range
+                .weights()
+                .iter()
+                .all(|&weight| weight == 1.0)),
+            invalid(
+                "solver.bunching",
+                "\"ordered\" requires full ranges (every combo at weight 1) for all seats"
+            )
+        );
+    }
     crate::HoldemGame::new(&config.game, &config.utility, &config.rake).map_err(|error| {
         let key = match &error {
             HoldemGameError::Betting(_) => "table",
@@ -347,7 +386,7 @@ fn plan_phase(
             0
         }
         + if slots > 0 { 1024 * 1024 * 1024 } else { 0 };
-    if settings.bunching {
+    if settings.bunching.enabled() {
         // T2 by board rank: 169² times 13 ranks of three u64, loaded and hashed,
         // and the model's f32 copy. The folded seats' cards: per terminal,
         // 2 + 2·seats rows of 169 f64, in the current and the evaluated reach,
@@ -373,6 +412,21 @@ fn plan_phase(
                 .saturating_add(folds.saturating_mul((seats - 1) * 170 * 3 * 8 + seats * 8));
         }
     }
+    if settings.bunching.ordered() {
+        // The current and evaluation reaches can coexist. Allow space at each
+        // folded terminal for ordered fold draws and the heads-up outcome matrix.
+        const ORDERED_REACH_BYTES_PER_TERMINAL: u64 = 430 * 1024;
+        const ORDERED_INDEX_BYTES: u64 = 8 * 1024 * 1024;
+        let terminals = tree
+            .nodes
+            .iter()
+            .filter_map(|n| n.terminal.as_ref())
+            .filter(|terminal| terminal.active.len() < tree.seats)
+            .count() as u64;
+        table_bytes = table_bytes
+            .saturating_add(ORDERED_INDEX_BYTES)
+            .saturating_add(terminals.saturating_mul(2 * ORDERED_REACH_BYTES_PER_TERMINAL));
+    }
     // Calibrated (2026-11) against the peaks of 32-thread Linux solves of six
     // trees and of 4-16-thread Windows product solves, one with 128 boards.
     // The training buffers dominate: Linux peaks reached 8.5 bytes per buffer
@@ -380,6 +434,14 @@ fn plan_phase(
     const WORKSPACE_BYTES_PER_BUFFER_SLOT: u64 = 10;
     const WORKSPACE_BYTES_PER_LEAF_BOARD: u64 = 64 * 1024;
     const WORKSPACE_BYTES_PER_THREAD: u64 = 64 * 1024 * 1024;
+    // One board pair matrix (12 MiB) and orbit scratch (2 MiB) per worker.
+    const ORDERED_WORKSPACE_BYTES_PER_THREAD: u64 = 14 * 1024 * 1024;
+    let workspace_bytes_per_thread = WORKSPACE_BYTES_PER_THREAD
+        + if settings.bunching.ordered() {
+            ORDERED_WORKSPACE_BYTES_PER_THREAD
+        } else {
+            0
+        };
     // Evaluation boards stay resident during training. Unlike training
     // buffers each board is shared by all leaves, not one copy per leaf.
     let evaluation_bytes = l1::Board::estimated_bytes(layout.leaves(), cards.opponent_levels)
@@ -393,7 +455,7 @@ fn plan_phase(
                 .saturating_mul(WORKSPACE_BYTES_PER_LEAF_BOARD),
         )
         .saturating_add(evaluation_bytes)
-        .saturating_add((threads as u64).saturating_mul(WORKSPACE_BYTES_PER_THREAD));
+        .saturating_add((threads as u64).saturating_mul(workspace_bytes_per_thread));
     let mut tree_bytes = (tree.nodes.len() as u64).saturating_mul(4096);
     if config.output.action_ev {
         // The action values of an evaluation: an f32 per class and action, as collected and
@@ -514,7 +576,7 @@ fn product_run_with_checkpoint(
         ProductTables::load(
             cache,
             tree.seats,
-            settings.bunching,
+            settings.bunching.enabled(),
             saved.as_ref().map(|(m, _)| m),
             observer,
         )
@@ -618,16 +680,8 @@ fn product_run_with_checkpoint(
     };
     if result.phase == TrunkCheckpointPhase::FinalPass {
         // Record the value providers and model settings separately from the public tree.
-        let mut algorithm = blake3::Hasher::new();
-        algorithm.update(&serde_json::to_vec(&options)?);
-        algorithm.update(&serde_json::to_vec(&value_providers)?);
-        if let Some(solve) = tree.solve_values() {
-            algorithm.update(&serde_json::to_vec(solve.options())?);
-        }
-        if settings.bunching {
-            algorithm.update(b"bunching.v1");
-        }
-        let algorithm_fingerprint = *algorithm.finalize().as_bytes();
+        let algorithm_fingerprint =
+            algorithm_fingerprint(&options, &value_providers, &tree, settings.bunching)?;
         let abstraction_fingerprint = result.source_identity;
         let mut identity = blake3::Hasher::new();
         identity.update(&tree.game_fingerprint);
@@ -842,7 +896,7 @@ fn with_artifact<R: Send>(
         let tables = ProductTables::load(
             cache,
             tree.seats,
-            settings.bunching,
+            settings.bunching.enabled(),
             Some(&metadata),
             &mut |_| Ok(()),
         )?;
@@ -1466,6 +1520,86 @@ mod tests {
             prepared.lowered.trunk.leaves.low_spr_levels,
             "100:4294967295x1"
         );
+    }
+
+    const ORDERED_PREFLIGHT: &str = r#"schema = "solvers.nlh/v1"
+[table]
+players = 3
+stack = 6
+[tree]
+script = 'preflop { remove raise } flop, turn, river { checkdown }'
+[run]
+threads = 2
+memory = "2GiB"
+[solver]
+bunching = "ordered"
+"#;
+
+    #[test]
+    fn ordered_bunching_preflight_refuses_prizes_and_partial_ranges() {
+        for (section, message) in [
+            (
+                "\n[economics]\nkind = 'tournament'\npayouts = [100, 60, 0]",
+                "\"ordered\" requires cash chip EV",
+            ),
+            (
+                "\n[ranges]\nBTN = 'AA'",
+                "\"ordered\" requires full ranges (every combo at weight 1) for all seats",
+            ),
+            (
+                "\n[ranges]\nBTN = '22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32,AhAd:0.5'",
+                "\"ordered\" requires full ranges (every combo at weight 1) for all seats",
+            ),
+        ] {
+            let raw = format!("{ORDERED_PREFLIGHT}{section}");
+            let input = crate::prepare::prepare(&raw, Path::new("input.toml")).unwrap();
+            let error = preflight(&input.lowered).unwrap_err();
+            assert_eq!(
+                error.downcast_ref::<spot::SpotError>(),
+                Some(&invalid("solver.bunching", message))
+            );
+        }
+    }
+
+    #[test]
+    fn ordered_bunching_memory_admission_can_refuse_a_legacy_sized_run() {
+        let legacy = ORDERED_PREFLIGHT.replace("\"ordered\"", "true");
+        let legacy = crate::prepare::prepare(&legacy, Path::new("input.toml")).unwrap();
+        let legacy_bytes = preflight(&legacy.lowered).unwrap().required_bytes;
+        let mut ordered =
+            crate::prepare::prepare(ORDERED_PREFLIGHT, Path::new("input.toml")).unwrap();
+        ordered.lowered.run.memory_bytes = legacy_bytes;
+        let estimate = preflight(&ordered.lowered).unwrap();
+        assert!(estimate.required_bytes >= legacy_bytes + 2 * 14 * 1024 * 1024);
+        assert!(
+            check_memory_limit(&estimate)
+                .unwrap_err()
+                .is::<ResourceLimit>()
+        );
+    }
+
+    #[test]
+    fn ordered_bunching_has_a_distinct_product_algorithm_fingerprint() {
+        let prepared = crate::prepare::prepare(ORDERED_PREFLIGHT, Path::new("input.toml")).unwrap();
+        let plan = plan_run(&prepared.lowered).unwrap();
+        let options = l1::Options::default();
+        let providers = crate::mwsol::ValueProviders::new(plan.tree.flop_values().unwrap());
+        let fingerprint =
+            |bunching| algorithm_fingerprint(&options, &providers, &plan.tree, bunching).unwrap();
+        let mut legacy = blake3::Hasher::new();
+        legacy.update(&serde_json::to_vec(&options).unwrap());
+        legacy.update(&serde_json::to_vec(&providers).unwrap());
+        if let Some(solve) = plan.tree.solve_values() {
+            legacy.update(&serde_json::to_vec(solve.options()).unwrap());
+        }
+        let off = fingerprint(Bunching::Boolean(false));
+        assert_eq!(&off, legacy.finalize().as_bytes());
+        legacy.update(b"bunching.v1");
+        let on = fingerprint(Bunching::Boolean(true));
+        assert_eq!(&on, legacy.finalize().as_bytes());
+        let ordered = fingerprint(prepared.lowered.trunk.bunching);
+        assert_ne!(ordered, off);
+        assert_ne!(ordered, on);
     }
 
     #[test]

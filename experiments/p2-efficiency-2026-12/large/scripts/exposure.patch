@@ -1,0 +1,80 @@
+--- a/crates/mw-preflop/src/trunk/l1/solve.rs
++++ b/crates/mw-preflop/src/trunk/l1/solve.rs
+@@ -430,6 +430,7 @@
+     let seed_three = arm.split('+').any(|term| term == "seed3");
+     let mut launch = 0;
+     let mut hold = false;
++    let mut exposure = 0;
+     // Isolate final-pass changes: no tuning of the profile or bucket source.
+     for term in arm.split('+').filter(|_| options.state_phase == 2) {
+         if matches!(term, "base" | "seed3" | "excess" | "shallow" | "half") {
+@@ -450,6 +451,10 @@
+             "gamma" => options.trunk.gamma = value,
+             "post" => post_gamma = Some(value),
+             "predict" => prediction = value,
++            "exposure" => {
++                ensure!(exposure == 0 && (value == 1.0 || value == 2.0));
++                exposure = value as u8;
++            }
+             "launch" | "hold" => {
+                 ensure!(value.fract() == 0.0 && value >= 1.0 && seed_three);
+                 launch = value as u64;
+@@ -791,6 +796,13 @@
+     } else {
+         None
+     };
++    let mut activity = if exposure == 0 {
++        None
++    } else {
++        ensure!(o.beta == 1.0 && !warm_beta && launch == 8 && !hold);
++        Some(vec![[[0.0; 2]; 169]; tree.nodes.len()])
++    };
++    let mut changed = [0_u64; 2];
+     for t in iterations.saturating_add(1)..=o.iterations {
+         if stopped_before_iteration {
+             break;
+@@ -992,6 +1004,44 @@
+                 &reach,
+                 &dcfr,
+             );
++            if let Some(stats) = &mut activity {
++                for (z, n) in tree.nodes.iter().enumerate() {
++                    if n.actor != Some(p) {
++                        continue;
++                    }
++                    for &c in &model.support[p] {
++                        // Insensitive to the payoff origin and to a constant
++                        // scale shared by all actions in an information set.
++                        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
++                        for &child in &n.children {
++                            lo = lo.min(values[child][c]);
++                            hi = hi.max(values[child][c]);
++                        }
++                        let spread = hi - lo;
++                        let [sum, squares] = &mut stats[z][c];
++                        *sum += spread;
++                        *squares += spread * spread;
++                        if t < launch || *squares == 0.0 {
++                            continue;
++                        }
++                        let mass = (*sum * *sum / *squares).clamp(1.0, t as f64);
++                        let scale = (mass / (mass + 1.0)) / dcfr.nonpositive;
++                        // Arm 1: less debt. Arm 2: shrink the whole row by
++                        // the same factor. Neither alters today's matching.
++                        if scale < 1.0 {
++                            for r in regrets.row_mut(tree, z, c) {
++                                if *r < 0.0 || (exposure == 2 && *r > 0.0) {
++                                    changed[usize::from(*r > 0.0)] += 1;
++                                    *r *= scale;
++                                }
++                            }
++                        }
++                    }
++                }
++                if t == o.iterations && p + 1 == tree.seats {
++                    eprintln!("EXPOSURE {exposure} {} {}", changed[0], changed[1]);
++                }
++            }
+             if t < launch && let Some(first) = &prior {
+                 let share = 1.0 - t as f64 / launch as f64;
+                 for (z, n) in tree.nodes.iter().enumerate() {

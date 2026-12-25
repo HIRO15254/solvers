@@ -1,0 +1,75 @@
+{
+  "native": {
+    "source": "8616b5bc3d0cf21465e91aa1407736c7e800a53e56de0aa0d183eba767decbb0",
+    "rows": [
+      {
+        "digest": "fb0438ce1f7b3e4eeba5b2f70de8a450a416fbdd7328c156f9989ba2e91a5e7b",
+        "leaf": 3,
+        "slots": 1028608,
+        "widths": [
+          [
+            2,
+            514304
+          ]
+        ]
+      },
+      {
+        "digest": "38ba0ed751f25ea662e07e6dfe2a5b7ac7832f9608b6ba8ab32450ab84da8f0a",
+        "leaf": 6,
+        "slots": 1028608,
+        "widths": [
+          [
+            2,
+            514304
+          ]
+        ]
+      },
+      {
+        "digest": "34878f8704c64cfd00f7a80f1a06f8734182621c57de3e293759a5398ea97f7e",
+        "leaf": 9,
+        "slots": 1028608,
+        "widths": [
+          [
+            2,
+            514304
+          ]
+        ]
+      },
+      {
+        "digest": "5aa7e542ff20ae6609dfa773677e3d3d268c5561e95e27fba80bb1204f0422f4",
+        "leaf": 21,
+        "slots": 1028608,
+        "widths": [
+          [
+            2,
+            514304
+          ]
+        ]
+      },
+      {
+        "digest": "1736e7ed3de9f397c732eab66b4bc52993dca637505553c12a4ab75ce01f422f",
+        "leaf": 24,
+        "slots": 1028608,
+        "widths": [
+          [
+            2,
+            514304
+          ]
+        ]
+      }
+    ],
+    "by_width": {
+      "2": {
+        "rows": 2571520,
+        "raw": 41144320,
+        "direct": 19364304,
+        "packed": 10609029,
+        "exceptions": 168640
+      }
+    }
+  },
+  "binary": "820ded46a6806502b49b75d8bc923ddbe4b94b3e69be6807b1f99ef2144f24c5",
+  "patch": "06d2072fa2381f7ea91b63f81bb924409dabdacf359f0541b02370817cd53bad",
+  "script": "ba6bd11032a3435c9d85c6421ac7193dead47747019702d09c80945bf75a3ae9",
+  "snapshot": "444f0b3aa6bf817fd41e2b277b7dd610d04f86a08dbf64e20c9fed930653abc0"
+}
