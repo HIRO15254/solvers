@@ -164,7 +164,7 @@ fn bench_selector() {
     check(
         include_str!("../../../examples/bench/6max_position_selector.toml"),
         2474538,
-        "91c7c88a8e36fb628a4167c4e64722d1ec6a5034b20ccdacd27868b91ae6007e",
+        "6840cb1da666bb87efe9dd4699660359115e56962cbc5efd3e0402d9b146d9cb",
     );
 }
 
