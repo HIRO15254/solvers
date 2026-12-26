@@ -1,9 +1,10 @@
 # One raised-preflop opponent expansion
 
 Status: research implementation added; finite-tree checks passed, resource and
-whole-preflop support screen pending. Follow the
-[dense merge repair](../dense-merge-20260910/plan.md) with a learning change
-that can be checked independently before running larger cohorts.
+whole-preflop support screen pending. Follow the dense merge repair
+(`experiments/multiway-2026-09/dense-merge-20260910/plan.md` at tag
+`archive/pre-1.0-cleanup`) with a learning change that can be checked independently
+before running larger cohorts.
 
 ## Candidate and scope
 

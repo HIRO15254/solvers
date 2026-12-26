@@ -117,7 +117,7 @@ P2方式の再設計（[計画](../../docs/plans/p2-method-redesign.jp.md)）の
 8. `m-gtow-loss`で、木（攻撃4回・5回）、seed、iterationのどれかが違う値。E2の値はこの3つで変わる。
 9. `m-real`のin-sample・held-out（配札の上限・下限）と、`m-main`の上振れ・下振れ（boardの分け方）。
 10. 同じ列名の表。`b4s-8h`の表の`open | vs open | vs 3bet | vs 4bet+ | 全体`は距離（`m-gtow-tv`）である。
-    `geo-menu`・`lowspr-menu`・`gtow-fixed`の`vs 3bet`・`vs 4bet+`などの列は、EVの損失の内訳（`m-gtow-loss`、bb/100）である。
+    タグ `archive/pre-1.0-cleanup` に移した `geo-menu`・`lowspr-menu` と、保持した `gtow-fixed` の `vs 3bet`・`vs 4bet+` などの列は、EVの損失の内訳（`m-gtow-loss`、bb/100）である。
 11. 自分のレンジのKPIの表（`own-kpi.md`）と、36本の物差しの表（`results/bench/`、`results/improve/bench-gtow.md`）の「合計」「カード近似」。
     計算は同じでも、range（自分のレンジ／GTO WizardまたはE2のPreflop）と、比べたlineの本数が違う。
 

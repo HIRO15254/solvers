@@ -29,7 +29,7 @@ P2D1〜P2D6は2026-10-06、P2D7とP2D8は2026-10-07、P2D9は2026-10-11、P2D10�
 | P2D4 | suit非対称なrange（`AhKh`等）はerrorにせず警告し、classの中のcombo weightを平均して扱う |
 | P2D5 | 計算予算の目標は、L0の木で数分〜数十分、L1の木で1〜数時間とする。ローカルで測れない計測はGCPを合計$20まで使える（使う前に見積もりを報告する） |
 | P2D6 | 新方式は新しい`solver.kind`として暫定方式と並存させ、第5節のゲートを通過した後に暫定方式を削除する。暫定方式の`.mwsol`（決定時はv4、v0.2.0以降はchip単位のv5）の読み込み互換は持たない |
-| P2D7 | 4人以上のshowdownの費用は、solverの中だけの近似で下げる。L0モデル（4人以上は2048標本・seed 0）と評価器・`NashConv`の定義は変えない。solverは少ない標本をiterationごとに替えて使い、到達確率の小さい終端では標本をさらに減らす。B3で`NashConv`の下がり方が厳密なsolverと同程度であることを確かめてから採用する |
+| P2D7 | 4人以上のshowdownの費用は、solverの中だけの近似で下げる。L0モデル（4人以上は2048標本・seed 0）と評価器・`NashConv`の定義は変えない。solverは少ない標本をiterationごとに替えて使い、到達確率の小さい終端では標本をさらに減らす。[B3の比較](../../experiments/p2-method-2026-10/trunk-speedup/results/summary.md)で`NashConv`の下がり方が厳密なsolverと同程度であることを確かめてから採用する |
 | P2D8 | L1を含む木の主指標（停止判定と完了条件に使う値）は、Postflopの平均戦略をleaf modelの一部として固定し、Preflopの戦略を変える逸脱だけを数えた`g_i`と`NashConv`とする。L1 leafの値は固定seedの評価用boardによるMonte Carlo推定とする。応答者が実際のboardと自分の手札を見てPostflopでも最適に打つ場合の利得は、補助指標として同時に出力する |
 | P2D9 | L1のカード抽象化（Postflopの戦略を共有するcomboの組）は第3.4節の推奨値を既定とし、各部分を手で替えられるようにする。S4-3までは本計画の仕様と`mw-preflop`の内部API・実験CLIで扱い、入力のkeyはS4-3で同じ部分のまま公開する |
 | P2D10 | L1の抽象化（カードの組・Postflopのmenu）の案を採るかどうかは、L1のleafの値と、同じ木を複数のbet sizeで解いたP1の値とのclass単位の差を、各解の自分のPreflopのrangeで測って決める（KPI。[物差しの一覧](../../experiments/p2-method-2026-10/metrics.md)の`m-kpi`）。GTO WizardのPreflopの解との損失は、大きな悪化の警報にだけ使う。P2D8の主指標はsolverの停止と完了条件に使う収束の値で、抽象化の精度の物差しではない |
@@ -116,9 +116,9 @@ S4-3までは`mw-preflop`の`trunk::l1::CardSpec`（`CardSpec::recommended()`、
 
 | 部分 | 推奨値 | 手で替える（実験CLI） | 意味 |
 |---|---|---|---|
-| 順位bucket | 各street 16 | `--l1-relative N[xL]:<表>`のN | nodeごとに、actorのreachにpriorを足したrangeの中での強さの順位を等分する。強さはflop・turnが128組のEHS²表の組、riverがshowdownの役 |
+| 順位bucket | 各street 16 | `--l1-relative N[xL]:<表>`のN | nodeごとに、actorのreachにpriorを足したrangeの中での強さの順位を等分する。強さはflop・turnが128組のEHS²表の組、riverがshowdownの役。[当初の順位bucketの比較](../../experiments/p2-method-2026-10/l1-relative/) |
 | 強さのlevel | 4（flopのSPRが2.5以下のL1 leafは2） | 同じflagのL | 絶対の強さ。相手のrangeで決めるstreet（下）では相手のreachに対するequityを、ほかのstreetでは128組のEHS²表の組を等分する。順位bucketと掛け合わせる |
-| prior | 10 combo | `--l1-relative-prior` | 順位を求めるrangeに混ぜる一様なcomboの量。薄いrangeの順位を安定させる |
+| prior | 10 combo | `--l1-relative-prior` | 順位を求めるrangeに混ぜる一様なcomboの量。[到達rangeの比較](../../experiments/p2-method-2026-10/relative-reach/)で、薄いrangeの順位を安定させた |
 | 順位のreach | current | `--l1-relative-reach current\|average` | 学習中の順位に現在の戦略のreachを使うか、平均戦略のreachを使うか |
 | flopの群 | 同梱の49群、全street | `--l1-flop-groups none\|recommended\|<file>`（`:flop`でflopだけ） | suit同型の1755 flopを群に分け、群ごとに戦略を分ける。turn・riverはflopの群を引き継ぐ |
 | 手の分割 | `draws`と`pairs`（flopとturn） | `--l1-hand none\|made:N,draws,pairs,potential:N` | `draws`はflush drawとopen-ended straight drawの有無（4組）、`pairs`はpocket pairかどうか（2組）。`made:N`は役の順位、`potential:N`は次のcardでの強さの分散の順位を、生きているcombo全体でN等分する |

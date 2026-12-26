@@ -1,1 +1,0 @@
-{"direct":"runs/p1-wave9-control/direct.exe","fit_command":["{python}","-B","experiments/p1-improve-2026-11/free-flow-20261122/flow.py","fit","{case}","{seat}","{folder}","{folder}/fitted"],"cases":[{"case":"near-cap","seat":1,"goal_pct":0.0003476408758441389},{"case":"strong","seat":0,"goal_pct":0.00035805104392425124}]}

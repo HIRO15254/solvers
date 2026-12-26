@@ -17,14 +17,14 @@ Next apply the same diagnostic to the already selected HU 3bet/4bet river
 endpoints with root reach and candidate coverage beside each conditional gain.
 Keep the broader goal active until balanced learning improvements are verified.
 
-The [corrected preflop proposal evidence](../preflop-proposal-20260910/README.md)
-made the selected rare three-player river population measurable while retaining
-folded-seat blockers and correcting proposal rounding/floor mass. Its source
-coverage measures which stored/fallback policies were used, not their strategic
-quality. The [opponent-exploration screen](../opponent-exploration-20260910/plan.md)
-therefore needs independent deviation evidence before a parameter is promoted.
-This plan narrows the next step from the broader
-[depth-improvement plan](../average-depth-20260910/plan.md).
+The corrected preflop proposal (`experiments/multiway-2026-09/preflop-proposal-20260910/README.md`
+at tag `archive/pre-1.0-cleanup`) made the selected rare three-player river population
+measurable while retaining folded-seat blockers and correcting proposal rounding/floor mass.
+Its source coverage measures which stored/fallback policies were used, not their strategic
+quality. The opponent-exploration screen (`experiments/multiway-2026-09/opponent-exploration-20260910/plan.md`
+at the same tag) therefore needs independent deviation evidence before a parameter is promoted.
+This plan narrows the next step from the broader depth-improvement plan
+(`experiments/multiway-2026-09/average-depth-20260910/plan.md` at the same tag).
 
 ## First bounded target
 

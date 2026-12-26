@@ -1,4 +1,0 @@
-[
- {"case":"three","seats":3,"steps":10,"boards":4,"evaluation":16,"first":4,"seed":73,"window":4,"mode":"full","check_every":4},
- {"case":"whole","seats":3,"steps":10,"boards":4,"evaluation":16,"first":4,"seed":73,"window":10,"mode":"cross","compare":[["three","all"]],"check_every":4}
-]
