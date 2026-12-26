@@ -1273,6 +1273,23 @@ confidence = 1.0
     let (status, error) = daemon.post(&format!("/v1/runs/{run_id}/relock"), &bad);
     assert_eq!(status, 400, "{error}");
     assert_eq!(error["code"], "config-not-self-contained");
+
+    // A non-default research setting survives relock's saved-config path,
+    // but an HTTP submission still has to pass user-config validation.
+    let source_config = daemon.runs.join(run_id).join(runfiles::RUN_CONFIG_FILE);
+    let mut source: toml::Value =
+        toml::from_str(&std::fs::read_to_string(&source_config).unwrap()).unwrap();
+    source["solver"]
+        .as_table_mut()
+        .unwrap()
+        .insert("cfr_precision".into(), toml::Value::String("f64".into()));
+    std::fs::write(source_config, toml::to_string(&source).unwrap()).unwrap();
+    let (status, error) = daemon.post(&format!("/v1/runs/{run_id}/relock"), &request);
+    assert_eq!(status, 400, "{error}");
+    assert_eq!(error["code"], "invalid-config");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("solver.cfr_precision"), "{message}");
+    assert!(message.contains("removed in 1.0.0"), "{message}");
 }
 
 /// Cancelling reaches the real solver on every platform: it stops at an
@@ -1754,7 +1771,7 @@ fn cancelling_a_queued_run_survives_restart() {
 }
 
 #[test]
-#[ignore = "requires release P2 CLI and prebuilt trunk tables"]
+#[ignore = "requires release Preflop solver and prebuilt trunk tables"]
 fn trunk_solution_views_use_real_cli() {
     let home = tempfile::tempdir().expect("temp home");
     let daemon = Daemon::start_with_solver(home.path(), 1, &real_solver());
@@ -1769,7 +1786,7 @@ script = 'flop, turn, river { checkdown }'
 max_iterations = 2
 check_every = 1
 [solver.leaves]
-leaf_groups = "none"
+first_pass_iterations = 1
 boards = 2
 eval_boards = 2
 [run]
@@ -1804,7 +1821,7 @@ threads = 1
 
 /// Exercises the real P2 child rather than the process-orchestration stub.
 #[test]
-#[ignore = "requires release P2 CLI and prebuilt trunk tables"]
+#[ignore = "requires release Preflop solver and prebuilt trunk tables"]
 fn trunk_run_progress_views_and_cancellation() {
     let home = tempfile::tempdir().expect("temp home");
     let daemon = Daemon::start_with_solver(home.path(), 1, &real_solver());
@@ -1819,7 +1836,7 @@ script = 'flop, turn, river { checkdown }'
 max_iterations = 1000000000
 check_every = 1
 [solver.leaves]
-leaf_groups = "none"
+first_pass_iterations = 1
 boards = 2
 eval_boards = 2
 [run]

@@ -17,7 +17,10 @@ pub struct NlhPayoff {
 impl NlhPayoff {
     pub fn new(spot: &Spot) -> Result<Self, SpotError> {
         if spot.product != Product::HuPostflop {
-            return Err(invalid("spot", "P1 payoff requires a HU postflop spot"));
+            return Err(invalid(
+                "spot",
+                "Postflop solver payoffs require a heads-up Postflop spot",
+            ));
         }
         let oop = spot
             .context

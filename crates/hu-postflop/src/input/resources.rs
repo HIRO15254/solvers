@@ -13,13 +13,13 @@ impl std::fmt::Display for MemoryLimitError {
         if let Some(f32) = self.auto_f32_required {
             write!(
                 f,
-                "resource limit: P1 storage auto requires f32 {f32} bytes or i16-f32avg {} bytes, exceeding memory limit {} bytes",
+                "resource limit: Postflop solver storage auto requires f32 {f32} bytes or i16-f32avg {} bytes, exceeding memory limit {} bytes",
                 self.required, self.limit
             )
         } else {
             write!(
                 f,
-                "resource limit: P1 memory estimate {} bytes exceeds memory limit {} bytes",
+                "resource limit: Postflop solver memory estimate {} bytes exceeds memory limit {} bytes",
                 self.required, self.limit
             )
         }

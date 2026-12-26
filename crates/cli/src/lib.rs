@@ -370,7 +370,7 @@ enum Command {
         #[arg(long)]
         checkpoint_interval: Option<String>,
     },
-    /// Browse a saved P2 .mwsol or experimental class-profile JSON interactively.
+    /// Browse a saved Preflop .mwsol or experimental class-profile JSON interactively.
     Browse {
         file: std::path::PathBuf,
         /// Matching preflop TOML for class-profile JSON only.
@@ -528,14 +528,8 @@ enum RunsCommand {
 enum ConfigCommand {
     /// Print or write a valid configuration template.
     New {
-        /// Product to template (heads-up postflop DCFR: alpha=1.25, beta=0.5, gamma=4; pow4_reset defaults true only for i16).
-        #[arg(
-            long,
-            value_enum,
-            default_value = "p2",
-            hide_possible_values = true,
-            hide_default_value = true
-        )]
+        /// Which solver the template is for.
+        #[arg(long, value_enum, default_value_t = config_new::ConfigProduct::default())]
         product: config_new::ConfigProduct,
         #[arg(long, value_enum, default_value = "minimal")]
         template: config_new::ConfigTemplate,

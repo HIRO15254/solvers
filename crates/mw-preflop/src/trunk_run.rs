@@ -641,6 +641,7 @@ fn product_run_with_checkpoint(
         profile_path: &profile_path,
         checkpoint_path: Some(checkpoint_output.unwrap_or(&checkpoint_path)),
         checkpoint_interval_secs: config.run.checkpoint_interval_seconds,
+        final_checkpoint: config.run.final_checkpoint,
         config_toml: request.raw_config,
         t2_hash,
         t3_hash,
@@ -828,7 +829,7 @@ fn require_cache(cache: Option<&Path>) -> Result<&Path> {
     cache.ok_or_else(|| {
         invalid(
             "--cache-dir",
-            "P2 requires a cache directory; pass --cache-dir or set SOLVERS_CACHE_DIR",
+            "the Preflop solver requires a cache directory; pass --cache-dir or set SOLVERS_CACHE_DIR",
         )
         .into()
     })
@@ -858,7 +859,7 @@ fn with_artifact<R: Send>(
     };
     let (metadata, mut file) = TrunkCheckpoint::open(&checkpoint_path)?;
     spot::require_artifact_config(&metadata.config_toml)?;
-    let prepared = crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))
+    let prepared = crate::prepare::prepare_saved(&metadata.config_toml, Path::new("embedded.toml"))
         .map_err(CheckpointError::EmbeddedConfig)?;
     let config = &prepared.lowered;
     let settings = &config.trunk;
@@ -989,21 +990,22 @@ fn with_artifact<R: Send>(
 
 /// Inputs whose lifetimes span both phases. `options.trunk.iterations` is the
 /// final-pass budget; the first-pass budget is additional.
-pub struct RunRequest<'a> {
-    pub tree: &'a l0::Tree,
-    pub model: &'a l0::Model<'a>,
-    pub strength: &'a dyn l1::BucketSource,
-    pub cards: &'a l1::CardSpec,
-    pub options: l1::Options<'a>,
-    pub first_pass_iterations: u64,
-    pub own_leaf_groups: bool,
-    pub profile_path: &'a Path,
-    pub checkpoint_path: Option<&'a Path>,
-    pub checkpoint_interval_secs: f64,
-    pub config_toml: &'a str,
-    pub t2_hash: [u8; 32],
-    pub t3_hash: [u8; 32],
-    pub memory_limit: u64,
+struct RunRequest<'a> {
+    tree: &'a l0::Tree,
+    model: &'a l0::Model<'a>,
+    strength: &'a dyn l1::BucketSource,
+    cards: &'a l1::CardSpec,
+    options: l1::Options<'a>,
+    first_pass_iterations: u64,
+    own_leaf_groups: bool,
+    profile_path: &'a Path,
+    checkpoint_path: Option<&'a Path>,
+    checkpoint_interval_secs: f64,
+    final_checkpoint: bool,
+    config_toml: &'a str,
+    t2_hash: [u8; 32],
+    t3_hash: [u8; 32],
+    memory_limit: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1034,14 +1036,15 @@ pub enum TrunkRunObservation {
 
 /// A first-pass result is returned if a wall-time or stop-file limit interrupts
 /// that pass. It must not be published as the final own-leaf solution.
-pub struct TrunkRunResult {
-    pub checkpoint_error: Option<crate::checkpoint::CheckpointError>,
-    pub phase: TrunkCheckpointPhase,
-    pub pass1_iterations: u64,
-    pub pass1_profile_hash: Option<[u8; 32]>,
-    pub source_identity: [u8; 32],
-    pub elapsed_secs: f64,
-    pub solution: l1::Solution,
+struct TrunkRunResult {
+    checkpoint_error: Option<crate::checkpoint::CheckpointError>,
+    phase: TrunkCheckpointPhase,
+    pass1_iterations: u64,
+    pass1_profile_hash: Option<[u8; 32]>,
+    source_identity: [u8; 32],
+    elapsed_secs: f64,
+    solution: l1::Solution,
+    continue_to_final_pass: bool,
 }
 
 fn target_nash_conv(tree: &l0::Tree, target: Option<f64>) -> Option<f64> {
@@ -1064,30 +1067,12 @@ fn result_status(result: &TrunkRunResult, options: l1::Options<'_>) -> StopReaso
 
 /// A separate error lets the product map admission failure to exit code 75.
 #[derive(Debug, thiserror::Error)]
-#[error("resource limit: P2 memory estimate {required} bytes exceeds memory limit {limit} bytes")]
+#[error(
+    "resource limit: Preflop solver memory estimate {required} bytes exceeds memory limit {limit} bytes"
+)]
 pub struct ResourceLimit {
     pub required: u64,
     pub limit: u64,
-}
-
-pub fn run(
-    request: RunRequest<'_>,
-    observer: &mut (dyn FnMut(TrunkRunObservation) -> Result<()> + Send),
-) -> Result<TrunkRunResult> {
-    drive(request, None, None, observer)
-}
-
-pub fn resume(
-    request: RunRequest<'_>,
-    checkpoint: &Path,
-    observer: &mut (dyn FnMut(TrunkRunObservation) -> Result<()> + Send),
-) -> Result<TrunkRunResult> {
-    drive(
-        request,
-        None,
-        Some(TrunkCheckpoint::open(checkpoint)?),
-        observer,
-    )
 }
 
 fn drive(
@@ -1168,13 +1153,7 @@ fn drive(
         )?;
         pass1_iterations = result.solution.iterations;
         pass1_elapsed = result.solution.seconds;
-        if pass1_iterations < request.first_pass_iterations
-            || result.solution.stopped_by_cancel
-            || request
-                .options
-                .max_seconds
-                .is_some_and(|limit| pass1_elapsed >= limit)
-        {
+        if !result.continue_to_final_pass {
             return Ok(result);
         }
         let bytes = serde_json::to_vec(&result.solution.average.export(first_request.tree))?;
@@ -1292,6 +1271,12 @@ fn solve_phase(
     };
     let mut checkpoint_error = None;
     let mut last_checkpoint = Instant::now();
+    let cancelled = || {
+        options
+            .cancel
+            .is_some_and(|cancel| cancel.load(std::sync::atomic::Ordering::Relaxed))
+    };
+    let within_time = |seconds| options.max_seconds.is_none_or(|limit| seconds < limit);
     let solution = l1::solve_observed(
         request.tree,
         request.model,
@@ -1317,10 +1302,25 @@ fn solve_phase(
                     ),
                 })?;
             }
-            if let Some(path) = request.checkpoint_path
-                && (force_save
+            // With final saves disabled, a finished first pass is saved only
+            // when the run is about to continue into the final pass.
+            let save = if request.final_checkpoint {
+                force_save
                     || p.finished
-                    || last_checkpoint.elapsed().as_secs_f64() >= request.checkpoint_interval_secs)
+                    || last_checkpoint.elapsed().as_secs_f64() >= request.checkpoint_interval_secs
+            } else if p.finished {
+                phase == TrunkCheckpointPhase::FirstPass
+                    && p.iteration == request.first_pass_iterations
+                    && !cancelled()
+                    && within_time(p.seconds)
+            } else {
+                !force_save
+                    && !cancelled()
+                    && within_time(p.seconds)
+                    && last_checkpoint.elapsed().as_secs_f64() >= request.checkpoint_interval_secs
+            };
+            if let Some(path) = request.checkpoint_path
+                && save
             {
                 let metadata = TrunkCheckpointMetadata {
                     method: "trunk-dcfr".to_string(),
@@ -1363,8 +1363,14 @@ fn solve_phase(
             Ok(())
         },
     )?;
+    // Checked after the save: a cancel or the time limit may arrive during it.
+    let continue_to_final_pass = phase == TrunkCheckpointPhase::FirstPass
+        && solution.iterations == request.first_pass_iterations
+        && !solution.stopped_by_cancel
+        && within_time(solution.seconds);
     Ok(TrunkRunResult {
         checkpoint_error,
+        continue_to_final_pass,
         phase,
         pass1_iterations,
         pass1_profile_hash: profile_hash,
@@ -1405,6 +1411,132 @@ mod tests {
     }
 
     #[test]
+    fn final_checkpoint_controls_normal_and_interrupted_saves() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 2\nstack = 3\n\
+                   [ranges]\nBTN = 'AA,KK'\nBB = 'AA,KK'\n\
+                   [tree]\nscript = 'preflop { replace raise [a] } flop, turn, river { checkdown }'\n\
+                   [run]\nthreads = 1\n";
+        let directory = tempfile::tempdir().unwrap();
+        let checkpoint = directory.path().join("checkpoint.mwckpt");
+        let profile = directory.path().join("pass1.profile.json");
+        let prepared = crate::prepare::prepare(raw, Path::new("input.toml")).unwrap();
+        let game = configured_game(&prepared.lowered).unwrap();
+        let tree = l0::Tree::build_with(&game, l0::FlopValues::CHECKDOWN).unwrap();
+        let model = l0::Model::new(&game, &Synthetic, l0::EvaluationOptions::default()).unwrap();
+        let cards = card_spec(&prepared.lowered.trunk.leaves).unwrap();
+        let cancel = AtomicBool::new(false);
+        let mut options = l1::Options {
+            cancel: Some(&cancel),
+            action_values: true,
+            l1_boards: 2,
+            l1_eval_boards: 2,
+            ..Default::default()
+        };
+        options.trunk.iterations = 2;
+        options.trunk.eval_every = 1;
+        let request = |options, final_checkpoint| RunRequest {
+            tree: &tree,
+            model: &model,
+            strength: &StrengthDimensions,
+            cards: &cards,
+            options,
+            first_pass_iterations: 0,
+            own_leaf_groups: false,
+            profile_path: &profile,
+            checkpoint_path: Some(&checkpoint),
+            checkpoint_interval_secs: f64::MAX,
+            final_checkpoint,
+            config_toml: raw,
+            t2_hash: [1; 32],
+            t3_hash: [2; 32],
+            memory_limit: u64::MAX,
+        };
+
+        let no_save = drive(request(options, false), None, None, &mut |_| Ok(())).unwrap();
+        assert_eq!(result_status(&no_save, options), StopReason::MaxIterations);
+        assert!(!checkpoint.exists());
+        let saved = drive(request(options, true), None, None, &mut |_| Ok(())).unwrap();
+        assert_eq!(result_status(&saved, options), StopReason::MaxIterations);
+        let checkpoint_bytes = std::fs::read(&checkpoint).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&no_save.solution.average.export(&tree)).unwrap(),
+            serde_json::to_vec(&saved.solution.average.export(&tree)).unwrap()
+        );
+        let evaluation = |result: &TrunkRunResult| {
+            let mut evaluation = result
+                .solution
+                .checkpoints
+                .last()
+                .unwrap()
+                .evaluation
+                .clone();
+            evaluation.seconds = 0.0;
+            postcard::to_allocvec(&evaluation).unwrap()
+        };
+        assert_eq!(evaluation(&no_save), evaluation(&saved));
+        let ev = |result: &TrunkRunResult, node, class| {
+            result
+                .solution
+                .action_values
+                .as_ref()
+                .unwrap()
+                .row(&tree, node, class)
+                .iter()
+                .map(|value| value.to_bits())
+                .collect::<Vec<_>>()
+        };
+        for (node, decision) in tree.nodes.iter().enumerate() {
+            if decision.actor.is_some() {
+                for class in 0..nlh::NUM_CLASSES {
+                    assert_eq!(ev(&no_save, node, class), ev(&saved, node, class));
+                }
+            }
+        }
+
+        for reason in [
+            StopReason::TimeLimit,
+            StopReason::Cancelled,
+            StopReason::TargetReached,
+        ] {
+            let mut stop = options;
+            if reason == StopReason::TimeLimit {
+                stop.max_seconds = Some(f64::MIN_POSITIVE);
+            }
+            if reason == StopReason::TargetReached {
+                stop.trunk.target_nash_conv = Some(f64::MAX);
+            }
+            // Cancel when the phase starts to exercise the before-evaluation save path.
+            let result = drive(request(stop, false), None, None, &mut |event| {
+                assert!(!matches!(event, TrunkRunObservation::Checkpoint { .. }));
+                if reason == StopReason::Cancelled
+                    && matches!(event, TrunkRunObservation::Phase { .. })
+                {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(result_status(&result, stop), reason);
+            assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);
+        }
+
+        cancel.store(false, Ordering::Relaxed);
+        let mut periodic = request(options, false);
+        periodic.checkpoint_interval_secs = f64::MIN_POSITIVE;
+        let mut saved_iterations = Vec::new();
+        drive(periodic, None, None, &mut |event| {
+            if let TrunkRunObservation::Checkpoint { iteration, .. } = event {
+                saved_iterations.push(iteration);
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(saved_iterations, [0, 1]);
+    }
+
+    #[test]
     fn stop_target_averages_all_seats_and_target_beats_cancel() {
         use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -1436,6 +1568,7 @@ mod tests {
                 profile_path: &profile,
                 checkpoint_path: Some(&checkpoint),
                 checkpoint_interval_secs: 3600.0,
+                final_checkpoint: true,
                 config_toml: &raw,
                 t2_hash: [1; 32],
                 t3_hash: [2; 32],
@@ -1451,7 +1584,7 @@ mod tests {
             };
             options.trunk.iterations = 2;
             options.trunk.eval_every = 1;
-            let baseline = run(request(options), &mut |event| {
+            let baseline = drive(request(options), None, None, &mut |event| {
                 if matches!(event, TrunkRunObservation::Progress { metrics } if metrics.iteration == 1) {
                     cancel.store(true, Ordering::Relaxed);
                 }
@@ -1470,7 +1603,7 @@ mod tests {
             );
             cancel.store(false, Ordering::Relaxed);
             options.trunk.target_nash_conv = target_nash_conv(&tree, Some(target));
-            let result = run(request(options), &mut |event| {
+            let result = drive(request(options), None, None, &mut |event| {
                 if matches!(event, TrunkRunObservation::Progress { metrics } if metrics.iteration == 0) {
                     cancel.store(true, Ordering::Relaxed);
                 }
@@ -1504,9 +1637,10 @@ mod tests {
                 "low_spr_levels",
             ),
             ("buckets = 65535\nlevels = 65534", "buckets"),
+            ("levels = 3", "levels"),
         ] {
             let error =
-                crate::prepare::prepare(&format!("{raw}{settings}"), Path::new("test.toml"))
+                crate::prepare::prepare_saved(&format!("{raw}{settings}"), Path::new("test.toml"))
                     .err()
                     .unwrap();
             let spot = error.downcast_ref::<spot::SpotError>().unwrap();
@@ -1515,7 +1649,8 @@ mod tests {
         }
         let boundary = "leaf_groups = 'none'\nflop_groups = 'none'\nhand = 'none'\nlow_spr_levels = '100:4294967295x1'";
         let prepared =
-            crate::prepare::prepare(&format!("{raw}{boundary}"), Path::new("test.toml")).unwrap();
+            crate::prepare::prepare_saved(&format!("{raw}{boundary}"), Path::new("test.toml"))
+                .unwrap();
         assert_eq!(
             prepared.lowered.trunk.leaves.low_spr_levels,
             "100:4294967295x1"
@@ -1552,7 +1687,7 @@ bunching = "ordered"
             ),
         ] {
             let raw = format!("{ORDERED_PREFLIGHT}{section}");
-            let input = crate::prepare::prepare(&raw, Path::new("input.toml")).unwrap();
+            let input = crate::prepare::prepare_saved(&raw, Path::new("input.toml")).unwrap();
             let error = preflight(&input.lowered).unwrap_err();
             assert_eq!(
                 error.downcast_ref::<spot::SpotError>(),
@@ -1564,10 +1699,10 @@ bunching = "ordered"
     #[test]
     fn ordered_bunching_memory_admission_can_refuse_a_legacy_sized_run() {
         let legacy = ORDERED_PREFLIGHT.replace("\"ordered\"", "true");
-        let legacy = crate::prepare::prepare(&legacy, Path::new("input.toml")).unwrap();
+        let legacy = crate::prepare::prepare_saved(&legacy, Path::new("input.toml")).unwrap();
         let legacy_bytes = preflight(&legacy.lowered).unwrap().required_bytes;
         let mut ordered =
-            crate::prepare::prepare(ORDERED_PREFLIGHT, Path::new("input.toml")).unwrap();
+            crate::prepare::prepare_saved(ORDERED_PREFLIGHT, Path::new("input.toml")).unwrap();
         ordered.lowered.run.memory_bytes = legacy_bytes;
         let estimate = preflight(&ordered.lowered).unwrap();
         assert!(estimate.required_bytes >= legacy_bytes + 2 * 14 * 1024 * 1024);
@@ -1580,7 +1715,8 @@ bunching = "ordered"
 
     #[test]
     fn ordered_bunching_has_a_distinct_product_algorithm_fingerprint() {
-        let prepared = crate::prepare::prepare(ORDERED_PREFLIGHT, Path::new("input.toml")).unwrap();
+        let prepared =
+            crate::prepare::prepare_saved(ORDERED_PREFLIGHT, Path::new("input.toml")).unwrap();
         let plan = plan_run(&prepared.lowered).unwrap();
         let options = l1::Options::default();
         let providers = crate::mwsol::ValueProviders::new(plan.tree.flop_values().unwrap());
@@ -1605,7 +1741,7 @@ bunching = "ordered"
     #[test]
     fn evaluation_boards_are_admitted_before_tables_or_training() {
         let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 2\nstack = 6\n[tree]\nscript = 'preflop { remove raise } flop { replace bet [a] remove raise } turn, river { checkdown }'\n[solver.leaves]\nboards = 2\neval_boards = 2\nflop_groups = 'none'\n[run]\nthreads = 1\n";
-        let mut input = crate::prepare::prepare(raw, Path::new("test.toml")).unwrap();
+        let mut input = crate::prepare::prepare_saved(raw, Path::new("test.toml")).unwrap();
         let small = preflight(&input.lowered).unwrap();
         assert!(small.slots > 0);
         input.lowered.run.memory_bytes = small.required_bytes;
@@ -1637,7 +1773,7 @@ bunching = "ordered"
     #[test]
     fn own_groups_admit_the_larger_layout_even_with_a_coarse_first_pass() {
         let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 6\n[tree]\nscript = 'preflop { remove raise } flop { replace bet [a] remove raise } turn, river { checkdown }'\n[solver.leaves]\nboards = 2\neval_boards = 2\nflop_groups = 'none'\n";
-        let mut input = crate::prepare::prepare(raw, Path::new("test.toml")).unwrap();
+        let mut input = crate::prepare::prepare_saved(raw, Path::new("test.toml")).unwrap();
         let own = plan_run(&input.lowered).unwrap();
         assert!(own.tree.solve_values().is_some());
         let first = provider_tree(
@@ -1713,9 +1849,9 @@ value_deals = 4
 refresh_every = 2
 refresh_until = 2
 "#;
-        let input = crate::prepare::prepare(raw, Path::new("test.toml")).unwrap();
+        let input = crate::prepare::prepare_saved(raw, Path::new("test.toml")).unwrap();
         let settings = &input.lowered.trunk;
-        let game = l0::game_from_config(raw, Path::new("test.toml")).unwrap();
+        let game = configured_game(&input.lowered).unwrap();
         let make_tree = |phase| provider_tree(&game, settings, phase).unwrap();
         let first_tree = make_tree(TrunkCheckpointPhase::FirstPass);
         let final_tree = make_tree(TrunkCheckpointPhase::FinalPass);
@@ -1743,6 +1879,7 @@ refresh_until = 2
                 profile_path: &profile,
                 checkpoint_path: Some(&checkpoint),
                 checkpoint_interval_secs: 3600.0,
+                final_checkpoint: true,
                 config_toml: &input.effective,
                 t2_hash: [1; 32],
                 t3_hash: [2; 32],
@@ -1852,7 +1989,7 @@ refresh_until = 2
     #[ignore = "requires prebuilt trunk tables in SOLVERS_CACHE_DIR"]
     fn checkpoint_failures_still_publish_product_solution() {
         let cache = std::path::PathBuf::from(std::env::var_os("SOLVERS_CACHE_DIR").unwrap());
-        let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 10\n[tree]\nscript = 'flop, turn, river { checkdown }'\n[solver.stop]\nmax_iterations = 2\ncheck_every = 1\n[solver.leaves]\nleaf_groups = 'none'\nboards = 2\neval_boards = 2\n[run]\nthreads = 1\ncheckpoint_interval = '0.000001s'\n";
+        let raw = "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 10\n[tree]\nscript = 'flop, turn, river { checkdown }'\n[solver.stop]\nmax_iterations = 2\ncheck_every = 1\n[solver.leaves]\nboards = 2\neval_boards = 2\n[run]\nthreads = 1\ncheckpoint_interval = '0.000001s'\n";
         for fail_final in [false, true] {
             let prepared = crate::prepare::prepare(raw, Path::new("test.toml")).unwrap();
             let dir = tempfile::tempdir().unwrap();
@@ -1926,6 +2063,7 @@ refresh_until = 2
             profile_path: &profile,
             checkpoint_path: Some(&checkpoint),
             checkpoint_interval_secs: 3600.0,
+            final_checkpoint: true,
             config_toml: raw,
             t2_hash: [1; 32],
             t3_hash: [2; 32],
@@ -1936,7 +2074,7 @@ refresh_until = 2
         let mut req = request(options);
         req.own_leaf_groups = false;
         req.checkpoint_interval_secs = f64::MIN_POSITIVE;
-        let result = run(req, &mut |event| {
+        let result = drive(req, None, None, &mut |event| {
             if let TrunkRunObservation::Warning { message } = event {
                 assert!(message.contains("writing ") && message.contains("checkpoint.mwckpt"));
                 warnings += 1;
@@ -1966,7 +2104,7 @@ refresh_until = 2
         let mut req = request(options);
         req.own_leaf_groups = false;
         req.checkpoint_interval_secs = f64::MIN_POSITIVE;
-        let error = run(req, &mut |event| {
+        let error = drive(req, None, None, &mut |event| {
             if matches!(event, TrunkRunObservation::Warning { .. }) {
                 anyhow::bail!("observer refused warning");
             }
@@ -2013,25 +2151,61 @@ refresh_until = 2
             profile_path: &profile,
             checkpoint_path: Some(&checkpoint),
             checkpoint_interval_secs: 3600.0,
+            final_checkpoint: true,
             config_toml: raw,
             t2_hash: [1; 32],
             t3_hash: [2; 32],
             memory_limit: u64::MAX,
         };
-        let first = run(request(options), &mut |_| Ok(())).unwrap();
+        let first = drive(request(options), None, None, &mut |_| Ok(())).unwrap();
         assert_eq!(first.phase, TrunkCheckpointPhase::FirstPass);
         assert_eq!(result_status(&first, options), StopReason::TimeLimit);
         assert!(checkpoint.is_file());
+        let first_bytes = std::fs::read(&checkpoint).unwrap();
+        let mut suspended = request(options);
+        suspended.final_checkpoint = false;
+        let suspended = drive(suspended, None, None, &mut |_| Ok(())).unwrap();
+        assert_eq!(suspended.phase, TrunkCheckpointPhase::FirstPass);
+        assert_eq!(result_status(&suspended, options), StopReason::TimeLimit);
+        assert_eq!(std::fs::read(&checkpoint).unwrap(), first_bytes);
         // A checkpoint solved with other tables, for example a chip EV one from
         // before solver.bunching, is refused rather than resumed.
         let mut other_tables = request(options);
         other_tables.t3_hash = [3; 32];
-        let Err(refused) = resume(other_tables, &checkpoint, &mut |_| Ok(())) else {
+        let Err(refused) = drive(
+            other_tables,
+            None,
+            Some(TrunkCheckpoint::open(&checkpoint).unwrap()),
+            &mut |_| Ok(()),
+        ) else {
             panic!("a checkpoint of other tables resumed");
         };
         assert!(refused.to_string().contains("table identity mismatch"));
+        let mut boundary = request(options);
+        boundary.options.max_seconds = None;
+        boundary.final_checkpoint = false;
+        let mut phase_saves = Vec::new();
+        let boundary_run = drive(boundary, None, None, &mut |event| {
+            if let TrunkRunObservation::Checkpoint { phase, iteration } = event {
+                phase_saves.push((phase, iteration));
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(boundary_run.phase, TrunkCheckpointPhase::FinalPass);
+        assert_eq!(phase_saves, [(TrunkCheckpointPhase::FirstPass, 1)]);
+        assert_eq!(
+            TrunkCheckpoint::open(&checkpoint).unwrap().0.phase,
+            TrunkCheckpointPhase::FirstPass
+        );
         options.max_seconds = None;
-        let final_run = resume(request(options), &checkpoint, &mut |_| Ok(())).unwrap();
+        let final_run = drive(
+            request(options),
+            None,
+            Some(TrunkCheckpoint::open(&checkpoint).unwrap()),
+            &mut |_| Ok(()),
+        )
+        .unwrap();
         assert_eq!(final_run.phase, TrunkCheckpointPhase::FinalPass);
         assert_eq!(final_run.pass1_iterations, 1);
         let mut crossed_during_final_eval = options;
@@ -2061,7 +2235,13 @@ refresh_until = 2
         assert_eq!(exhausted.solution.iterations, 0);
         assert_eq!(result_status(&exhausted, limited), StopReason::TimeLimit);
         std::fs::remove_file(&profile).unwrap();
-        let resumed = resume(request(options), &checkpoint, &mut |_| Ok(())).unwrap();
+        let resumed = drive(
+            request(options),
+            None,
+            Some(TrunkCheckpoint::open(&checkpoint).unwrap()),
+            &mut |_| Ok(()),
+        )
+        .unwrap();
         assert_eq!(resumed.phase, TrunkCheckpointPhase::FinalPass);
         assert!(profile.is_file());
         assert_eq!(resumed.solution.iterations, final_run.solution.iterations);

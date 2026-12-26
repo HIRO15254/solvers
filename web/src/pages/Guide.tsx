@@ -84,7 +84,8 @@ const SECTIONS: Section[] = [
     title: "Solver and saved data",
     steps: [
       "Choose a stopping target or iteration limit, threads, and a memory limit. A small example is a useful first run.",
-      "Postflop: choose the algorithm, storage and streets to save. River decisions can be recomputed if omitted.",
+      "Choose a checkpoint interval and whether to save a final checkpoint.",
+      "Postflop: choose storage and streets to save. River decisions can be recomputed if omitted.",
       "Preflop: choose how to account for folded cards and approximate continuation values. Enable action EV before solving if you want class and action values in Results.",
       "Preflop is approximate. If there are two passes, the first builds an estimate for the second. Only the final pass tests the stopping target.",
     ],
@@ -107,7 +108,7 @@ const SECTIONS: Section[] = [
     alt: "The Edit TOML view",
     steps: [
       "Edit TOML writes the whole document as TOML. Each readable edit updates the steps, and step edits rewrite it. The script inside it gets the same completion and hover, and errors are marked on their line.",
-      "Open TOML and Save TOML read and write the document as a file. Load template starts from a template.",
+      "Open TOML and Save TOML read and write the document as a file. Opening a saved run.toml drops retired settings that match their fixed values. Load template starts from a template.",
       "The browser keeps the last validated draft. If an older draft cannot be read, use Reset draft or load a new example.",
       "Solve queues the validated spot and opens it on Runs.",
     ],

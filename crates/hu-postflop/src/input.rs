@@ -108,6 +108,16 @@ impl Default for Algorithm {
     }
 }
 
+/// The i16 average needs DCFR's periodic resets; the other backends do not.
+fn default_algorithm(storage: StorageChoice) -> Algorithm {
+    Algorithm::Dcfr {
+        alpha: alpha(),
+        beta: beta(),
+        gamma: gamma(),
+        pow4_reset: storage == StorageChoice::I16,
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Parallel {
@@ -253,7 +263,7 @@ impl Settings {
             return Err(SpotError::new(
                 Code::NLH005,
                 "spot",
-                "P1 settings require a HU postflop spot",
+                "Postflop solver settings require a heads-up Postflop spot",
             ));
         }
         keys(
@@ -320,10 +330,8 @@ impl Settings {
             ..Solver::default()
         };
         // Resolve only after storage is known, including an omitted algorithm section.
+        settings.algorithm = default_algorithm(settings.storage);
         let default_reset = settings.storage == StorageChoice::I16;
-        if let Algorithm::Dcfr { pow4_reset, .. } = &mut settings.algorithm {
-            *pow4_reset = default_reset;
-        }
         if let Some(t) = section(solver, "algorithm", "solver.algorithm")? {
             let schedule = t
                 .get("schedule")
@@ -440,6 +448,25 @@ impl ProductSections for P1Sections {
     }
 }
 
+fn table(value: &impl Serialize) -> Result<toml_edit::Table, SpotError> {
+    toml_edit::ser::to_document(value)
+        .map(|doc| doc.as_table().clone())
+        .map_err(|e| invalid("solver", e.to_string()))
+}
+
+impl Solver {
+    /// Every key in order, including the ones input no longer accepts.
+    fn table(&self) -> Result<toml_edit::Table, SpotError> {
+        let mut solver = table(self)?;
+        for key in ["algorithm", "stop", "parallel"] {
+            let item = solver.remove(key).expect("serialized solver section");
+            let nested = item.into_table().expect("serialized solver table");
+            solver.insert(key, toml_edit::Item::Table(nested));
+        }
+        Ok(solver)
+    }
+}
+
 impl ProductSections for Settings {
     fn normalize(
         &self,
@@ -447,18 +474,27 @@ impl ProductSections for Settings {
         _: &toml::Table,
         _: &toml::Table,
     ) -> Result<(toml_edit::Table, toml_edit::Table), SpotError> {
-        fn table(value: &impl Serialize) -> Result<toml_edit::Table, SpotError> {
-            toml_edit::ser::to_document(value)
-                .map(|doc| doc.as_table().clone())
-                .map_err(|e| invalid("solver", e.to_string()))
-        }
-        let mut solver = table(&self.solver)?;
-        for key in ["algorithm", "stop", "parallel"] {
-            let item = solver.remove(key).expect("serialized solver section");
-            let nested = item.into_table().expect("serialized solver table");
-            solver.insert(key, toml_edit::Item::Table(nested));
-        }
+        let mut solver = self.solver.table()?;
+        let fixed = Solver::<StorageChoice> {
+            algorithm: default_algorithm(self.solver.storage),
+            ..Solver::default()
+        };
+        spot::omit_fixed("solver", &mut solver, &fixed.table()?);
         Ok((solver, table(&self.output)?))
+    }
+}
+
+/// Spells out every setting, for the checkpoint identity: its text predates
+/// the removal of the fixed keys from the input.
+pub(crate) struct IdentitySections<'a>(pub &'a Settings);
+impl ProductSections for IdentitySections<'_> {
+    fn normalize(
+        &self,
+        _: &Spot,
+        _: &toml::Table,
+        _: &toml::Table,
+    ) -> Result<(toml_edit::Table, toml_edit::Table), SpotError> {
+        Ok((self.0.solver.table()?, table(&self.0.output)?))
     }
 }
 
@@ -489,7 +525,7 @@ pub fn lower<S>(spot: &Spot, settings: &Settings<S>) -> Result<PostflopConfig, S
         return Err(SpotError::new(
             Code::NLH005,
             "spot",
-            "P1 requires a HU postflop spot",
+            "the Postflop solver requires a heads-up Postflop spot",
         ));
     }
     let oop = spot
@@ -515,7 +551,7 @@ pub fn lower<S>(spot: &Spot, settings: &Settings<S>) -> Result<PostflopConfig, S
     {
         return Err(invalid(
             "spot",
-            "pot plus twice the effective stack exceeds the P1 u32 chip limit",
+            "pot plus twice the effective stack exceeds the Postflop solver's u32 chip limit",
         ));
     }
     let players = PerPlayer::new(
@@ -590,7 +626,7 @@ mod tests {
                 SpotError::new(
                     Code::NLH002,
                     key,
-                    "this spot is solved by P1 (HU Postflop); this key belongs to the other product",
+                    "this spot is solved by the heads-up Postflop solver; this key belongs to the other product",
                 )
             );
         }

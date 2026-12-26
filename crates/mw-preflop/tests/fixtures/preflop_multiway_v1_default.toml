@@ -48,6 +48,3 @@ flop, turn, river when players >= 2 { checkdown }
 threads = "auto"
 memory = "auto"
 checkpoint_interval = "15m"
-
-[output]
-probability_encoding = "u16"

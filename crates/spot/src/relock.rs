@@ -127,11 +127,11 @@ pub fn relock_config(source_config_toml: &str, edits: &RelockEdits) -> Result<St
         profile.insert("freeze_upstream", Item::Value(Value::InlineTable(freeze)));
     }
     let result = config.to_string();
-    let parsed = Document::parse(&result, Path::new("run.toml"))?;
+    let parsed = Document::parse_saved(&result, Path::new("run.toml"))?;
     if parsed.spot.product != Product::HuPostflop {
         return Err(invalid(
             "spot",
-            "relock requires a P1 postflop configuration",
+            "relock requires a heads-up Postflop configuration",
         ));
     }
     Ok(result)

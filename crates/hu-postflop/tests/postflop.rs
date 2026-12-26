@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use hu_engine::{Dcfr, F32Storage, I16Storage, NodeKind, ParConfig, Solver};
 use hu_postflop::game::{ChipEv, NoRake, PayoffPipeline};
-use hu_postflop::{PerStreet, PostflopConfig, StreetTree, build_postflop_game, memory_usage};
+use hu_postflop::{PerStreet, PostflopConfig, StreetTree, build_postflop_game, try_memory_usage};
 use nlh::script::{ActionKind, CmpOp, Condition, Effect, Literal, Rule};
 use nlh::{
     ALL_CARDS, Card, CardSet, Chips, NUM_COMBOS, PerPlayer, Player, Range, SizeSpec, Street,
@@ -816,7 +816,7 @@ fn memory_usage_matches_allocated() {
                     + tree.storage_refs.len().min(elements / min_elements.max(1)) * headers
                     + size_of::<Vec<(hu_engine::StorageRef, Vec<u8>)>>()
             };
-        let estimate = memory_usage(config);
+        let estimate = try_memory_usage(config).unwrap();
         assert_eq!(estimate.save_bytes, allocated as u64);
         assert_eq!(estimate.f32_regret_bytes, tree.storage_len as u64 * 4);
         assert_eq!(
@@ -858,7 +858,7 @@ fn memory_usage_matches_allocated() {
         },
         ..Default::default()
     };
-    let estimate = memory_usage(&config);
+    let estimate = try_memory_usage(&config).unwrap();
     let game = build_postflop_game(&config, chip_ev());
     check_save_workspace(&config, &game, 125);
 
@@ -897,7 +897,7 @@ fn memory_usage_matches_allocated() {
     // Extend the cross-check to a tree that actually exercises donk menus,
     // per-level raises and leading all-in rules together
     // (flop -> turn, an IP bet OOP can only call sets up the turn's donk
-    // spot), so `memory_usage`'s `Counting` mirror and the real `Builder`
+    // spot), so `try_memory_usage`'s `Counting` mirror and the real `Builder`
     // can never disagree about any of these features' fan-out. Single-combo
     // ranges disjoint from an asymmetric board keep the two-chance-deal tree
     // small enough to build without `#[ignore]`.
@@ -945,7 +945,7 @@ fn memory_usage_matches_allocated() {
         preflop_aggressor: None,
         profile_suit_perms: None,
     };
-    let rich_estimate = memory_usage(&rich_config);
+    let rich_estimate = try_memory_usage(&rich_config).unwrap();
     let rich_game = build_postflop_game(&rich_config, chip_ev());
     check_save_workspace(&rich_config, &rich_game, 125);
     let real_terminals = rich_game
@@ -1019,7 +1019,7 @@ fn memory_usage_matches_allocated() {
         preflop_aggressor: None,
         profile_suit_perms: None,
     };
-    let force_estimate = memory_usage(&force_config);
+    let force_estimate = try_memory_usage(&force_config).unwrap();
     let force_game = build_postflop_game(&force_config, chip_ev());
     check_save_workspace(&force_config, &force_game, 125);
     let force_real_terminals = force_game
@@ -1093,9 +1093,9 @@ fn smoke_solve_3bet_pot() {
         profile_suit_perms: None,
     };
 
-    let estimate = memory_usage(&config);
+    let estimate = try_memory_usage(&config).unwrap();
     println!(
-        "smoke_solve_3bet_pot: memory_usage f32={:.1} MB, nodes={}, terminals={}, rank_tables={}",
+        "smoke_solve_3bet_pot: try_memory_usage f32={:.1} MB, nodes={}, terminals={}, rank_tables={}",
         estimate.f32_bytes as f64 / (1024.0 * 1024.0),
         estimate.nodes,
         estimate.terminals,
@@ -1474,7 +1474,7 @@ fn an_unset_raise_menu_reuses_the_bet_menu() {
                 ..Default::default()
             },
         );
-        hu_postflop::memory_usage(&PostflopConfig {
+        try_memory_usage(&PostflopConfig {
             board: board.clone(),
             ranges: ranges.clone(),
             pot: Chips(10),
@@ -1485,6 +1485,7 @@ fn an_unset_raise_menu_reuses_the_bet_menu() {
             },
             ..PostflopConfig::default()
         })
+        .unwrap()
     };
 
     let fallback = build(None);
@@ -2705,14 +2706,14 @@ fn rule_hits_are_tracked_per_rule_and_do_not_collide_across_streets() {
     );
 }
 
-/// `memory_usage`'s dry run (`Counting`) and the real build (`Builder`)
+/// `try_memory_usage`'s dry run (`Counting`) and the real build (`Builder`)
 /// share `node_actions`, so they must report the exact same `rule_hits` for
 /// the same config -- the property that lets the CLI print its dead-rule
 /// warning off the cheap preflight estimate instead of the real build.
 #[test]
 fn memory_usage_rule_hits_match_the_real_build() {
     let config = rule_hits_fixture();
-    let estimate = memory_usage(&config);
+    let estimate = try_memory_usage(&config).unwrap();
     let game = build_postflop_game(&config, chip_ev());
 
     assert_eq!(

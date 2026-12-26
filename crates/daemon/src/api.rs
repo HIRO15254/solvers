@@ -26,9 +26,9 @@ pub struct SolutionQuery {
     pub csv: bool,
     /// Node selectors, in request order.
     pub nodes: Vec<String>,
-    /// P1: re-solve the river nodes a `no-rivers` artifact does not store.
+    /// Postflop: re-solve the river nodes a `no-rivers` artifact does not store.
     pub resolve_rivers: bool,
-    /// P1: follow each selected node with the rest of its street's action nodes.
+    /// Postflop: follow each selected node with the rest of its street's action nodes.
     pub rest_of_street: bool,
 }
 
@@ -358,7 +358,7 @@ impl Api {
         {
             return Err(ErrorResponse::new(
                 ErrorCode::Conflict,
-                "source must be a stopped P1 run with a solution",
+                "source must be a stopped Postflop run with a solution",
             ));
         }
         let solution = solution_path.canonicalize().map_err(internal)?;
@@ -624,7 +624,7 @@ impl Api {
     /// Shelling out to `solvers export` keeps one implementation of what a
     /// view means, so the daemon and the CLI cannot drift into showing
     /// different numbers for the same solve (R4, R5). `resolve_rivers`
-    /// re-solves the river nodes a `no-rivers` P1 artifact does not store,
+    /// re-solves the river nodes a `no-rivers` Postflop artifact does not store,
     /// with the CLI's default budget, in that one export process.
     pub fn solution_view(
         &self,

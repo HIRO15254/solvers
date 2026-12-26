@@ -262,7 +262,7 @@ impl Walker<'_> {
                     ];
                     if !stab.contains(&conjugate) {
                         return Err(incompatible(
-                            "freeze_upstream base and current suit symmetry differ at a merged runout; retain the base profile's suit restrictions or disable suit merging in both solutions",
+                            "freeze_upstream base and current suit symmetry differ at a merged runout; keep the base profile's suit restrictions in the current profile, or solve a new base with matching suit symmetry",
                         ));
                     }
                 }

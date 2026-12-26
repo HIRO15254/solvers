@@ -35,8 +35,8 @@ pub use aggregate::{class_average, class_weights};
 pub use equity::range_equity;
 pub use postflop::{
     MemoryEstimate, PerStreet, PostflopConfig, PostflopEvaluator, PostflopGame, PostflopNodeInfo,
-    RuleHits, StreetTree, TreeBuildError, build_postflop_game, memory_usage,
-    try_build_postflop_game, try_memory_usage,
+    RuleHits, StreetTree, TreeBuildError, build_postflop_game, try_build_postflop_game,
+    try_memory_usage,
 };
 pub use viewer::{
     ReplayError, RiverEntryState, node_streets, river_entry_state, river_resolve_config,

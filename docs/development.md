@@ -91,11 +91,14 @@ cargo test --workspace
 
 `solvers`は常に両製品を含む。旧`p2` featureによる配布範囲の切り替えはない。
 `hu-postflop`と`mw-preflop`のCargo exampleはすべて非既定の`research` featureが必要である。
-通常CIは通常buildに加え、次のコマンドで研究用targetも検査する。
+通常buildに加え、次のコマンドで研究用targetも検査する。
 
 ```text
-cargo clippy -p mw-preflop -p hu-postflop --features mw-preflop/research,hu-postflop/research --all-targets -- -D warnings
+cargo clippy -p cli -p mw-preflop -p hu-postflop --features cli/research,mw-preflop/research,hu-postflop/research --all-targets -- -D warnings
+cargo test -p cli --features research
 ```
+
+研究用のCLIは`cargo build --release -p cli --features research`で作る。このfeatureは共通入力と両製品へ渡り、[研究用key](nlh-input-v1.jp.md#100で外したkey)を受け付ける。
 
 ### 3.2 変更ごとの追加確認
 
@@ -158,7 +161,8 @@ GitHub Actionsの`Long-running acceptance`は同じ試験を`--no-fail-fast`で�
 P2のCLI契約は通常の試験で確認する。browse・deriveの保存解を使う試験は
 [共通fixture](../crates/cli/tests/common/mod.rs)が作る均一profileの`.mwsol`を用い、showdown tableの構築を必要としない。
 通常CIでも、2席の小さい対称なshowdown表を一時cacheに作り、Preflopのsolve・resume・evaluateと表の不一致を検査する。実際の配りに対する精度の検査ではない。
-本番の表でsolveするignored試験はtrunkのshowdown tableと、必要な例ではEHS² tableをあらかじめmachine cacheに用意してから実行する。
+本番の表でsolveするignored試験はshowdown tableと、必要な例ではEHS² tableをあらかじめmachine cacheに用意してから実行する。
+研究用keyを使うCLI試験は`cargo test -p cli --features research`で対象になる（第3.1節）。研究用のignored試験を実行するときは、対象の試験を指定し、同じfeatureで`--release`と`-- --ignored`を付ける。
 
 ```text
 cargo test --release -p cli --test browse --test cli_integration --test nlh_derive --test nlh_examples --test nlh_p2 --test trunk_product -- --ignored

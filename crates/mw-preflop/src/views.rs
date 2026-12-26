@@ -167,7 +167,8 @@ pub(crate) fn prepare_solution(
     metadata: &MultiwaySolutionMetadata,
 ) -> Result<crate::prepare::Prepared> {
     spot::require_artifact_config(&metadata.config_toml)?;
-    let prepared = crate::prepare::prepare(&metadata.config_toml, Path::new("embedded.toml"))?;
+    let prepared =
+        crate::prepare::prepare_saved(&metadata.config_toml, Path::new("embedded.toml"))?;
     let table = &prepared.document.spot.table;
     if metadata.bb_chips != table.setup.nominal_big_blind.raw()
         || metadata

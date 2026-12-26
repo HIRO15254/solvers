@@ -16,9 +16,9 @@ script = 'flop, turn, river { checkdown }'
 max_iterations = 2
 check_every = 1
 [solver.leaves]
-leaf_groups = 'none'
 boards = 2
 eval_boards = 2
+first_pass_iterations = 1
 [run]
 threads = 1
 "#;
@@ -59,7 +59,7 @@ fn trunk_default_validation_and_preflight() {
         "--show-effective",
     ]);
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(value["effectiveConfig"]["solver"]["kind"], "trunk");
+    assert!(value["effectiveConfig"]["solver"].get("kind").is_none());
     assert_eq!(value["effectiveConfig"]["output"]["action_ev"], true);
     assert_eq!(
         value["effectiveConfig"]["solver"]["stop"]["max_iterations"],
@@ -460,10 +460,20 @@ fn l0_resume_and_artifact_commands() {
     let without_config = input(
         dir.path(),
         "without.toml",
-        &format!("{L0}\n[output]\naction_ev = false\n"),
+        &format!("{L0}final_checkpoint = false\n\n[output]\naction_ev = false\n"),
     );
     let without = dir.path().join("without");
     ok(&["solve", text(&without_config), "--out", text(&without)]);
+    assert!(!without.join(runfiles::RUN_CHECKPOINT_FILE).exists());
+    let status: serde_json::Value =
+        serde_json::from_slice(&ok(&["status", text(&without), "--format", "json"]).stdout)
+            .unwrap();
+    assert_eq!(status["state"], "completed");
+    assert_eq!(status["resumable"], false);
+    let missing_checkpoint = cli(&["resume", text(&without)]);
+    assert_eq!(missing_checkpoint.status.code(), Some(1));
+    let message = String::from_utf8_lossy(&missing_checkpoint.stderr);
+    assert!(message.contains("final_checkpoint = false"), "{message}");
     let load = |path: &Path| {
         let mut reader = mw_preflop::mwsol::MwSolReader::open(path).unwrap();
         let metadata = reader.metadata().trunk.clone();
@@ -610,8 +620,13 @@ fn l0_resume_and_artifact_commands() {
 #[ignore = "requires prebuilt trunk and EHS² tables; run explicitly with --release --ignored"]
 fn tiny_l1_evaluates_from_checkpoint_and_stored_solution() {
     let dir = tempfile::tempdir().unwrap();
-    let config = L0.replace("flop, turn, river { checkdown }", "flop { replace bet [50%] } turn, river { checkdown }")
-        .replace("leaf_groups = 'none'", "leaf_groups = 'none'\nbuckets = 1\nlevels = 1\nlow_spr_levels = 'none'\nflop_groups = 'none'\nhand = 'none'\nopponent_levels = 'none'");
+    let config = L0
+        .replace(
+            "flop, turn, river { checkdown }",
+            "flop { replace bet [50%] } turn, river { checkdown }",
+        )
+        .replace("[solver.leaves]", "[solver.leaves]\nlevels = 2")
+        + "\n[solver.values]\nthree_way = 'checkdown'\n";
     let config = input(dir.path(), "l1.toml", &config);
     let run = dir.path().join("run");
     ok(&["solve", text(&config), "--out", text(&run)]);

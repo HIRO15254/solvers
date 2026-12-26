@@ -1275,14 +1275,8 @@ fn export_resolves_unstored_river_nodes_on_request() {
     assert_eq!(output.status.code(), Some(2));
 }
 
-/// Same shape as `TINY_TURN_TOML` above, but `iso_merging = false` (so the
-/// turn->river chance node's child labels are plain, unmerged cards --
-/// `inspect.rs`'s `chance_child_label` only appends a representative-card
-/// `*` marker for an iso-*merged* `Transition` deal) and ~200 iterations
-/// (loose enough for `nash_conv` to be unremarkable -- this test is an
-/// end-to-end navigation smoke, not an accuracy check, see `sol.rs`'s
-/// `river_resolve_accuracy` unit test for that).
-const TINY_TURN_TOML_NO_ISO: &str = r#"
+/// A small turn solve for the REPL navigation smoke.
+const TINY_TURN_NAVIGATION_TOML: &str = r#"
 schema = "solvers.nlh/v1"
 [table]
 players = 2
@@ -1300,7 +1294,6 @@ river { replace bet [100%] }
 turn when aggressions >= 1 { remove raise }
 river when aggressions >= 1 { remove raise }'''
 [solver]
-iso_merging = false
 storage = "f32"
 [solver.stop]
 max_iterations = 200
@@ -1315,22 +1308,9 @@ threads = 1
 /// strategy (rather than, say, silently falling back to garbage on a
 /// missing block).
 ///
-/// The navigation script is `show` / `go check` / `go check` / `go Ah` /
-/// `show` / `ev` / `quit`, not the literal `go x` shorthand one might guess
-/// from the history-string convention (`x` = check in `PostflopNodeInfo`'s
-/// *history*, e.g. `"xx[Ah]"`): `Repl::cmd_go`'s `resolve_action` matches an
-/// action node's child by its *display label* ("check", "fold", "call",
-/// "bet {to}"/"raise to {to}") or a positional index, never a raw history
-/// token, so `go check` is the REPL command that actually takes the check
-/// branch (confirmed by running this exact script against a debug build
-/// before writing the assertions below). Two checks in a row end the turn
-/// (`postflop::Builder::betting`'s `first_checked` bookkeeping) and reach
-/// the turn->river chance node; `go Ah` descends into the specific river
-/// card "Ah" -- live given this fixture's board "2s 7s Ks 2h" (no ace on
-/// board) and ranges 44,55 / 33,66 (no ace in either range to block it
-/// further) -- landing on a river-entry `Action` node with no stored block
-/// (`NoRivers` mode), so the following `show` triggers `SolProvider`'s lazy
-/// re-solve.
+/// Two `go check` commands reach the turn-to-river chance node. `go 0`
+/// selects its first representative deal, which has no saved strategy
+/// block in a `no-rivers` solution and must be re-solved on `show`.
 #[test]
 #[ignore = "solves twice; CI runs it in release with --include-ignored"]
 fn inspect_sol_river_navigation_smoke() {
@@ -1338,7 +1318,7 @@ fn inspect_sol_river_navigation_smoke() {
     let config = dir.join("turn.toml");
     std::fs::write(
         &config,
-        format!("{TINY_TURN_TOML_NO_ISO}\n[output]\nsolution_streets = \"no-rivers\"\n"),
+        format!("{TINY_TURN_NAVIGATION_TOML}\n[output]\nsolution_streets = \"no-rivers\"\n"),
     )
     .unwrap();
     let run = dir.join("run");
@@ -1368,7 +1348,7 @@ fn inspect_sol_river_navigation_smoke() {
         .stdin
         .take()
         .unwrap()
-        .write_all(b"show\ngo check\ngo check\ngo Ah\nshow\nev\nquit\n")
+        .write_all(b"show\ngo check\ngo check\ngo 0\nshow\nev\nquit\n")
         .unwrap();
     let output = child.wait_with_output().expect("wait for inspect --sol");
     assert!(
@@ -1516,6 +1496,7 @@ fn validate_resources_sizes_the_default_surface_tree() {
 
 /// Ported from the retired desktop backend: the full-option surface fixture
 /// must survive normalization with its non-default choices intact.
+#[cfg(feature = "research")]
 #[test]
 fn validate_accepts_the_full_surface_fixture() {
     let config = workspace_root()

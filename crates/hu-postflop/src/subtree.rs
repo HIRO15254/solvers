@@ -53,7 +53,7 @@ impl LineReport {
 }
 
 /// Construct the maximal disjoint profile entries and their frozen entry reaches.
-pub fn roots<S: Storage>(
+fn roots<S: Storage>(
     solver: &Solver<crate::PostflopEvaluator, S>,
     index: &GameIndex,
     targets: &BTreeSet<hu_engine::NodeId>,

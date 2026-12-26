@@ -1,5 +1,5 @@
 //! Experiment-only: per-class action EVs at every Preflop decision of a saved class profile
-//! and Postflop average. Mirrors `node_ev_all` and the card setup of
+//! and Postflop average. Uses the card setup of
 //! `trunk_solve --leaf-model l1 --l1-cards recommended:PATH`, including per-leaf cards.
 //!
 //! Usage: node_ev_cards --config TOML --ehs2-cache PATH --l1-cards recommended:PATH

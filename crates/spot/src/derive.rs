@@ -57,7 +57,7 @@ pub fn assemble(
     ranges: &BTreeMap<String, String>,
     provenance: DerivedFrom,
 ) -> Result<(Document, Vec<String>), SpotError> {
-    let source_doc = Document::parse(source, Path::new("embedded.toml"))?;
+    let source_doc = Document::parse_saved(source, Path::new("embedded.toml"))?;
     replay(&source_doc, line, board)?;
     let mut result = value(&source_doc.normalize(&CommonSections)?)?;
     for key in ["meta", "run", "solver", "output"] {
@@ -89,12 +89,14 @@ pub fn assemble(
                     .map_err(|e| SpotError::new(Code::NLH002, "derive", e.to_string()))?;
                 probe[key] = section.clone();
                 let normalized =
-                    Document::parse(&probe.to_string(), path)?.normalize(&CommonSections)?;
+                    Document::parse_saved(&probe.to_string(), path)?.normalize(&CommonSections)?;
                 if value(&normalized)?.get(key) != result.get(key) {
                     return Err(SpotError::new(
                         Code::NLH003,
                         key,
-                        format!("base [{key}] does not match the P2 solution after normalization"),
+                        format!(
+                            "base [{key}] does not match the Preflop solution after normalization"
+                        ),
                     ));
                 }
             }
@@ -147,7 +149,8 @@ pub fn assemble(
             .any(|r| r.street != Street::Preflop && r.effect == Effect::Checkdown)
     {
         warnings.push(
-            "inherited postflop checkdown rules: matching P1 actors can only check or fold".into(),
+            "inherited postflop checkdown rules: matching Postflop actors can only check or fold"
+                .into(),
         );
     }
     Ok((document, warnings))

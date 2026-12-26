@@ -6,10 +6,17 @@ import { issueStep } from "./Setup";
 vi.mock("../cryst", () => ({}));
 
 it.each([
-  ["solver.values.two_way", "flop provider must be Joint"],
-  ["solver.values.four_plus", "flop provider must be Checkdown"],
-])("routes a Preflop validation issue for %s to the Solver card", (path, message) => {
+  ["mw-preflop", "solver.leaves.levels", "must be a multiple of 2"],
+  ["mw-preflop", "run.final_checkpoint", "expected a boolean"],
+  ["hu-postflop", "run.final_checkpoint", "expected a boolean"],
+] as const)("routes a %s issue for %s to its Solver field", (kind, path, message) => {
   const issue = parseIssue(`NLH003: ${path}: ${message}`);
   expect(issue).not.toBeNull();
-  expect(issueStep(issue!, "mw-preflop")).toEqual({ step: "solver", onField: true });
+  expect(issueStep(issue!, kind)).toEqual({ step: "solver", onField: true });
+});
+
+it("routes removed settings to the TOML editor", () => {
+  const issue = parseIssue("NLH002: solver.values.solve: removed in 1.0.0");
+  expect(issue).not.toBeNull();
+  expect(issueStep(issue!, "mw-preflop")).toEqual({ step: "toml", onField: false });
 });

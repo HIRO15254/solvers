@@ -79,7 +79,7 @@ fn unknown_node_and_p2_are_explicit_input_errors() {
     assert_eq!(p2.status.code(), Some(2));
     let message = String::from_utf8_lossy(&p2.stderr);
     assert!(message.contains("NLH005"), "{message}");
-    assert!(message.contains("P1"), "{message}");
+    assert!(message.contains("Postflop"), "{message}");
 }
 
 #[test]

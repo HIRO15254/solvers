@@ -53,7 +53,90 @@ fn roundtrip(text: &str) -> String {
 }
 
 #[test]
-fn final_checkpoint_is_a_p1_boolean_default_and_not_a_p2_key() {
+fn removed_keys_are_input_errors_but_saved_configs_keep_them() {
+    let path = Path::new("config.toml");
+    let deleted = [
+        ("solver", "kind = 'trunk'", "solver.kind"),
+        (
+            "solver.values",
+            "two_way = 'joint'",
+            "solver.values.two_way",
+        ),
+        (
+            "solver.values",
+            "four_plus = 'checkdown'",
+            "solver.values.four_plus",
+        ),
+    ];
+    let research = [
+        ("solver", "iso_merging = true", "solver.iso_merging"),
+        ("solver", "cfr_precision = 'f32'", "solver.cfr_precision"),
+        ("solver.algorithm", "schedule = 'dcfr'", "solver.algorithm"),
+        ("solver.parallel", "chance_depth = 2", "solver.parallel"),
+        (
+            "solver.leaves",
+            "low_spr_levels = '2.5:2'",
+            "solver.leaves.low_spr_levels",
+        ),
+        ("solver.leaves", "prior = 10.0", "solver.leaves.prior"),
+        ("solver.leaves", "reach = 'current'", "solver.leaves.reach"),
+        (
+            "solver.leaves",
+            "flop_groups = 'none'",
+            "solver.leaves.flop_groups",
+        ),
+        ("solver.leaves", "hand = 'none'", "solver.leaves.hand"),
+        (
+            "solver.leaves",
+            "opponent_levels = 'none'",
+            "solver.leaves.opponent_levels",
+        ),
+        (
+            "solver.leaves",
+            "leaf_groups = 'own'",
+            "solver.leaves.leaf_groups",
+        ),
+        ("solver.values.solve", "flops = 2", "solver.values.solve"),
+        ("solver", "bunching = 'ordered'", "solver.bunching"),
+        (
+            "output",
+            "probability_encoding = 'u16'",
+            "output.probability_encoding",
+        ),
+    ];
+    for (section, line, key) in deleted.into_iter().chain(research) {
+        let raw = format!("{ROOT}[{section}]\n{line}\n");
+        assert!(Document::parse_saved(&raw, path).is_ok(), "{raw}");
+        assert!(Document::parse_embedded(&raw, path).is_ok(), "{raw}");
+        let accepted = cfg!(feature = "research") && !deleted.iter().any(|entry| entry.2 == key);
+        if accepted {
+            parse(&raw);
+        } else {
+            let error = error(&raw);
+            assert_eq!(error.key.as_deref(), Some(key));
+            assert_eq!(
+                error.code,
+                if key == "solver.bunching" {
+                    Code::NLH003
+                } else {
+                    Code::NLH002
+                }
+            );
+            assert!(error.message.contains("removed in 1.0.0"), "{error}");
+        }
+    }
+    let several = error(&format!(
+        "{ROOT}[solver]\nkind = 'trunk'\n[solver.values]\ntwo_way = 'joint'\n"
+    ));
+    assert!(
+        several
+            .message
+            .contains("also delete solver.values.two_way")
+    );
+}
+
+#[test]
+fn final_checkpoint_is_a_boolean_for_both_solvers() {
     let p1 = format!(
         "{ROOT}[spot]\nline = 'BTN r2.5, BB c'\nboard = 'Ks 7h 2d'\n[ranges]\nBTN = 'AA'\nBB = 'KK'\n"
     );
@@ -63,11 +146,11 @@ fn final_checkpoint_is_a_p1_boolean_default_and_not_a_p2_key() {
         let raw = format!("{p1}[run]\nfinal_checkpoint = {value}\n");
         assert_eq!(parse(&raw).spot.run.final_checkpoint, value == "true");
         assert!(roundtrip(&raw).contains(&format!("final_checkpoint = {value}")));
-        let error = error(&format!("{ROOT}[run]\nfinal_checkpoint = {value}\n"));
-        assert_eq!(error.code, Code::NLH002);
-        assert_eq!(error.key.as_deref(), Some("run.final_checkpoint"));
+        let raw = format!("{ROOT}[run]\nfinal_checkpoint = {value}\n");
+        assert_eq!(parse(&raw).spot.run.final_checkpoint, value == "true");
+        assert!(roundtrip(&raw).contains(&format!("final_checkpoint = {value}")));
     }
-    assert!(!roundtrip(ROOT).contains("final_checkpoint"));
+    assert!(roundtrip(ROOT).contains("final_checkpoint = true"));
     for value in ["1", "'false'", "[]"] {
         let error = error(&format!("{p1}[run]\nfinal_checkpoint = {value}\n"));
         assert_eq!(error.code, Code::NLH002);
@@ -982,13 +1065,13 @@ fn operating_units_and_large_memory_roundtrip() {
 
 #[test]
 fn product_sections_are_raw_until_hook_validation() {
-    let d = parse(&format!(
-        "{ROOT}[solver]\niso_merging = true\n[output]\nunknown = {{ any = [1,\"x\"] }}"
-    ));
+    let raw =
+        format!("{ROOT}[solver]\niso_merging = true\n[output]\nunknown = {{ any = [1,\"x\"] }}");
+    let d = Document::parse_saved(&raw, Path::new("config.toml")).unwrap();
     let e = d.normalize(&Stub).unwrap_err();
     assert_eq!(e.code, Code::NLH002);
     assert_eq!(e.key.as_deref(), Some("solver.iso_merging"));
-    assert!(e.message.contains("P2"));
+    assert!(e.message.contains("the Preflop solver"));
 }
 
 #[test]
@@ -1078,7 +1161,7 @@ fn union_variable_names_types_and_p2_board_rejection() {
         if var.is_board_var() {
             let e = error(&text);
             assert_eq!(e.code, Code::NLH003);
-            assert!(e.message.contains("P2"));
+            assert!(e.message.contains("the Preflop solver"));
             assert!(e.message.contains("line 1"));
         } else {
             parse(&text);

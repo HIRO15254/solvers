@@ -1040,7 +1040,7 @@ memory = "1GiB"
 
     #[test]
     fn rejects_excessive_tree_depth() {
-        let p = crate::prepare::prepare(TURN, std::path::Path::new("test.toml")).unwrap();
+        let p = crate::prepare::prepare_saved(TURN, std::path::Path::new("test.toml")).unwrap();
         let hands = PostflopHands::new(&p.config.board, &p.config.ranges);
         let count = (MAX_TREE_DEPTH + 1) as u64;
         let mut bytes = Vec::new();
@@ -1065,7 +1065,7 @@ memory = "1GiB"
 
     #[test]
     fn rejects_invalid_labels() {
-        let p = crate::prepare::prepare(TURN, std::path::Path::new("test.toml")).unwrap();
+        let p = crate::prepare::prepare_saved(TURN, std::path::Path::new("test.toml")).unwrap();
         let hands = PostflopHands::new(&p.config.board, &p.config.ranges);
         let mut bytes = Vec::new();
         bytes.extend_from_slice(&2u64.to_le_bytes());
@@ -1091,7 +1091,7 @@ memory = "1GiB"
 
     #[test]
     fn rejects_oversized_mask_before_reading_its_payload() {
-        let p = crate::prepare::prepare(TURN, std::path::Path::new("test.toml")).unwrap();
+        let p = crate::prepare::prepare_saved(TURN, std::path::Path::new("test.toml")).unwrap();
         let hands = PostflopHands::new(&p.config.board, &p.config.ranges);
         let mut bytes = Vec::new();
         bytes.extend_from_slice(&2u64.to_le_bytes());
@@ -1117,7 +1117,8 @@ memory = "1GiB"
 
     #[test]
     fn rejects_overflowing_deal_count() {
-        let prepared = crate::prepare::prepare(TURN, std::path::Path::new("test.toml")).unwrap();
+        let prepared =
+            crate::prepare::prepare_saved(TURN, std::path::Path::new("test.toml")).unwrap();
         let mut bytes = Vec::new();
         bytes.extend_from_slice(&1u64.to_le_bytes());
         bytes.extend_from_slice(&u64::MAX.to_le_bytes());
@@ -1129,7 +1130,7 @@ memory = "1GiB"
 
     #[test]
     fn rejects_chance_after_river() {
-        let mut p = crate::prepare::prepare(TURN, std::path::Path::new("test.toml")).unwrap();
+        let mut p = crate::prepare::prepare_saved(TURN, std::path::Path::new("test.toml")).unwrap();
         let built = crate::build_postflop_game(&p.config, p.payoff.pipeline());
         let index = GameIndex::from_game(
             &built.game,
@@ -1153,7 +1154,8 @@ memory = "1GiB"
 
     #[test]
     fn rejects_transition_that_changes_hand_dimension() {
-        let prepared = crate::prepare::prepare(TURN, std::path::Path::new("test.toml")).unwrap();
+        let prepared =
+            crate::prepare::prepare_saved(TURN, std::path::Path::new("test.toml")).unwrap();
         let hands = PostflopHands::new(&prepared.config.board, &prepared.config.ranges);
         let mut bytes = Vec::new();
         bytes.extend_from_slice(&2u64.to_le_bytes());
@@ -1192,7 +1194,7 @@ memory = "1GiB"
                     "river { replace bet [100%] }",
                     "river { replace bet [2bb] }",
                 );
-            let p = crate::prepare::prepare(&raw, std::path::Path::new("test.toml")).unwrap();
+            let p = crate::prepare::prepare_saved(&raw, std::path::Path::new("test.toml")).unwrap();
             let built = crate::build_postflop_game(&p.config, p.payoff.pipeline());
             let start = crate::artifact::start_street_from_board_len(p.config.board.len());
             let index = GameIndex::from_game(
@@ -1226,7 +1228,7 @@ memory = "1GiB"
     fn equivalent_histories_resolve_after_call_and_across_wildcards() {
         for (scale, bb, chips) in [(1000, "r2", "r2000c"), (6, "r2", "r12c")] {
             let raw = TURN.replace("players = 2", &format!("players = 2\nbb_chips = {scale}"));
-            let p = crate::prepare::prepare(&raw, std::path::Path::new("test.toml")).unwrap();
+            let p = crate::prepare::prepare_saved(&raw, std::path::Path::new("test.toml")).unwrap();
             let built = crate::build_postflop_game(&p.config, p.payoff.pipeline());
             let index = GameIndex::from_game(
                 &built.game,
@@ -1269,7 +1271,7 @@ memory = "1GiB"
                     "turn { replace bet [2bb] }",
                     "turn { replace bet [6c, 7c] }",
                 );
-            let p = crate::prepare::prepare(&raw, std::path::Path::new("test.toml")).unwrap();
+            let p = crate::prepare::prepare_saved(&raw, std::path::Path::new("test.toml")).unwrap();
             let built = crate::build_postflop_game(&p.config, p.payoff.pipeline());
             let index = GameIndex::from_game(
                 &built.game,
@@ -1319,7 +1321,7 @@ memory = "1GiB"
     #[test]
     fn nondecimal_histories_round_trip_chip_suffix_and_call() {
         let raw = TURN.replace("players = 2", "players = 2\nbb_chips = 6");
-        let p = crate::prepare::prepare(&raw, std::path::Path::new("test.toml")).unwrap();
+        let p = crate::prepare::prepare_saved(&raw, std::path::Path::new("test.toml")).unwrap();
         let built = crate::build_postflop_game(&p.config, p.payoff.pipeline());
         let start = crate::artifact::start_street_from_board_len(p.config.board.len());
         let index = GameIndex::from_game(
@@ -1370,7 +1372,7 @@ memory = "1GiB"
 
     #[test]
     fn profile_wildcard_matches_enumerated_runouts() {
-        let p = crate::prepare::prepare(TURN, std::path::Path::new("test.toml")).unwrap();
+        let p = crate::prepare::prepare_saved(TURN, std::path::Path::new("test.toml")).unwrap();
         let built = crate::build_postflop_game(&p.config, p.payoff.pipeline());
         let start = crate::artifact::start_street_from_board_len(p.config.board.len());
         let index = GameIndex::from_game(
@@ -1399,7 +1401,7 @@ memory = "1GiB"
     #[test]
     fn stored_index_reproduces_the_builder_tree_and_metadata() {
         for raw in [ISO_FLOP, TURN] {
-            let p = crate::prepare::prepare(raw, std::path::Path::new("test.toml")).unwrap();
+            let p = crate::prepare::prepare_saved(raw, std::path::Path::new("test.toml")).unwrap();
             let built = crate::build_postflop_game(&p.config, p.payoff.pipeline());
             let start = crate::artifact::start_street_from_board_len(p.config.board.len());
             let index = GameIndex::from_game(

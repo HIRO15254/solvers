@@ -73,6 +73,7 @@ event の `seq` の連続性で欠落を検出し、書込み途中の最終行�
 
 daemonはCLIの`validate` / `line` / `tree`子processへ委譲する。CLIは`spot`と製品APIを呼び、
 既定値・line replay・合法手とエラーの意味をdaemonへ複製しない。
+新しい入力の検証と保存済みrunの読込はCLI側で区別する。配布版は1.0.0で外したkeyを新しい入力には受け付けないが、対応する成果物とrun directoryの保存値は読める。
 規範・実装・test・文書の同期規則は [AGENTS.md](../AGENTS.md) に従う。
 
 ### R5. GUI 専用の solver 経路を作らない
@@ -132,7 +133,7 @@ P2 trunkは同じcache rootの`p2-trunk/`にもT2/T3 tablesを置く（既定の
 
 受信 host の filesystem で `tree.source` を解決すると、同じ config が別ゲームを指し得る。
 local `validate --write-effective` は config file の directory を基準に script を解決し、
-本文を inline にして `params` を保持する。run の `run.toml` もこの effective config を使う。
+本文を inline にして `params` を保持する。run の `run.toml` もこの effective config を使う。1.0.0で外したkeyは固定値と同じなら書かない。
 実効configは額のkeyとlineの額を全卓で`Nc`に正規化し、script本文をそのまま保持する。再正規化は同じbytesとなり、keyとlineの額の丸めwarningは生じない（丸めで変わるscriptのBB sizeは再読込でも警告する）。入力のBB額は`table.chip_rounding`で整数chipへ丸め、変化した指定を警告する。人向けhistory・action labelは卓の尺度に応じた表示表記を使う（[共通Input第5節](nlh-input-v1.jp.md#chip単位)）。
 
 daemon は config text を受け取り、path を含む入力を解決せず拒否する。
@@ -353,7 +354,7 @@ Web GUI（React + TypeScript、Vite）はdaemon HTTPだけを使うclientであ�
 
 |画面|使うAPI|GUIが持つもの|
 |---|---|---|
-|Setup|`POST /v1/line`、`POST /v1/validate`（`resources`付き）、`POST /v1/tree`（P1のみ）、`GET /v1/runs`、`POST /v1/runs`|P1はTable・Start・Range・Tree・Profile・Solver、P2はTable・Range・Tree・Solverで編集する。P2の卓はPreflop root、Rangeは全席、Treeはscript、SolverはP2の資源・出力・近似設定を扱う。TOML直接編集はstepと別に開く|
+|Setup|`POST /v1/line`、`POST /v1/validate`（`resources`付き）、`POST /v1/tree`（Postflopのみ）、`GET /v1/runs`、`POST /v1/runs`|PostflopはTable・Start・Range・Tree・Profile・Solver、PreflopはTable・Range・Tree・Solverで編集する。Preflopの卓はPreflop root、Rangeは全席、Treeはscript。Solverでは両製品とも資源や最終checkpointを設定し、各製品が受け付ける計算・出力設定を編集する。TOML直接編集はstepと別に開く|
 |Runs|`GET /v1/runs`、`/events`、`/progress`、`/artifacts`、`cancel`、`resume`|`display`と`lastProgress`を使い、一覧のrunごとにvalidateを呼ばない。詳細ではeventとprogressをoffsetで増分取得する。P1は`nash_conv / 2`、P2は席数が分かれば`nash_conv / 席数`を描く。%pot・%prizesへの換算は`display`の開始pot・賞金総額を使う。現在の実行のstop eventから終了stateまでを保存中とし、待機中のresumeは以前のstop eventがあってもcancelできる|
 |Results（P1）|`/solution/summary`、`/solution/{tree,decision}?node=`、`/solution/strategy?format=csv`、`relock`|`tree`の`children`で節点を辿り、chance nodeはlabelからcardを選ぶ。action nodeの頻度・戦略・EVは`decision`の1 requestで得る。13×13 gridはcombo行を到達weightで加重してclassに集約する|
 |Results（P2）|`/solution/summary`、`/solution/decision?node=`、`/solution/strategy?format=csv`|`decision`の1 requestで表示に必要な行を得て、`children`で木を辿る。action nodeではclass単位の戦略・到達range・頻度と保存済みEVを描く。terminalでは到達rangeだけを示す。不明な値と0は区別する。|

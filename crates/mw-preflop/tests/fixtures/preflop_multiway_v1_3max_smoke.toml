@@ -37,14 +37,11 @@ max_iterations = 2
 check_every = 1
 
 [solver.leaves]
-leaf_groups = "none"
 boards = 2
 eval_boards = 2
+first_pass_iterations = 1
 
 [run]
 memory = "2GiB"
 threads = 1
 checkpoint_interval = "15m"
-
-[output]
-probability_encoding = "u16"

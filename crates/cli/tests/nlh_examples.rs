@@ -29,10 +29,13 @@ fn every_user_example_validates_and_normalizes_idempotently() {
             );
             let raw = std::fs::read_to_string(&path).unwrap();
             let doc = spot::Document::parse(&raw, &path).unwrap();
-            let normalize = |doc: &spot::Document| match product {
-                "hu-postflop" => doc.normalize(&hu_postflop::input::P1Sections).unwrap(),
-                "mw-preflop" | "bench" => doc.normalize(&mw_preflop::input::P2Sections).unwrap(),
-                _ => unreachable!("only enabled products are enumerated"),
+            let normalize = |doc: &spot::Document| match doc.spot.product {
+                spot::Product::HuPostflop => {
+                    doc.normalize(&hu_postflop::input::P1Sections).unwrap()
+                }
+                spot::Product::MultiwayPreflop => {
+                    doc.normalize(&mw_preflop::input::P2Sections).unwrap()
+                }
             };
             let effective = normalize(&doc);
             assert_eq!(

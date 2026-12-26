@@ -113,7 +113,7 @@ fn main() -> Result<()> {
                  [--l1-relative-reach current|average] \
                  [--l1-relative-opponent-levels none|STREET[,STREET...] (flop|turn|river; levels by showdown equity against the opponent's reach at the node; --l1-cards recommended: flop,turn,river; requires --l1-relative with LEVELS > 1; not with --dump informed)] \
                  [--l1-strength-buckets K (strength table buckets per street, default 128)] \
-                 [--l1-hand none|PART[,PART...] (made:N|draws|potential:N|flop-draws|pairs|backdoor|gutshot, or category[:N] alone; requires --l1-relative)] \
+                 [--l1-hand none|draws|pairs|draws,pairs (requires --l1-relative)] \
                  [--l1-runout none|KIND[,KIND...] (flush|pair|straight|over; requires --l1-relative)] \
                  [--l1-flop-groups none|recommended|FILE[:flop] (`:flop` splits only the flop; requires --l1-relative)] \
                  [--l1-leaf-flop-groups none|own[:K]:PROFILE (none: no leaf; own: every L1 leaf that a seat reaches under the class profile PROFILE gets K (default 49) flop groups from its two ranges, as trunk_solve built them; own requires --l1-relative or --l1-cards)] \

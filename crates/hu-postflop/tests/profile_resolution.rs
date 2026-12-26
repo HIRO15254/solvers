@@ -139,12 +139,15 @@ fn suit_symmetry_is_retained_for_category_and_restricted_for_combo() {
 #[test]
 fn symmetric_category_keeps_existing_iso_tree() {
     let p = hu_postflop::prepare::prepare(TURN, std::path::Path::new("test.toml")).unwrap();
-    let original = hu_postflop::memory_usage(&p.config).nodes;
+    let original = hu_postflop::try_memory_usage(&p.config).unwrap().nodes;
     let mut config = p.config.clone();
     restrict_iso(&mut config, &ir(HandSelector::Category("toppair".into()))).unwrap();
-    assert_eq!(hu_postflop::memory_usage(&config).nodes, original);
+    assert_eq!(
+        hu_postflop::try_memory_usage(&config).unwrap().nodes,
+        original
+    );
     config.iso_merging = false;
-    assert!(hu_postflop::memory_usage(&config).nodes > original);
+    assert!(hu_postflop::try_memory_usage(&config).unwrap().nodes > original);
 }
 
 #[test]

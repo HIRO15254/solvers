@@ -213,7 +213,6 @@ script = 'preflop {{ when unopened {{ replace raise [a] remove call }} }} flop, 
 max_iterations = {limit}
 check_every = 1
 [solver.leaves]
-leaf_groups = 'none'
 boards = 2
 eval_boards = 2
 [run]

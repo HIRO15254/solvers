@@ -1613,7 +1613,8 @@ target = 0.5
         assert_eq!(diagnostic_stop, Some(StopReason::Cancelled));
         cancel.store(false, Ordering::SeqCst);
         let changed = p.effective.replace("target = 0.5", "target = 0.6");
-        assert!(crate::prepare::restore(&changed, &partial_ckpt).is_err());
+        let checkpoint = crate::checkpoint::CheckpointReader::open(&partial_ckpt).unwrap();
+        assert!(crate::prepare::restore_embedded(checkpoint, &changed).is_err());
         let state = crate::checkpoint::CheckpointReader::open(&partial_ckpt).unwrap();
         let resumed = run(
             request(

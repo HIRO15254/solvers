@@ -173,6 +173,7 @@ impl HoldemGame {
     }
 
     /// ICM terminal cache hits, misses and current entries; absent for chip EV.
+    #[cfg(any(test, feature = "research"))]
     pub fn icm_cache_stats(&self) -> Option<(u64, u64, u64)> {
         match &self.utility {
             UtilityRuntime::ChipEv => None,

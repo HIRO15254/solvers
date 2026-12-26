@@ -91,7 +91,11 @@ fn section_type_errors_have_full_paths_and_nlh002() {
         ),
         ("[output]\nsolution_streets = []", "output.solution_streets"),
     ] {
-        let doc = document(&format!("{}\n{extra}", source("", "")));
+        let doc = Document::parse_saved(
+            &format!("{}\n{extra}", source("", "")),
+            Path::new("test.toml"),
+        )
+        .unwrap();
         let err = doc.normalize(&P1Sections).unwrap_err();
         assert_eq!(err.code, Code::NLH002, "{extra}: {err}");
         assert_eq!(err.key.as_deref(), Some(key), "{extra}");
@@ -131,7 +135,11 @@ fn section_value_errors_have_full_paths_and_nlh003() {
             "output.solution_streets",
         ),
     ] {
-        let doc = document(&format!("{}\n{extra}", source("", "")));
+        let doc = Document::parse_saved(
+            &format!("{}\n{extra}", source("", "")),
+            Path::new("test.toml"),
+        )
+        .unwrap();
         let err = doc.normalize(&P1Sections).unwrap_err();
         assert_eq!(err.code, Code::NLH003, "{extra}: {err}");
         assert_eq!(err.key.as_deref(), Some(key), "{extra}");

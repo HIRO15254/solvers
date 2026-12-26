@@ -1,7 +1,7 @@
 use hu_postflop::game::{ChipEv, NoRake, PayoffPipeline};
 use hu_postflop::input::{Algorithm, P1Sections, Settings, SolutionStreets, StorageChoice, lower};
 use hu_postflop::{
-    PostflopConfig, PostflopGame, StreetTree, TreeBuildError, build_postflop_game, memory_usage,
+    PostflopConfig, PostflopGame, StreetTree, TreeBuildError, build_postflop_game,
     try_build_postflop_game, try_memory_usage,
 };
 use nlh::script::{Script, Vars};
@@ -20,6 +20,9 @@ fn standard(script: &str) -> String {
 }
 fn parse(text: &str) -> Document {
     Document::parse(text, Path::new("input.toml")).unwrap()
+}
+fn parse_saved(text: &str) -> Document {
+    Document::parse_saved(text, Path::new("run.toml")).unwrap()
 }
 fn config(text: &str) -> PostflopConfig {
     let doc = parse(text);
@@ -144,22 +147,19 @@ fn sections_defaults_order_and_idempotence() {
     let effective = doc.normalize(&P1Sections).unwrap();
     assert!(effective.contains("check_every = \"auto\""));
     assert_eq!(effective, parse(&effective).normalize(&P1Sections).unwrap());
-    let keys = [
-        "iso_merging =",
-        "storage =",
-        "cfr_precision =",
+    for removed in [
+        "iso_merging",
+        "cfr_precision",
         "[solver.algorithm]",
-        "schedule =",
-        "alpha =",
-        "beta =",
-        "gamma =",
-        "pow4_reset = false",
+        "[solver.parallel]",
+    ] {
+        assert!(!effective.contains(removed), "{effective}");
+    }
+    let keys = [
+        "storage =",
         "[solver.stop]",
         "max_iterations =",
         "check_every =",
-        "[solver.parallel]",
-        "chance_depth =",
-        "min_children =",
         "[output]",
         "solution_streets =",
     ];
@@ -238,12 +238,13 @@ fn cfr_precision_contract_and_legacy_checkpoint() {
         ("[solver]\ncfr_precision='f64'", CfrPrecision::F64),
     ] {
         let raw = format!("{base}\n{section}");
-        let p = prepare::prepare(&raw, Path::new("input.toml")).unwrap();
+        let p = prepare::prepare_saved(&raw, Path::new("run.toml")).unwrap();
         assert_eq!(p.settings.solver.cfr_precision, precision);
-        assert!(
-            p.effective
-                .contains(&format!("cfr_precision = \"{}\"", precision.name()))
+        assert_eq!(
+            p.effective.contains("cfr_precision = \"f64\""),
+            precision == CfrPrecision::F64
         );
+        assert!(!p.effective.contains("cfr_precision = \"f32\""));
         let f32 = p
             .effective
             .replace("cfr_precision = \"f64\"", "cfr_precision = \"f32\"");
@@ -258,18 +259,17 @@ fn cfr_precision_contract_and_legacy_checkpoint() {
         ("true", Code::NLH002),
         ("[]", Code::NLH002),
     ] {
-        let doc = parse(&format!("{base}\n[solver]\ncfr_precision={value}"));
+        let doc = parse_saved(&format!("{base}\n[solver]\ncfr_precision={value}"));
         let error = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap_err();
         assert_eq!(error.code, code);
         assert_eq!(error.key.as_deref(), Some("solver.cfr_precision"));
     }
-    // Recreate a legacy checkpoint identity using an effective config with no key.
+    // Older checkpoints predate the precision key but spell out the other defaults.
     let p = prepare::prepare(&base, Path::new("input.toml")).unwrap();
-    let legacy = p.effective.replace("cfr_precision = \"f32\"\n", "");
-    assert_eq!(
-        prepare::compatibility_hash(&legacy).unwrap(),
-        prepare::compatibility_hash(&p.effective).unwrap()
-    );
+    let legacy = fully_spelled_out(&p.effective).replace("cfr_precision = \"f32\"\n", "");
+    let mut identity: toml_edit::DocumentMut = legacy.parse().unwrap();
+    identity.remove("run");
+    identity.remove("meta");
     let built = try_build_postflop_game(&p.config, p.payoff.pipeline()).unwrap();
     let mut old = hu_engine::Solver::<_, hu_engine::F32Storage>::new(
         built.game,
@@ -281,7 +281,7 @@ fn cfr_precision_contract_and_legacy_checkpoint() {
     let path = temp.path().join("checkpoint.ckpt");
     checkpoint::write_storage_with_config(
         &path,
-        prepare::compatibility_hash(&legacy).unwrap(),
+        runfiles::config_hash(identity.to_string().as_bytes()),
         12,
         old.storage(),
         &legacy,
@@ -289,9 +289,11 @@ fn cfr_precision_contract_and_legacy_checkpoint() {
         1,
     )
     .unwrap();
-    let restored = prepare::restore(&legacy, &path).unwrap();
+    let checkpoint = checkpoint::CheckpointReader::open(&path).unwrap();
+    let prepared =
+        prepare::prepare_saved(checkpoint.config_toml.as_deref().unwrap(), &path).unwrap();
+    let restored = prepare::restore_embedded(checkpoint, &prepared.effective).unwrap();
     assert_eq!(restored.state.iteration, 12);
-    let prepared = prepare::prepare(&legacy, Path::new("run.toml")).unwrap();
     assert_eq!(prepared.settings.solver.cfr_precision, CfrPrecision::F32);
     let built = try_build_postflop_game(&prepared.config, prepared.payoff.pipeline()).unwrap();
     let game = built.game;
@@ -343,7 +345,7 @@ fn dcfr_reset_defaults_and_explicit_values_survive_all_input_paths() {
             false,
         ),
     ] {
-        let doc = parse(&format!("{}\n{section}", standard("")));
+        let doc = parse_saved(&format!("{}\n{section}", standard("")));
         let settings = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap();
         let expected = Algorithm::Dcfr {
             alpha: if section.contains("alpha = 1.5") {
@@ -357,9 +359,13 @@ fn dcfr_reset_defaults_and_explicit_values_survive_all_input_paths() {
         };
         assert_eq!(settings.solver.algorithm, expected);
         let effective = doc.normalize(&P1Sections).unwrap();
-        assert!(effective.contains(&format!("pow4_reset = {reset}")));
-        assert_eq!(effective, parse(&effective).normalize(&P1Sections).unwrap());
-        let restored = parse(&effective);
+        let default_reset = settings.solver.storage == StorageChoice::I16;
+        assert_eq!(
+            effective.contains(&format!("pow4_reset = {reset}")),
+            reset != default_reset || section.contains("alpha = 1.5")
+        );
+        let restored = parse_saved(&effective);
+        assert_eq!(effective, restored.normalize(&P1Sections).unwrap());
         assert_eq!(
             Settings::parse(&restored.spot, &restored.solver, &restored.output)
                 .unwrap()
@@ -391,15 +397,28 @@ fn dcfr_reset_defaults_and_explicit_values_survive_all_input_paths() {
 }
 
 #[test]
-fn i16_other_schedules_do_not_gain_dcfr_defaults() {
-    for schedule in ["vanilla", "cfr-plus", "linear-cfr", "hs-dcfr"] {
-        let doc = parse(&format!(
+fn saved_non_default_schedules_roundtrip_without_dcfr_defaults() {
+    for (schedule, expected) in [
+        ("vanilla", Algorithm::Vanilla),
+        ("cfr-plus", Algorithm::CfrPlus),
+        ("linear-cfr", Algorithm::LinearCfr),
+        ("hs-dcfr", Algorithm::HsDcfr { gamma0: 30.0 }),
+    ] {
+        let doc = parse_saved(&format!(
             "{}\n[solver]\nstorage = 'i16'\n[solver.algorithm]\nschedule = '{schedule}'",
             standard("")
         ));
         let effective = doc.normalize(&P1Sections).unwrap();
         assert!(!effective.contains("pow4_reset"));
-        assert_eq!(effective, parse(&effective).normalize(&P1Sections).unwrap());
+        let restored = parse_saved(&effective);
+        assert_eq!(effective, restored.normalize(&P1Sections).unwrap());
+        assert_eq!(
+            Settings::parse(&restored.spot, &restored.solver, &restored.output)
+                .unwrap()
+                .solver
+                .algorithm,
+            expected
+        );
     }
 }
 
@@ -430,12 +449,12 @@ fn dcfr_coefficients_defaults_and_explicit_values_survive_all_input_paths() {
         };
         let algorithm: Algorithm = toml::from_str(&raw).unwrap();
         assert_eq!(algorithm, expected);
-        let doc = parse(&format!("{}\n[solver.algorithm]\n{raw}", standard("")));
+        let doc = parse_saved(&format!("{}\n[solver.algorithm]\n{raw}", standard("")));
         let settings = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap();
         assert_eq!(settings.solver.algorithm, expected);
         let effective = doc.normalize(&P1Sections).unwrap();
-        assert_eq!(effective, parse(&effective).normalize(&P1Sections).unwrap());
-        let restored = parse(&effective);
+        let restored = parse_saved(&effective);
+        assert_eq!(effective, restored.normalize(&P1Sections).unwrap());
         assert_eq!(
             Settings::parse(&restored.spot, &restored.solver, &restored.output)
                 .unwrap()
@@ -477,7 +496,7 @@ fn dcfr_coefficients_defaults_and_explicit_values_survive_all_input_paths() {
 fn strict_sections_codes_and_other_product_diagnostics() {
     for (extra, code, other) in [
         ("[solver]\nunknown = 1", Code::NLH002, false),
-        ("[solver]\nkind = 'trunk'", Code::NLH002, true),
+        ("[solver]\nbunching = false", Code::NLH002, true),
         ("[output]\nprobability_encoding = 'u16'", Code::NLH002, true),
         (
             "[solver.algorithm]\nschedule = 'dcfr'\nunknown = 1",
@@ -501,20 +520,27 @@ fn strict_sections_codes_and_other_product_diagnostics() {
         ("[solver.parallel]\nmin_children = 0", Code::NLH003, false),
         ("[output]\nsolution_streets = 'river'", Code::NLH003, false),
     ] {
-        let doc = parse(&format!("{}\n{extra}", standard("")));
+        let doc = parse_saved(&format!("{}\n{extra}", standard("")));
         let err = doc.normalize(&P1Sections).unwrap_err();
         assert_eq!(err.code, code, "{extra}: {err}");
         if other {
-            assert!(err.message.contains("this spot is solved by P1"), "{err}");
+            assert!(
+                err.message
+                    .contains("this spot is solved by the heads-up Postflop solver"),
+                "{err}"
+            );
         }
     }
     for schedule in ["vanilla", "cfr-plus", "dcfr", "linear-cfr", "hs-dcfr"] {
-        let doc = parse(&format!(
+        let doc = parse_saved(&format!(
             "{}\n[solver]\nstorage = 'i16'\n[solver.algorithm]\nschedule = '{schedule}'\n[solver.parallel]\nchance_depth = 0\n[output]\nsolution_streets = 'no-rivers'",
             standard("")
         ));
         let effective = doc.normalize(&P1Sections).unwrap();
-        assert_eq!(effective, parse(&effective).normalize(&P1Sections).unwrap());
+        assert_eq!(
+            effective,
+            parse_saved(&effective).normalize(&P1Sections).unwrap()
+        );
         if schedule == "hs-dcfr" {
             assert!(effective.contains("gamma0 = 30.0"));
         }
@@ -694,7 +720,7 @@ fn turn_start_previous_aggressor_and_earlier_rules_skipped() {
     assert!(c.streets.flop.nlh_rules.rules.is_empty());
     let g = game(&c);
     assert_eq!(actions(&g, ""), ["x", "r1000"]);
-    let estimate = memory_usage(&c);
+    let estimate = try_memory_usage(&c).unwrap();
     assert!(estimate.rule_hits.flop.is_empty());
     assert_eq!(estimate.rule_hits.turn, [true]);
     let checked = config(&text(
@@ -704,7 +730,7 @@ fn turn_start_previous_aggressor_and_earlier_rules_skipped() {
         "turn when cbet || donk { add bet [1bb] }",
     ));
     assert_eq!(checked.preflop_aggressor, None);
-    assert_eq!(memory_usage(&checked).rule_hits.turn, [false]);
+    assert_eq!(try_memory_usage(&checked).unwrap().rule_hits.turn, [false]);
 }
 
 #[test]
@@ -802,7 +828,7 @@ fn each_tree_variable_is_evaluated_at_p1_nodes() {
     for (&var, condition) in TreeVar::ALL.iter().zip(conditions) {
         assert!(condition.contains(var.name()));
         let script = format!("flop when {condition} {{ remove call }}");
-        let estimate = memory_usage(&config(&standard(&script)));
+        let estimate = try_memory_usage(&config(&standard(&script))).unwrap();
         assert_eq!(estimate.rule_hits.flop, [true], "{var:?}: {condition}");
     }
 }
@@ -819,7 +845,7 @@ fn spr_uses_both_remaining_stacks_and_amount_variables_use_bb() {
     assert_eq!(actions(&g, "r2000"), ["c"]);
     let mut zero_pot = config(&standard("flop when spr > 1000000000 { remove call }"));
     zero_pot.pot = Chips::ZERO;
-    assert_eq!(memory_usage(&zero_pot).rule_hits.flop, [true]);
+    assert_eq!(try_memory_usage(&zero_pot).unwrap().rule_hits.flop, [true]);
 }
 
 #[test]
@@ -928,14 +954,14 @@ fn line_history_constants_and_limped_previous_aggressor() {
         "flop when limpers == 1 && flats == 0 && last_preflop_aggressor_position == \"\" && !cbet && !donk { remove call }",
     ));
     assert_eq!(limped.preflop_aggressor, None);
-    assert_eq!(memory_usage(&limped).rule_hits.flop, [true]);
+    assert_eq!(try_memory_usage(&limped).unwrap().rule_hits.flop, [true]);
     let cold_call = config(&text(
         "",
         "BTN r2.5, SB c, BB r10, BTN c",
         "Ks 7h 2d",
         "flop when flats >= 1 && open_cold_calls == 1 && preflop_participant && last_preflop_aggressor_position == \"BB\" { remove call }",
     ));
-    assert_eq!(memory_usage(&cold_call).rule_hits.flop, [true]);
+    assert_eq!(try_memory_usage(&cold_call).unwrap().rule_hits.flop, [true]);
 }
 
 #[test]
@@ -948,7 +974,7 @@ fn fold_check_call_rules_source_order_and_no_script() {
             script,
         ))
     };
-    assert_eq!(memory_usage(&river("")).nodes, 3);
+    assert_eq!(try_memory_usage(&river("")).unwrap().nodes, 3);
     let g = game(&river(
         "river when unopened { replace bet [1bb] remove check add check [] replace check [] force bet [1bb] } river when !unopened { remove fold replace call [] add fold [] force call [] }",
     ));
@@ -1062,7 +1088,10 @@ fn lowered_and_hand_built_common_rule_trees_are_identical() {
         assert_eq!(a.actions, b.actions);
         assert_eq!(a.contrib, b.contrib);
     }
-    assert_eq!(memory_usage(&c).nodes, memory_usage(&fixture).nodes);
+    assert_eq!(
+        try_memory_usage(&c).unwrap().nodes,
+        try_memory_usage(&fixture).unwrap().nodes
+    );
 }
 
 #[test]
@@ -1078,61 +1107,6 @@ fn lowering_rejects_overflow_and_wrong_product() {
 }
 
 #[test]
-fn auto_storage_resolves_at_memory_boundaries_and_reports_both_requirements() {
-    use hu_postflop::input::Storage;
-    use hu_postflop::{MemoryEstimate, prepare};
-    let mut p = prepare::prepare(
-        include_str!("../../../examples/hu-postflop/river_small.toml"),
-        Path::new("river.toml"),
-    )
-    .unwrap();
-    p.estimate = MemoryEstimate {
-        f32_bytes: 1000,
-        i16_f32avg_bytes: 750,
-        i16_bytes: 500,
-        ..Default::default()
-    };
-    // Every backend's requirement includes the same checkpoint encoder and
-    // resident memory.
-    let resident = p.estimate.checkpoint_bytes() + p.estimate.resident_bytes();
-    for (limit, backend, fits) in [
-        (1000, Storage::F32, true),
-        (999, Storage::I16F32Avg, true),
-        (750, Storage::I16F32Avg, true),
-        (749, Storage::I16F32Avg, false),
-        (500, Storage::I16F32Avg, false),
-    ] {
-        let limit = limit + resident;
-        p.limit = limit;
-        p.settings.solver.storage =
-            prepare::resolve_storage(StorageChoice::Auto, &p.estimate, limit);
-        assert_eq!(p.settings.solver.storage, backend);
-        let result = prepare::check_memory_limit(&p);
-        assert_eq!(result.is_ok(), fits);
-        if let Err(error) = result {
-            assert_eq!(error.required, 750 + resident);
-            assert_eq!(error.auto_f32_required, Some(1000 + resident));
-            assert_eq!(error.limit, limit);
-            let message = error.to_string();
-            for part in [
-                "auto",
-                &format!("f32 {}", 1000 + resident),
-                &format!("i16-f32avg {}", 750 + resident),
-                &format!("limit {limit}"),
-            ] {
-                assert!(message.contains(part), "{message}");
-            }
-        }
-    }
-    for storage in [Storage::F32, Storage::I16, Storage::I16F32Avg] {
-        assert_eq!(
-            prepare::resolve_storage(storage.into(), &p.estimate, 1),
-            storage
-        );
-    }
-}
-
-#[test]
 fn historical_explicit_storage_normalization_and_compatibility_are_preserved() {
     use hu_postflop::{checkpoint, prepare};
     let raw = format!(
@@ -1144,11 +1118,14 @@ fn historical_explicit_storage_normalization_and_compatibility_are_preserved() {
             ""
         )
     );
-    // All historical effective configs serialized Storage::F32 explicitly.
-    let historical = parse(&raw).normalize(&P1Sections).unwrap();
-    assert_eq!(parse(&historical).solver["storage"].as_str(), Some("f32"));
-    let prepared = prepare::prepare(&historical, Path::new("run.toml")).unwrap();
-    assert_eq!(prepared.effective, historical);
+    let normalized = parse(&raw).normalize(&P1Sections).unwrap();
+    let historical = fully_spelled_out(&normalized);
+    assert_eq!(
+        parse_saved(&historical).solver["storage"].as_str(),
+        Some("f32")
+    );
+    let prepared = prepare::prepare_saved(&historical, Path::new("run.toml")).unwrap();
+    assert_eq!(prepared.effective, normalized);
     assert!(!prepared.storage_auto);
     let hash = prepare::compatibility_hash(&historical).unwrap();
     let game = game(&prepared.config);
@@ -1161,7 +1138,8 @@ fn historical_explicit_storage_normalization_and_compatibility_are_preserved() {
     let path = temp.path().join("checkpoint.ckpt");
     checkpoint::write_storage_with_config(&path, hash, 0, solver.storage(), &historical, 0.0, 1)
         .unwrap();
-    let restored = prepare::restore(&historical, &path).unwrap();
+    let checkpoint = checkpoint::CheckpointReader::open(&path).unwrap();
+    let restored = prepare::restore_embedded(checkpoint, &prepared.effective).unwrap();
     assert_eq!(restored.state.config_hash, hash);
 }
 
@@ -1178,13 +1156,14 @@ fn legacy_profile_order_requires_a_new_solve() {
         )
     );
     let prepared = prepare::prepare(&raw, Path::new("run.toml")).unwrap();
-    let mut document: toml_edit::DocumentMut = prepared.effective.parse().unwrap();
-    let value: toml::Value = toml::from_str(&prepared.effective).unwrap();
+    let historical = fully_spelled_out(&prepared.effective);
+    let mut document: toml_edit::DocumentMut = historical.parse().unwrap();
+    let value: toml::Value = toml::from_str(&historical).unwrap();
     let mut wrapper = toml::Table::new();
     wrapper.insert("profile".into(), value["profile"].clone());
     document.remove("profile");
     let legacy = format!("{}\n{}", document, toml::to_string(&wrapper).unwrap());
-    assert_ne!(legacy, prepared.effective);
+    assert_ne!(legacy, historical);
 
     let mut legacy_hash_document: toml_edit::DocumentMut = legacy.parse().unwrap();
     legacy_hash_document.remove("run");
@@ -1211,8 +1190,27 @@ fn legacy_profile_order_requires_a_new_solve() {
     let path = temp.path().join("checkpoint.ckpt");
     checkpoint::write_storage_with_config(&path, old_hash, 0, solver.storage(), &legacy, 0.0, 1)
         .unwrap();
-    let error = prepare::restore(&legacy, &path).err().unwrap();
+    let checkpoint = checkpoint::CheckpointReader::open(&path).unwrap();
+    let prepared =
+        prepare::prepare_saved(checkpoint.config_toml.as_deref().unwrap(), &path).unwrap();
+    let error = prepare::restore_embedded(checkpoint, &prepared.effective)
+        .err()
+        .unwrap();
     assert!(error.to_string().contains("re-solve"), "{error}");
+}
+
+// The spelling emitted before fixed settings were omitted, for f32 storage.
+fn fully_spelled_out(short: &str) -> String {
+    short
+        .replace(
+            "[solver]\nstorage = \"f32\"\n",
+            "[solver]\niso_merging = true\nstorage = \"f32\"\ncfr_precision = \"f32\"\n\n\
+             [solver.algorithm]\nschedule = \"dcfr\"\nalpha = 1.25\nbeta = 0.5\ngamma = 4.0\npow4_reset = false\n",
+        )
+        .replace(
+            "[output]\n",
+            "[solver.parallel]\nchance_depth = 2\nmin_children = 12\n\n[output]\n",
+        )
 }
 
 #[test]
@@ -1223,8 +1221,15 @@ fn unprofiled_compatibility_hash_preserves_original_bytes() {
         "Ks 7h 2d 3c 9s",
         "",
     );
+    let raw = format!("{raw}\n[solver]\nstorage = 'f32'");
     let prepared = hu_postflop::prepare::prepare(&raw, Path::new("run.toml")).unwrap();
-    let mut document: toml_edit::DocumentMut = prepared.effective.parse().unwrap();
+    let historical = fully_spelled_out(&prepared.effective);
+    assert_ne!(historical, prepared.effective);
+    assert_eq!(
+        parse_saved(&historical).normalize(&P1Sections).unwrap(),
+        prepared.effective
+    );
+    let mut document: toml_edit::DocumentMut = historical.parse().unwrap();
     document.remove("run");
     document.remove("meta");
     if let Some(solver) = document
@@ -1236,5 +1241,9 @@ fn unprofiled_compatibility_hash_preserves_original_bytes() {
     assert_eq!(
         hu_postflop::prepare::compatibility_hash(&prepared.effective).unwrap(),
         runfiles::config_hash(document.to_string().as_bytes())
+    );
+    assert_eq!(
+        hu_postflop::prepare::compatibility_hash(&historical).unwrap(),
+        hu_postflop::prepare::compatibility_hash(&prepared.effective).unwrap()
     );
 }

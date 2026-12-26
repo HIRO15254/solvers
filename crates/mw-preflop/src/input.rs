@@ -115,7 +115,14 @@ impl Values {
                 iterations: s.training_deals,
                 samples: s.value_deals,
                 seed: s.seed,
-                ..Default::default()
+                #[cfg(any(test, feature = "research"))]
+                own: 0,
+                #[cfg(any(test, feature = "research"))]
+                dealt_flops: false,
+                #[cfg(any(test, feature = "research"))]
+                responses: 0,
+                #[cfg(any(test, feature = "research"))]
+                exploit: 0,
             },
             #[cfg(any(test, feature = "research"))]
             log: None,
@@ -365,8 +372,8 @@ fn validate_trunk(spot: &Spot, trunk: &TrunkSolver) -> Result<(), SpotError> {
         && usize::from(l.levels) % low.levels != 0
     {
         return Err(invalid(
-            "solver.leaves.low_spr_levels",
-            "levels must divide the base levels",
+            "solver.leaves.levels",
+            format!("must be a multiple of {}", low.levels),
         ));
     }
     if !matches!(
@@ -400,15 +407,10 @@ impl Settings {
         output: &toml::Table,
     ) -> Result<Self, SpotError> {
         require_p2(spot)?;
-        match solver.get("kind").and_then(toml::Value::as_str) {
-            Some("range-vector" | "single-hand") => {
-                return Err(invalid(
-                    "solver.kind",
-                    "range-vector and single-hand were removed; omit solver.kind or set it to trunk, and re-solve",
-                ));
-            }
-            Some(kind) if kind != "trunk" => return Err(invalid("solver.kind", "expected trunk")),
-            _ => {}
+        if let Some(kind) = solver.get("kind").and_then(toml::Value::as_str)
+            && kind != "trunk"
+        {
+            return Err(invalid("solver.kind", "expected trunk"));
         }
         keys(
             spot,
@@ -495,7 +497,7 @@ fn require_p2(spot: &Spot) -> Result<(), SpotError> {
         return Err(SpotError::new(
             Code::NLH005,
             "spot",
-            "P2 requires a preflop root",
+            "the Preflop solver requires a preflop root",
         ));
     }
     Ok(())
@@ -526,23 +528,34 @@ impl ProductSections for Settings {
                 .map(|doc| doc.as_table().clone())
                 .map_err(|e| invalid("solver", e.to_string()))
         }
-        let mut solver = table(&self.trunk)?;
-        for key in ["leaves", "values", "stop"] {
-            let item = solver.remove(key).expect("serialized trunk section");
-            solver.insert(
-                key,
-                toml_edit::Item::Table(item.into_table().expect("serialized table")),
+        fn solver_table(solver: &TrunkSolver) -> Result<toml_edit::Table, SpotError> {
+            let mut solver = table(solver)?;
+            for key in ["leaves", "values", "stop"] {
+                let item = solver.remove(key).expect("serialized trunk section");
+                solver.insert(
+                    key,
+                    toml_edit::Item::Table(item.into_table().expect("serialized table")),
+                );
+            }
+            let values = solver["values"]
+                .as_table_mut()
+                .expect("serialized values table");
+            let solve = values.remove("solve").expect("serialized solve section");
+            values.insert(
+                "solve",
+                toml_edit::Item::Table(solve.into_table().expect("serialized table")),
             );
+            Ok(solver)
         }
-        let values = solver["values"]
-            .as_table_mut()
-            .expect("serialized values table");
-        let solve = values.remove("solve").expect("serialized solve section");
-        values.insert(
-            "solve",
-            toml_edit::Item::Table(solve.into_table().expect("serialized table")),
+        let mut solver = solver_table(&self.trunk)?;
+        spot::omit_fixed(
+            "solver",
+            &mut solver,
+            &solver_table(&TrunkSolver::default())?,
         );
-        Ok((solver, table(&self.output)?))
+        let mut output = table(&self.output)?;
+        spot::omit_fixed("output", &mut output, &table(&Output::default())?);
+        Ok((solver, output))
     }
 }
 
@@ -552,6 +565,7 @@ pub struct Run {
     pub memory_bytes: u64,
     pub max_time_seconds: Option<f64>,
     pub checkpoint_interval_seconds: f64,
+    pub final_checkpoint: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -591,6 +605,7 @@ pub fn lower(spot: &Spot, settings: &Settings) -> Result<Lowered, SpotError> {
             memory_bytes,
             max_time_seconds: spot.run.max_time_seconds,
             checkpoint_interval_seconds: spot.run.checkpoint_interval_seconds,
+            final_checkpoint: spot.run.final_checkpoint,
         },
         output: settings.output.clone(),
         trunk: TrunkSettings {
@@ -621,7 +636,7 @@ mod tests {
 
     fn parse(sections: &str) -> Result<Settings, SpotError> {
         let raw = format!("schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2\n{sections}");
-        let doc = spot::Document::parse(&raw, Path::new("input.toml")).unwrap();
+        let doc = spot::Document::parse_saved(&raw, Path::new("input.toml")).unwrap();
         Settings::parse(&doc.spot, &doc.solver, &doc.output)
     }
 
@@ -688,7 +703,7 @@ mod tests {
             SpotError::new(
                 Code::NLH002,
                 "solver.cfr_precision",
-                "this spot is solved by P2 (Multiway Preflop); this key belongs to the other product",
+                "this spot is solved by the Preflop solver; this key belongs to the other product",
             )
         );
     }

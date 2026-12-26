@@ -52,6 +52,3 @@ threads = 8
 memory = "48GiB"
 max_time = "15m"
 checkpoint_interval = "5m"
-
-[output]
-probability_encoding = "u16"

@@ -23,14 +23,14 @@ bunching = false
 max_iterations = 2
 check_every = 1
 [solver.leaves]
-leaf_groups = 'none'
 boards = 2
 eval_boards = 2
+first_pass_iterations = 1
+[solver.values]
+three_way = 'checkdown'
 [run]
 threads = 1
 memory = '2GiB'
-[output]
-probability_encoding = 'f32'
 "#;
 
 /// Write a uniform policy with fixture evaluation metrics and optional action values.

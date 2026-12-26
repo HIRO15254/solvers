@@ -116,7 +116,7 @@ impl Solution {
             file,
         ))
         .context(
-            "browse expects a P2 .mwsol or p2-class-profile version 1 JSON; P1 .sol is unsupported",
+            "browse expects a Preflop .mwsol or p2-class-profile version 1 JSON; Postflop .sol is unsupported",
         )?;
         if let Some(config) = config {
             Self::configured_profile(document, config)
@@ -133,7 +133,7 @@ impl Solution {
         let mut nodes = Vec::new();
         let mut seats = 0;
         for entry in &document.nodes {
-            ensure!(entry.actor < 9, "profile actor outside P2 seats 0..9");
+            ensure!(entry.actor < 9, "profile actor outside Preflop seats 0..9");
             ensure!(!entry.actions.is_empty(), "profile decision has no actions");
             ensure!(
                 entry
@@ -216,7 +216,7 @@ impl Solution {
     }
     fn configured_profile(document: ClassProfileDocument, config: &Path) -> Result<Self> {
         let raw = std::fs::read_to_string(config)?;
-        let prepared = crate::prepare::prepare(&raw, config)?;
+        let prepared = crate::prepare::prepare_saved(&raw, config)?;
         let lowered = &prepared.lowered;
         let game = crate::HoldemGame::new(&lowered.game, &lowered.utility, &lowered.rake)?;
         let tree = Tree::build_with(&game, FlopValues::JOINT)?;
@@ -380,7 +380,7 @@ impl Solution {
             }
         }
         Ok(Self {
-            kind: "P2 .mwsol (preflop average)",
+            kind: "Preflop .mwsol (preflop average)",
             nodes,
             root,
             positions,

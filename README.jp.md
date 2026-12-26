@@ -3,7 +3,7 @@
 [English](README.md) | 日本語
 
 No-Limit Hold'emのheads-up postflop（flop・turn・river）と、2〜9人の
-Preflop（cash・トーナメントICM）を解くソルバーです。Heads-up postflopはブラウザーのGUIで使えます。
+Preflop（cash・トーナメントICM）を解くソルバーです。v1.0.0から、どちらもブラウザーのGUIで使えます。
 
 ## クイックスタート
 
@@ -54,7 +54,7 @@ sh start-gui.sh
 3. **Runs**で進み具合を確かめます。終わるまで待ちます。
 4. **Results**で戦略とEVを見ます。
 
-v0.2.0ではprofileパネルでlock・incentive・frequency targetを設定できます。
+Heads-up Postflopでは、profileパネルでlock・incentive・frequency targetを設定できます。
 Resultsの**Lock & re-solve**で既存の解に適用でき、Setupでは保存済みrunの上流戦略を固定できます。
 
 GUIを使っている間は、起動したときに開いた黒いウィンドウ（ターミナル）を閉じないでください。
@@ -67,6 +67,8 @@ GUIを使っている間は、起動したときに開いた黒いウィンド�
   そのコンピューターで初めてpreflopを解くときは、約130 MBの表を作ります。16 coreのPCで数分、coreの少ないコンピューターでは10分以上かかります。2回目からはその表を使います。
   [利用ガイドのPreflopの例](docs/user-guide.jp.md#保存した解を見る)では、コマンドラインから
   入力を検査して解き、保存した戦略を閲覧します。
+- 以前のPostflopの入力を使う場合は、削除する設定を[変更履歴](CHANGELOG.md#unreleased)で確認してください。
+  対応する形式で保存したrunはそのまま開いたり、再開したりできます。
 - 開発者向けの情報は[docs/README.md](docs/README.md)と[開発ガイド](docs/development.md)にあります。
 
 ## ライセンス

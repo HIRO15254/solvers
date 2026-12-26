@@ -9,6 +9,14 @@ use std::path::Path;
 fn document(text: &str) -> Document {
     Document::parse(text, Path::new("input.toml")).unwrap()
 }
+fn saved_document(text: &str) -> Document {
+    Document::parse_saved(text, Path::new("input.toml")).unwrap()
+}
+fn lower_saved(text: &str) -> input::Lowered {
+    let doc = saved_document(text);
+    let settings = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap();
+    input::lower(&doc.spot, &settings).unwrap()
+}
 fn lower(text: &str) -> input::Lowered {
     let doc = document(text);
     let settings = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap();
@@ -47,15 +55,15 @@ fn trunk_values_defaults_and_explicit_options_round_trip() {
 
     let raw = raw
         + "[solver.values]\nthree_way = 'checkdown'\n[solver.values.solve]\nflops = 2\nseed = 17\n";
-    let doc = document(&raw);
+    let doc = saved_document(&raw);
     let effective = doc.normalize(&P2Sections).unwrap();
     assert!(effective.contains("[solver.values]\n"));
     assert!(effective.contains("[solver.values.solve]\n"));
     assert_eq!(
-        document(&effective).normalize(&P2Sections).unwrap(),
+        saved_document(&effective).normalize(&P2Sections).unwrap(),
         effective
     );
-    let configured = lower(&effective).trunk.values;
+    let configured = lower_saved(&effective).trunk.values;
     assert_eq!(configured.three_way, Checkdown);
     assert_eq!(
         configured.solve,
@@ -109,7 +117,7 @@ fn trunk_value_diagnostics_name_the_full_key() {
             "nonnegative",
         ),
     ] {
-        let doc = document(&format!("{base}{input}\n"));
+        let doc = saved_document(&format!("{base}{input}\n"));
         let error = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap_err();
         assert_eq!(error.code, code);
         assert_eq!(error.key.as_deref(), Some(key));
@@ -122,7 +130,7 @@ fn trunk_value_diagnostics_name_the_full_key() {
         "refresh_every",
         "refresh_until",
     ] {
-        let doc = document(&format!("{base}[solver.values.solve]\n{key} = 0\n"));
+        let doc = saved_document(&format!("{base}[solver.values.solve]\n{key} = 0\n"));
         let error = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap_err();
         assert_eq!(error.code, NLH003);
         assert_eq!(
@@ -221,6 +229,7 @@ fn spec_p2_example_defaults_normalize_idempotently_and_lower() {
     assert_eq!(lowered.run.memory_bytes, 6 * 1024 * 1024 * 1024);
     assert_eq!(lowered.run.max_time_seconds, Some(43_200.0));
     assert_eq!(lowered.run.checkpoint_interval_seconds, 900.0);
+    assert!(lowered.run.final_checkpoint);
     let betting = &lowered.game.betting;
     let state = root(&lowered);
     assert_eq!(state.to_act, Some(SeatId::new_unchecked(3)));
@@ -274,12 +283,14 @@ fn product_owned_keys_and_values_have_nlh_diagnostics() {
         "[solver]\niso_merging = true",
         "[output]\nsolution_streets = 'full'",
     ] {
-        let error = document(&format!("{base}{suffix}"))
+        let error = saved_document(&format!("{base}{suffix}"))
             .normalize(&P2Sections)
             .unwrap_err();
         assert_eq!(error.code, spot::Code::NLH002);
         assert!(
-            error.to_string().contains("this spot is solved by P2"),
+            error
+                .to_string()
+                .contains("this spot is solved by the Preflop solver"),
             "{error}"
         );
     }
@@ -288,7 +299,7 @@ fn product_owned_keys_and_values_have_nlh_diagnostics() {
         .unwrap_err();
     assert_eq!(error.code, spot::Code::NLH002);
     assert_eq!(error.key.as_deref(), Some("solver.typo"));
-    let error = document(&format!("{base}[output]\nprobability_encoding = 'i16'"))
+    let error = saved_document(&format!("{base}[output]\nprobability_encoding = 'i16'"))
         .normalize(&P2Sections)
         .unwrap_err();
     assert_eq!(error.code, spot::Code::NLH003);
@@ -323,10 +334,11 @@ threads = 2
 memory = "7GiB"
 max_time = "2m"
 checkpoint_interval = "5m"
+final_checkpoint = false
 [output]
 probability_encoding = "f32"
 "#;
-    let lowered = lower(&raw);
+    let lowered = lower_saved(&raw);
     let economics::UtilityConfig::TournamentIcm {
         outside_field,
         payouts,
@@ -344,6 +356,7 @@ probability_encoding = "f32"
     assert_eq!(lowered.run.memory_bytes, 7 * 1024 * 1024 * 1024);
     assert_eq!(lowered.run.max_time_seconds, Some(120.0));
     assert_eq!(lowered.run.checkpoint_interval_seconds, 300.0);
+    assert!(!lowered.run.final_checkpoint);
     let antes = lower(&config(3, "[]", "").replace("stack = 100", "stack = 100\nante = 0.125"));
     assert_eq!(antes.game.setup.forced_antes.as_slice(), [MwChips(125); 3]);
     assert_eq!(antes.game.setup.common_ante, MwChips::ZERO);
@@ -708,7 +721,7 @@ fn p2_board_variable_names_are_reserved_with_or_without_a_param_probe() {
             assert_eq!(error.key.as_deref(), Some("tree.script"));
             assert_eq!(
                 error.message,
-                format!("P2 (Multiway Preflop): line 1: {expected}"),
+                format!("the Preflop solver: line 1: {expected}"),
                 "{script}{suffix}"
             );
         }
@@ -793,7 +806,7 @@ fn p2_type_errors_keep_full_dotted_keys_and_target_is_strict() {
             "output.probability_encoding",
         ),
     ] {
-        let doc = document(&(base.clone() + suffix));
+        let doc = saved_document(&(base.clone() + suffix));
         let error = doc.normalize(&P2Sections).unwrap_err();
         assert_eq!(error.code, spot::Code::NLH002, "{suffix}: {error}");
         assert!(error.to_string().contains(key), "{suffix}: {error}");
@@ -822,7 +835,7 @@ fn trunk_defaults_overrides_and_unit_targets() {
     assert_eq!(trunk.leaves.hand, "draws,pairs");
     let customized = raw.clone()
         + "[solver.stop]\ntarget = '0.01bb'\nmax_iterations = 9\ncheck_every = 2\n[solver.leaves]\nbuckets = 2\nlevels = 2\nlow_spr_levels = 'none'\nleaf_groups = 'none'\n";
-    let trunk = lower(&customized).trunk;
+    let trunk = lower_saved(&customized).trunk;
     assert_eq!(trunk.stop.target, Some(0.01));
     assert_eq!(trunk.stop.check_every, 2);
     assert_eq!(trunk.leaves.buckets, 2);
@@ -839,7 +852,7 @@ fn trunk_defaults_overrides_and_unit_targets() {
         "[solver.leaves]\nbuckets = 0\n",
         "[solver.leaves]\nflop_groups = 'some-path'\n",
     ] {
-        let doc = document(&(raw.clone() + suffix));
+        let doc = saved_document(&(raw.clone() + suffix));
         assert!(doc.normalize(&P2Sections).is_err(), "{suffix}");
     }
 }
@@ -872,7 +885,7 @@ fn trunk_hand_accepts_only_the_product_splits() {
     let raw = config(3, "[]", "flop, turn, river { checkdown }");
     let input = |hand| format!("{raw}[solver.leaves]\nhand = '{hand}'\n");
     for hand in ["none", "draws", "pairs", "draws,pairs", "pairs,draws"] {
-        assert_eq!(lower(&input(hand)).trunk.leaves.hand, hand);
+        assert_eq!(lower_saved(&input(hand)).trunk.leaves.hand, hand);
     }
     for hand in [
         "made:2",
@@ -889,7 +902,9 @@ fn trunk_hand_accepts_only_the_product_splits() {
         "",
     ] {
         assert_eq!(
-            document(&input(hand)).normalize(&P2Sections).unwrap_err(),
+            saved_document(&input(hand))
+                .normalize(&P2Sections)
+                .unwrap_err(),
             spot::SpotError::new(
                 spot::Code::NLH003,
                 "solver.leaves.hand",
@@ -933,14 +948,14 @@ fn trunk_bunching_defaults_to_true_for_chips_and_prizes() {
 fn ordered_bunching_round_trips_as_a_named_mode() {
     let raw =
         config(3, "[]", "flop, turn, river { checkdown }") + "[solver]\nbunching = 'ordered'\n";
-    let effective = document(&raw).normalize(&P2Sections).unwrap();
+    let effective = saved_document(&raw).normalize(&P2Sections).unwrap();
     assert!(effective.contains("bunching = \"ordered\""), "{effective}");
     assert_eq!(
-        document(&effective).normalize(&P2Sections).unwrap(),
+        saved_document(&effective).normalize(&P2Sections).unwrap(),
         effective
     );
     assert_eq!(
-        lower(&effective).trunk.bunching,
+        lower_saved(&effective).trunk.bunching,
         input::Bunching::Mode(input::BunchingMode::Ordered)
     );
 
@@ -950,7 +965,7 @@ fn ordered_bunching_round_trips_as_a_named_mode() {
         ("1", spot::Code::NLH002),
     ] {
         let invalid = raw.replace("'ordered'", literal);
-        let error = document(&invalid).normalize(&P2Sections).unwrap_err();
+        let error = saved_document(&invalid).normalize(&P2Sections).unwrap_err();
         assert_eq!(
             error,
             spot::SpotError::new(

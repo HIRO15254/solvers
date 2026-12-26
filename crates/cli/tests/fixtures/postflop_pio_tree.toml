@@ -30,9 +30,6 @@ source = "trees/pio.tree"
 [tree.params]
 cb = "40%"
 
-[solver.algorithm]
-schedule = "dcfr"
-
 [solver.stop]
 check_every = 50
 target = "0.025bb"

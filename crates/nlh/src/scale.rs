@@ -47,10 +47,6 @@ impl ChipScale {
         self.0
     }
 
-    pub fn is_default(&self) -> bool {
-        *self == Self::DEFAULT
-    }
-
     /// One big blind in chips.
     pub const fn bb(self) -> MwChips {
         MwChips(self.0)
@@ -72,17 +68,6 @@ impl ChipScale {
         crate::decimal::rounded_product(self.0, bb, 1, crate::Rounding::Nearest)
             .map(MwChips)
             .ok_or(ChipAmountError::Overflow)
-    }
-
-    /// Exact chips of `mantissa × 10^exponent` BB; fails unless whole.
-    pub fn from_decimal(self, mantissa: u128, exponent: i32) -> Result<MwChips, ChipAmountError> {
-        let (chips, changed) =
-            self.from_decimal_rounded(mantissa, exponent, crate::Rounding::Down)?;
-        if changed {
-            Err(ChipAmountError::Fractional)
-        } else {
-            Ok(chips)
-        }
     }
 
     /// Round an exact decimal BB value to chips. The flag reports a fractional
@@ -297,10 +282,17 @@ mod tests {
         for bad in ["", ".5", "1.", "-1", "1e3", "+2", "1.2.3"] {
             assert_eq!(milli.parse_bb(bad), Err(ChipAmountError::Syntax), "{bad}");
         }
-        assert_eq!(milli.from_decimal(25, 2), Ok(MwChips(2_500_000)));
-        assert_eq!(milli.from_decimal(1, -60), Err(ChipAmountError::Fractional));
+        let down = crate::Rounding::Down;
         assert_eq!(
-            milli.from_decimal(u128::MAX, 0),
+            milli.from_decimal_rounded(25, 2, down),
+            Ok((MwChips(2_500_000), false))
+        );
+        assert_eq!(
+            milli.from_decimal_rounded(1, -60, down),
+            Ok((MwChips::ZERO, true))
+        );
+        assert_eq!(
+            milli.from_decimal_rounded(u128::MAX, 0, down),
             Err(ChipAmountError::Overflow)
         );
         assert_eq!(scale(3).from_bb(1.0 / 3.0), Ok(MwChips(1)));

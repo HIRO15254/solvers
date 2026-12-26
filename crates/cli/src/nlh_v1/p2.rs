@@ -8,7 +8,7 @@ use std::fs::File;
 use std::io::Seek;
 use std::path::Path;
 
-use mw_preflop::prepare::{Prepared, prepare, utility_unit};
+use mw_preflop::prepare::{Prepared, prepare_saved, utility_unit};
 pub(super) fn validate(
     document: spot::Document,
     format: crate::validate::ValidationFormat,
@@ -73,7 +73,7 @@ pub(super) fn validate(
     )? {
         let scale = p.document.spot.table.setup.scale();
         println!(
-            "valid: schema={SCHEMA} product=P2 (Multiway Preflop) amounts={} utility={}",
+            "valid: schema={SCHEMA} product=Preflop amounts={} utility={}",
             if scale.is_decimal() { "BB" } else { "chips" },
             utility_unit(&p)
         );
@@ -152,21 +152,21 @@ pub(crate) fn resume(
 ) -> Result<()> {
     let path = directory.join(runfiles::RUN_CONFIG_FILE);
     let embedded = metadata.config_toml.as_str();
-    let historical =
-        prepare(embedded, &path).map_err(|error| super::embedded_config_error(error, "preflop"))?;
+    let historical = prepare_saved(embedded, &path)
+        .map_err(|error| super::embedded_config_error(error, "preflop"))?;
     let p = if let Some(edited) = edited.filter(|text| *text != embedded) {
         let merged = crate::resume::merge_config(
             crate::resume::Product::Preflop,
             embedded,
             edited,
             &historical.effective,
-            &prepare(edited, &path)?.effective,
+            &prepare_saved(edited, &path)?.effective,
         )?;
-        prepare(&overrides.apply(&merged)?, &path)?
+        prepare_saved(&overrides.apply(&merged)?, &path)?
     } else {
         match overrides.apply(embedded)? {
             std::borrow::Cow::Borrowed(_) => historical,
-            std::borrow::Cow::Owned(raw) => prepare(&raw, &path)?,
+            std::borrow::Cow::Owned(raw) => prepare_saved(&raw, &path)?,
         }
     };
     print_range_warnings(&p);
@@ -384,7 +384,8 @@ fn finish_trunk(
         );
     }
     println!();
-    if paths.solution.is_file() {
+    // A first-pass stop publishes nothing; an earlier solution may still be here.
+    if result.phase == TrunkCheckpointPhase::FinalPass && paths.solution.is_file() {
         println!("sol: wrote {}", paths.solution.display());
     }
     let _ = recorder.events_mut().info(runfiles::RunEventPayload::Stop {

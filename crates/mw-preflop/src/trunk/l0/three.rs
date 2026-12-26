@@ -31,22 +31,27 @@ pub struct ThreeOptions {
     /// strategy's at its share of the seat's heaviest class, and its own response's for the
     /// rest: against opponents that cannot answer it, the own response of a class inside the
     /// range overstates its value.
+    #[cfg(any(test, feature = "research"))]
     #[serde(default, skip_serializing_if = "is_zero")]
     pub own: usize,
     /// Deals from all ranges draw the flop at random and redraw it with the hands on a
     /// collision, so a flop the ranges often hit is as rare as in play. Without it the training
     /// visits every viable flop equally often.
+    #[cfg(any(test, feature = "research"))]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_flops: bool,
     /// Diagnostic: deals per sweep of each hero class's own response to the other seats'
     /// average strategies (`ThreeTable::response`); 0 skips it.
+    #[cfg(any(test, feature = "research"))]
     #[serde(default, skip_serializing_if = "is_zero")]
     pub responses: usize,
     /// Diagnostic: deals per sweep of each seat's bucket-level response to the other seats'
     /// average strategies (`ThreeResponse::exploit`); 0 skips it.
+    #[cfg(any(test, feature = "research"))]
     #[serde(default, skip_serializing_if = "is_zero")]
     pub exploit: usize,
 }
+#[cfg(any(test, feature = "research"))]
 fn is_zero(deals: &usize) -> bool {
     *deals == 0
 }
@@ -60,38 +65,50 @@ impl Default for ThreeOptions {
             iterations: 2_000_000,
             samples: 2000,
             seed: 0,
+            #[cfg(any(test, feature = "research"))]
             own: 0,
+            #[cfg(any(test, feature = "research"))]
             responses: 0,
+            #[cfg(any(test, feature = "research"))]
             exploit: 0,
+            #[cfg(any(test, feature = "research"))]
             dealt_flops: false,
         }
     }
 }
 
-/// Held-out checks of one leaf solve. They draw from their own random stream, so the table's
-/// values do not depend on them.
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct ThreeResponse {
-    /// Per active seat and class, on the same `samples` deals drawn after the response was
-    /// trained: the mean value when the class plays the shared bucket strategy, its standard
-    /// error, the mean gain of the class's own response over it, that gain's standard error, the
-    /// mean gain of always checking and folding, and its standard error. `None` for a class with
-    /// no compatible deal. Empty without `ThreeOptions::responses`.
-    pub classes: Vec<Vec<Option<[f64; 6]>>>,
-    /// Per active seat, on `samples` deals from all ranges drawn after the response was trained:
-    /// the mean gain of the seat's bucket-level response over its average strategy and the
-    /// gain's standard error. Empty without `ThreeOptions::exploit`.
-    pub exploit: Vec<[f64; 2]>,
-    /// Per flop, the share of training proposals accepted. An Ordered proposal must also
-    /// pass the folded-hand likelihood check. Empty with `ThreeOptions::dealt_flops`.
-    pub flop_acceptance: Vec<f64>,
-    /// Per active seat, on `samples` deals from all ranges: the seat's mean value with every flop
-    /// dealt equally often, as the training deals them, less its mean value with the flops
-    /// weighted by `flop_acceptance`, and the difference's standard error. Empty when the
-    /// training made no deal.
-    #[serde(default)]
-    pub flop_weighting: Vec<[f64; 2]>,
+// Keep the stored response shape even in builds that do not produce diagnostics.
+mod diagnostics {
+    use super::*;
+
+    /// Held-out checks of one leaf solve. They draw from their own random stream, so the table's
+    /// values do not depend on them.
+    #[derive(Clone, Default, Serialize, Deserialize)]
+    pub struct ThreeResponse {
+        /// Per active seat and class, on the same `samples` deals drawn after the response was
+        /// trained: the mean value when the class plays the shared bucket strategy, its standard
+        /// error, the mean gain of the class's own response over it, that gain's standard error, the
+        /// mean gain of always checking and folding, and its standard error. `None` for a class with
+        /// no compatible deal. Empty without `ThreeOptions::responses`.
+        pub classes: Vec<Vec<Option<[f64; 6]>>>,
+        /// Per active seat, on `samples` deals from all ranges drawn after the response was trained:
+        /// the mean gain of the seat's bucket-level response over its average strategy and the
+        /// gain's standard error. Empty without `ThreeOptions::exploit`.
+        pub exploit: Vec<[f64; 2]>,
+        /// Per flop, the share of training proposals accepted. An Ordered proposal must also
+        /// pass the folded-hand likelihood check. Empty with `ThreeOptions::dealt_flops`.
+        pub flop_acceptance: Vec<f64>,
+        /// Per active seat, on `samples` deals from all ranges: the seat's mean value with every flop
+        /// dealt equally often, as the training deals them, less its mean value with the flops
+        /// weighted by `flop_acceptance`, and the difference's standard error. Empty when the
+        /// training made no deal.
+        #[serde(default)]
+        pub flop_weighting: Vec<[f64; 2]>,
+    }
 }
+
+#[cfg(any(test, feature = "research"))]
+pub use diagnostics::ThreeResponse;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ThreeTable {
@@ -107,7 +124,11 @@ pub struct ThreeTable {
     /// Always serialized: solver states store tables with postcard, which cannot decode a
     /// skipped field.
     #[serde(default)]
+    #[cfg(any(test, feature = "research"))]
     pub response: Option<ThreeResponse>,
+    #[cfg(not(any(test, feature = "research")))]
+    #[serde(default)]
+    response: Option<diagnostics::ThreeResponse>,
 }
 
 impl FlopTable for ThreeTable {
@@ -654,6 +675,7 @@ impl Infos {
         }
     }
 
+    #[cfg(any(test, feature = "research"))]
     fn average(&self, decision: Decision, bucket: u16) -> [f64; MAX_ACTIONS] {
         let start = self.rows[decision.info_row];
         if start == 0 {
@@ -763,6 +785,7 @@ impl SharedPlan {
     }
 }
 
+#[cfg(any(test, feature = "research"))]
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 struct Key {
     node: usize,
@@ -770,13 +793,16 @@ struct Key {
 }
 struct Deal {
     /// Index of the flop.
+    #[cfg(any(test, feature = "research"))]
     flop: usize,
     buckets: [[u16; 3]; 3],
     ordering: Ordering3,
     /// Draws this deal took, the accepted one included.
+    #[cfg(any(test, feature = "research"))]
     attempts: u64,
 }
 /// How one seat decides in an evaluation, in place of the shared average strategy.
+#[cfg(any(test, feature = "research"))]
 enum Own<'a> {
     /// Checks and folds to a bet when allowed; otherwise takes the first legal action.
     CheckFold,
@@ -784,15 +810,20 @@ enum Own<'a> {
     Response(&'a Response),
 }
 /// Where a seat's own response leaves the shared average strategy: the action it takes.
+#[cfg(any(test, feature = "research"))]
 type Response = FxHashMap<Key, u8>;
 /// Sweeps of policy improvement in a response.
+#[cfg(any(test, feature = "research"))]
 const SWEEPS: usize = 4;
 /// A response leaves the shared strategy at an information set only for an action whose mean
 /// advantage is at least this many standard errors, over at least `MIN_VISITS` visits.
+#[cfg(any(test, feature = "research"))]
 const ADVANTAGE_ERRORS: f64 = 2.0;
+#[cfg(any(test, feature = "research"))]
 const MIN_VISITS: usize = 8;
 /// One sweep's record of an information set: per action, the sum and the sum of squares of its
 /// advantage over the value of the response so far.
+#[cfg(any(test, feature = "research"))]
 #[derive(Clone, Copy, Default)]
 struct Advantage {
     visits: usize,
@@ -800,6 +831,7 @@ struct Advantage {
     squares: [f64; MAX_ACTIONS],
 }
 /// Mean and standard error of `n` values with sum `sum` and sum of squares `squares`.
+#[cfg(any(test, feature = "research"))]
 fn moments(sum: f64, squares: f64, n: usize) -> [f64; 2] {
     let n = n as f64;
     let mean = sum / n;
@@ -859,6 +891,7 @@ struct Sample {
     flop: usize,
     indices: [usize; 3],
     runout: [Card; 2],
+    #[cfg(any(test, feature = "research"))]
     attempts: u64,
 }
 
@@ -882,7 +915,11 @@ impl Engine<'_> {
     }
 
     fn training_flop(&self, t: usize) -> Option<usize> {
-        (!self.options.dealt_flops).then(|| self.flop_at(t))
+        #[cfg(any(test, feature = "research"))]
+        if self.options.dealt_flops {
+            return None;
+        }
+        Some(self.flop_at(t))
     }
 
     fn evaluation_flop(&self, t: usize) -> Option<usize> {
@@ -910,7 +947,7 @@ impl Engine<'_> {
         // Return to checkdown for sparse classes or leaves instead of evaluating a costly
         // folded likelihood indefinitely. The legacy draw limit and random stream are unchanged.
         let attempts = if posterior.is_some() { 4096 } else { 1_000_000 };
-        for attempt in 1..=attempts {
+        for _attempt in 1..=attempts {
             // A hero-conditioned or dealt-flop draw redraws every card on rejection.
             // Uniform-flop training instead conditions the draw on its scheduled flop.
             let flop_index = fixed_flop.unwrap_or_else(|| match posterior {
@@ -968,7 +1005,8 @@ impl Engine<'_> {
                 flop: flop_index,
                 indices,
                 runout,
-                attempts: attempt,
+                #[cfg(any(test, feature = "research"))]
+                attempts: _attempt,
             });
         }
         // The ranges (with the hero class) leave no compatible deal, or almost none.
@@ -985,6 +1023,7 @@ impl Engine<'_> {
             flop: flop_index,
             indices,
             runout,
+            #[cfg(any(test, feature = "research"))]
             attempts,
         } = self.sample(rng, fixed_flop, hero)?;
         let flop = &self.boards.flops[flop_index];
@@ -1011,9 +1050,11 @@ impl Engine<'_> {
             [flop_table[i], turn_table[i], river_buckets[s]]
         });
         Some(Deal {
+            #[cfg(any(test, feature = "research"))]
             flop: flop_index,
             buckets,
             ordering: Ordering3::from_ranks(a, b, c),
+            #[cfg(any(test, feature = "research"))]
             attempts,
         })
     }
@@ -1084,6 +1125,7 @@ impl Engine<'_> {
         Ok(payoffs[seat])
     }
 
+    #[cfg(any(test, feature = "research"))]
     fn key(node: usize, decision: Decision, deal: &Deal) -> Key {
         Key {
             node,
@@ -1241,6 +1283,7 @@ impl Engine<'_> {
 
     /// The expected utility of `seat` (a table seat) when every seat plays its average strategy,
     /// except that active seat `own.0` decides by `own.1`.
+    #[cfg(any(test, feature = "research"))]
     fn evaluate(
         &mut self,
         mut node: usize,
@@ -1269,12 +1312,14 @@ impl Engine<'_> {
         }
         Ok(value)
     }
+    #[cfg(any(test, feature = "research"))]
     fn pure(choice: usize) -> [f64; MAX_ACTIONS] {
         let mut p = [0.0; MAX_ACTIONS];
         p[choice] = 1.0;
         p
     }
     /// A responding seat's strategy at its information set `key`.
+    #[cfg(any(test, feature = "research"))]
     fn own(&self, key: &Key, decision: Decision, response: &Response) -> [f64; MAX_ACTIONS] {
         match response.get(key) {
             Some(&choice) => Self::pure(choice as usize),
@@ -1284,6 +1329,7 @@ impl Engine<'_> {
     /// One deal of a sweep: the value of active seat `hero` when it plays `response` and the
     /// other seats, sampled, their average strategies. At each of the hero's decisions it tries
     /// every action and records the action's advantage over that value.
+    #[cfg(any(test, feature = "research"))]
     fn respond(
         &mut self,
         mut node: usize,
@@ -1332,6 +1378,7 @@ impl Engine<'_> {
     /// all ranges or with the hero's hand in `class`. After a sweep the response takes, at every
     /// information set, the action whose advantage the sweep found clearly positive. `None` when
     /// the class has no compatible deal.
+    #[cfg(any(test, feature = "research"))]
     fn response(
         &mut self,
         hero: usize,
@@ -1377,6 +1424,7 @@ impl Engine<'_> {
         Ok(Some(response))
     }
     /// The held-out checks of a trained leaf (`ThreeResponse`).
+    #[cfg(any(test, feature = "research"))]
     fn checks(&mut self, rng: &mut ChaCha8Rng, attempts: &[[u64; 2]]) -> Result<ThreeResponse> {
         let samples = self.options.samples;
         let mut classes = Vec::new();
@@ -1479,6 +1527,7 @@ impl Engine<'_> {
 
 /// Diagnostic: the trunk's leaf value at terminal `z` (the L0 leaf model, without form D), per active seat
 /// and class, divided by the other seats' reach mass; `None` where that mass is zero.
+#[cfg(any(test, feature = "research"))]
 pub fn trunk_values(
     tree: &super::Tree,
     model: &super::Model<'_>,
@@ -1520,6 +1569,7 @@ pub fn trunk_values(
 
 /// Train one leaf and evaluate every hero class against the other ranges.
 /// `None` when deals from the ranges find no compatible combination.
+#[cfg(any(test, feature = "research"))]
 pub fn solve_leaf(
     game: &HoldemGame,
     terminal: &Terminal,
@@ -1589,23 +1639,26 @@ fn solve_leaf_with_folds(
     };
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     // Per flop, the accepted deals and the draws they took, when every flop is dealt equally.
+    #[cfg(any(test, feature = "research"))]
     let mut attempts = if options.dealt_flops {
         Vec::new()
     } else {
         vec![[0u64; 2]; boards.flops.len()]
     };
     for t in 0..options.iterations {
-        let Some(deal) = engine.deal(&mut rng, engine.training_flop(t), None) else {
+        let flop = engine.training_flop(t);
+        let Some(deal) = engine.deal(&mut rng, flop, None) else {
             return Ok(None);
         };
+        #[cfg(any(test, feature = "research"))]
         if let Some(entry) = attempts.get_mut(deal.flop) {
             entry[0] += 1;
             entry[1] += deal.attempts;
         }
-        let traverser = match (&engine.posterior, options.dealt_flops) {
+        let traverser = match (&engine.posterior, flop.is_some()) {
             // Cycle the traverser for each flop even when filtering leaves a multiple of
             // three flops; otherwise that flop would only train one traverser.
-            (Some(p), false) => (t % p.flops.len() + t / p.flops.len()) % 3,
+            (Some(p), true) => (t % p.flops.len() + t / p.flops.len()) % 3,
             _ => t % 3,
         };
         engine.train(0, &deal, traverser, &mut rng)?;
@@ -1615,9 +1668,12 @@ fn solve_leaf_with_folds(
     let mut active = vec![vec![None; NUM_CLASSES]; 3];
     for (s, values) in active.iter_mut().enumerate() {
         steps.begin_seat(terminal.active[s]);
+        #[cfg(any(test, feature = "research"))]
         let heaviest = ranges[s].iter().copied().fold(0.0, f64::max);
         'class: for (class, value) in values.iter_mut().enumerate() {
+            #[cfg(any(test, feature = "research"))]
             let share = ranges[s][class] / heaviest;
+            #[cfg(any(test, feature = "research"))]
             let response = if options.own > 0 && share < 1.0 {
                 match engine.response(s, Some(class), options.own, &mut rng)? {
                     Some(response) => Some(response),
@@ -1626,7 +1682,9 @@ fn solve_leaf_with_folds(
             } else {
                 None
             };
+            #[cfg(any(test, feature = "research"))]
             let own = response.as_ref().map(Own::Response);
+            #[cfg(any(test, feature = "research"))]
             let own = own.as_ref().map(|own| (s, own));
             let mut sum = 0.0;
             for _ in 0..options.samples {
@@ -1634,13 +1692,15 @@ fn solve_leaf_with_folds(
                     continue 'class;
                 };
                 let shared = engine.shared_value(&steps, &root, &deal, terminal.active[s])?;
-                sum += match own {
+                #[cfg(any(test, feature = "research"))]
+                let shared = match own {
                     Some(_) => {
                         share * shared
                             + (1.0 - share) * engine.evaluate(0, &deal, terminal.active[s], own)?
                     }
                     None => shared,
                 };
+                sum += shared;
             }
             *value = Some(sum / options.samples as f64);
         }
@@ -1665,6 +1725,7 @@ fn solve_leaf_with_folds(
                 / options.samples as f64;
         }
     }
+    #[cfg(any(test, feature = "research"))]
     let response = if options.responses > 0 || options.exploit > 0 {
         let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x7265_7370_6f6e_7365);
         Some(engine.checks(&mut rng, &attempts)?)
@@ -1676,7 +1737,10 @@ fn solve_leaf_with_folds(
         folded,
         infosets: engine.infos.visited,
         range_means,
+        #[cfg(any(test, feature = "research"))]
         response,
+        #[cfg(not(any(test, feature = "research")))]
+        response: None,
     }))
 }
 

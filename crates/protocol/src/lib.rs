@@ -43,7 +43,7 @@ pub struct ValidateRequest {
     /// a tree walk, so it is opt-in.
     #[serde(default)]
     pub resources: bool,
-    /// Daemon-managed stopped P1 run whose solution freezes upstream play.
+    /// Daemon-managed stopped Postflop run whose solution freezes upstream play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freeze_base_run_id: Option<String>,
 }
@@ -70,7 +70,7 @@ pub struct LineRequest {
     pub moves: Option<Vec<String>>,
 }
 
-/// `POST /v1/tree` -- inspect a P1 config's public tree without solving.
+/// `POST /v1/tree` -- inspect a Postflop config's public tree without solving.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TreeRequest {
@@ -95,12 +95,12 @@ pub struct CreateRunRequest {
     /// absent, and rejects a name that is not a single path component.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
-    /// Daemon-managed stopped P1 run whose solution freezes upstream play.
+    /// Daemon-managed stopped Postflop run whose solution freezes upstream play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freeze_base_run_id: Option<String>,
 }
 
-/// `POST /v1/runs/{id}/relock` -- derive a run from a P1 solution.
+/// `POST /v1/runs/{id}/relock` -- derive a run from a Postflop solution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RelockRequest {

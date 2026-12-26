@@ -573,11 +573,6 @@ fn frozen_subtrees_match_full_walk() {
                 assert_eq!(a.to_bits(), b.to_bits());
             }
         }
-        let a = whole.evaluate_subtrees(&roots);
-        let b = sub.evaluate_subtrees(&roots);
-        for p in Player::BOTH {
-            assert_eq!(a[p].to_bits(), b[p].to_bits());
-        }
         for (a, b) in whole
             .subtree_values(&roots)
             .iter()

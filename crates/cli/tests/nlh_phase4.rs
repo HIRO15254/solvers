@@ -327,7 +327,7 @@ fn spec_p1_example_human_output_is_readable_and_pinned() {
     assert_eq!(
         ok(&["validate", path(&config)], ""),
         concat!(
-            "valid: schema=solvers.nlh/v1 product=P1 (HU Postflop) amounts=BB utility=BB\n",
+            "valid: schema=solvers.nlh/v1 product=Postflop amounts=BB utility=BB\n",
             "street: Flop\nboard: Ks 7h 2d\nstarting pot: 5.5\n",
             "OOP: BB remaining stack 97.5\nIP: BTN remaining stack 97.5\n",
             "effective stack: 97.5\nfolded: SB, UTG, HJ, CO\n",
@@ -512,8 +512,18 @@ fn no_rivers_artifact_can_resolve_decimal_history_with_icm_and_asymmetric_stacks
         .replace("Ks 7h 2d 3c 9s", "Ks 7h 2d 3c")
         .replace("[spot]", "[table.stacks]\nBB=20\n[economics]\nkind='tournament'\npayouts=[1000,600,400,0,0,0,0]\noutside_field=[30]\n[spot]")
         .replace("script = '''river", "script = '''turn { replace bet [3.3bb] } river")
-        .replace("[solver.stop]", "[solver]\nstorage='i16'\n[solver.algorithm]\nschedule='vanilla'\n[output]\nsolution_streets='no-rivers'\n[solver.stop]");
-    std::fs::write(&config, raw).unwrap();
+        .replace("[solver.stop]", "[solver]\nstorage='i16'\n[output]\nsolution_streets='no-rivers'\n[solver.stop]");
+    // Leave nonzero reach on the decimal-sized branch independently of which
+    // action the solver prefers after the short training run.
+    let profile = r#"
+[[profile.lock]]
+node = "root"
+strategy = { "bet 3.3" = 1.0 }
+[[profile.lock]]
+node = "r3.3"
+strategy = { call = 1.0 }
+"#;
+    std::fs::write(&config, raw + profile).unwrap();
     let run = temp.path().join("run");
     ok(&["solve", path(&config), "--out", path(&run)], "");
     let inspection = ok(

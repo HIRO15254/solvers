@@ -27,7 +27,7 @@ thiserror = { workspace = true }
 zstd = { workspace = true }
 
 [features]
-research = []
+research = ["spot/research"]
 
 [[example]]
 name = "flop_features"
@@ -46,27 +46,11 @@ name = "l0_real"
 required-features = ["research"]
 
 [[example]]
-name = "l1_avg1_upgrade"
-required-features = ["research"]
-
-[[example]]
 name = "l1_leaf_diag"
 required-features = ["research"]
 
 [[example]]
-name = "l1_store_swap"
-required-features = ["research"]
-
-[[example]]
 name = "line_ends"
-required-features = ["research"]
-
-[[example]]
-name = "node_ev"
-required-features = ["research"]
-
-[[example]]
-name = "node_ev_all"
 required-features = ["research"]
 
 [[example]]
