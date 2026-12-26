@@ -155,6 +155,8 @@ releaseの全試験を実行する前には`cargo build --release -p cli`を実�
 cargo test --workspace --release -- --include-ignored
 ```
 
+環境変数`SOLVERS_CACHE_DIR`に、`p2-trunk/`の親directory（既定cacheならWindowsの`%LOCALAPPDATA%\solvers`）を必ず指定する。未指定では`checkpoint_failures_still_publish_product_solution`が失敗し、階層を誤ると表を作り直す。
+
 GitHub Actionsの`Long-running acceptance`は同じ試験を`--no-fail-fast`で実行する。
 入力`skip`には、除外する試験を完全名で1件だけ指定する。除外するのは利用者が決めた場合に限り、理由とLinear Issueを受入の証拠に記録する。
 
