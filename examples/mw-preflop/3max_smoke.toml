@@ -21,5 +21,4 @@ boards = 2
 eval_boards = 2
 
 [run]
-threads = 1
 memory = "2GiB"

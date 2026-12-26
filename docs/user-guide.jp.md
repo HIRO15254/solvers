@@ -6,9 +6,9 @@ P1は2人が残ったFlop/Turn/Riverのstreet開始、P2は2〜9人のPreflop ro
 P2は、Preflopの木を解き、Flopから先を近似で扱う方式であり、3人以上の結果にNash/GTO保証は無い。
 
 `solvers --version`（`-V`）と`solversd --version`で、手元のbinaryのversionとgit hashを確認できる。
-Git情報が無いbuildのhashは`unknown`である。以下は現行ソースの仕様で、公開済みの0.2.1配布物はP1専用である。
-0.xでは入力schema `solvers.nlh/v1`を互換性単位とし、`.sol`・checkpointはminor releaseで変更し得る。
-minor releaseで`solvers.nlh/v1`のkeyを削除することがあり、削除したkeyはunknown-key errorになる。
+Git情報が無いbuildのhashは`unknown`である。以下は現行ソースの仕様である。配布物は1.0.0から両製品を含み、0.2.1までの配布物はP1専用である。
+1.xでは入力schema `solvers.nlh/v1`を互換性単位とし、keyを削除・改名せず、受け付けるkeyの意味を変えない。既定値はminor releaseで変わり得て、変更履歴に記す。
+`.sol`・`.mwsol`とcheckpointの形式はminor releaseで変わり得る（patch releaseでは変えない）。
 非対応の旧solutionやcheckpointは、[変更履歴](../CHANGELOG.md)に従ってconfigを現行形式へ移行し、再solveする。
 
 ## 1. インストールする
@@ -17,8 +17,7 @@ minor releaseで`solvers.nlh/v1`のkeyを削除することがあり、削除し
 
 開発環境は不要。[GitHub Releases](https://github.com/HIRO15254/solvers/releases)から
 対象versionのarchiveと`SHA256SUMS`をdownloadする。利用できる機能は、そのversionのRelease noteで確認する。
-公開済みの0.2.1にはP2と`derive`は含まれない。現行ソースの配布構成は両製品を含む。
-両製品を含むarchiveが公開されていない場合は、下記の手順でソースからbuildする。
+1.0.0からの配布物はP2と`derive`を含む。0.2.1までの配布物には含まれない。
 
 archive名は`solvers-<version>-<target>[-compat]`である。
 
@@ -40,14 +39,14 @@ Intel macOSでは`sysctl -n machdep.cpu.leaf7_features`の`AVX2`で確認でき�
 
 ```powershell
 # Windows PowerShell（filenameは実際のdownloadに置換）
-Get-FileHash .\solvers-0.2.1-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\solvers-1.0.0-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 ```
 
 ```sh
 # Linux
-sha256sum solvers-0.2.1-x86_64-unknown-linux-gnu.tar.gz
+sha256sum solvers-1.0.0-x86_64-unknown-linux-gnu.tar.gz
 # macOS
-shasum -a 256 solvers-0.2.1-aarch64-apple-darwin.tar.gz
+shasum -a 256 solvers-1.0.0-aarch64-apple-darwin.tar.gz
 ```
 
 WindowsはExplorerの「すべて展開」、Linux/macOSは`tar -xzf <archive>`で全体を展開する。
@@ -78,7 +77,7 @@ PATHへの追加は任意。追加しなくても展開先の`./solvers`（Windo
 | Linux | x86-64、glibc 2.35以降（Ubuntu 22.04 build）。musl版・Linux ARM版は配布しない |
 | CPU | 上表の基準。GPUは不要 |
 | memory | 木・range・storageに依存。solve前に見積りを表示する。`solvers validate spot.toml --resources`でも確認可能 |
-| disk | archiveと展開先に加え、runごとの`solution.sol`・checkpoint等の空き容量が必要。木・保存street・圧縮に依存し、一律の最小値は無い |
+| disk | archiveと展開先に加え、runごとの解・checkpointと、Preflopのtableを保存するcacheの空き容量が必要。一律の最小値は無い |
 | GUI | 現行のWeb browser。Rust・Cargo・Node.jsは配布物の実行には不要 |
 
 OS下限の根拠は[Rust platform support](https://doc.rust-lang.org/rustc/platform-support.html)。
@@ -92,6 +91,21 @@ f32で約1.44 GiB、i16で約0.73 GiB。これらは**storageだけの値でRSS�
 solve前に表示するmemory見積りは、これに木・rank table・thread scratch・保存作業領域・checkpoint圧縮等を加えた量で、thread数とともに増える。
 大きい木では数GiB以上になるため、小さいP1 templateで始め、[memory設定](#4-solveする)と見積りを確認する。
 配布archiveの確定サイズ・runのdisk使用量はReleaseと実際の入力で確認する。
+
+#### Preflop solverの初回起動と資源の目安
+
+配布archiveにshowdown tableとEHS² tableは含まれない。Preflopのsolveが必要なtableを初めて使うとき、
+machine cacheに作り、以後は再利用する。cache先は`--cache-dir`または`SOLVERS_CACHE_DIR`で変更できる。
+
+cacheが空の状態からWindowsの配布版で同梱例[`3max_smoke.toml`](../examples/mw-preflop/3max_smoke.toml)を
+解いた計測では、16 coreのPCでtable構築に1 threadで1,182秒、16 threadで219秒掛かった。
+cacheは約130 MBで、同じ例を2回目に解くと3秒だった。この例はPostflopで誰も賭けないためEHS² tableを使わない。
+EHS² tableを使う設定では、追加の構築時間とdisk容量が必要になる。
+
+CLIはtableごとに構築・読み込みが終わると`tables: … built/loaded in …s`を表示する。
+tableを作っている途中の進捗は表示しないため、初回は数分間新しい行が出ないことがある。
+同梱例ではWindowsでのmemory見積りが約1.38 GiB、設定上の上限が2 GiBである。
+より大きな木の目安と見積り方法は[solveの設定](#4-solveする)を参照する。
 
 ### 未署名binaryを起動する
 
@@ -133,7 +147,7 @@ solvers config new --product p2 --template full --out table-full.toml
 ```
 
 `config new`の既定は`p2`である。Postflopのひな形には`--product p1`を指定する。
-P2のminimal・fullはどちらも`[solver.values]`と`[solver.values.solve]`を含み、3人でFlopへ進んだときの木を小さくするruleを用意する。
+P2のminimal・fullはどちらも`[solver.values]`と`[solver.values.solve]`を含む。3人でFlopへ進んだときは、ひな形の`[tree] script`がpotの50%のbetを1種類、raiseなしとする。scriptを省略した入力にこのruleが足されるわけではない。
 `full`は既定値のある全keyを並べ、額は既定tableでは`stack = 10`、`sb = 0.5`のようなBB数値で書く（runの実効configは`"10000c"`のようなchip表記）。既定の無い任意keyは省略する。
 P1の`full`末尾にはcommentのprofile例がある。`freeze_upstream`以外はそのtemplateの木でそのままcomment解除して使える。
 
@@ -211,6 +225,7 @@ solvers validate spot.toml --resources
 P1は木と3種類のstorage bytes（JSON: `f32Bytes`・`i16Bytes`・`i16F32avgBytes`）を見積もる。
 P2の`--resources`は木の規模とmemoryを見積もる。rule hitは測らないため、`--resources`の有無にかかわらず
 `rule hits: not-checked`と表示する。`solve` / `resume`も個々の未使用ruleを警告しない。
+P2はrangeをclass単位で扱う。`AhKh`のように同じclassの中でcomboのweightが違う開始rangeは、classの平均weightに置き換え、`validate`・`solve`・`resume`がstderrに`warning: range BTN: suit-asymmetric AKs (0..1), using class mean`の形で席とclassを示す。JSONの`validate`では`warnings`に入る。
 P1の警告のrule番号は各streetの展開後ruleを1から数える。
 `withinLimit`がfalseならmemoryまたはtreeを見直す。validateの成功はsolve可能なmemoryや品質を保証しない。
 
@@ -294,9 +309,8 @@ P2はchip EVでもICMでも、foldした席のcardによるbunchingを既定で�
 2人でFlopに進んだ先のPostflopで配るboardは変えない。`bunching = false`ではこの近似を使わない。
 全席の開始rangeが`random`のcashでは、残った席の手とboardを先に山から抜いてfoldした席のcardを数える`bunching = "ordered"`も選べる。計算時間とメモリ使用量は大きく増える。`true`で解いたcheckpointからは切り替えられないので、別のrunで解く。GUIではEdit TOMLで指定する。
 chip EVでは1 iterationが長くなり、実験では100bb 6人cashの木で約2%、20bb 6人の木で約30%、Postflopを見ない20bbの木で約90%だった。ICMでは、Postflopを見ない6人の決勝卓の木で、1 iterationの時間は変わらなかった。
-bunchingを使う場合は、手が重ならない配りのT3とT2のboard rank表も初回にcacheへ作る。
-推奨設定の研究測定（3人は`checkdown`）は2000 iterationで約15.6 GiB、83分40秒（c7a.8xlarge）であり、環境・木・設定で変わる。
-`validate --resources`で木とmemoryの見積りを確認し、cache用の空き領域を用意する。詳細は[P2規範](mw-preflop.jp.md)。
+bunchingを使う場合はT2のboard rank表を初回にcacheへ作る。3席以上では手が重ならない配りのT3も作る。
+まずは[小さい例](../examples/mw-preflop/3max_smoke.toml)で操作を確認する。自分の木では、学習用board数を既定の32から始め、`validate --resources`で木とmemoryの見積りを確認する。上限を超えるときは、`threads`を減らすか、bet・raiseの選択肢を絞る。3人の解き直しが使うmemoryは見積りに入らない。cache用の空き領域も用意する。現行の既定設定での所要時間と、資源の水準ごとの推奨設定は示していない。以前の研究測定の条件は[P2規範](mw-preflop.jp.md#5-資源)を参照する。
 両製品とも、停止理由は`run.json`の`status`と終了時の`done:`行に出る。manifestの`completion`にも記録され、statusやruns lsで確認できる。
 目標達成、反復上限、時間上限、キャンセルはそれぞれ`target-reached`、`max-iterations`、`time-limit`、`cancelled`である。
 目標または反復上限への到達とキャンセルが同時なら、両製品とも到達を優先する。P2では、キャンセルと時間上限が同時ならキャンセルを優先する。
@@ -496,7 +510,7 @@ browse> up
 browse> quit
 ```
 
-`grid 0`はaction 0の確率、`combos AKs`はclass単位のmix、`range 0`はseat 0の到達rangeを表示する。
+`grid 0`はaction 0の確率、`combos AKs`はclass単位のmix、`range 0`はseat 0の到達rangeを表示する。開始rangeにないclassは、戦略gridでは`NIR`、`combos`では`not-in-range`と表示する。
 `.mwsol`を開いたときは、`ev`が保存済みの最終評価に続けて手番の席のnodeの値（class別）を、`ev 0`がaction 0の値を表示し、`combos AKs`はaction別の値も並べる。
 actionは`export`と同じ表記で、例のrootでは`go raise to 2`または`go 2`でraiseを選べる。
 `--node c`のように`path`が出すhistoryで同じnodeから開始できる。13×13はA〜2、suitedが対角の上である。
@@ -520,7 +534,7 @@ solvers compare runs/preflop/solution.mwsol runs/preflop-more/solution.mwsol
 再評価はrun directoryまたは`.mwckpt`からPostflop平均と3人の値の表を復元し、解き直さない。run directoryを渡したときは`solution.mwsol`を読まず、checkpointから再評価する。`.mwsol`を直接指定すると保存済みの最終評価を表示し、再評価optionを付けるとrun directoryまたはcheckpointを案内してerrorとなる。出力の`seats[].seat`は0始まりのseat indexであり、`position`にposition名を持つ。run directoryとcheckpointの出力は`unit`（`BB`または`prizes`）を持つ。seat別`g_i`と`NashConv`は境界の値を固定したPreflop逸脱を表し、全ゲームの品質保証ではない。
 ICMでは、foldした席の賞金価値を自身のcardで結果を条件付けずに計算するため、賞金単位のEVとNashConvには近似誤差が残る。再評価は、解いたときの`bunching`（checkpointに埋め込んだconfig）で行う。
 
-`.mwsol`は、Preflopの各判断nodeについて、手番の席のclass別・action別の値を保存する。`export ev`、`inspect`のstrategy grid、`browse`の`ev`と`combos`で見られる。
+`.mwsol`は、Preflopの各判断nodeについて、手番の席のclass別・action別の値を保存する。`export ev`、`inspect`のstrategy grid、`browse`の`ev`と`combos`で見られる。`export strategy`、`export ev`、`inspect`の戦略表では、開始rangeにないclassは`status = "not-in-range"`で、開始rangeにあって後のnodeで到達weightが0になったclassとは区別される。
 値は、そのclassを持つ手番の席がそのactionを選び、その後は全席が保存された平均戦略に従うときの期待値である。chip EVはBB、ICMは賞金単位で、hand開始時からの増減を表す。nodeの値`ev`は、action別の値を保存確率で平均したものである。action別の値は保存する前の平均戦略で計算し、`ev`は保存した（丸めた）確率で計算するので、丸めの分の差がある。
 平均戦略どうしを当てた評価であり、その後を最善に打つときの値ではない。評価用のboardのsampleや手のまとめ方による誤差は、最終評価と同じだけ含む。
 値が要らなければ`[output] action_ev = false`で計算と保存を省ける。同じiterationまで解けば、戦略と評価指標は変わらない（実効configとそのhashは変わる）。定義は[P2規範](mw-preflop.jp.md)の第7節を参照する。
@@ -534,7 +548,7 @@ solveが書く解は、判断nodeごとに全classの行を持つ。開始range�
 seat/actorは`table.positions`のseat順のposition名（`BTN`、`SB`、`BB`など）である。`inspect`の`node`と`strategy`では`--actor`に名前またはseat indexを指定できる。`ev`は手番の席の値を返す。
 `class`は169種類の開始handのいずれかで、`weight`はclass内の全comboの平均（0..1）である。部分指定の個別combo weightは復元できず、後続nodeの到達weightも自席の過去actionだけで条件付けた近似で、他席のactionやcard removalは反映しない。
 `export ev`は、手番の席のclassの行に`ev`と`action_ev`（action順の配列。CSVでは`|`区切り）を出す。他の席の行と値のない行は、`ev`がnull（CSVでは空欄）、`action_ev`が空である。`tree`の`stored`はそのnodeにstrategy blockが1つ以上保存されていることを示す。`summary`の`iterations`は全passの合計iteration数である。
-P2では`--rest-of-street`を拒否し、`decision`・`lock`・`--resolve-rivers`はP1専用である。
+P2では`--rest-of-street`を拒否し、`lock`・`--resolve-rivers`はP1専用である。`decision`はP2でも使え、同じnodeの`actions`・`strategy`・`ev`に`tree`と`range`を加えたJSONを返す。
 
 P2のcompareは通常同一gameを要求する。`--cross-game`でもseat mapping・utility単位・値の出し方の一致が必要である。
 P1のsolution同士もcompareでき、木の接続・手番・chance branch、保存node集合、seat別comboリストとutility単位は`--cross-game`でも一致が必要である。
@@ -607,12 +621,12 @@ HTTPのsolution viewはP1・P2に対応する。P1では、例えば
 `GET /v1/runs/{id}/solution/tree?node=root`や
 `GET /v1/runs/{id}/solution/strategy?node=root&format=csv`で照会できる。
 `node`は繰り返せ、履歴中の`[`・`]`・`/`・space・`*`はURL encodingする（`+`もspaceとして復号）。
-P2も`node`を指定できる。不正selectorはHTTP 400 `invalid-request`としてCLIのstderrを`message`に返す。P2では`restOfStreet=true`・`resolve=rivers`・`decision`を使えず、`lock` viewはHTTPでは提供しない。
+P2も`node`を指定できる。不正selectorはHTTP 400 `invalid-request`としてCLIのstderrを`message`に返す。P2では`restOfStreet=true`・`resolve=rivers`を使えず、`lock` viewはHTTPでは提供しない。
 P2の保存解は`GET /v1/runs/{id}/inspect/{view}`でも照会できる。`summary`・`node`・`strategy`・`range`・`ev`のJSONを返し、
 `summary`以外では`node=SELECTOR`で1節点を指定できる（省略時はroot）。`node`と`strategy`のviewでは`actor=POSITION`も指定できる。
 P1の`resolve=rivers`はno-riversで未保存のRiver節点を`export --resolve-rivers`で再solveして返す（requestごとにRiverを解く）。
 Riverのlock・incentive・固定祖先は再solveにも適用され、frequencyは元runの最終λを固定して使う。基準`.sol`は閲覧に不要で、再solveの値は元runの保存値ではない。
-同じnodeの`actions`・`strategy`・`ev`は`GET /v1/runs/{id}/solution/decision?node=...`の1 requestにまとめられる（P1のみ、JSONのみ）。
+同じnodeの`actions`・`strategy`・`ev`は`GET /v1/runs/{id}/solution/decision?node=...`の1 requestにまとめられる（両製品、JSONのみ）。
 `restOfStreet=true`を付けると各nodeの後にそのstreetの残りのaction nodeも返す。Riverの入口に付ければ1回の再solveでそのRiverの全action nodeが得られる。
 queue中のcancelは`canceled`として保存され、daemonを再起動しても実行されない。新規runの開始前にはcheckpointが無いが、待機中resumeをcancelしても元のcheckpointは残る。実行中のcancelは1回目のCtrl-Cと同じく境界で止まり、checkpointがあればresumeできる。Windowsではdaemonをconsoleのある端末から起動する
 （console無しでは実行中runのcancelが`internal` errorになる）。

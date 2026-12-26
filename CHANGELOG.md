@@ -4,7 +4,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Release tags use `v` followed by the workspace version, for example `v0.1.0`.
 
-## Compatibility during 0.x
+## Compatibility from 1.0
+
+The input schema, `solvers.nlh/v1`, is the compatibility unit. Within 1.x,
+no `solvers.nlh/v1` key is removed or renamed, and an accepted key keeps its
+meaning. New keys may be added. A default value may change in a minor
+release; this changelog names the change. A run's saved effective config
+(`run.toml`) spells out every default it used.
+Binary artifact formats (`.sol` and `.mwsol` solutions and their checkpoints)
+may change in a minor release, never in a patch release. A version rejects
+the formats it does not support and asks you to re-solve from a current
+`solvers.nlh/v1` config.
+Version 1.0.0 reads P1 `.sol` formats 7–9 and resumes P1 checkpoint formats
+5, 6 and 8. A profile checkpoint whose compatibility hash differs under the
+current normalization must be re-solved.
+Preflop reads only `.mwsol` v10 and resumes only `.mwckpt` v11; Preflop
+solutions and checkpoints from any earlier build must be re-solved.
+
+### Before 1.0
 
 The input schema, `solvers.nlh/v1`, is the compatibility unit. A 0.x minor
 release may remove `solvers.nlh/v1` keys: a removed key fails with the
@@ -80,6 +97,14 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Added
 
+- Preflop `validate`, `solve`, and `resume` warn on stderr when a starting
+  range gives the combos of one hand class different weights, for example
+  `warning: range BTN: suit-asymmetric AKs (0..1), using class mean`. The
+  class mean is used. JSON `validate` lists the warning under `warnings`.
+- Release archives smoke-test a Preflop solve with an empty table cache and
+  start the GUI on every target.
+- `LICENSE-POLICY.md` records the provenance and licenses of the bundled
+  flop groups, GUI assets, and examples.
 - P1 records the stop reason in `run.json` as `status` and in its `done:` line
   as `status=`, matching the manifest's `completion`.
 - P2 accepts `N%pot` for cash stop targets. Both products accept `Nprizes`
@@ -138,6 +163,17 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Changed
 
+- Preflop `export`, `inspect`, and `browse` mark classes outside the starting
+  range instead of reporting them as visited like learned classes.
+- Preflop `export ev` streams its rows. On an 835 MB solution,
+  `--node all` peaked at 1.5 GiB instead of 7.4 GiB.
+- The bundled `3max_smoke.toml` uses the default thread count. The first
+  Preflop solve on a machine builds about 130 MB of tables in the cache; this
+  takes minutes, and the CLI reports each table only when it is finished.
+- Preflop documentation separates parser defaults from template choices:
+  an omitted `tree.script` stays empty, and the CLI templates add the
+  half-pot, no-raise rule for three-player flops. The examples match the
+  documented behavior.
 - Preflop Results now loads a node in one request. Preflop `export decision`
   bundles its tree, actions, strategy, EV, and range views as JSON.
 - Preflop `export` with several `--node` values reads only those nodes and
@@ -316,6 +352,10 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Fixed
 
+- When a short all-in bet under one big blind is completed to a full bet,
+  players who already called it may raise again.
+- Rake conditions on `players_saw_flop` count every player who reached the
+  flop, even if some later fold.
 - Preflop tree scripts now reject board-variable names as parameter or alias
   names and as unquoted comparison values, regardless of comments.
 - A BB size that follows a `param` standing for the verb or the action kind

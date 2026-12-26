@@ -120,7 +120,7 @@ ICMの賞金utilityの基準は[P1規範](hu-postflop.jp.md)と[P2規範](mw-pre
 
 ### 品質
 
-主指標は、Flopから先を固定したうえで、各席がPreflopの戦略だけを最善に変えたときに増える利得`g_i`と、その和`NashConv = Σ g_i`である。停止目標は`NashConv / 2`に適用するが、2人の零和gameではないので、これをexploitabilityとは呼ばない。`held`と`auxiliary`は補助指標である（[P2規範第3節](mw-preflop.jp.md#3-評価と品質の意味)）。
+主指標は、Flopから先を固定したうえで、各席がPreflopの戦略だけを最善に変えたときに増える利得`g_i`と、その和`NashConv = Σ g_i`である。停止目標は`NashConv / 席数`に適用するが、2人の零和gameではないので、これをexploitabilityとは呼ばない。`held`と`auxiliary`は補助指標である（[P2規範第3節](mw-preflop.jp.md#3-評価と品質の意味)）。
 
 - 3人以上の結果は近似でありNash/GTO保証はない。2人でもcard abstractionを含むため元ゲームの厳密解とは扱わない。
 - 抽象化、有限tree、samplingの誤差は停止指標だけでは評価できず、pairの過小プレイも品質上の注意点である。

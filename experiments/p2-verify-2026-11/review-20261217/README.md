@@ -127,3 +127,36 @@
 - [`scripts/compare.py`](scripts/compare.py)：`python compare.py SOLVERS 直す前のrun 直した後のrun`。2つの解の戦略の違いを出す。
 - 直す前のsolverは、手元の履歴のcommit `f483f792`をbuildしたものである（pushした形は、履歴をまとめてあるので、このcommitは手元にだけある）。直す前の解を、直した後のmodelで測るには、直した後のsolverで`evaluate 直す前のrun`を呼ぶ。
 - 解いた出力と、2つのreviewの文面は、手元の`E:\solvers-data\p2-verify\review-20261217\`にあり、Gitには入れていない。
+
+## 2026-12-26：大きい解の照会（SOL-79）
+
+手元にある現行形式（`.mwsol` v10）の中で大きい、8人のcashの解2つを使った。同じ木（77,106 node、うち判断34,574）で、それぞれ2,500・1,000 iteration。どちらも行動ごとの値を持たない。解き直しはせず、解に埋め込まれた設定を使った。
+
+| 解（`E:\solvers-data\p2-verify\`以下） | byte | SHA-256 |
+|---|---:|---|
+| `cash8-a2500-mxs7b5xc\run\solution.mwsol` | 834,819,025 | `d6e0b570ea3f1e309f788406f5719c21d30e51886aa24f7c2fe899f1161ff7a1` |
+| `cash8-a1000-mxrp58h3\run\solution.mwsol` | 834,577,328 | `b4c8c1fbc054252e1c0a548f9a11685a673423f76793c10817d58784c545454f` |
+
+Windows 10.0.26300.10251 x64、Core i7-10700KF、RAM 32 GiB。rustc 1.97.0の`cargo build --release -p cli --bin solvers`で、変更前（`af79b1b5`、実行file SHA-256 `51613acaf11d4c2e734023188af24728d26fda987a8e06252d0d524be37d2c9d`）とこの照会変更入り（同じbaseと作業中の差分、`b0c83f673a9e1f6b21e5bc0a4ce2683ccecaa67a7f46112673763e3a5e8a2fdc`）を測った。各条件1回で、共有PCでの参考値である。子processを起動してから終了するまでの秒数と、10 msおきにWindowsの`GetProcessMemoryInfo`で読んだ`PeakWorkingSetSize`の最大（MiB）を記録した。標準出力は`NUL`で、整形・書出しの時間は含むが、出力fileのdisk書込みは含まない。
+
+| iteration | 引数（`FILE`は上の解） | 変更前 秒 / MiB | 変更後 秒 / MiB |
+|---:|---|---:|---:|
+| 2,500 | `inspect FILE --view ev` | 1.633 / 48.08 | 1.294 / 37.59 |
+| 2,500 | `export FILE ev --node root --format csv` | 1.195 / 37.57 | 1.303 / 37.65 |
+| 2,500 | `export FILE ev --node all --format csv` | 23.850 / 7,618.36 | 19.698 / 1,473.25 |
+| 1,000 | `inspect FILE --view ev` | 3.454 / 37.55 | 1.214 / 37.55 |
+| 1,000 | `export FILE ev --node root --format csv` | 2.604 / 37.58 | 1.211 / 37.62 |
+| 1,000 | `export FILE ev --node all --format csv` | 19.278 / 4,546.48（メモリ確保失敗） | 26.393 / 1,473.10 |
+
+現行形式の単一nodeの照会は、変更前から対象と祖先の戦略行だけを読む。すべてのnodeを選ぶ経路でも、木全体は各nodeのたびには走査しない。判断nodeを木の順に選び、各nodeでは履歴indexを使い、前のnodeと共有する祖先の到達量を使い回す。一方、`export ev --node all`は全戦略行を読み、さらに出力用の46,744,048行をためていた。CSV・JSONとも、出力行は作った順に書く形に替えた。戦略行は引き続き全部読む。2,500 iterationの解では最大使用量が約81%減り、1,000 iterationの解でも最後まで書き出せた。利用者の端末やdiskへの出力時間は別である。
+
+### 値を保存した解と、省いた解
+
+同じ設定で値の有無だけを変えた大きい解は、[8人の決勝卓の記録](../node-values-20261217/README.md#8人の決勝卓での時間と大きさ)の旧形式（`.mwsol` v9）だった。現行readerでは読めないため、`a03cfc838cfbcde701280d68eaa005af2a7c8f55`を別の場所で同じrelease手順でbuildして測った（実行file SHA-256 `0a98f79a0afc162c28578e2bf6240c5aee38b74be3480becd0c2f4622f4511ca`）。旧readerはrootでも全戦略行を読み、全部のnodeを指定すると各nodeで戦略の全行を走査し直す。この比較はrootに絞った。上の現行形式の数字との直接比較はしない。
+
+| 旧形式の解（`E:\solvers-data\p2-verify\node-values\final-table\`以下） | byte | SHA-256 | `inspect FILE --view ev` 秒 / MiB | `export FILE ev --node root --format csv` 秒 / MiB |
+|---|---:|---|---:|---:|
+| `run-on\solution.mwsol` | 175,301,152 | `31b2e9313d6628da293c87faec0aa36a2468dc4527d944d878ef1cc2b2df9afd` | 9.309 / 346.36 | 8.830 / 337.00 |
+| `run-off\solution.mwsol` | 165,748,011 | `55284e42bee45e6e904b9af2535fd2830980a004784a71eca428fea074fa75a4` | 9.041 / 316.45 | 8.779 / 316.70 |
+
+この旧形式の組では、値を保存すると最大使用量は20〜30 MiB増えた。時間差は各1回の測定では判断しない。現行形式については、大きい値あり・なしの組を新たに解いて比べてはいない。

@@ -1,5 +1,6 @@
 //! Preparation and resource validation for the P2 run and view APIs.
 use crate::input::{self, Lowered, Settings};
+use crate::trunk::classes::Classes;
 use anyhow::Result;
 use std::path::Path;
 
@@ -8,6 +9,8 @@ pub struct Prepared {
     pub document: spot::Document,
     pub lowered: Lowered,
     pub effective: String,
+    /// Suit-asymmetric starting ranges, reported with their table positions.
+    pub range_warnings: Vec<String>,
 }
 
 /// Parse, validate, normalize and lower common input into a prepared P2 run.
@@ -23,10 +26,23 @@ pub fn prepare_document(mut document: spot::Document) -> Result<Prepared> {
     if lowered.trunk.stop.target.is_none() {
         document.warnings.push(spot::stop::NO_TARGET_WARNING.into());
     }
+    let classes = Classes::get();
+    let positions = &document.spot.table.positions;
+    let mut range_warnings = Vec::new();
+    for seat in positions.seats() {
+        range_warnings.extend(
+            classes
+                .weights(&document.spot.ranges[seat].range)
+                .warnings
+                .iter()
+                .map(|warning| format!("range {}: {warning}", positions[seat])),
+        );
+    }
     Ok(Prepared {
         document,
         lowered,
         effective,
+        range_warnings,
     })
 }
 

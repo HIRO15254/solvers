@@ -1,5 +1,6 @@
-# Specification section 14: six-max 100-BB cash table without limps and with postflop checkdown.
-# The public tree and EHS2 cache require more resources than the smoke example.
+# Specification section 14: six-max 100-BB cash table without limps.
+# Postflop checks down except on three-player flops (one half-pot bet size, no raises).
+# The public tree and showdown tables require more resources than the smoke example.
 schema = "solvers.nlh/v1"
 
 [table]

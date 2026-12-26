@@ -121,18 +121,44 @@ jobs:
           archive=$(sh packaging/package.sh "$VERSION" \
             ${{ matrix.target }} target/${{ matrix.target }}/release dist/ui dist "${{ matrix.suffix }}")
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
-          echo "stage=${archive%.zip}" | sed 's/\.tar\.gz$//' >> "$GITHUB_OUTPUT"
       - name: Smoke-test the packaged binaries
+        # Build the tables from scratch, including on the Intel macOS target under Rosetta.
+        timeout-minutes: 60
+        env:
+          ARCHIVE: ${{ steps.package.outputs.archive }}
         run: |
-          stage="${{ steps.package.outputs.stage }}"
-          exe=; case "${{ matrix.target }}" in *windows*) exe=.exe ;; esac
+          smoke=$(mktemp -d "$RUNNER_TEMP/release-smoke.XXXXXX")
+          name=${ARCHIVE##*/}
+          case "$name" in
+            *.zip) exe=.exe; stage="$smoke/${name%.zip}"; unzip -q "$ARCHIVE" -d "$smoke" ;;
+            *.tar.gz) exe=; stage="$smoke/${name%.tar.gz}"; tar -xzf "$ARCHIVE" -C "$smoke" ;;
+          esac
           "$stage/solvers$exe" --version
           "$stage/solversd$exe" --version
           "$stage/solvers$exe" validate examples/hu-postflop/river_small.toml
-          "$stage/solvers$exe" solve examples/hu-postflop/river_small.toml --out smoke-run
-          "$stage/solvers$exe" export smoke-run/solution.sol summary
+          "$stage/solvers$exe" solve examples/hu-postflop/river_small.toml --out "$smoke/postflop"
+          "$stage/solvers$exe" export "$smoke/postflop/solution.sol" summary
           "$stage/solvers$exe" validate "$stage/examples/mw-preflop/3max_smoke.toml" --resources
+          time "$stage/solvers$exe" --cache-dir "$smoke/cache" solve \
+            "$stage/examples/mw-preflop/3max_smoke.toml" --out "$smoke/preflop"
+          "$stage/solvers$exe" export "$smoke/preflop/solution.mwsol" summary
           "$stage/solvers$exe" derive --help
+
+          "$stage/solversd$exe" --runs "$smoke/runs" --bind 127.0.0.1:0 \
+            --token release-smoke > "$smoke/daemon.log" 2>&1 &
+          daemon=$!
+          trap 'kill "$daemon" 2>/dev/null || true; wait "$daemon" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            port=$(sed -n 's/^solversd listening.* (port \([0-9][0-9]*\))[[:space:]]*$/\1/p' "$smoke/daemon.log")
+            if [ -n "$port" ]; then break; fi
+            sleep 1
+          done
+          if [ -z "$port" ] || ! curl --noproxy '*' --fail --silent --show-error \
+            --max-time 5 "http://127.0.0.1:$port/" --output "$smoke/gui.html"; then
+            cat "$smoke/daemon.log" >&2
+            exit 1
+          fi
+          cmp "$stage/ui/index.html" "$smoke/gui.html"
       - uses: actions/upload-artifact@v7
         with:
           name: archive-${{ matrix.target }}-${{ matrix.cpu }}

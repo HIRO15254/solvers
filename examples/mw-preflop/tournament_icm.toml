@@ -1,5 +1,6 @@
 # Three-max short-stack tournament ICM with the trunk solver.
 # The small iteration budget demonstrates configuration, not convergence.
+# Postflop checks down except on three-player flops (one half-pot bet size, no raises).
 schema = "solvers.nlh/v1"
 
 [table]
@@ -22,9 +23,6 @@ kind = "trunk"
 
 [solver.stop]
 max_iterations = 2
-
-[solver.leaves]
-first_pass_iterations = 2
 
 [run]
 threads = 1

@@ -313,7 +313,7 @@ fn export_and_inspect_action_values_follow_the_acting_seat() {
             .unwrap();
     assert_eq!(
         csv.lines().next(),
-        Some("history,seat,class,weight,ev,action_ev")
+        Some("history,seat,class,weight,ev,action_ev,status")
     );
     let aa = csv.lines().find(|row| row.starts_with("f,SB,AA,")).unwrap();
     assert!(
@@ -325,15 +325,6 @@ fn export_and_inspect_action_values_follow_the_acting_seat() {
     let non_actor = csv.lines().find(|row| row.starts_with("f,BB,AA,")).unwrap();
     assert_eq!(non_actor.split(',').nth(5), Some(""));
     assert_eq!(json(&["export", path, "summary"])["action_ev"], true);
-
-    let tournament = format!(
-        "{}\n[economics]\nkind = 'tournament'\npayouts = [100, 60, 0]\n",
-        common::PREFLOP
-    );
-    common::write_uniform_trunk_solution(&solution, &tournament);
-    let prize_ev = json(&["inspect", path, "--view", "ev", "--node", "root"]);
-    assert_eq!(prize_ev["unit"], "prizes");
-    assert_eq!(prize_ev["grid"][0][0]["action_ev"]["fold"], -1.0);
 
     common::write_uniform_trunk_solution_without_evaluation(&solution, common::PREFLOP);
     assert_eq!(json(&["export", path, "summary"])["action_ev"], false);
@@ -347,6 +338,97 @@ fn export_and_inspect_action_values_follow_the_acting_seat() {
     let inspected = json(&["inspect", path, "--view", "ev", "--node", "f"]);
     let aa = &inspected["grid"][0][0];
     assert!(aa["ev"].is_null() && aa["action_ev"].is_null());
+}
+
+#[test]
+fn prize_queries_distinguish_absent_classes_and_show_acting_seat_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let solution = dir.path().join("solution.mwsol");
+    let path = text(&solution);
+    let tournament = format!(
+        "{}\n[economics]\nkind = 'tournament'\npayouts = [100, 60, 0]\n",
+        common::PREFLOP.replace("BB = 'AA,KK,QQ'", "BB = 'AA,KK,QQ,AKs'")
+    );
+    common::write_uniform_trunk_solution(&solution, &tournament);
+    let json =
+        |args: &[&str]| serde_json::from_slice::<serde_json::Value>(&ok(args).stdout).unwrap();
+    assert_eq!(json(&["export", path, "summary"])["utility_unit"], "prizes");
+    let inspection = json(&["inspect", path, "--view", "ev", "--node", "f"]);
+    assert_eq!(inspection["unit"], "prizes");
+    assert_eq!(inspection["actor"], "SB");
+    let export = json(&["export", path, "ev", "--node", "all"]);
+    let rows = export.as_array().unwrap();
+    let row = |seat: &str, class: &str| {
+        rows.iter()
+            .find(|row| row["history"] == "f" && row["seat"] == seat && row["class"] == class)
+            .unwrap()
+    };
+    for (idx, class, expected) in [(0, "AA", -1.0), (1, "KK", 2.0)] {
+        let cell = &inspection["grid"][idx][idx];
+        let exported = row("SB", class);
+        assert_eq!(cell["status"], "visited");
+        assert_eq!(exported["status"], "visited");
+        assert_eq!(cell["action_ev"]["fold"], expected);
+        assert_eq!(exported["action_ev"][0], expected);
+        assert_eq!(cell["ev"], exported["ev"]);
+    }
+    let non_actor = row("BB", "AA");
+    assert!(non_actor["status"].is_null() && non_actor["ev"].is_null());
+    assert_eq!(non_actor["action_ev"], serde_json::json!([]));
+    assert_eq!(row("BB", "AKs")["weight"], 1.0);
+    let absent = row("SB", "AKs");
+    let cell = &inspection["grid"][0][1];
+    assert_eq!(absent["status"], "not-in-range");
+    assert_eq!(cell["status"], absent["status"]);
+    assert_eq!(cell["weight"], 0.0);
+    assert!(cell["strategy"].is_object());
+    assert!(cell["action_ev"].is_null() && absent["ev"].is_null());
+    let strategy = json(&["export", path, "strategy", "--node", "f"]);
+    let stored = strategy
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["class"] == "AKs")
+        .unwrap();
+    assert_eq!(stored["status"], "not-in-range");
+    assert_eq!(stored["weight"], 0.0);
+    assert!(
+        stored["probabilities"]
+            .as_array()
+            .unwrap()
+            .windows(2)
+            .all(|p| p[0] == p[1])
+    );
+
+    let mut browse = Command::new(env!("CARGO_BIN_EXE_solvers"))
+        .args(["browse", path, "--node", "f", "--color", "never"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    browse
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"strat\ncombos AKs\ncombos AA\ncombos KK\nev fold\nquit\n")
+        .unwrap();
+    let output = browse.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let output = String::from_utf8(output.stdout).unwrap();
+    for report in [
+        "NIR: not-in-range",
+        "strategy: not available (not-in-range)",
+        "EV -1.000 prizes",
+        "EV 2.000 prizes",
+        "per-node EV (prizes): fold",
+    ] {
+        assert!(output.contains(report), "{report}: {output}");
+    }
+
+    common::write_uniform_trunk_solution_without_root_fold(&solution, &tournament);
+    let missing = json(&["inspect", path, "--view", "strategy", "--node", "f"]);
+    assert_eq!(missing["grid"][0][0]["status"], "unvisited");
+    assert_eq!(missing["grid"][0][1]["status"], "not-in-range");
 }
 
 #[test]

@@ -255,7 +255,7 @@ comparison = "<" | "<=" | "==" | "!=" | ">=" | ">"
 | `showdown` | showdownで終わったhand |
 | `won_without_showdown` | `!showdown` |
 | `players_dealt` | hand開始時の卓の人数 |
-| `players_saw_flop` | Flopへ進んだfoldしていない人数。Flop前に終了すれば0 |
+| `players_saw_flop` | Flopに入った時点でfoldしていなかった人数。その後のfoldでは減らない。Flop前に終了すれば0 |
 
 P1では`flop_dealt = true`、`players_dealt = table.players`、`players_saw_flop = 2`である。
 `showdown`と`won_without_showdown`はterminalごとに判定する。これらはtree条件変数ではない。
@@ -375,7 +375,8 @@ BB = "random"
 - `random`は文字列全体がこの綴りのときだけ有効である。全1,326 comboをweight 1にする。
   entryとして混ぜられない。空range、全weight 0は`NLH003`である。
 - 意味は**spot開始時点のrange**。P2ではPreflop root時点、P1ではboardが配られる直前の時点。
-- P2: 書かなかったpositionは`"random"`。
+- P2: 書かなかったpositionは`"random"`。`AhKh`などの指定で同じclass内のcombo weightが異なる場合は、
+  errorにせず警告し、そのclassの全comboの平均weightを使う。
 - P1: 手に残る2人は必須。それ以外のpositionを書くと`NLH003`。boardと衝突するcomboは除き、
   両者に互いに重ならないcomboの組が無ければ`NLH003`。foldしたplayerのcard removalは扱わない。
   木構築時に互換comboの重みが計算精度上0以下になる場合も`NLH003`となる。
@@ -670,6 +671,8 @@ Preflop ruleがあれば、P1の`validate`と`solve`はwarningで効果が無い
 
 残stackがcall額以下、またはP2でshort all-in後にraise権が再開していない時は、
 どのeffectでも攻撃候補を作れない。scriptはNLHの合法性を破れない。
+まだfull betが成立していないstreetでshort all-inにcallした席は、賭け額が最小bet額まで達するとraise権が再開する。
+full betが成立していれば、callした額から直前のfull raiseの幅以上だけ賭け額が増えると再開する。
 構造上の攻撃回数上限は無い。例えば大きい候補をall-inへ置き換え、低SPRでもraiseをall-inにし、streetの攻撃を3回までに制限するには次のように書く。
 
 ```text
@@ -859,7 +862,7 @@ seed = 0
 
 `seed`は0以上の整数、他の数は正の整数を受ける。3人の手の組の数は`solver.leaves.buckets`を使い、この表には別のkeyを持たない。未知key・型違いは`NLH002`、受け付けない方式名や範囲外の数は`NLH003`となり、該当するkeyを示す。`--show-effective`、`--write-effective`、`run.toml`では、`checkdown`指定時も両方の表を出し、すべての既定値を明示する。
 
-第一passでは3人の表を作らない。最終passのiteration 1と、`refresh_until`以下で`refresh_every`の倍数のiterationで表を更新し、その後は固定する。`solve`の3人の木は`[tree] script`の`flop_players == 3`に当たるruleで決まる。1手番8 actionまたは1地点200,000 nodeを超えると、`validate`と`solve`は計算前に`NLH003`で拒否する。たとえば、ほかのPostflop ruleの後に `flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }` を置いて木を小さくする。TurnとRiverの境界は`joint`で固定し、入力keyは持たない。
+第一passでは3人の表を作らない。最終passのiteration 1と、`refresh_until`以下で`refresh_every`の倍数のiterationで表を更新し、その後は固定する。`solve`の3人の木は`[tree] script`のうち、`flop_players == 3`の地点に一致するruleで決まる。scriptを省略するとruleは追加されず、betもraiseもない。`config new --product p2`のひな形は、potの50%のbetを1種類、raiseなしとするruleを明示する。1手番8 actionまたは1地点200,000 nodeを超えると、`validate`と`solve`は計算前に`NLH003`で拒否する。ほかのPostflop ruleがあるときは、その後に `flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }` を置くと3人の木を小さくできる。2人のTurnとRiverの境界は`joint`で固定し、入力keyは持たない。
 
 一緒に学習するPostflopの判断があり、`leaf_groups = "own"`のときは、2つのpassで解く。`first_pass_iterations`（既定1000）が第一passの予算、`max_iterations`（既定6000）が最終passだけの予算で、報告されるiterationは両passの合計（既定7000）である。第一passでは`target`を判定しない。`leaf_groups = "none"`のときと、一緒に学習するPostflopの判断がない木（2人でFlopに進む地点がない、またはそこで賭けられない木）では、第一passを行わず、`max_iterations`が唯一の反復予算となる。`[run] max_time`は両passと再開を通した累積時間予算である。第一pass中に時間上限またはキャンセルで停止するとcheckpointは保存されるが、`solution.mwsol`は生成されない。
 
@@ -871,11 +874,11 @@ seed = 0
 | `low_spr_levels` | `"2.5:2"` | `none`、または`MAX:[BUCKETSx]LEVELS` | FlopのSPRが`MAX`以下の地点で使う段の数（と順位の数）。`LEVELS`は`levels`を割り切る数 |
 | `prior` | 10.0 | 0以上の数 | 順位を数えるときに、rangeへ一様に足すcomboの量 |
 | `reach` | `"current"` | `current` / `average` | 順位を数えるrangeを、その時点の戦略から取るか、平均戦略から取るか |
-| `flop_groups` | `"recommended"` | `none` / `recommended` / `recommended:flop` | Flopを49の組に分け、組ごとに戦略を持つ。`:flop`はFlopの手番だけを分ける。`none`は全Flopを1つにまとめる |
+| `flop_groups` | `"recommended"` | `none` / `recommended` / `recommended:flop` | 同梱の49群で、群ごとに戦略を持つ。`:flop`はFlopの手番だけを分ける。`none`は全Flopを1つにまとめる。この設定は地点ごとの群を使わない部分に適用する |
 | `hand` | `"draws,pairs"` | `none`、または`draws`・`pairs`を重複なくカンマで並べた文字列 | FlopとTurnで、`draws`はflush drawと両面のstraight drawの有無それぞれで手を分け、`pairs`はpocket pairとそれ以外の手を分ける |
 | `boards` | 32 | 正の整数 | 学習の1 iterationで配るboardの数 |
 | `eval_boards` | 1024 | 正の偶数 | 評価で配るboardの数。奇数は`NLH003`となる |
-| `leaf_groups` | `"own"` | `own` / `none` | `own`は、一緒に学習するPostflopの判断があるとき、第一passのprofileから地点ごとにFlopの組を作り直し、最終passを最初から解く |
+| `leaf_groups` | `"own"` | `own` / `none` | `own`は、一緒に学習するPostflopの判断があるとき、第一passのprofileでその地点に届く2人のrangeから地点ごとに49群を作り、最終passを最初から解く。地点ごとの群を使う所では`flop_groups`の群を置き換える |
 | `first_pass_iterations` | 1000 | 正の整数 | 第一passのiterationの数 |
 
 4人以上が残るshowdownで抜き取る配りの数（学習256回・最小16回、評価2048回）は固定で、設定keyを持たない。
@@ -1038,8 +1041,9 @@ preflop {
   when unopened { replace raise [2.5bb, a]  remove call }
   when aggressions >= 1 { replace raise [3x, a] }
 }
-preflop when aggressions >= 4 { remove raise }
 flop, turn, river { checkdown }
+flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }
+preflop when aggressions >= 4 { remove raise }
 '''
 
 [run]

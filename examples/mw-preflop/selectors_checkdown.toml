@@ -1,4 +1,5 @@
 # Three-max actor selector removes unopened BTN calls; postflop streets check down.
+# The iteration and resource settings are for a quick example, not a full solve.
 schema = "solvers.nlh/v1"
 
 [table]

@@ -1,0 +1,22 @@
+CLI cache: default Windows user cache; peak_ws: Windows PeakWorkingSetSize sampled while alive.
+
+$ RAYON_NUM_THREADS=2 solvers --version
+exit=0 wall=0.07s peak_ws=4964352 bytes
+stdout:
+solvers 0.2.1 (af79b1b5)
+
+$ RAYON_NUM_THREADS=2 solvers validate 'experiments\p2-verify-2026-11\cli-e2e-20261226\6max-cash.toml' --format json
+exit=0 wall=1.21s peak_ws=226729984 bytes
+validate: {"gameKind":"mw-preflop","product":"MultiwayPreflop","warnings":["no stop target: runs until max_iterations or max_time","unused tree rules are not checked for preflop configs"]}
+
+$ RAYON_NUM_THREADS=2 solvers validate 'experiments\p2-verify-2026-11\cli-e2e-20261226\6max-cash.toml' --resources --format json
+exit=0 wall=1.16s peak_ws=226738176 bytes
+validate: {"gameKind":"mw-preflop","product":"MultiwayPreflop","resources":{"memoryEstimateBytes":17646601848,"memoryLimitBytes":6442450944,"nodes":145590,"slots":653993984,"strategyBytes":10463903744,"tableBytes":5207216720,"trainingBufferSlots":602112,"treeBytes":990010648,"withinLimit":false,"workspaceBytes":985470736},"warnings":["no stop target: runs until max_iterations or max_time","unused tree rules are not checked for preflop configs"]}
+
+$ RAYON_NUM_THREADS=2 solvers solve 'experiments\p2-verify-2026-11\cli-e2e-20261226\6max-cash.toml' --out 'runs\cli-e2e-20261226\6max-cash\p2'
+exit=75 wall=1.21s peak_ws=226631680 bytes
+stderr:
+Error: resource limit: P2 memory estimate 17646601848 bytes exceeds memory limit 6442450944 bytes
+stdout:
+tree: nodes=145590
+memory estimate: required=17646601848 limit=6442450944

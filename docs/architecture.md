@@ -37,7 +37,7 @@
 | `spot` | 共通Inputのparse・正規化・line再生・製品判定、Spot IR、tree方言 |
 | `hu-engine` | HUのpublic tree、vector CFR/BR、storage、discount schedule |
 | `hu-postflop` | P1のlower・木・payoff・資源preflight・solve/resume、checkpoint、`.sol`、typed queryとboard report。payoffを通すtoy gameはunit testまたは`test-support` feature限定 |
-| `mw-preflop` | P2のlower・資源preflight・EHS²・trunk solve/resume・停止評価、checkpoint、`.mwsol`、typed query |
+| `mw-preflop` | P2のlower・資源preflight、Preflop trunkとPostflopの値の境界、solve/resume・停止評価、checkpoint、`.mwsol`、typed query |
 | `runfiles` | run directoryの共通DTO・manifest・表示用metadata・events/progressの読取り・HU metrics・config hash |
 | `cli` | `solvers`の引数・dispatch・cache policy・signal、run lifecycle、符号化と表示、P1 REPL、P2 `browse` REPL、exit code |
 | `protocol` | daemonのHTTP request/responseとrun wire型 |
@@ -90,8 +90,8 @@ P2のcache利用APIはpathを受け取り、場所の選択はCLIに残す。P1�
 CLIの`derive` adapterはmanifest・solution hash・入出力・警告表示を担当し、
 P1の`prepare`で検証した正規化Inputだけを書き出す。
 
-`mw_preflop::browse`は保存解のindex・到達rangeを所有する。class-profileの任意configは
-`trunk::l0::game_from_config`とL1 trunk treeで検証し、正規化入力のposition・rangeと
+`mw_preflop::browse`は保存解のindex・到達rangeを所有する。class-profileにconfigを添えたときは
+`prepare`で読み、`trunk::l0::Tree`のPreflopの判断とprofileを照合する。正規化入力のposition・rangeと
 各edgeのbetting state再生から得るpot・残stackを補う。CLIはREPLとterminal描画を担当する。
 
 ## 3. コア表現(hu-engine crate)
@@ -272,15 +272,24 @@ profile無しの`report`は、通常のゲーム木を構築しながらrootの�
 board行のOOP equityは両席のroot supportの和集合だけを順位付けし、OOPの非零weightのhandを全合法runoutで集計する。両席の全combo（自身のweightが0のhandも含む）を返す公開`range_equity`とは計算範囲だけが異なり、順位・blocker処理・打消し時の再計算は共通。CFRの停止や評価は変えない。
 これらのmoduleはstdout/stderrやCLI引数を持たない。
 
-## 6. mw-preflop::card_abstraction module(Multiway の bucket)
+## 6. mw-preflop::trunk（Preflopの木とPostflopの値）
 
-`card_abstraction::Ehs2Abstraction`はcanonical boardとcomboをEHS² percentile bucketへ写す。
-Preflopは169 hand class、Postflopはstreet別のbucketを使う。P1のexact combo経路とは分ける。
-cacheのbuild/loadと互換性検証は製品側にある。CLIはcache rootを渡し、診断だけを表示する。
+`trunk::classes`は169 hand classとcardの互換性、`trunk::tables`は2人・3人のshowdown表（T2・T3）を持つ。
+`trunk::l0`は整数のPreflopの木、class単位の戦略・reach、全幅のDCFRと評価を持つ。
+`l0::fold_cards`と`l0::ordered`はfoldした席のcardを考慮する近似、`l0::joint`は残った相手どうしの手の重なりを除く計算を持つ。
 
-`trunk` module（[P2規範](mw-preflop.jp.md)）は、169 hand classと2人・3人のshowdown表を使う。
-`trunk::l0`がPreflopの木とclass単位の計算を、`trunk::l1`が2人でFlopへ進むleafのPostflopの木と計算を持つ。
-`trunk::l0::real`と`trunk::l1::real`は、全seatの手とboardが重ならない配りでprofileを採点する実験用の評価である。
+`l0::tree`と`l0::values`はPreflopからFlopに進む境界で、残り人数に応じて値の出し方を選ぶ。
+2人の`joint`はPostflopの木をPreflopと一緒に学習する。3人の`solve`は`l0::three`がscriptから作った小さい木を解き、
+`l0::values`が地点ごとの値の表を更新する。表に値がない所と`checkdown`では、それ以上賭けないときの値を使う。
+人数別の選択肢や設定は[P2規範](mw-preflop.jp.md)に置く。
+
+`trunk::l1`は2人のPostflopの木と、boardの標本ごとのbucket戦略の更新・評価を持つ。
+`cards`・`spec`・`refine`は手の分類を、`own`は地点ごとのFlopの群を作る処理を持つ。
+`card_abstraction::Ehs2Abstraction`がcanonical boardとcomboをEHS² percentile bucketへ写し、分類に使う強さを返す。
+FlopからTurn、TurnからRiverの境界は`l1::tree`と`l1::pass`に置く。製品の`joint`は同じ木の続きをたどり、別の値を返す`checkdown`は試験用である。
+3人の木の中にはこの境界を置かない。
+
+`l0::real`と`l1::real`は、全seatの手とboardが重ならない配りでprofileを採点する実験用の評価で、配布buildには含めない。
 
 ## 7. 正当性検証
 
@@ -342,9 +351,9 @@ CLIのviewer queryは製品APIを使う。HTTP・job・画面状態はdomainへ�
 
 `prepare`が共通Inputを読み、`input`がSpot IRとP2の設定をlowerする。
 `trunk_run`が資源preflight、solve/resume、時間制限、協調cancel、checkpoint、評価を担う。
-`trunk::l0::three`は3人のFlopの値を求め、`trunk::l0::fold_cards`はfoldした席のcardの近似を持つ。
-own leaf groupsは第一passのclass profileから最終passを構築し、phaseをcheckpointへ保存する。
-EHS²と`trunk::tables`のT2/T3はmachine cacheに置く。
+地点ごとのFlopの群を使うとき、`trunk_run`は第一passのclass profileから最終passの設定を組み立てる。
+checkpointにpassと学習stateを保存し、再開時に同じphaseを復元する。
+EHS²と`trunk::tables`のT2/T3は製品側がmachine cacheから読み、無ければ作る。CLIはcache rootを渡し、診断を表示する。
 
 `history::HistoryKey`はpublic historyを識別し、`trunk_solution`が保存する木と平均profile、action別の値を組み立てる。
 CLIの`nlh_v1::p2`が結果をrun directoryへ公開し、progress/event、JSON/CSV表示を担う。

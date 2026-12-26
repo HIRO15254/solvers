@@ -334,4 +334,12 @@ sh packaging/third-party.sh --check    # 書き込まずに照合する
 `v*` tagをpushすると[Release](../.github/workflows/release.yml)が動く。tagとworkspace versionの一致（`packaging/check-version.sh`）、
 第三者表記の照合、Web GUIのbuild、4 targetの両製品を含むarchive（Windows・Linuxはx86-64-v3の既定とx86-64-v2の`compat`）のbuildとsmoke、
 `SHA256SUMS`と`CHANGELOG.md`から作るnoteを付けたdraft Releaseの作成までを行う。公開は手動である。
-v0.1.0の範囲と手順は[配布計画](plans/release-v0.1.jp.md)、v0.2.0は[v0.2.0の配布計画](plans/release-v0.2.jp.md)、利用者向けwikiの規則は[AGENTS.md](../AGENTS.md)にある。
+
+6つのarchiveをそれぞれ展開し、Postflopと同梱例のPreflopをsolveして結果をexportする。
+Preflopのshowdown tableとEHS² tableは同梱しない。smokeでは空の一時cacheから同梱例に必要なtableを作る。
+続けて同梱の`solversd`をloopbackで起動し、HTTPで同梱のGUIを取得できることを確かめて停止する。
+Intel macOS版はRosettaで検査する。試験用tagでは6つのarchiveすべてでsmokeが通ることを確認する。
+利用者向けの時間とdiskの目安は[手引き](user-guide.jp.md#動作要件)にある。
+
+現行の範囲と手順は[Preflopを含む配布計画](plans/release-preflop.jp.md)にある。
+v0.1.0は[v0.1.0の配布計画](plans/release-v0.1.jp.md)、v0.2.0は[v0.2.0の配布計画](plans/release-v0.2.jp.md)、利用者向けwikiの規則は[AGENTS.md](../AGENTS.md)にある。

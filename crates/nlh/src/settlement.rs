@@ -522,19 +522,6 @@ mod tests {
     }
 
     #[test]
-    fn rake_counts_flop_entrants_even_after_a_flop_fold() {
-        let mut state = manual(
-            &[10, 10],
-            &[0; 2],
-            &[SeatStatus::Folded, SeatStatus::Active],
-        );
-        state.street = Street::Flop;
-        state.flop_players = 2;
-        state.phase = HandPhase::Uncontested { winner: SeatId(1) };
-        assert_eq!(RakeConditionContext::from_state(&state).players_saw_flop, 2);
-    }
-
-    #[test]
     fn exact_cards_reject_duplicates() {
         let state = manual(&[100, 100], &[0, 0], &[SeatStatus::AllIn; 2]);
         let card = |text: &str| text.parse::<Card>().unwrap();

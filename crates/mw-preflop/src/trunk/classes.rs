@@ -165,6 +165,16 @@ pub struct SuitAsymmetry {
     pub max: f32,
 }
 
+impl std::fmt::Display for SuitAsymmetry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "suit-asymmetric {} ({}..{}), using class mean",
+            self.name, self.min, self.max
+        )
+    }
+}
+
 pub struct ClassWeights {
     pub weights: [f64; NUM_CLASSES],
     pub warnings: Vec<SuitAsymmetry>,

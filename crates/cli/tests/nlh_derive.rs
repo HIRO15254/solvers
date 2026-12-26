@@ -283,7 +283,10 @@ fn assert_derive_artifact_contract(solution: &Path, nondecimal_sol: &Path, evalu
             "history,kind,street,actor,pot,stored,actions,children,child_kinds",
         ),
         ("actions", "history,street,actor,action,frequency"),
-        ("strategy", "history,actor,class,weight,probabilities"),
+        (
+            "strategy",
+            "history,actor,class,weight,probabilities,status",
+        ),
     ] {
         let output = ok(&[
             "export",

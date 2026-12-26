@@ -23,7 +23,7 @@ P2（Multiway Preflop）を決める。入力は[共通Input規範](nlh-input-v1
 cache pathはconfigに書かない。P2のEHS² tableは初回に構築し、以後は互換cacheを読む。
 cacheのbuild/load通知はstderrへ出す。
 
-versionはworkspaceのsemver（現行`0.2.1`）で、release tagは`v0.2.1`の形式にする。
+versionはworkspaceのsemver（現行`1.0.0`）で、release tagは`v1.0.0`の形式にする。
 git-hashはbuild時の`git rev-parse --short=8 HEAD`の結果、Git情報が無ければ`unknown`である。
 `solversd --version` / `-V`は`solversd <version> (<git-hash>)`を表示する。
 `manifest.json`の`cliVersion`は表示用のhash・build種別を含めず、plain semverだけを保存する。
@@ -41,7 +41,7 @@ solvers config new [--product p2|p1] [--template minimal|full] [--out PATH]
 | `--out PATH` | stdout | templateの出力先 |
 
 P2のminimalは6max/100bb cash、P1は小さいHU River spotである。
-P2はminimal・fullとも`[solver.values]`と`[solver.values.solve]`を明示し、3人のFlopを解く木を小さくするruleを含む。
+P2はminimal・fullとも`[solver.values]`と`[solver.values.solve]`の既定値を明示する。ひな形の`[tree] script`は3人でFlopへ進んだときのbetをpotの50%の1種類、raiseなしとする。scriptを省略した入力にこのruleは追加されない。fullは学習用`boards = 32`など、ほかのP2の[既定値](nlh-input-v1.jp.md#p2multiway-preflop)も明示する。
 P1のDCFRは`alpha = 1.25`、`beta = 0.5`、`gamma = 4`が既定。`pow4_reset`未指定時は`[solver] storage = "i16"`ならtrue、`"auto"`・`"f32"`・`"i16-f32avg"`ならfalseで、明示値は常に優先する。full templateは既定storageのautoに対応する`pow4_reset = false`を明示するため、i16の既定resetを使う場合はこの行を削除するかtrueにする。
 P1の`[solver.stop] check_every`は`"auto"`が既定で、full templateにも明示する。target有りは3〜50 iterationの適応評価、target無しは固定25である。正の整数は従来の固定間隔で、旧版と同じ停止を得るには`check_every = 25`を明示する。
 P2の設定例は[3max_smoke.toml](../examples/mw-preflop/3max_smoke.toml)、
@@ -138,6 +138,7 @@ solvers validate <CONFIG> [--format human|json] [--show-effective]
 
 human表示は製品、開始状態、lineの行動、treeのparam・展開済みrule、警告を示す。
 BB指定値が丸めで変わった場合は、key、lineのaction、script位置または既定SBの位置、指定BB値、結果のchip数と丸め方式を警告に表示する。
+Preflopの開始rangeでclass内のcombo weightが異なる場合は、該当する席とclassを標準エラーに警告する。JSON表示では`warnings`にも含める。
 実効configは全tableで額のkeyと`spot.line`の額を`Nc`文字列とし、既定値を明示する。stackが異なる場合は全positionを`[table.stacks]`に書く。tree script本文はそのまま保持する。
 `--show-effective`・`--write-effective`、`run.toml`、`--print-config`、solutionとcheckpointに埋め込むconfigはこの形式である。再正規化は同じbytesになり、keyとlineの額の丸め警告を繰り返さない（tree scriptは書いたまま残すため、丸めで変わるscriptのBB sizeは再読込でも警告する）。
 profileの出力順はlock、incentive、frequency、freeze_upstreamであり、旧版の順で保存されたrunとcheckpointの互換性hashは維持する。
@@ -253,7 +254,9 @@ solvers solve <CONFIG> --out DIR [--threads N] [--memory SIZE] [--max-time DUR]
 上書きは実効configに保存する。memoryのautoは両製品で物理RAMの80%である。
 停止目標を指定すると、P1は`NashConv / 2`、P2は`NashConv / 席数`を目標と比べる。
 P1の`check_every = "auto"`は初回25 iteration、以降は評価iterationとNashConv / 2の履歴から間隔を決める（[入力規範第10節](nlh-input-v1.jp.md#10-solver)）。progressは評価ごとに出すため、target有りでは不等間隔になる。autoの中断・max_time・定期checkpoint判定は25 iteration以下のsub-batch境界で行い、整数では指定間隔で行う。
+P2の`check_every = "auto"`（既定）の評価間隔は100 iterationである。`max_iterations`の既定は最終passの6000 iterationで、第一passがあるときは別に`first_pass_iterations`（既定1000）を使う。
 P1は構築前の見積りでrule hitを確認し、未一致ruleを警告する。P2のsolve/resumeはrule hitを確認しない。
+Preflopの`solve` / `resume`は、class内のcombo weightが異なる開始rangeを標準エラーに警告し、class内の平均weightを使う。
 
 | file | 内容 |
 |---|---|
@@ -445,7 +448,7 @@ P2の`--view ev`が返すものは、入力とnodeで変わる。
 
 `grid`は手番の席のstrategy gridで、terminalでは`null`である。`node`は`pot`と`remaining_stacks`をBBで持つ。再評価の結果と`stored_evaluation`の`seats[].seat`は0始まりのseat indexで、`position`にposition名を持つ。`--view summary`の`seats[].seat`はposition名である。
 `--eval-boards`と`--seed`は、ほかのview、root以外、`.mwsol`の直接指定では入力error（exit 2）になる。`--view ev`は手番の席の値を返すため、`--actor`は指定できない。
-P2の戦略とrangeの表では、各cellの`class`が`AKs`などの開始handの種類を表す。
+P2の戦略とrangeの表では、各cellの`class`が`AKs`などの開始handの種類を表す。戦略表の`status`は、開始rangeにないclassでは`not-in-range`、開始rangeにあるclassでは、戦略行があれば`visited`、なければ`unvisited`である。nodeでの到達weightが0でも、開始rangeにあれば`not-in-range`にはならない。
 P2のstrategy gridのcell（`--view strategy`、`--view node`の`strategy13x13`、`--view ev`の`grid`）は、`ev`（nodeの値。そのclassを持つ手番の席の値）と`action_ev`（action labelから値へのobject）を持つ。値の無いclassと、値を保存していない解（`[output] action_ev = false`）では、どちらも`null`である。値の定義と単位は[P2第7節](mw-preflop.jp.md)を参照する。
 
 P1のREPLは次を使う。
@@ -500,7 +503,7 @@ P1の`.sol`やその他の入力、無効な開始nodeは入力error（exit 2）
 | `ev <action\|index>` | 指定actionのclass別の値を13×13で表示する（`.mwsol`のみ） |
 | `help` / `quit` / `exit` | help / 終了 |
 
-gridは行・列A〜2、対角にpair、上にsuited、下にoffsuitを置く。range外・確率未保存は`--`。
+gridは行・列A〜2、対角にpair、上にsuited、下にoffsuitを置く。戦略とEVのgridでは、開始rangeにないclassを`NIR`と表示する。戦略gridで到達weightが0か不明、または確率が未保存のほかのclassは`--`である。`combos`は、開始rangeにないclassには確率を出さず、`not-in-range`と表示する。
 strategyの色はaction mixで合成し、foldは青、check/callは緑、raiseは小さいsizeの橙から大きいsizeの赤、all-inは暗赤である。
 到達rangeは開始combo weightに、その席自身がpath上で選んだaction確率だけを掛ける。
 range gridはclass内の1 comboあたりweightを最大値で割る。頻度はactorの到達combo数で加重し、
@@ -561,15 +564,15 @@ P2の`run.json`の`evaluation.seats[]`は`seat` indexと`position`名を持つ�
 P1とP2の`export summary`は`utility_unit`（`BB`または`prizes`）を持ち、CSVでは最終列に置く。P2の`inspect --view summary`も同じkeyを持つ。
 
 P2の`--node all`は、action nodeだけを木の順（親が先、子はactionの順）で選ぶ。terminalは、nodeを名指しすれば選べる。
-P2の`range`の列は`history,seat,class,weight`、`strategy`の列は`history,actor,class,weight,probabilities`である。
+P2の`range`の列は`history,seat,class,weight`、`strategy`の列は`history,actor,class,weight,probabilities,status`である。
 
 `history`、`seat`、`actor`、`weight`、`probabilities`などの列名はP1と共通である。手の列はP1で`combo`、P2で`class`である。potの単位は両製品ともBBである。artifactに無い値はJSONのnull、CSVの空欄、
 無い配列は空配列であり、ゼロの測定値ではない。actionsの頻度はclassごとの当該seatの
 到達weightで加重し、未訪問等で到達量が不明なら頻度もnullとなる。
-solveが書くP2の解は、判断nodeごとに全classの行を持つ。開始rangeにないclassは、学習していない一様な確率と到達weight 0の行になり、値を持たない。
+solveが書くP2の解は、判断nodeごとに全classの行を持つ。開始rangeにないclassは、学習していない一様な確率と到達weight 0の行になり、値を持たない。`strategy`と`ev`では、手番の席について、開始rangeにないclassの`status`は`not-in-range`、開始rangeにあり戦略行があるclassは`visited`である。行がなければ、`strategy`では省き、`ev`では開始rangeにあるclassを`unvisited`とする。手番でない席の`ev`行の`status`は`null`（CSVでは空欄）である。
 P2のseat/actorは埋め込みInputの`table.positions`のseat順に対応するposition名（`BTN`、`SB`、`BB`など）であり、P1の`oop` / `ip`ではない。inspectのactor指定はposition名またはseat indexを受け付ける。
 P2の`range`・`strategy`・`ev`の`class`は169種類の開始handのいずれかである。`weight`はclass内の全comboの平均weight（0..1）である。部分的なcombo指定は平均され、個別weightを復元できない。後続nodeの到達weightは自席の過去actionで条件付けたもので、他席のactionやcard removalを反映した正確な条件付き確率ではない。
-P2の`export ev`の列は`history`、`seat`、`class`、`weight`、`ev`、`action_ev`で、行は`range`と同じである（nodeの全席・全class）。手番の席のclassのうち、値が保存されている行だけが値を持つ。`action_ev`はnodeのaction順（`actions`・`tree`と同じ順）の値の配列（CSVでは`|`区切り）、`ev`は保存確率で重みを付けた合計（Σ 確率×`action_ev`）である。`action_ev`は保存する前の平均戦略で計算した値で、`ev`は保存した（f32、既定ではu16に丸めた）確率で計算するので、丸めの分の差がある。他の席の行、値の無いclass、値を保存していない解（`[output] action_ev = false`）では、`ev`はnull（CSVでは空欄）、`action_ev`は空配列（CSVでは空欄）である。
+P2の`export ev`の列は`history`、`seat`、`class`、`weight`、`ev`、`action_ev`、`status`で、行は`range`と同じである（nodeの全席・全class）。手番の席のclassのうち、値が保存されている行だけが値を持つ。`action_ev`はnodeのaction順（`actions`・`tree`と同じ順）の値の配列（CSVでは`|`区切り）、`ev`は保存確率で重みを付けた合計（Σ 確率×`action_ev`）である。`action_ev`は保存する前の平均戦略で計算した値で、`ev`は保存した（f32、既定ではu16に丸めた）確率で計算するので、丸めの分の差がある。他の席の行、値の無いclass、値を保存していない解（`[output] action_ev = false`）では、`ev`はnull（CSVでは空欄）、`action_ev`は空配列（CSVでは空欄）である。
 値は、そのclassを持つ手番の席がそのactionを選び、その後は全席が保存された平均戦略に従うときの期待値である。単位と基準はroot summaryの`profile_ev`と同じである（chip EVはBB、ICMは賞金単位で、hand開始時からの増減）。定義は[P2第7節](mw-preflop.jp.md)を参照する。P2 `summary`のJSONは、値を保存しているかを`action_ev`（bool）で示す。
 P2 `tree`の`stored`はそのnodeに保存strategy blockが1つ以上あることを示す。`summary`の`pot`はroot potのBB値、`iterations`は全passの合計iteration数である。
 P2 inspect JSONの`node`は、`pot`と`remaining_stacks`をBBで持つ。chip単位のfieldは持たない。
@@ -798,7 +801,7 @@ P1の`actions`、`strategy`、`ev`、`decision`は`resolve=rivers`で未保存Ri
 queryの適用範囲は[`export`](#solvers-export)のflagと同じである。P2の`strategy`、`range`、`ev`の手の列は`class`である。
 再解決は1 requestごとのCLI processで行い、request間でcacheしない。`actions`・`strategy`・`ev`を同じnodeで要るclientは
 `decision`の1 requestにまとめ、River部分木の複数nodeが要るなら入口nodeに`restOfStreet=true`を付けると再解決が1回で済む。
-P2への`restOfStreet=true`・`resolve`・`decision`指定、`rivers`以外の`resolve`値、`true` / `false`以外の`restOfStreet`値、
+P2への`restOfStreet=true`・`resolve`指定、`rivers`以外の`resolve`値、`true` / `false`以外の`restOfStreet`値、
 不正なquery encoding、CLIの入力error（exit 2）はHTTP 400
 `invalid-request`となり、CLI errorではstderrをmessageに載せる。その他のexport失敗（`resolve=rivers`無しの未保存River照会、
 再解決できない線を含む）は`internal`。追加契約のためprotocol versionは`1`のまま。

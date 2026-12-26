@@ -1,0 +1,173 @@
+CLI cache: default Windows user cache; peak_ws: Windows PeakWorkingSetSize sampled while alive.
+
+$ RAYON_NUM_THREADS=2 solvers --version
+exit=0 wall=0.48s peak_ws=4907008 bytes
+stdout:
+solvers 0.2.1 (af79b1b5)
+
+$ RAYON_NUM_THREADS=2 solvers validate 'experiments\p2-verify-2026-11\cli-e2e-20261226\6max-cash-small.toml' --format json
+exit=0 wall=0.34s peak_ws=7331840 bytes
+validate: {"gameKind":"mw-preflop","product":"MultiwayPreflop","warnings":["no stop target: runs until max_iterations or max_time","unused tree rules are not checked for preflop configs"]}
+
+$ RAYON_NUM_THREADS=2 solvers validate 'experiments\p2-verify-2026-11\cli-e2e-20261226\6max-cash-small.toml' --resources --format json
+exit=0 wall=0.31s peak_ws=7598080 bytes
+validate: {"gameKind":"mw-preflop","product":"MultiwayPreflop","resources":{"memoryEstimateBytes":1709878200,"memoryLimitBytes":6442450944,"nodes":410,"slots":4816896,"strategyBytes":77070336,"tableBytes":1485868880,"trainingBufferSlots":602112,"treeBytes":2786648,"withinLimit":true,"workspaceBytes":144152336},"warnings":["no stop target: runs until max_iterations or max_time","unused tree rules are not checked for preflop configs"]}
+
+$ RAYON_NUM_THREADS=2 solvers solve 'experiments\p2-verify-2026-11\cli-e2e-20261226\6max-cash-small.toml' --out 'runs\cli-e2e-20261226\6max-cash-small\p2'
+exit=0 wall=53.17s peak_ws=1079480320 bytes
+stderr:
+warning: no stop target: runs until max_iterations or max_time
+tables: T2 loaded in 0.00s
+tables: T3 loaded in 0.72s
+tables: T2 board ranks loaded in 0.02s
+tables: EHS2 loaded in 8.96s
+stdout:
+tree: nodes=410
+memory estimate: required=1709878200 limit=6442450944
+storage: phase=FirstPass slots=4816896 bytes=77070336
+iter=0 nash_conv=30.543064328500787 auxiliary_nash_conv=31.728697507204917
+iter=1 nash_conv=30.543064328500787 auxiliary_nash_conv=31.728697507204917
+storage: phase=FinalPass slots=4816896 bytes=77070336
+iter=1 nash_conv=30.543064328500787 auxiliary_nash_conv=31.728697507204917
+leaf3 refresh iteration=1 solved=30 fallbacks=0 seconds=0.138
+iter=2 nash_conv=32.893198972584266 auxiliary_nash_conv=33.8722545360913
+done: iterations=2 wall=37.22s status=max-iterations ev_BTN=-0.06880435821811312 gain_BTN=1.2966652447504161 ev_SB=1.0307611606346256 gain_SB=8.20332935763578 ev_BB=-0.06957439371682644 gain_BB=7.771386908760624 ev_UTG=-0.4361636711445644 gain_UTG=7.261049290972677 ev_HJ=-0.30414215807566297 gain_HJ=5.498543359515365 ev_CO=-0.1542510863546807 gain_CO=2.8622248109494026 nash_conv=32.893198972584266 auxiliary_nash_conv=33.8722545360913
+sol: wrote runs\cli-e2e-20261226\6max-cash-small\p2\solution.mwsol
+
+P2 initial artifacts:
+  run.toml: 1449 bytes
+  manifest.json: 494 bytes
+  run.json: 5596 bytes
+  progress.jsonl: 15325 bytes
+  events.jsonl: 548 bytes
+  checkpoint.mwckpt: 87825346 bytes
+  solution.mwsol: 4921621 bytes
+  pass1.profile.json: 460801 bytes
+  run: {"evaluation":{"auxiliary_held_nash_conv":33.27111108459668,"auxiliary_nash_conv":33.8722545360913,"evaluation_seconds":5.6771169,"held_nash_conv":32.86643549933321,"nash_conv":32.893198972584266,"seats":[{"seat":0,"position":"BTN","value":-0.06880435821811312,"gain":1.2966652447504161,"best_response":1.227860886532303},{"seat":1,"position":"SB","value":1.0307611606346256,"gain":8.20332935763578,"best_response":9.234090518270406},{"seat":2,"position":"BB","value":-0.06957439371682644,"gain":7.771386908760624,"best_response":7.701812515043797},{"seat":3,"position":"UTG","value":-0.4361636711445644,"gain":7.261049290972677,"best_response":6.8248856198281125},{"seat":4,"position":"HJ","value":-0.30414215807566297,"gain":5.498543359515365,"best_response":5.194401201439701},{"seat":5,"position":"CO","value":-0.1542510863546807,"gain":2.8622248109494026,"best_response":2.707973724594722}]},"iterations":2,"status":"max-iterations"}
+  progress: {"phase":"first-pass","iteration":0,"phase_iteration":0,"elapsed_secs":7.8877104,"nash_conv":30.543064328500787}
+  progress: {"phase":"first-pass","iteration":1,"phase_iteration":1,"elapsed_secs":18.2624795,"nash_conv":30.543064328500787}
+  progress: {"phase":"final-pass","iteration":1,"phase_iteration":0,"elapsed_secs":28.0209184,"nash_conv":30.543064328500787}
+  progress: {"phase":"final-pass","iteration":2,"phase_iteration":1,"elapsed_secs":36.1950254,"nash_conv":32.893198972584266}
+
+$ RAYON_NUM_THREADS=2 solvers resume 'runs\cli-e2e-20261226\6max-cash-small\p2' --max-iterations 2
+exit=0 wall=30.29s peak_ws=1080934400 bytes
+stderr:
+warning: no stop target: runs until max_iterations or max_time
+tables: T2 loaded in 0.00s
+tables: T3 loaded in 0.50s
+tables: T2 board ranks loaded in 0.01s
+tables: EHS2 loaded in 9.25s
+stdout:
+storage: phase=FinalPass slots=4816896 bytes=77070336
+iter=3 nash_conv=14.796425327079376 auxiliary_nash_conv=15.454050501072118
+done: iterations=3 wall=46.51s status=max-iterations ev_BTN=-0.3211612000966974 gain_BTN=1.572268354609296 ev_SB=-1.5900765417201215 gain_SB=4.9458273100339465 ev_BB=-1.4059092652573548 gain_BB=3.6639767023530148 ev_UTG=1.1215858160313206 gain_UTG=2.057186526720269 ev_HJ=1.1790644164769004 gain_HJ=1.5104193121474765 ev_CO=1.0165749839975144 gain_CO=1.046747121215374 nash_conv=14.796425327079376 auxiliary_nash_conv=15.454050501072118
+sol: wrote runs\cli-e2e-20261226\6max-cash-small\p2\solution.mwsol
+
+P2 resumed artifacts:
+  run.toml: 1449 bytes
+  manifest.json: 495 bytes
+  run.json: 5587 bytes
+  progress.jsonl: 19161 bytes
+  events.jsonl: 879 bytes
+  checkpoint.mwckpt: 87826170 bytes
+  solution.mwsol: 4920139 bytes
+  pass1.profile.json: 460801 bytes
+  run: {"evaluation":{"auxiliary_held_nash_conv":15.017660483425672,"auxiliary_nash_conv":15.454050501072118,"evaluation_seconds":6.9318694,"held_nash_conv":14.550836442865231,"nash_conv":14.796425327079376,"seats":[{"seat":0,"position":"BTN","value":-0.3211612000966974,"gain":1.572268354609296,"best_response":1.2511071545125985},{"seat":1,"position":"SB","value":-1.5900765417201215,"gain":4.9458273100339465,"best_response":3.3557507683138255},{"seat":2,"position":"BB","value":-1.4059092652573548,"gain":3.6639767023530148,"best_response":2.2580674370956597},{"seat":3,"position":"UTG","value":1.1215858160313206,"gain":2.057186526720269,"best_response":3.1787723427515893},{"seat":4,"position":"HJ","value":1.1790644164769004,"gain":1.5104193121474765,"best_response":2.689483728624377},{"seat":5,"position":"CO","value":1.0165749839975144,"gain":1.046747121215374,"best_response":2.0633221052128885}]},"iterations":3,"status":"max-iterations"}
+  progress: {"phase":"first-pass","iteration":0,"phase_iteration":0,"elapsed_secs":7.8877104,"nash_conv":30.543064328500787}
+  progress: {"phase":"first-pass","iteration":1,"phase_iteration":1,"elapsed_secs":18.2624795,"nash_conv":30.543064328500787}
+  progress: {"phase":"final-pass","iteration":1,"phase_iteration":0,"elapsed_secs":28.0209184,"nash_conv":30.543064328500787}
+  progress: {"phase":"final-pass","iteration":2,"phase_iteration":1,"elapsed_secs":36.1950254,"nash_conv":32.893198972584266}
+  progress: {"phase":"final-pass","iteration":3,"phase_iteration":2,"elapsed_secs":46.2096334,"nash_conv":14.796425327079376}
+
+$ RAYON_NUM_THREADS=2 solvers evaluate 'runs\cli-e2e-20261226\6max-cash-small\p2' --eval-boards 2 --seed 0
+exit=0 wall=28.06s peak_ws=1079988224 bytes
+stdout (selected fields):
+{"auxiliary_held_nash_conv":15.017660483425672,"auxiliary_nash_conv":15.454050501072118,"evaluation_seconds":9.8073296,"held_nash_conv":14.550836442865231,"nash_conv":14.796425327079376,"unit":"BB"}
+  {"seat":0,"position":"BTN","value":-0.3211612000966974,"gain":1.572268354609296,"best_response":1.2511071545125985}
+  {"seat":1,"position":"SB","value":-1.5900765417201215,"gain":4.9458273100339465,"best_response":3.3557507683138255}
+  {"seat":2,"position":"BB","value":-1.4059092652573548,"gain":3.6639767023530148,"best_response":2.2580674370956597}
+  {"seat":3,"position":"UTG","value":1.1215858160313206,"gain":2.057186526720269,"best_response":3.1787723427515893}
+  {"seat":4,"position":"HJ","value":1.1790644164769004,"gain":1.5104193121474765,"best_response":2.689483728624377}
+  {"seat":5,"position":"CO","value":1.0165749839975144,"gain":1.046747121215374,"best_response":2.0633221052128885}
+
+$ RAYON_NUM_THREADS=2 solvers evaluate 'runs\cli-e2e-20261226\6max-cash-small\p2\solution.mwsol'
+exit=0 wall=0.39s peak_ws=7114752 bytes
+stdout (stored_evaluation, selected fields):
+{"auxiliary_held_nash_conv":15.017660483425672,"auxiliary_nash_conv":15.454050501072118,"held_nash_conv":14.550836442865231,"nash_conv":14.796425327079376,"seconds":6.9318694}
+  {"seat":0,"position":"BTN","value":-0.3211612000966974,"gain":1.572268354609296,"best_response":1.2511071545125985}
+  {"seat":1,"position":"SB","value":-1.5900765417201215,"gain":4.9458273100339465,"best_response":3.3557507683138255}
+  {"seat":2,"position":"BB","value":-1.4059092652573548,"gain":3.6639767023530148,"best_response":2.2580674370956597}
+  {"seat":3,"position":"UTG","value":1.1215858160313206,"gain":2.057186526720269,"best_response":3.1787723427515893}
+  {"seat":4,"position":"HJ","value":1.1790644164769004,"gain":1.5104193121474765,"best_response":2.689483728624377}
+  {"seat":5,"position":"CO","value":1.0165749839975144,"gain":1.046747121215374,"best_response":2.0633221052128885}
+
+$ RAYON_NUM_THREADS=2 solvers inspect 'runs\cli-e2e-20261226\6max-cash-small\p2\solution.mwsol' --node f --view ev
+exit=0 wall=0.33s peak_ws=7294976 bytes
+inspect: {"unit": "BB", "node": {"history": "f", "path": [{"actor": "UTG", "action_index": 0, "action": "fold"}], "street": "preflop", "actor": "HJ", "pot": 1.5, "remaining_stacks": [100.0, 99.5, 99.0, 100.0, 100.0, 100.0], "legal_actions": ["fold", "raise to 2.5", "raise to 100"], "children": [{"history": "ff", "action_index": 0, "action": "fold"}, {"history": "fr2.5", "action_index": 1, "action": "raise to 2.5"}, {"history": "fr100", "action_index": 2, "action": "raise to 100"}]}, "actor": "HJ"}
+grid cells=169 with_ev=169 sample=[{"class": "AA", "bucket": 0, "status": "visited", "weight": 1.0, "strategy": {"fold": 0.06666667, "raise to 100": 0.8666667, "raise to 2.5": 0.06666667}, "ev": 52.244878179917634, "action_ev": {"fold": 0.0, "raise to 100": 58.233765, "raise to 2.5": 26.634224}}]
+
+$ RAYON_NUM_THREADS=2 solvers export 'runs\cli-e2e-20261226\6max-cash-small\p2\solution.mwsol' strategy --node root --node f --output 'runs\cli-e2e-20261226\6max-cash-small\capture\strategy.json'
+exit=0 wall=0.32s peak_ws=7184384 bytes
+stdout:
+wrote runs\cli-e2e-20261226\6max-cash-small\capture\strategy.json
+strategy: 65802 bytes, 338 rows
+  history='' rows=169 populated=169 sample=[{"actor": "UTG", "class": "AA", "history": "", "probabilities": [0.06666667014360428, 0.06666667014360428, 0.8666666746139526], "weight": 1.0}]
+  history='f' rows=169 populated=169 sample=[{"actor": "HJ", "class": "AA", "history": "f", "probabilities": [0.06666667014360428, 0.06666667014360428, 0.8666666746139526], "weight": 1.0}]
+
+$ RAYON_NUM_THREADS=2 solvers export 'runs\cli-e2e-20261226\6max-cash-small\p2\solution.mwsol' ev --node root --node f --output 'runs\cli-e2e-20261226\6max-cash-small\capture\ev.json'
+exit=0 wall=0.37s peak_ws=7360512 bytes
+stdout:
+wrote runs\cli-e2e-20261226\6max-cash-small\capture\ev.json
+ev: 277075 bytes, 2028 rows
+  history='' rows=1014 populated=169 sample=[{"action_ev": [0.0, 27.283771514892578, 57.956233978271484], "class": "AA", "ev": 52.04765477095353, "history": "", "seat": "UTG", "weight": 1.0}]
+  history='f' rows=1014 populated=169 sample=[{"action_ev": [0.0, 26.63422393798828, 58.2337646484375], "class": "AA", "ev": 52.244878179917634, "history": "f", "seat": "HJ", "weight": 1.0}]
+
+$ RAYON_NUM_THREADS=2 solvers derive 'runs\cli-e2e-20261226\6max-cash-small\p2' --line 'BTN r2.5, BB c' --board 'Ks 7h 2d' --base 'experiments\p2-verify-2026-11\cli-e2e-20261226\p1-base.toml' --out 'runs\cli-e2e-20261226\6max-cash-small\derived-flop.toml'
+exit=0 wall=0.52s peak_ws=8310784 bytes
+stderr:
+warning: no stop target: runs until max_iterations or max_time
+warning: unmatched Turn tree rule 1
+warning: unmatched River tree rule 1
+derive BB: 1326 combos with positive weight, 0 unvisited classes
+derive BTN: 1326 combos with positive weight, 0 unvisited classes
+derived-flop.toml: 6090 bytes
+
+$ RAYON_NUM_THREADS=1 solvers validate 'runs\cli-e2e-20261226\6max-cash-small\derived-flop.toml' --format json
+exit=0 wall=0.49s peak_ws=7430144 bytes
+validate: {"gameKind":"hu-postflop","product":"HuPostflop","warnings":["no stop target: runs until max_iterations or max_time","unmatched Turn tree rule 1","unmatched River tree rule 1"]}
+
+$ RAYON_NUM_THREADS=1 solvers solve 'runs\cli-e2e-20261226\6max-cash-small\derived-flop.toml' --out 'runs\cli-e2e-20261226\6max-cash-small\p1'
+exit=0 wall=1.72s peak_ws=47202304 bytes
+stderr:
+warning: no stop target: runs until max_iterations or max_time
+warning: unmatched Turn tree rule 1
+warning: unmatched River tree rule 1
+stdout:
+tree: nodes=2405 terminals=2353 rank_tables=1176 storage=0.0 MiB (f32) / 0.0 MiB (i16) / 0.0 MiB (i16-f32avg)
+memory estimate: 109.3 MiB (f32) / 109.3 MiB (i16) / 109.3 MiB (i16-f32avg); resident 94.2 MiB (game 50.1 MiB, 1 threads x 9.0 MiB), checkpoint encoder 4.0 MiB
+storage: f32 (auto: f32 needs 114621016 bytes <= limit 268435456 bytes)
+iter=       2 expl_p0=0.000e0 expl_p1=1.162e0 nash_conv=1.162e0
+done: iterations=2 wall=0.45s status=max-iterations ev_p0=-12.743882 ev_p1=18.243883 nash_conv=1.162e0
+sol: wrote runs\cli-e2e-20261226\6max-cash-small\p1\solution.sol (12.6 KiB, 2 blocks, mode=Full)
+
+P1 artifacts:
+  run.toml: 6089 bytes
+  manifest.json: 495 bytes
+  run.json: 418 bytes
+  progress.jsonl: 115 bytes
+  events.jsonl: 331 bytes
+  checkpoint.ckpt: 13860 bytes
+  solution.sol: 12922 bytes
+  run: {"iterations":2,"nashConv":1.1617294303232502,"status":"max-iterations"}
+  progress: {"iteration":2,"elapsed_secs":0.4535839,"nash_conv":1.1617294303232502}
+
+$ RAYON_NUM_THREADS=1 solvers export 'runs\cli-e2e-20261226\6max-cash-small\p1\solution.sol' summary
+exit=0 wall=0.27s peak_ws=6901760 bytes
+stdout:
+{"utility_unit":"BB","board":"Ks 7h 2d","pot":5.5,"effective_stack":97.5,"min_bet":1,"iterations":2,"ev_oop":-12.743882486854922,"ev_ip":18.243882754311933,"expl_oop":0.0,"expl_ip":1.1617294303232502,"nash_conv":1.1617294303232502,"storage":"f32","wall_secs":0.4537564,"streets_stored":"full","nodes":2405,"stored_nodes":2}
+
+Checks: both passes; cumulative iterations 2 -> 3; saved/recomputed evaluations match; root/f each have 169 strategy and actor EV classes; inspect/export agree at f; P1 unit matches P2.
+
+Final large artifacts (local only; SHA-256):
+7ab0b40077743a202cef98815ec72c95a4c1c3d97bf3f847029d580d4b936fd0  runs/cli-e2e-20261226/6max-cash-small/p2/checkpoint.mwckpt
+cc5fdb900ae6a10d73df27ead8ea3781e1d29c98014ab4d8eacb42b9cba2eb6b  runs/cli-e2e-20261226/6max-cash-small/p2/solution.mwsol

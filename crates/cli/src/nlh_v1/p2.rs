@@ -17,7 +17,11 @@ pub(super) fn validate(
     with_resources: bool,
 ) -> Result<()> {
     let p = mw_preflop::prepare::prepare_document(document)?;
+    print_range_warnings(&p);
     let mut summary = p.document.summary();
+    if matches!(format, crate::validate::ValidationFormat::Json) {
+        summary.warnings.extend(p.range_warnings.iter().cloned());
+    }
     let trunk_resources = if with_resources {
         Some(mw_preflop::trunk_run::preflight(&p.lowered)?)
     } else {
@@ -116,8 +120,15 @@ pub(super) fn validate(
     Ok(())
 }
 
+fn print_range_warnings(p: &Prepared) {
+    for warning in &p.range_warnings {
+        eprintln!("warning: {warning}");
+    }
+}
+
 pub(super) fn solve(document: spot::Document, out: &Path) -> Result<()> {
     let p = mw_preflop::prepare::prepare_document(document)?;
+    print_range_warnings(&p);
     let plan = mw_preflop::trunk_run::plan_run(&p.lowered)?;
     let resources = plan.resources();
     println!("tree: nodes={}", resources.tree_nodes);
@@ -158,6 +169,7 @@ pub(crate) fn resume(
             std::borrow::Cow::Owned(raw) => prepare(&raw, &path)?,
         }
     };
+    print_range_warnings(&p);
     let iteration = mw_preflop::trunk::l1::peek_iteration(&mut file)?;
     if metadata.phase == TrunkCheckpointPhase::FinalPass {
         crate::resume::check_iteration_limit(
