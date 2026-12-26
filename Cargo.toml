@@ -16,7 +16,7 @@ members = [
 exclude = ["third_party/tiny_http"]
 
 [workspace.package]
-version = "0.2.1"
+version = "1.0.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hiro15254/solvers"

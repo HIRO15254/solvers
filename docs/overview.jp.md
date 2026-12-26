@@ -28,7 +28,7 @@ flowchart LR
     D -.->|"derive：Preflop solverの解から<br/>Postflop solverの入力を作る"| I
 ```
 
-現行ソースからのbuildと配布用の構成には、両方のsolverが入る。既に公開した0.2.1の配布物はPostflop solverだけであり、これは新しい版の公開を意味しない。入手とbuildの手順は[手引き](user-guide.jp.md#1-インストールする)にある。
+現行ソースからのbuildと配布物には、1.0.0から両方のsolverが入る。0.2.1までの配布物は、Postflop solverだけである。入手とbuildの手順は[手引き](user-guide.jp.md#1-インストールする)にある。
 
 ## 2. 入力
 

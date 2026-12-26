@@ -63,8 +63,8 @@ GUIを使っている間は、起動したときに開いた黒いウィンド�
 ## 詳しく知りたいとき
 
 - [利用ガイド](docs/user-guide.jp.md): 動作要件、ダウンロードの確認（SHA256SUMS）、CLIの使い方、結果の読み方。
-- v0.2.1の配布版にはheads-up postflopのみが入っています。このソースでは
-  `cargo build --release -p cli -p daemon`で両方をビルドできます。
+- v1.0.0から、配布版に両方のsolverが入っています。v0.2.1までの配布版はheads-up postflopだけです。
+  そのコンピューターで初めてpreflopを解くときは、約130 MBの表を作るため数分かかります。2回目からはその表を使います。
   [利用ガイドのPreflopの例](docs/user-guide.jp.md#保存した解を見る)では、コマンドラインから
   入力を検査して解き、保存した戦略を閲覧します。
 - 開発者向けの情報は[docs/README.md](docs/README.md)と[開発ガイド](docs/development.md)にあります。

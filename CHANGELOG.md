@@ -4,7 +4,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Release tags use `v` followed by the workspace version, for example `v0.1.0`.
 
-## Compatibility during 0.x
+## Compatibility from 1.0
+
+The input schema, `solvers.nlh/v1`, is the compatibility unit. Within 1.x,
+no `solvers.nlh/v1` key is removed or renamed, and an accepted key keeps its
+meaning. New keys may be added. A default value may change in a minor
+release; this changelog names the change. A run's saved effective config
+(`run.toml`) spells out every default it used.
+Binary artifact formats (`.sol` and `.mwsol` solutions and their checkpoints)
+may change in a minor release, never in a patch release. A version rejects
+the formats it does not support and asks you to re-solve from a current
+`solvers.nlh/v1` config.
+Version 1.0.0 reads P1 `.sol` formats 7–9 and resumes P1 checkpoint formats
+5, 6 and 8. A profile checkpoint whose compatibility hash differs under the
+current normalization must be re-solved.
+Preflop reads only `.mwsol` v10 and resumes only `.mwckpt` v11; Preflop
+solutions and checkpoints from any earlier build must be re-solved.
+
+### Before 1.0
 
 The input schema, `solvers.nlh/v1`, is the compatibility unit. A 0.x minor
 release may remove `solvers.nlh/v1` keys: a removed key fails with the

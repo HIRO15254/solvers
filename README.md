@@ -70,10 +70,12 @@ closing it stops the solver. Your results stay in `runs/` inside the extracted f
 
 - [User guide](docs/user-guide.jp.md) (Japanese): requirements, verifying downloads
   with `SHA256SUMS`, the CLI, and how to read results.
-- The v0.2.1 downloads contain only the heads-up postflop solver. This source
-  tree builds both solvers with `cargo build --release -p cli -p daemon`.
-  See the [Preflop walkthrough](docs/user-guide.jp.md#保存した解を見る) to
-  validate a spot, solve it and browse the saved strategy from the CLI.
+- From v1.0.0 the downloads contain both solvers; v0.2.1 and earlier contain
+  only the heads-up postflop solver. The first preflop solve on a computer
+  builds about 130 MB of lookup tables, which takes a few minutes; later
+  solves reuse them. See the
+  [Preflop walkthrough](docs/user-guide.jp.md#保存した解を見る) to validate a
+  spot, solve it and browse the saved strategy from the CLI.
 - For developers: [docs/README.md](docs/README.md) and the
   [development guide](docs/development.md).
 

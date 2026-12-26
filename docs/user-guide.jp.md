@@ -6,9 +6,9 @@ P1は2人が残ったFlop/Turn/Riverのstreet開始、P2は2〜9人のPreflop ro
 P2は、Preflopの木を解き、Flopから先を近似で扱う方式であり、3人以上の結果にNash/GTO保証は無い。
 
 `solvers --version`（`-V`）と`solversd --version`で、手元のbinaryのversionとgit hashを確認できる。
-Git情報が無いbuildのhashは`unknown`である。以下は現行ソースの仕様で、公開済みの0.2.1配布物はP1専用である。
-0.xでは入力schema `solvers.nlh/v1`を互換性単位とし、`.sol`・checkpointはminor releaseで変更し得る。
-minor releaseで`solvers.nlh/v1`のkeyを削除することがあり、削除したkeyはunknown-key errorになる。
+Git情報が無いbuildのhashは`unknown`である。以下は現行ソースの仕様である。配布物は1.0.0から両製品を含み、0.2.1までの配布物はP1専用である。
+1.xでは入力schema `solvers.nlh/v1`を互換性単位とし、keyを削除・改名せず、受け付けるkeyの意味を変えない。既定値はminor releaseで変わり得て、変更履歴に記す。
+`.sol`・`.mwsol`とcheckpointの形式はminor releaseで変わり得る（patch releaseでは変えない）。
 非対応の旧solutionやcheckpointは、[変更履歴](../CHANGELOG.md)に従ってconfigを現行形式へ移行し、再solveする。
 
 ## 1. インストールする
@@ -17,8 +17,7 @@ minor releaseで`solvers.nlh/v1`のkeyを削除することがあり、削除し
 
 開発環境は不要。[GitHub Releases](https://github.com/HIRO15254/solvers/releases)から
 対象versionのarchiveと`SHA256SUMS`をdownloadする。利用できる機能は、そのversionのRelease noteで確認する。
-公開済みの0.2.1にはP2と`derive`は含まれない。現行ソースの配布構成は両製品を含む。
-両製品を含むarchiveが公開されていない場合は、下記の手順でソースからbuildする。
+1.0.0からの配布物はP2と`derive`を含む。0.2.1までの配布物には含まれない。
 
 archive名は`solvers-<version>-<target>[-compat]`である。
 
@@ -40,14 +39,14 @@ Intel macOSでは`sysctl -n machdep.cpu.leaf7_features`の`AVX2`で確認でき�
 
 ```powershell
 # Windows PowerShell（filenameは実際のdownloadに置換）
-Get-FileHash .\solvers-0.2.1-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\solvers-1.0.0-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 ```
 
 ```sh
 # Linux
-sha256sum solvers-0.2.1-x86_64-unknown-linux-gnu.tar.gz
+sha256sum solvers-1.0.0-x86_64-unknown-linux-gnu.tar.gz
 # macOS
-shasum -a 256 solvers-0.2.1-aarch64-apple-darwin.tar.gz
+shasum -a 256 solvers-1.0.0-aarch64-apple-darwin.tar.gz
 ```
 
 WindowsはExplorerの「すべて展開」、Linux/macOSは`tar -xzf <archive>`で全体を展開する。
