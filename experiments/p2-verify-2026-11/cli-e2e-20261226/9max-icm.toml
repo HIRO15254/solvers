@@ -1,0 +1,36 @@
+# P2 B5 table: 9-max, 25 BB, ICM. Reduced branching and training budget.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 9
+stack = 25
+
+[economics]
+kind = "tournament"
+payouts = [3000, 2000, 1400, 1000, 750, 600, 500, 400, 350]
+
+[tree]
+script = '''
+preflop {
+  when unopened { replace raise [2.5bb] remove call }
+  when aggressions >= 1 {
+    remove raise
+    when position != "BB" { remove call }
+  }
+}
+flop { replace bet [50%] remove raise }
+turn, river { checkdown }
+'''
+
+[solver.stop]
+max_iterations = 1
+
+[solver.leaves]
+boards = 1
+eval_boards = 2
+first_pass_iterations = 1
+
+[run]
+threads = 2
+memory = "4GiB"
+max_time = "20m"

@@ -1623,6 +1623,75 @@ fn bunching_action_values_preserve_the_chip_ev_cost_of_folding() {
 }
 
 #[test]
+fn bunching_nonfold_action_values_use_the_mass_of_each_subtree() {
+    use l0::leaves::{K4Plan, leaf_values};
+
+    let g = game(&config(3, true));
+    let tree = Tree::build_with(&g, FlopValues::CHECKDOWN).unwrap();
+    let model = Model::new(&g, &Disjoint, fold_cards()).unwrap();
+    let (profile, strategies, boards) = folding_fixture(&tree);
+    let reach = reaches(&tree, &profile, &model);
+    let (_, values) = super::eval::evaluate_with_action_values::<false>(
+        &tree,
+        &profile,
+        &model,
+        &strategies,
+        &boards,
+        false,
+        false,
+        true,
+    )
+    .unwrap();
+    let values = values.unwrap();
+    let root = &tree.nodes[0];
+    let hero = root.actor.unwrap();
+    let class = class_named("AA");
+    let terminals = leaf_values(&tree, &model, &reach, &[hero], K4Plan::model(&model)).unwrap();
+    let mut denominators = Vec::new();
+    for (action, label) in root.labels.iter().enumerate() {
+        if label == "fold" {
+            continue;
+        }
+        let mut mass = 0.0;
+        let mut payoff = 0.0;
+        for (z, node) in tree
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.terminal.is_some())
+        {
+            let mut cursor = node.parent;
+            let mut own_likelihood = 1.0;
+            while let Some((parent, taken)) = cursor {
+                if parent == 0 {
+                    if taken == action {
+                        mass += own_likelihood * reach[z].others(tree.seats, hero, class);
+                        payoff += own_likelihood * terminals.values[hero][z][class];
+                    }
+                    break;
+                }
+                if tree.nodes[parent].actor == Some(hero) {
+                    own_likelihood *= profile.row(&tree, parent, class)[taken];
+                }
+                cursor = tree.nodes[parent].parent;
+            }
+        }
+        assert!(mass > 0.0, "{label}");
+        denominators.push(mass);
+        near(
+            f64::from(values.row(&tree, 0, class)[action]),
+            f64::from((payoff / mass) as f32),
+        );
+    }
+    assert!(
+        denominators
+            .windows(2)
+            .any(|pair| (pair[0] - pair[1]).abs() > 1e-6),
+        "{denominators:?}"
+    );
+}
+
+#[test]
 fn action_values_with_postflop_reconstruct_profile_ev_without_changing_metrics() {
     let g = game(&config(2, false));
     let tree = Tree::build_with(&g, FlopValues::JOINT).unwrap();
@@ -3149,6 +3218,144 @@ fn cancellation_saves_state_before_and_after_final_evaluation() {
             .collect::<Vec<_>>(),
         [0, 1, 3]
     );
+}
+
+#[test]
+fn final_action_values_replace_intermediate_values_on_cancel_timeout_and_resume() {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+    struct CancelDuringEvaluation<'a> {
+        armed: AtomicBool,
+        cancel: &'a AtomicBool,
+    }
+    impl Tables for CancelDuringEvaluation<'_> {
+        fn t2(&self, c: usize, d: usize) -> Result<[f64; 3]> {
+            if self.armed.swap(false, Relaxed) {
+                self.cancel.store(true, Relaxed);
+            }
+            Synthetic.t2(c, d)
+        }
+
+        fn p3(&self, c: usize, d: usize, e: usize) -> Result<[f64; 13]> {
+            Synthetic.p3(c, d, e)
+        }
+    }
+
+    let game = game(&config(2, true));
+    let tree = Tree::build_with(&game, FlopValues::CHECKDOWN).unwrap();
+    let cancel = AtomicBool::new(false);
+    let tables = CancelDuringEvaluation {
+        armed: AtomicBool::new(false),
+        cancel: &cancel,
+    };
+    let model = Model::new(&game, &tables, EvaluationOptions::default()).unwrap();
+    let options = Options {
+        action_values: true,
+        l1_boards: 2,
+        l1_eval_boards: 2,
+        trunk: SolveOptions {
+            iterations: 5,
+            eval_every: 3,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let at = |iterations| Options {
+        trunk: SolveOptions {
+            iterations,
+            ..options.trunk
+        },
+        ..options
+    };
+    let saved_rows = |solution: &Solution| {
+        let values = solution.action_values.as_ref().unwrap();
+        values
+            .0
+            .iter()
+            .flatten()
+            .map(|value| value.to_bits())
+            .collect::<Vec<_>>()
+    };
+
+    let mut periodic = Vec::new();
+    let aborted = super::solve::solve_observed(
+        &tree,
+        &model,
+        &Buckets,
+        Options {
+            cancel: Some(&cancel),
+            ..options
+        },
+        None,
+        |event| {
+            if let super::solve::Observation::Progress(progress) = event
+                && progress.iteration == 4
+                && !progress.finished
+            {
+                assert!(progress.checkpoint.is_none());
+                progress.write_state(&mut periodic)?;
+                cancel.store(true, Relaxed);
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+    let expected = solve(&tree, &model, &Buckets, at(4), |_| {}).unwrap();
+    let intermediate = solve(&tree, &model, &Buckets, at(3), |_| {}).unwrap();
+    assert_ne!(saved_rows(&expected), saved_rows(&intermediate));
+    assert!(aborted.stopped_by_cancel);
+    assert_eq!(aborted.iterations, 4);
+    assert_eq!(aborted.checkpoints.last().unwrap().iteration, 4);
+    assert_eq!(saved_rows(&aborted), saved_rows(&expected));
+
+    // The periodic save has iteration 4 state but only an iteration 3 evaluation.
+    // Resuming at 4 does no training; the first T2 call is inside the final evaluation.
+    let resumed_options = Options {
+        cancel: Some(&cancel),
+        ..at(4)
+    };
+    let state = read_state(
+        &tree,
+        &model,
+        &Buckets,
+        resumed_options,
+        &mut periodic.as_slice(),
+    )
+    .unwrap();
+    assert_eq!(state.checkpoints.last().unwrap().iteration, 3);
+    assert!(state.action_values.is_none());
+    cancel.store(false, Relaxed);
+    tables.armed.store(true, Relaxed);
+    let resumed = solve_with_state(
+        &tree,
+        &model,
+        &Buckets,
+        resumed_options,
+        Some(state),
+        |_| Ok(()),
+    )
+    .unwrap();
+    assert!(!tables.armed.load(Relaxed));
+    assert!(resumed.stopped_by_cancel);
+    assert_eq!(resumed.iterations, 4);
+    assert_eq!(resumed.checkpoints.last().unwrap().iteration, 4);
+    assert_eq!(saved_rows(&resumed), saved_rows(&expected));
+
+    let timed = solve(
+        &tree,
+        &model,
+        &Buckets,
+        Options {
+            max_seconds: Some(f64::MIN_POSITIVE),
+            ..options
+        },
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(timed.iterations, 1);
+    assert_eq!(timed.checkpoints.last().unwrap().iteration, 1);
+    let single_iteration = solve(&tree, &model, &Buckets, at(1), |_| {}).unwrap();
+    assert_eq!(saved_rows(&timed), saved_rows(&single_iteration));
 }
 
 #[test]

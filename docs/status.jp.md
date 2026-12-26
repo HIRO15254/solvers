@@ -42,7 +42,7 @@
 | 配布 手順1〜11 | SOL-36〜SOL-46（SOL-35の子Issue。手順との対応は計画の表） | [配布計画](plans/release-v0.1.jp.md)第3節 |
 | 配布v0.2.0 手順1〜7 | SOL-59、SOL-49、SOL-48、SOL-60〜SOL-63（SOL-58の子Issue。手順との対応は計画の表） | [v0.2.0の配布計画](plans/release-v0.2.jp.md)第3節 |
 | Nodelock N0〜N6 | SOL-51〜SOL-57（SOL-50の子Issue、N0=SOL-51から番号順） | [P1 Nodelock・相手profile計画](plans/p1-nodelock.jp.md)第5節 |
-| 配布（P2を含む） 手順1〜3、5、7.5、10、手順6の一部 | SOL-72〜SOL-74、SOL-76、SOL-78、SOL-80、SOL-75（SOL-71の子Issue。手順との対応は計画の第3節。ほかの手順の子Issueは着手が近づいたら作る） | [P2を含む配布の計画](plans/release-preflop.jp.md)第3節 |
+| 配布（P2を含む） 手順1〜5、7.5、10、手順6の一部 | SOL-72〜SOL-74、SOL-81、SOL-76、SOL-78、SOL-80、SOL-75（SOL-71の子Issue。手順との対応は計画の第3節。ほかの手順の子Issueは着手が近づいたら作る） | [P2を含む配布の計画](plans/release-preflop.jp.md)第3節 |
 
 設計・受入上の必須前提はGitの計画で定義する。Linearのblocked-byは実行時の待ち関係を表す。
 必須前提が変わった場合は計画を更新し、その影響をLinearの待ち関係へ反映する。

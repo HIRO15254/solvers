@@ -1,4 +1,5 @@
-# Six-max cash table with a live UTG straddle; subsequent action follows normal table order.
+# Six-max cash table with a live UTG straddle; HJ acts first preflop, UTG last if unopened.
+# Postflop checks down except on three-player flops (one half-pot bet size, no raises).
 schema = "solvers.nlh/v1"
 
 [table]

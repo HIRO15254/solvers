@@ -103,6 +103,7 @@ S3に残していた解の状態（`B.state`と、leafの解き直しの`L.state
 | [学習のboardを64にした解き直し](boards64-simple-20261208/README.md) | 解く木と解、cloudでの走らせ方、先に決めた読み方 |
 | [Preflopの各判断の値を、解のfileに入れる](node-values-20261217/README.md) | 配布計画の手順「nodeごとの値の出力」。値の決め方、作ったもの、確かめ（試験、小さい解、実験用の道具との突き合わせ、割り方による差、8人の決勝卓での時間と大きさ）、見つかったこと、仮に決めたこと |
 | [配布の前のreview](review-20261217/README.md) | 12-17の変更のcode reviewと日本語のreview。指摘と扱い、foldした席の賞金の値の重みの不具合（中身、小さい卓での影響、当たる記録）、足した試験、直していないもの |
+| [製品CLIの通し（2026-12-26）](cli-e2e-20261226/README.md) | 配布計画の手順8。6人cash、6人ICM、9人ICMの短いsolveと再開、再評価・照会、deriveとHU Postflopのsolveの記録 |
 
 ## 場所
 

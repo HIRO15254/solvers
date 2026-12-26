@@ -1,0 +1,37 @@
+# examples/mw-preflop/6max_100bb_cash.toml with a smaller tree and smoke budget.
+schema = "solvers.nlh/v1"
+
+[table]
+players = 6
+stack = 100
+
+[tree]
+script = '''
+preflop {
+  when unopened { replace raise [2.5bb, a] remove call }
+  when aggressions >= 1 { replace raise [3x, a] }
+  when aggressions >= 1 && position != "BB" && position != "SB" && !preflop_participant { remove call }
+  when aggressions >= 2 { remove raise }
+}
+flop, turn, river { checkdown }
+flop when flop_players == 2 { replace bet [50%] remove raise }
+flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }
+'''
+
+[solver.stop]
+max_iterations = 1
+
+[solver.leaves]
+boards = 1
+eval_boards = 2
+first_pass_iterations = 1
+
+[solver.values.solve]
+flops = 2
+training_deals = 1000
+value_deals = 8
+
+[run]
+threads = 2
+memory = "6GiB"
+max_time = "20m"

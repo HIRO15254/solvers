@@ -594,8 +594,7 @@ impl BettingState {
                     self.preflop_participants.insert(actor);
                 }
                 self.pay_street(actor, amount)?;
-                self.seats[actor].raise_reopen_at =
-                    Some(saturating_add(self.bet_to_match, self.last_full_raise));
+                self.seats[actor].raise_reopen_at = Some(self.minimum_full_target());
                 self.pending.remove(actor);
             }
             Action::BetTo { to, full_raise, .. } | Action::RaiseTo { to, full_raise, .. } => {

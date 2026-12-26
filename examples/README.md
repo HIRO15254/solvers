@@ -12,7 +12,7 @@ All inputs use `solvers.nlh/v1`. Validate first with `solvers validate FILE`; se
 | [tournament_icm.toml](hu-postflop/tournament_icm.toml) | P1 | Tournament payouts and outside field | Seconds |
 | [river_script.toml](hu-postflop/river_script.toml) | P1 | External [river.tree](hu-postflop/river.tree) and tree parameters | Seconds |
 | [3max_smoke.toml](mw-preflop/3max_smoke.toml) | P2 | Small three-max all-in tree with postflop checkdown | Small tree; trunk tables required |
-| [6max_100bb_cash.toml](mw-preflop/6max_100bb_cash.toml) | P2 | Specification §14 cash tree, no limps, checkdown | Large; trunk table and cache preparation required |
+| [6max_100bb_cash.toml](mw-preflop/6max_100bb_cash.toml) | P2 | Specification §14 cash tree, no limps, checkdown except three-way Flops | Large; trunk table and cache preparation required |
 | [tournament_icm.toml](mw-preflop/tournament_icm.toml) | P2 | Tournament ICM with small illustrative iteration budgets | Small tree; trunk table and cache preparation required |
 | [selectors_checkdown.toml](mw-preflop/selectors_checkdown.toml) | P2 | Actor selector and postflop checkdown | Small tree; trunk tables required |
 | [straddle.toml](mw-preflop/straddle.toml) | P2 | Live UTG straddle | Large; trunk table and cache preparation required |

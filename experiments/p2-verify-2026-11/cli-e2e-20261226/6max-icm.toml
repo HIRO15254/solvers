@@ -1,0 +1,35 @@
+schema = "solvers.nlh/v1"
+
+[table]
+players = 6
+stack = 25
+
+[economics]
+kind = "tournament"
+payouts = [3500, 2400, 1600, 1100, 800, 600]
+
+[tree]
+script = '''
+preflop {
+  when unopened { replace raise [2.5bb] remove call }
+  when aggressions >= 1 {
+    remove raise
+    when position != "BB" { remove call }
+  }
+}
+flop { replace bet [50%] remove raise }
+turn, river { checkdown }
+'''
+
+[solver.stop]
+max_iterations = 1
+
+[solver.leaves]
+boards = 1
+eval_boards = 2
+first_pass_iterations = 1
+
+[run]
+threads = 2
+memory = "4GiB"
+max_time = "20m"

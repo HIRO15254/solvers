@@ -4,7 +4,7 @@ use crate::postflop_artifact::csv_six;
 use anyhow::{Context, Result};
 use mw_preflop::views::InspectView;
 use mw_preflop::views::{self, InputError};
-use serde::Serialize;
+use serde::{Serialize, Serializer, ser::SerializeSeq};
 use serde_json::{Number, Value};
 use std::borrow::Cow;
 use std::io::{BufWriter, Write};
@@ -179,6 +179,7 @@ struct StrategyRow<'a> {
     history: &'a str,
     #[serde(serialize_with = "widen_f32")]
     probabilities: &'a [f32],
+    status: &'static str,
     weight: Option<f64>,
 }
 
@@ -198,6 +199,7 @@ struct EvRow<'a> {
     ev: Option<f64>,
     history: &'a str,
     seat: &'a str,
+    status: Option<&'static str>,
     weight: Option<f64>,
 }
 
@@ -276,6 +278,11 @@ pub fn export(
     } else {
         (0..13 * 13).map(mw_preflop::browse::class_label).collect()
     };
+    if matches!(view, ExportView::Ev) {
+        return write_output(output, |out| {
+            write_ev(out, format, &data, &histories, &classes)
+        });
+    }
     let rows = node_rows(&data, &histories, &classes, view)?;
     write_output(output, |out| match view {
         ExportView::Decision => write_json(out, &rows),
@@ -283,8 +290,7 @@ pub fn export(
         ExportView::Actions => write_rows(out, format, &rows.actions),
         ExportView::Strategy => write_rows(out, format, &rows.strategy),
         ExportView::Range => write_rows(out, format, &rows.range),
-        ExportView::Ev => write_rows(out, format, &rows.ev),
-        ExportView::Summary | ExportView::Lock => unreachable!(),
+        ExportView::Ev | ExportView::Summary | ExportView::Lock => unreachable!(),
     })
 }
 
@@ -301,6 +307,7 @@ fn node_rows<'a>(
     let actions = decision || matches!(view, ExportView::Actions);
     let strategy = decision || matches!(view, ExportView::Strategy);
     let range = decision || matches!(view, ExportView::Range);
+    let support = strategy.then(|| views::starting_class_support(&data.prepared));
     let mut reach =
         (!matches!(view, ExportView::Tree)).then(|| views::ReachCursor::new(&data.prepared));
     let mut rows = DecisionRows::default();
@@ -355,8 +362,7 @@ fn node_rows<'a>(
             );
         }
         let ranges = reach.at(metadata, &data.strategies, key)?;
-        let ev = matches!(view, ExportView::Ev)
-            || (decision && actor.is_some() && metadata.trunk.action_ev);
+        let ev = decision && actor.is_some() && metadata.trunk.action_ev;
         let blocks = state
             .actor
             .filter(|_| actions || strategy || ev)
@@ -372,6 +378,10 @@ fn node_rows<'a>(
                             class: &classes[bucket],
                             weight: views::combo_weight(bucket, weights[bucket]),
                             probabilities: &block.probabilities,
+                            status: views::class_status(
+                                support.as_ref().unwrap()[actor][bucket],
+                                true,
+                            ),
                         });
                     }
                 }
@@ -404,35 +414,104 @@ fn node_rows<'a>(
                 }
             }
         }
-        if range || ev {
+        if range {
             for (seat, weights) in ranges.iter().enumerate() {
-                let values = blocks.as_ref().filter(|_| actor == Some(seat));
                 for (bucket, &weight) in weights.iter().enumerate() {
-                    let row = RangeRow {
+                    rows.range.push(RangeRow {
                         history,
                         seat: &positions[seat],
                         class: &classes[bucket],
                         weight: views::combo_weight(bucket, weight),
-                    };
-                    if range {
-                        rows.range.push(row);
-                    }
-                    if ev {
-                        let block = values.and_then(|rows| rows[bucket]);
-                        rows.ev.push(EvRow {
-                            action_ev: block.map_or(&[], |b| b.action_ev.as_slice()),
-                            ev: block.and_then(|b| b.ev()),
-                            class: row.class,
-                            history: row.history,
-                            seat: row.seat,
-                            weight: row.weight,
-                        });
-                    }
+                    });
                 }
             }
         }
+        if ev {
+            rows.ev.extend(ev_rows(
+                history,
+                classes,
+                positions,
+                ranges,
+                support.as_deref().unwrap(),
+                actor.zip(blocks.as_ref()),
+            ));
+        }
     }
     Ok(rows)
+}
+
+type ClassRows<'a> = [Option<&'a mw_preflop::mwsol::MultiwayStrategyBlock>; 169];
+
+fn ev_rows<'a, 'r>(
+    history: &'a str,
+    classes: &'a [String],
+    positions: &'a [String],
+    ranges: &'r [Vec<Option<f64>>],
+    support: &'r [[bool; 169]],
+    acting: Option<(usize, &'r ClassRows<'a>)>,
+) -> impl Iterator<Item = EvRow<'a>> + use<'a, 'r> {
+    ranges.iter().enumerate().flat_map(move |(seat, weights)| {
+        let acting = acting
+            .filter(|(actor, _)| seat == *actor)
+            .map(|(_, rows)| rows);
+        weights.iter().enumerate().map(move |(bucket, &weight)| {
+            let block = acting.and_then(|rows| rows[bucket]);
+            EvRow {
+                action_ev: block.map_or(&[], |b| b.action_ev.as_slice()),
+                ev: block.and_then(|b| b.ev()),
+                class: &classes[bucket],
+                history,
+                seat: &positions[seat],
+                status: acting.map(|_| views::class_status(support[seat][bucket], block.is_some())),
+                weight: views::combo_weight(bucket, weight),
+            }
+        })
+    })
+}
+
+fn write_ev(
+    out: &mut dyn Write,
+    format: ExportFormat,
+    data: &views::ExportData,
+    histories: &[String],
+    classes: &[String],
+) -> Result<()> {
+    let metadata = data.reader.metadata();
+    let positions = data.prepared.document.spot.table.positions.as_slice();
+    let support = views::starting_class_support(&data.prepared);
+    let write = |emit: &mut dyn FnMut(EvRow<'_>) -> Result<()>| {
+        let mut reach = views::ReachCursor::new(&data.prepared);
+        for (&key, history) in data.selected.iter().zip(histories) {
+            let state = metadata
+                .state(key)
+                .context("node is absent from the public tree")?;
+            let acting = state.actor.map(|actor| {
+                (
+                    usize::from(actor),
+                    views::class_rows(&data.strategies, key, actor),
+                )
+            });
+            let ranges = reach.at(metadata, &data.strategies, key)?;
+            let acting = acting.as_ref().map(|(seat, rows)| (*seat, rows));
+            for row in ev_rows(history, classes, positions, ranges, &support, acting) {
+                emit(row)?;
+            }
+        }
+        Ok(())
+    };
+    match format {
+        ExportFormat::Csv => {
+            writeln!(out, "{}", EvRow::HEADER)?;
+            write(&mut |row| Ok(row.write_csv(out)?))
+        }
+        ExportFormat::Json => {
+            let mut serializer = serde_json::Serializer::pretty(&mut *out);
+            let mut sequence = serializer.serialize_seq(None)?;
+            write(&mut |row| Ok(sequence.serialize_element(&row)?))?;
+            sequence.end()?;
+            Ok(writeln!(out)?)
+        }
+    }
 }
 
 fn summary_row(data: &views::ExportData) -> Result<SummaryRow<'_>> {
@@ -561,11 +640,11 @@ csv_row!(ActionRow,
     history => csv_text, street, actor => csv_text, action => csv_text, frequency => csv_value,
 );
 csv_row!(StrategyRow,
-    history => csv_text, actor => csv_text, class, weight => csv_value, probabilities => csv_f32_list,
+    history => csv_text, actor => csv_text, class, weight => csv_value, probabilities => csv_f32_list, status,
 );
 csv_row!(RangeRow, history => csv_text, seat => csv_text, class, weight => csv_value);
 csv_row!(EvRow,
-    history => csv_text, seat => csv_text, class, weight => csv_value, ev => csv_value, action_ev => csv_f32_list,
+    history => csv_text, seat => csv_text, class, weight => csv_value, ev => csv_value, action_ev => csv_f32_list, status => csv_optional_text,
 );
 
 fn csv_text(text: &str) -> Cow<'_, str> {

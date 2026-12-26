@@ -1,5 +1,6 @@
 //! Plain-NLH hand replay contracts, independent of any product menu.
 use nlh::betting::{Action, BettingState, HandPhase, IllegalMove, Move, SeatStatus};
+use nlh::settlement::RakeConditionContext;
 use nlh::{
     ChipScale, MwChips, NoStreetPolicy, Rounding, SeatId, SeatVec, SizeSpec, Street, TableSetup,
     position_name,
@@ -448,6 +449,55 @@ fn cumulative_short_all_ins_reopen_the_original_raiser() {
     assert_eq!(state.actor().unwrap(), SeatId(3));
     assert_eq!(state.minimum_full_target(), chips(7.0));
     play(&mut state, Move::RaiseTo(chips(7.0)));
+}
+
+#[test]
+fn completing_a_short_opening_all_in_reopens_the_caller() {
+    let mut state = state(&[100.0, 100.0, 3.0, 100.0, 100.0, 100.0]);
+    for mv in [
+        Move::RaiseTo(chips(2.5)), // UTG
+        Move::Fold,                // HJ
+        Move::Fold,                // CO
+        Move::Call,                // BTN
+        Move::Fold,                // SB
+        Move::Call,                // BB
+        Move::AllIn,               // BB opens the flop for 0.5
+        Move::Call,                // UTG
+    ] {
+        play(&mut state, mv);
+    }
+    assert_eq!(
+        play(&mut state, Move::RaiseTo(chips(1.0))), // BTN
+        Action::RaiseTo {
+            to: chips(1.0),
+            all_in: false,
+            full_raise: true,
+        }
+    );
+    assert_eq!(state.actor().unwrap(), SeatId(3));
+    assert_eq!(
+        play(&mut state, Move::RaiseTo(chips(2.0))), // UTG
+        Action::RaiseTo {
+            to: chips(2.0),
+            all_in: false,
+            full_raise: true,
+        }
+    );
+}
+
+#[test]
+fn uncontested_rake_counts_all_three_flop_entrants_after_two_fold() {
+    let mut state = state(&[100.0; 3]);
+    play(&mut state, Move::Call); // BTN
+    play(&mut state, Move::Call); // SB
+    play(&mut state, Move::Check); // BB
+    assert_eq!(state.street, Street::Flop);
+    play(&mut state, Move::BetTo(chips(1.0))); // SB
+    play(&mut state, Move::Fold); // BB
+    play(&mut state, Move::Fold); // BTN
+
+    assert_eq!(state.phase, HandPhase::Uncontested { winner: SeatId(1) });
+    assert_eq!(RakeConditionContext::from_state(&state).players_saw_flop, 3);
 }
 
 #[test]

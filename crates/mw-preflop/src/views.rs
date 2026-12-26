@@ -94,7 +94,7 @@ pub struct NodeChild {
     pub action: String,
 }
 
-/// One preflop class strategy; absent strategy means an unvisited class.
+/// One preflop class strategy, including whether it belongs to the starting range.
 #[derive(Clone, Debug, serde::Deserialize, Serialize)]
 pub struct StrategyCell {
     #[serde(rename = "class")]
@@ -470,9 +470,40 @@ pub fn class_rows(
     rows
 }
 
+/// Strategy storage and starting support are independent of reach at a node.
+pub fn class_status(in_range: bool, stored: bool) -> &'static str {
+    match (in_range, stored) {
+        (false, _) => "not-in-range",
+        (true, true) => "visited",
+        (true, false) => "unvisited",
+    }
+}
+
+/// Which classes have positive starting weight for each seat.
+pub fn starting_class_support(
+    prepared: &crate::prepare::Prepared,
+) -> Vec<[bool; nlh::NUM_CLASSES]> {
+    prepared
+        .document
+        .spot
+        .ranges
+        .iter()
+        .map(|seat| {
+            let mut support = [false; nlh::NUM_CLASSES];
+            for (combo, &weight) in seat.range.weights().iter().enumerate() {
+                if weight > 0.0 {
+                    support[nlh::class_of_combo(combo)] = true;
+                }
+            }
+            support
+        })
+        .collect()
+}
+
 fn strategy_matrix(
     strategies: &[MultiwayStrategyBlock],
     ranges: &[SeatRange],
+    in_range: &[bool; nlh::NUM_CLASSES],
     history: [u8; 16],
     actor: u8,
     labels: &[String],
@@ -484,12 +515,7 @@ fn strategy_matrix(
         StrategyCell {
             hand: nlh::class_label(bucket),
             bucket,
-            status: if block.is_some() {
-                "visited"
-            } else {
-                "unvisited"
-            }
-            .into(),
+            status: class_status(in_range[bucket], block.is_some()).into(),
             weight: ranges[actor as usize].grid[bucket / 13][bucket % 13].reach_weight,
             strategy: block.map(|b| labeled(&b.probabilities)),
             ev: block.and_then(|b| b.ev()),
@@ -768,8 +794,17 @@ pub fn inspect_reader(mut reader: MwSolReader, request: InspectRequest<'_>) -> R
     if view == InspectView::Range {
         return Ok(InspectData::Range { node, ranges });
     }
-    let grid =
-        actor.map(|a| strategy_matrix(&strategies, &ranges, history, a, &node.legal_actions));
+    let grid = actor.map(|a| {
+        let support = starting_class_support(&prepared);
+        strategy_matrix(
+            &strategies,
+            &ranges,
+            &support[a as usize],
+            history,
+            a,
+            &node.legal_actions,
+        )
+    });
     let actor = actor.map(|a| positions[a as usize].clone());
     Ok(match view {
         InspectView::Node => InspectData::Node {

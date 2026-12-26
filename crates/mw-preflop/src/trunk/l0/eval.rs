@@ -292,12 +292,7 @@ impl<'a> Model<'a> {
             .enumerate()
             .map(|(i, range)| {
                 let w = catalog.weights(&range.range);
-                warnings.extend(w.warnings.iter().map(|w| {
-                    format!(
-                        "seat {i}: suit-asymmetric {} ({}..{}), using class mean",
-                        w.name, w.min, w.max
-                    )
-                }));
+                warnings.extend(w.warnings.iter().map(|w| format!("seat {i}: {w}")));
                 w.weights
             })
             .collect();

@@ -196,7 +196,9 @@ fn command(solution: &Solution, current: &mut usize, line: &str, color: bool) ->
                 range[class]
             );
             let node = &solution.nodes[*current];
-            if let Some(row) = &node.probabilities[class] {
+            if solution.prior_combos[actor][class] == 0.0 {
+                println!("strategy: not available (not-in-range)");
+            } else if let Some(row) = &node.probabilities[class] {
                 for (i, (a, p)) in node.actions.iter().zip(row).enumerate() {
                     if let Some(values) = node.action_ev.get(&class) {
                         println!(
@@ -269,7 +271,7 @@ fn ev_grid(solution: &Solution, current: usize, action: Option<usize>) {
     } else {
         println!("per-node EV ({unit}): {}", display_actor(solution, current));
     }
-    render(|class| {
+    render_strategy_classes(&solution.prior_combos[node.actor.unwrap()], |class| {
         let value = match action {
             Some(a) => node.action_ev.get(&class).map(|row| f64::from(row[a])),
             None => node.ev(class),
@@ -293,6 +295,19 @@ fn render(mut cell: impl FnMut(usize) -> String) {
         println!();
     }
 }
+fn render_strategy_classes(prior: &[f64], mut cell: impl FnMut(usize) -> String) {
+    if prior.contains(&0.0) {
+        println!("NIR: not-in-range");
+    }
+    render(|class| {
+        if prior[class] == 0.0 {
+            format!("{:>8}", "NIR")
+        } else {
+            cell(class)
+        }
+    });
+}
+
 fn strategy_grid(
     solution: &Solution,
     current: usize,
@@ -329,7 +344,7 @@ fn strategy_grid(
             |a| format!("grid {}", node.actions[a])
         )
     );
-    render(|c| {
+    render_strategy_classes(&solution.prior_combos[actor], |c| {
         let Some(row) = &node.probabilities[c] else {
             return format!("{:>8}", "--");
         };

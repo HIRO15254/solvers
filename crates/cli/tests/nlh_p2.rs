@@ -257,6 +257,48 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
 }
 
 #[test]
+fn p2_suit_asymmetry_warns_before_showdown_tables_are_needed() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("input.toml");
+    let run = dir.path().join("run");
+    let raw = common::PREFLOP.replace("BTN = 'AA,KK,QQ'", "BTN = 'AhKh'");
+    std::fs::write(&config, raw).unwrap();
+
+    let warning = "range BTN: suit-asymmetric AKs (0..1), using class mean";
+    let check_stderr = |result: &Output| {
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(
+            stderr
+                .lines()
+                .filter(|line| line.contains("suit-asymmetric"))
+                .collect::<Vec<_>>(),
+            [format!("warning: {warning}")],
+        );
+    };
+    check_stderr(&ok(&["validate", text(&config)]));
+    let result = ok(&["validate", text(&config), "--format", "json"]);
+    check_stderr(&result);
+    let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(
+        value["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|value| value == warning)
+    );
+
+    let result = cli(&["solve", text(&config), "--out", text(&run), "--memory", "1"]);
+    assert_eq!(
+        result.status.code(),
+        Some(75),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    check_stderr(&result);
+    assert!(!run.exists());
+}
+
+#[test]
 fn p2_rounding_warning_reaches_both_validation_formats_once() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("input.toml");

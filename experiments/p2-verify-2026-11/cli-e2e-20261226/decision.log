@@ -1,0 +1,5 @@
+$ RAYON_NUM_THREADS=2 solvers export 'runs\cli-e2e-20261226\6max-icm\p2\solution.mwsol' decision --node f --output 'runs\cli-e2e-20261226\6max-icm\capture\decision.json'
+exit=0 wall=0.14s peak_ws=8921088 bytes
+stdout:
+wrote runs\cli-e2e-20261226\6max-icm\capture\decision.json
+289197 bytes, rows: {"tree":1,"actions":2,"strategy":169,"ev":1014,"range":1014}

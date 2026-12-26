@@ -258,7 +258,7 @@ mod tests {
         let path = dir.path().join("trunk.mwckpt");
         let mut prefix = [0u8; 10];
         prefix[..8].copy_from_slice(CHECKPOINT_MAGIC);
-        for version in [0u16, 5, 7, 8, 9] {
+        for version in [0u16, 5, 7, 8, 9, 10] {
             prefix[8..10].copy_from_slice(&version.to_le_bytes());
             std::fs::write(&path, prefix).unwrap();
             let error = TrunkCheckpoint::open(&path).unwrap_err();
