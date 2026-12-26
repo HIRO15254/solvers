@@ -130,7 +130,8 @@ jobs:
           smoke=$(mktemp -d "$RUNNER_TEMP/release-smoke.XXXXXX")
           name=${ARCHIVE##*/}
           case "$name" in
-            *.zip) exe=.exe; stage="$smoke/${name%.zip}"; unzip -q "$ARCHIVE" -d "$smoke" ;;
+            # Git Bash on the Windows runners has no unzip.
+            *.zip) exe=.exe; stage="$smoke/${name%.zip}"; python -m zipfile -e "$ARCHIVE" "$smoke" ;;
             *.tar.gz) exe=; stage="$smoke/${name%.tar.gz}"; tar -xzf "$ARCHIVE" -C "$smoke" ;;
           esac
           "$stage/solvers$exe" --version
