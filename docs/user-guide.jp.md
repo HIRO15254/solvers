@@ -100,6 +100,7 @@ machine cacheに作り、以後は再利用する。cache先は`--cache-dir`ま�
 cacheが空の状態からWindowsの配布版で同梱例[`3max_smoke.toml`](../examples/mw-preflop/3max_smoke.toml)を
 解いた計測では、16 coreのPCでtable構築に1 threadで1,182秒、16 threadで219秒掛かった。
 cacheは約130 MBで、同じ例を2回目に解くと3秒だった。この例はPostflopで誰も賭けないためEHS² tableを使わない。
+coreの少ない計算機では長くなる。GitHub Actionsの配布用の確認（2026-12-26、既定のthread数）では、cacheが空の状態からのこの例のsolveが、Linuxで約7〜10分、Windowsで約8〜11分、macOSで約12〜13分掛かった。
 EHS² tableを使う設定では、追加の構築時間とdisk容量が必要になる。
 
 CLIはtableごとに構築・読み込みが終わると`tables: … built/loaded in …s`を表示する。

@@ -72,7 +72,8 @@ closing it stops the solver. Your results stay in `runs/` inside the extracted f
   with `SHA256SUMS`, the CLI, and how to read results.
 - From v1.0.0 the downloads contain both solvers; v0.2.1 and earlier contain
   only the heads-up postflop solver. The first preflop solve on a computer
-  builds about 130 MB of lookup tables, which takes a few minutes; later
+  builds about 130 MB of lookup tables, which takes a few minutes on a
+  16-core PC and 10 minutes or more on a computer with few cores; later
   solves reuse them. See the
   [Preflop walkthrough](docs/user-guide.jp.md#保存した解を見る) to validate a
   spot, solve it and browse the saved strategy from the CLI.
