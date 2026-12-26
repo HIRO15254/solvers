@@ -38,7 +38,7 @@ pub fn run(args: Args) -> Result<()> {
         args.source.clone()
     };
     if solution.extension().is_none_or(|ext| ext != "sol") {
-        return Err(input("source must be a P1 run directory or .sol"));
+        return Err(input("source must be a Postflop run directory or .sol"));
     }
     let solution = solution.canonicalize().map_err(input)?;
     // Always read the solution, including for run directories: a source must be solved.
@@ -139,20 +139,16 @@ pub fn run(args: Args) -> Result<()> {
     };
     let config = spot::relock_config(&source, &edits)?;
     if args.print_config {
-        let prepared = hu_postflop::prepare::prepare(&config, &args.source)?;
+        let prepared = hu_postflop::prepare::prepare_saved(&config, &args.source)?;
         if prepared.document.spot.profile.is_some() {
             hu_postflop::run::validate_profile(&prepared)?;
         }
         print!("{}", prepared.effective);
         Ok(())
     } else {
-        crate::nlh_v1::solve(
-            &config,
-            &args.source,
+        crate::nlh_v1::p1::solve(
+            spot::Document::parse_saved(&config, &args.source)?,
             args.out.as_deref().expect("clap requires output"),
-            None,
-            None,
-            None,
         )
     }
 }

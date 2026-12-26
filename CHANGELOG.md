@@ -10,7 +10,8 @@ The input schema, `solvers.nlh/v1`, is the compatibility unit. Within 1.x,
 no `solvers.nlh/v1` key is removed or renamed, and an accepted key keeps its
 meaning. New keys may be added. A default value may change in a minor
 release; this changelog names the change. A run's saved effective config
-(`run.toml`) spells out every default it used.
+(`run.toml`) spells out the defaults it used for supported input keys, but
+omits retired settings when they match their fixed values.
 Binary artifact formats (`.sol` and `.mwsol` solutions and their checkpoints)
 may change in a minor release, never in a patch release. A version rejects
 the formats it does not support and asks you to re-solve from a current
@@ -53,50 +54,36 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   for either solver. Corrupt artifacts return 3; file I/O failures return 1.
 - Odd chips are split once per pot, even when folded contributions create
   multiple layers with the same eligible winners.
-- Preflop `[solver] bunching` also accepts `"ordered"` for cash games where
-  every seat starts with the full range. It removes the remaining hands and the
-  board from the deck before counting the folded seats' cards, and needs much
-  more time and memory. `true` stays the default; checkpoints cannot switch
-  between the two.
 - Preflop training needs smaller update buffers and does less repeated work per
   board.
 
 ### Removed
 
-- Removed P2's External-Sampling MCCFR solver. `solver.kind = "range-vector"`
-  and `"single-hand"` fail with `NLH003` at `solver.kind` (exit 2). Omit the key
-  or set it to `"trunk"`, then re-solve.
-  - Omit `[solver]` keys `seed`, `opponent_exploration`, and `batch_sweeps`,
-    and the `[solver.abstraction]`, `[solver.discount]`, and `[solver.pruning]`
-    tables. Under `[solver.stop]`, omit `max_sweeps`, `check_every_sweeps`,
-    `confirmations`, `evaluation_samples`, and `deviator_traversals`. These
-    keys fail at their own paths with `NLH002: …: unknown key` (exit 2).
-    Use `max_iterations` for the iteration limit and `check_every` for the
-    evaluation interval; sweep counts do not carry over.
-  - Omit `[solver.stop] target` or give it a string with a unit, such as
-    `"0.05bb"` for chip EV or `"0.01%prizes"` for ICM. A bare TOML number fails
-    with `NLH002` (`wrong TOML type`); `"default"` and unitless strings fail
-    with `NLH003` (`expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes`). Both exit 2.
-  - `resume` rejects `--max-sweeps`, `--evaluation-samples`, and
-    `--evaluation-cadence`; `inspect` and `evaluate` reject `--samples` and
-    `--br-traversals` as unexpected arguments (exit 2). Use `resume
-    --max-iterations` for the final-pass iteration ceiling and put any
-    evaluation cadence in `solver.stop.check_every` for a new solve. `resume
-    --stop-target` requires a unit. For re-evaluation use a current run
-    directory or checkpoint with `--eval-boards` and `--seed` as needed.
-  - Only `.mwsol` v10 and `.mwckpt` v11 can be read. Earlier versions fail with
-    exit 3 and `is no longer supported; re-solve from the current configuration`.
-    Migrate the config and solve again rather than resuming. `status`,
-    `watch`, and `runs ls` can still read old run records.
-  - The trunk ICM example `examples/mw-preflop/tournament_icm_trunk.toml` is now
-    [tournament_icm.toml](examples/mw-preflop/tournament_icm.toml).
-  - P2 refuses a tree whose path from the root exceeds 512 nodes with `NLH003`
-    at `tree` (exit 2), as P1 does. Such a tree (for example minimum raises
-    repeated hundreds of times) used to end the process with a stack
-    overflow. Cap the raises in the script.
+- **Breaking (Postflop input):** Delete `solver.iso_merging` and
+  `solver.cfr_precision`, and remove the entire `[solver.algorithm]` and
+  `[solver.parallel]` tables from older configs before passing them to
+  `validate` or `solve`. These settings now use their former defaults; the
+  release build rejects them with `NLH002`. A CLI built with the `research`
+  feature still accepts them. You can still open existing runs and supported
+  solutions, and resume supported checkpoints with their stored settings.
+  No edits to `run.toml` or re-solving are needed because of this removal.
+  Effective configs omit retired settings at their fixed values.
+- **Breaking (Preflop input):** Delete `solver.kind`, `solver.values.two_way`,
+  `solver.values.four_plus`, the `[solver.values.solve]` table,
+  `output.probability_encoding`, and `low_spr_levels`, `prior`, `reach`,
+  `flop_groups`, `hand`, `opponent_levels` and `leaf_groups` in
+  `[solver.leaves]`. `solver.bunching` accepts only `true` or `false`. The
+  former defaults apply; saved runs in a supported format stay usable.
+- Two cases need a config without these keys: a run that an earlier GUI server
+  queued but never started must be submitted again, and relocking an old
+  Postflop run from the GUI fails with `NLH002` when the run used another value
+  for a removed key. `solvers relock` still works on such a run.
 
 ### Added
 
+- Preflop accepts `[run] final_checkpoint` (default `true`), just like
+  Postflop. Set it to `false` to skip saving a checkpoint at stop without
+  disabling periodic saves or the save between passes.
 - Preflop `validate`, `solve`, and `resume` warn on stderr when a starting
   range gives the combos of one hand class different weights, for example
   `warning: range BTN: suit-asymmetric AKs (0..1), using class mean`. The
@@ -105,32 +92,32 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   start the GUI on every target.
 - `LICENSE-POLICY.md` records the provenance and licenses of the bundled
   flop groups, GUI assets, and examples.
-- P1 records the stop reason in `run.json` as `status` and in its `done:` line
+- Postflop records the stop reason in `run.json` as `status` and in its `done:` line
   as `status=`, matching the manifest's `completion`.
-- P2 accepts `N%pot` for cash stop targets. Both products accept `Nprizes`
+- Preflop accepts `N%pot` for cash stop targets. Both products accept `Nprizes`
   for absolute tournament stop targets.
 - `solvers export <solution> summary` reports `utility_unit` (`BB` or
-  `prizes`) for both products; it is the last CSV column. P2
+  `prizes`) for both products; it is the last CSV column. Preflop
   `inspect --view summary` has the same key.
 - `solvers validate --format json` reports `icm` for both products: `null` for
   cash, otherwise `fieldPlayers`, `paidPlaces`, `mode` (`exact` or
   `quadrature`) and `quadratureNodes`.
-- P2 per-seat evaluation output (`evaluate`, `inspect --view ev`, `run.json`)
+- Preflop per-seat evaluation output (`evaluate`, `inspect --view ev`, `run.json`)
   carries the `position` name next to the `seat` index. Re-evaluation output
-  from a run directory or checkpoint also carries `unit`. P2 `run.json`
-  records `kind`, `gameKind` and `configSchema`, as P1 does.
-- P2's `trunk` method uses L0 Preflop DCFR and L1 Postflop leaves. The
+  from a run directory or checkpoint also carries `unit`. Preflop `run.json`
+  records `kind`, `gameKind` and `configSchema`, as Postflop does.
+- Preflop's `trunk` method uses L0 Preflop DCFR and L1 Postflop leaves. The
   Preflop-only `.mwsol` stores final metrics; the phase-aware `.mwckpt`
   stores the full state and resume configuration. Re-evaluation uses a run
   directory or checkpoint; a bare solution reports stored metrics. Own leaf
   groups use a first-pass profile and a fresh second pass.
-- P2 trunk adds `[solver.leaves]`, optional unit-bearing stop targets, and the
+- Preflop supports `[solver.leaves]`, optional unit-bearing stop targets, and the
   `resume --max-iterations` override. See the input and CLI references for
   defaults, resource requirements, and evaluation semantics.
 - Trunk resource validation reports the calibrated estimate even above the
   configured limit; solve and resume still refuse admission. Canceled runs
   omit stale final evaluations, and phase and iteration counts are explicit.
-- P2 stores the acting seat's value of each action, per Preflop decision node
+- Preflop stores the acting seat's value of each action, per Preflop decision node
   and starting-hand class, in `.mwsol` v10. `export <solution> ev` returns `ev`
   and the new `action_ev` column for the acting seat, `inspect` strategy cells
   and `inspect --view ev` at any node carry both, and `browse` shows them with
@@ -142,7 +129,7 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   its hash differ. `validate --resources` counts the values in `treeBytes`.
 
 
-- P1 `profile.freeze_upstream.line = true` (`solvers relock --freeze-upstream
+- Postflop `profile.freeze_upstream.line = true` (`solvers relock --freeze-upstream
   --line`) re-solves the line below a lock that gives every hand one action,
   on the assumption that the whole range arriving at the locked node takes
   that action. Only the subtree below the action is iterated, also when the
@@ -154,8 +141,8 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   is written to the effective config only when set, so existing configs, their
   hashes and their results are unchanged. Such a run cannot be resumed, and
   the daemon and Web GUI do not offer the option.
-- P2 builds add `solvers browse`, an interactive stdin/stdout viewer for a
-  saved P2 `.mwsol` (Preflop only) or an experimental `p2-class-profile`
+- The CLI adds `solvers browse`, an interactive stdin/stdout viewer for a
+  saved `.mwsol` (Preflop only) or an experimental `p2-class-profile`
   version 1 JSON, detected by content. It shows class strategies, the seat's
   own reach, combo-weighted frequencies and the stored root evaluation, with
   `--node` (the selectors of `export --node`), `--config` (class-profile JSON
@@ -163,6 +150,9 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 
 ### Changed
 
+- `config new --product` takes `postflop` or `preflop` (the default) instead
+  of `p1` or `p2`. Human-readable `validate` output labels the product
+  `product=Postflop` or `product=Preflop`.
 - Preflop `export`, `inspect`, and `browse` mark classes outside the starting
   range instead of reporting them as visited like learned classes.
 - Preflop `export ev` streams its rows. On an 835 MB solution,
@@ -190,10 +180,10 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 - Tournament configs with `economics.rake` still fail, now with `NLH002`
   instead of `NLH003`. Cash configs with `economics.payouts` or
   `economics.outside_field` already use `NLH002`.
-- P1 `compare` now refuses previously accepted pairs with different effective
+- Postflop `compare` now refuses previously accepted pairs with different effective
   `[economics]`, such as different payouts or rake. Use `--cross-game` for the
   old behavior. Cash and tournament solutions still cannot be compared.
-- P1 `resume` accepts `--max-iterations`, `--stop-target`, and edits to
+- Postflop `resume` accepts `--max-iterations`, `--stop-target`, and edits to
   `solver.stop.max_iterations` and `solver.stop.target` in `run.toml`, with
   three exceptions:
   - `hs-dcfr` uses the planned iteration limit for discounting, so the limit cannot change.
@@ -201,76 +191,71 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   - `freeze_upstream` uses the stop target to choose the solve scope, so the target cannot change.
 - `inspect` fails with an input error (exit 2) when a flag is written that the
   given input does not use, instead of ignoring it: `--iterations` and
-  `--target-nash-conv` apply to a P1 config, `--river-iterations` and
-  `--river-target` to a P1 `--sol` artifact, `--node`, `--view`, `--actor`,
-  `--eval-boards` and `--seed` to a P2 artifact. P2 `export` rejects the
-  P1-only `--rest-of-street`, `--resolve-rivers`, `--river-iterations`,
+  `--target-nash-conv` apply to a Postflop config, `--river-iterations` and
+  `--river-target` to a Postflop `--sol` artifact, `--node`, `--view`, `--actor`,
+  `--eval-boards` and `--seed` to a Preflop artifact. Preflop `export` rejects the
+  Postflop-only `--rest-of-street`, `--resolve-rivers`, `--river-iterations`,
   `--river-target` and `lock` the same way, and `evaluate` on a
   `.mwsol` rejects `--eval-boards` and `--seed` with exit 2. Omitted flags
-  keep their defaults; P1 `export` is unchanged.
-- P2 names a starting-hand class `class`: the `combo` column of P2
-  `export strategy` / `range` / `ev` and the `hand` key of P2 `inspect` grids
-  are now `class`. P1 keeps `combo`, where a row is one specific combo.
-- P2 compares its stop target with `NashConv / seats`. Two-seat runs use
-  the same divisor as before; P1 is unchanged.
-- P2 evaluates before it stops on the first interrupt, as P1 does: it saves
+  keep their defaults; Postflop `export` is unchanged.
+- Preflop names a starting-hand class `class`: the `combo` column of Preflop
+  `export strategy` / `range` / `ev` and the `hand` key of Preflop `inspect` grids
+  are now `class`. Postflop keeps `combo`, where a row is one specific combo.
+- Preflop compares its stop target with `NashConv / seats`. Two-seat runs use
+  the same divisor as before; Postflop is unchanged.
+- Preflop evaluates before it stops on the first interrupt, as Postflop does: it saves
   the checkpoint, runs the final evaluation, then writes the checkpoint,
   `run.json` (`evaluation`) and, in the final pass, the solution with
   `action_ev`. A second interrupt during that evaluation exits at once and
-  leaves the checkpoint saved before it. When several stop reasons hold, P2
+  leaves the checkpoint saved before it. When several stop reasons hold, Preflop
   reports `target-reached`, `max-iterations`, `cancelled`, `time-limit` in
-  that order (a reached target or iteration limit beats a cancel, as in P1).
-  P2 `run.json` now ends with a newline.
-- P2 now lifts a size below the minimum to all-in when the stack cannot reach
-  the minimum, as P1 always did. Such configs build a different tree; their
-  earlier P2 checkpoints and solutions cannot be resumed or compared. P1 is unchanged.
+  that order (a reached target or iteration limit beats a cancel, as in Postflop).
+  Preflop `run.json` now ends with a newline.
+- Preflop now lifts a size below the minimum to all-in when the stack cannot reach
+  the minimum, as Postflop always did. Such configs build a different tree; their
+  earlier Preflop checkpoints and solutions cannot be resumed or compared. Postflop is unchanged.
 - Both products apply tree-script rules through one shared implementation
   (`nlh::script::apply_rules`) and read `[solver.stop]` through one shared
-  type and target resolver. P1 trees and results are unchanged.
+  type and target resolver. Postflop trees and results are unchanged.
 
-- P2 `resume <run directory>` reads `run.toml`. `[run]`, `[meta]`,
+- Preflop `resume <run directory>` reads `run.toml`. `[run]`, `[meta]`,
   `solver.stop.max_iterations` and `solver.stop.target` may be edited there
   and take effect; command-line flags still override them. Any other
   difference from the config stored in the checkpoint is refused with exit 3,
   naming the key. Previously `run.toml` was ignored and overwritten.
   `resume --out` now copies the source `progress.jsonl`.
-- P2 checks `[solver.stop]` by P1's rules. `check_every` given as another
+- Preflop checks `[solver.stop]` by Postflop's rules. `check_every` given as another
   string or type fails with `NLH002`, and zero or a negative integer with
   `NLH003`. `target` must be a plain decimal with a unit: `"1e-2bb"` and
   `"+0.05bb"` are no longer accepted, and the diagnostic reads
   `expected a positive plain-decimal target: cash N%pot or Nbb, tournament N%prizes or Nprizes`.
-  P2 warns `no stop target: runs until max_iterations or max_time` when
+  Preflop warns `no stop target: runs until max_iterations or max_time` when
   `target` is omitted.
-- P2 `validate --resources` JSON uses P1's names: `nodes` (was `treeNodes`),
+- Preflop `validate --resources` JSON uses Postflop's names: `nodes` (was `treeNodes`),
   `memoryEstimateBytes` (was `requiredBytes`) and `memoryLimitBytes` (was
-  `limitBytes`). The human output prints the economics line in P1's form and
+  `limitBytes`). The human output prints the economics line in Postflop's form and
   one resource per line. The memory refusal reads
-  `resource limit: P2 memory estimate … bytes exceeds memory limit … bytes`.
-- P2 `export … range` rows carry `history` (the first CSV column).
+  `resource limit: Preflop solver memory estimate … bytes exceeds memory limit … bytes`.
+- Preflop `export … range` rows carry `history` (the first CSV column).
   `export … tree --node all` returns action nodes only, in tree order; name a
   terminal node to export it.
-- P2 `compare` JSON keys are snake_case: `shared_infosets`, `only_left`,
+- Preflop `compare` JSON keys are snake_case: `shared_infosets`, `only_left`,
   `only_right`, `mean_strategy_l1`, `max_strategy_l1`, `iteration_delta` (was
   `sweepDelta`), `left_stop_status` and `right_stop_status`. The always-empty
   `realCardSamples` and `seats` are gone.
-- The P2 `done:` line labels seats by position (`ev_BTN`, `gain_BTN`) instead
+- The Preflop `done:` line labels seats by position (`ev_BTN`, `gain_BTN`) instead
   of `ev_p0`.
-- P2 messages and help no longer use the internal word "trunk"; for example
+- Preflop messages and help no longer use the internal word "trunk"; for example
   `NLH003: --eval-boards requires --view ev`.
 
-- Preflop solver: `[solver.values]` selects how flop values are computed, and
-  `[solver.values.solve]` configures the three-player solve. Three-player
-  flops default to solving and refreshing values during the final pass;
-  `three_way = "checkdown"` uses checkdown values instead. P2 `.mwckpt` v11
-  saves value tables for resume and re-evaluation. P2 `.mwsol` v10 records the
-  providers; comparisons reject different provider combinations.
-- P2 checks its input and artifacts more strictly. `validate` rejects an odd
-  `solver.leaves.eval_boards`, and a `solver.leaves.opponent_levels` with
-  fewer than three streets unless `low_spr_levels = "none"` (`NLH003`); both
-  used to fail later, inside the solve. `none` in `opponent_levels` is valid
-  only on its own. A key of the other product (`solver.cfr_precision` in P2
-  input; `solver.bunching`, `solver.leaves`, `solver.values` and
-  `output.action_ev` in P1 input) gets the hint naming that product.
+- Preflop solves three-player flops and refreshes their values during the
+  final pass by default. Set `solver.values.three_way = "checkdown"` to use
+  checkdown values instead. `.mwckpt` v11 saves value tables for resume
+  and re-evaluation. `.mwsol` v10 records how flop values were computed;
+  comparisons reject different methods.
+- Preflop `validate` rejects odd values for `solver.leaves.eval_boards` and
+  `solver.leaves.levels` (`NLH003`). A key that belongs to the other solver
+  gets a hint naming the relevant solver.
   `inspect` refuses `--seed`, like `--eval-boards`, anywhere but the root of
   `--view ev` (exit 2). `evaluate <RUN>` re-evaluates from the checkpoint
   without reading the run's `solution.mwsol`. Reading and writing `.mwsol`
@@ -278,16 +263,16 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   a final evaluation, two rows for one decision and class, an acting seat
   outside the table, `u16` rows that do not sum to the full denominator, and
   stop statuses the solver no longer writes.
-- P2 resolves the tree-script sizes `e` and `Ne` against the stack the
+- Preflop resolves the tree-script sizes `e` and `Ne` against the stack the
   opponents can match (the `%effective` base: the actor's street all-in or the
   largest street total a non-folded opponent can reach, whichever is smaller)
   instead of the actor's own stack. A size that reaches that amount is the
-  actor's all-in, so a river `e` and `a` are one action. P1, whose tree already
-  uses the effective stack, is unchanged; P2 trees change only where the actor
+  actor's all-in, so a river `e` and `a` are one action. Postflop, whose tree already
+  uses the effective stack, is unchanged; Preflop trees change only where the actor
   covers every opponent left. Solutions and checkpoints of scripts that use
   `e` or `Ne` there were built with the old sizes; re-solve them.
 
-- P2 trunk models card bunching from folded seats by default, for chip EV and
+- Preflop models card bunching from folded seats by default, for chip EV and
   for ICM (`[solver] bunching`: default `true`). From each fold it estimates
   the cards the folding seat holds, then adjusts the reach and ranges of the
   later seats, deals the hands left in three-or-more-way pots without shared
@@ -301,7 +286,7 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 - Reduce allocation churn during trunk postflop training with a bounded pool of
   chunk update buffers. In a shared-machine 8-thread K5 probe, sampled peak
   private memory rose 3.8% while page faults fell 21.6% and kernel CPU 31.4%.
-- The P2 trunk memory estimate counts the training buffers its workers hold
+- The Preflop memory estimate counts the training buffers its workers hold
   at once: two per eight boards plus two strategy rows, sized like the
   `threads` largest leaves. It replaces a flat per-slot term, grows with
   `threads` and `boards`, and is reported as `trainingBufferSlots` by
@@ -309,8 +294,8 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   Windows solves, it no longer refuses a 16-thread 100bb six-player trunk on
   a 32 GB machine.
 
-- P2 accepts only `solver.kind = "trunk"` and uses it by default. `resume`
-  accepts `--max-iterations` and a unit-bearing `--stop-target`.
+- Preflop `resume` accepts `--max-iterations` and a unit-bearing
+  `--stop-target`.
 - Speed up tournament ICM preflop solves by sharing heads-up terminal outcome
   calculations across folded seats without conditioning on their cards.
 - Heads-up postflop `report` ranks only the hands present in either root
@@ -321,33 +306,33 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   action labels. It no longer retains descendant display metadata or builds
   a viewer index. Profiled reports still build the index for their selectors;
   the betting rules, solve and CSV output are unchanged.
-- P2 solution exports use shared P1 field names and BB units, with node
+- Preflop solution exports use shared Postflop field names and BB units, with node
   selectors available through the CLI and daemon. Seat and actor names are
   table positions (such as `BTN`, `SB`, `BB`). The 169 class weights are
   average per-combo weights in 0..1, not combo totals; individual combo weights
   cannot be recovered, and node reach does not account for other seats' actions
   or card removal. Action frequencies use acting-seat class reach weights and
   remain unknown when reach is unknown.
-- P2 `export` and `inspect` show actions as P1 does (`fold`, `check`, `call`,
+- Preflop `export` and `inspect` show actions as Postflop does (`fold`, `check`, `call`,
   `bet X`, `raise to X` with the street raise-to amount in display notation)
-  and histories in P1's token grammar (`r2.5c`; the root is empty). Node
-  selectors accept P1's forms (tokens, `/` label paths, indices, BB, `Nbb`,
+  and histories in Postflop's token grammar (`r2.5c`; the root is empty). Node
+  selectors accept Postflop's forms (tokens, `/` label paths, indices, BB, `Nbb`,
   `Nc`) plus the 32-hex history key; a bad selector exits 2. `.mwsol` files
   keep their stored labels. Tree `children` and inspect children follow the
   action order, and streets are named (`preflop`).
-- P2 tree `stored` means at least one strategy block exists at that history,
+- Preflop tree `stored` means at least one strategy block exists at that history,
   not that every class was visited. Summary uses common names including
   `iterations`, `nodes`, and `stored_nodes`. `effective_stack` is null, and
   `wall_secs` reports saved elapsed time when available. Values a solution
   does not hold (other seats and classes without values in `export ev`, or a
   solution saved with `[output] action_ev = false`) are null in JSON or empty
   cells in CSV, not zero.
-- P2 rejects rest-of-street expansion; decision and lock exports and river
-  re-solving remain P1-only.
-- P2 run and progress metadata use the shared iteration and elapsed-time
-  field names while retaining P2-specific metrics.
-- P2 game fingerprint scheme v3 identifies chip-based game configuration.
-- P2 `validate` reports that unused tree rules are not checked, with or
+- Preflop rejects rest-of-street expansion. Both solvers export `decision`;
+  `lock` export and river re-solving are specific to heads-up Postflop.
+- Preflop run and progress metadata use the shared iteration and elapsed-time
+  field names while retaining Preflop-specific metrics.
+- Preflop game fingerprint scheme v3 identifies chip-based game configuration.
+- Preflop `validate` reports that unused tree rules are not checked, with or
   without `--resources`. Resource estimates cover the trunk solve.
 
 ### Fixed
@@ -364,32 +349,29 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   keyword. The tree it builds is unchanged.
 - Preflop `evaluate` and `inspect` on a run now use `[run] threads` instead of
   every available core.
-- The GUI Setup page shows a Preflop `solver.values.two_way` or
-  `solver.values.four_plus` error on the Solver step instead of sending it to
-  the TOML step.
-- P2 no longer aborts a solve when a periodic checkpoint cannot be saved, for
+- Preflop no longer aborts a solve when a periodic checkpoint cannot be saved, for
   example while another program holds the file. It retries for about 10
   seconds, warns, keeps the previous checkpoint and saves again at the next
   interval. If the final save fails, the solution and `run.json` are still
   written and the run ends as failed, naming the checkpoint path.
-- P2 `validate` without `--resources` builds the preflop tree. A script that
+- Preflop `validate` without `--resources` builds the preflop tree. A script that
   leaves a seat without actions fails there with
   `NLH003: tree: tree rules leave an empty action menu on Preflop for <position>`
   (exit 2) instead of passing validation and failing later with exit 1.
-- P2 artifact commands exit 2 for user mistakes that used to exit 1: `export`
+- Preflop artifact commands exit 2 for user mistakes that used to exit 1: `export`
   of `decision` or `lock` from a `.mwsol`, an unknown `--actor`, incompatible
   `compare` inputs, and `evaluate` of a solution without a stored evaluation.
 
-- `solvers inspect` reads P2 trunk solutions that store final metrics: the
+- `solvers inspect` reads Preflop trunk solutions that store final metrics: the
   default `node` view and the `summary` view no longer fail with
   `data did not match any variant of untagged enum InspectData`. Their seats
   report `profile_ev` and `gain` as `export summary` does.
-- P2 trunk's L1 leaves bucket flop and turn hands among the combos that share
+- Preflop trunk's L1 leaves bucket flop and turn hands among the combos that share
   no card with the cards dealt so far. Before, a pass bucketed among the
   combos live on its whole five-card board, so cards not yet dealt changed a
   hand's flop and turn bucket. Trunk checkpoints written before this change
   have another identity and are refused on resume; re-solve from the config.
-- P2 with tournament prizes, `bunching = false`, `three_way = "solve"` and
+- Preflop with tournament prizes, `bunching = false`, `three_way = "solve"` and
   four or more seats: at a flop reached by three players, a folded seat's
   prize value is now weighted by the reach of the three seats still in the
   hand. It was added without that weight, in learning, in evaluation and in

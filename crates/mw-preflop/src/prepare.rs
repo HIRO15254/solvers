@@ -18,6 +18,11 @@ pub fn prepare(raw: &str, path: &Path) -> Result<Prepared> {
     prepare_document(spot::Document::parse(raw, path)?)
 }
 
+/// [`prepare`] for the config of an existing run or artifact.
+pub fn prepare_saved(raw: &str, path: &Path) -> Result<Prepared> {
+    prepare_document(spot::Document::parse_saved(raw, path)?)
+}
+
 /// Prepare a document already parsed for product dispatch.
 pub fn prepare_document(mut document: spot::Document) -> Result<Prepared> {
     let settings = Settings::parse(&document.spot, &document.solver, &document.output)?;

@@ -20,9 +20,6 @@ BTN = "KK,TT,AQs,KQs"
 script = '''turn, river { replace bet [100%] }
 '''
 
-[solver.algorithm]
-schedule = "dcfr"
-
 [solver.stop]
 max_iterations = 400
 check_every = 100

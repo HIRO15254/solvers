@@ -381,12 +381,13 @@ fn joint_streets_preserve_training_bits() {
         l1_boards: 3,
         ..Default::default()
     };
-    let solution = solve_postflop_fixed(
+    let solution = solve_postflop_fixed_with_state(
         &tree,
         &model,
         &Buckets,
         &Profile::uniform(&tree),
         options,
+        None,
         None,
         None,
         |_, _| Ok(()),
@@ -667,12 +668,13 @@ fn checkdown_boundary(cut: Street, rule: &str) {
         close(a.kinds[1].model, b.kinds[1].model);
     }
 
-    let trained = solve_postflop_fixed(
+    let trained = solve_postflop_fixed_with_state(
         &tree,
         &model,
         &Buckets,
         &profile,
         options,
+        None,
         None,
         None,
         |_, _| Ok(()),
@@ -1956,7 +1958,7 @@ fn solve_is_deterministic_across_threads_and_seed_changes_results() {
                         l1_seed: seed,
                         l1_train_control: true,
                         l1_train_regression: true,
-                        l1_postflop_beta: 0.5,
+
                         l1_eval_control: true,
                         l1_eval_regression: true,
                         l1_sampling: Sampling::Stratified,
@@ -3385,7 +3387,7 @@ fn check_finished_iteration_resume(source: &dyn BucketSource) {
         },
         l1_boards: 10,
         l1_eval_boards: 10,
-        l1_postflop_beta: 0.5,
+
         ..Default::default()
     };
     let pool = |threads| {
@@ -3708,13 +3710,14 @@ fn fixed_profile_trains_only_selected_leaves_deterministically() {
             .build()
             .unwrap()
             .install(|| {
-                solve_postflop_fixed(
+                solve_postflop_fixed_with_state(
                     &t,
                     &m,
                     &Buckets,
                     &profile,
                     options,
                     Some(&[selected]),
+                    None,
                     None,
                     |i, _| {
                         seen.push(i);
@@ -3757,13 +3760,14 @@ fn fixed_profile_trains_only_selected_leaves_deterministically() {
         one.leaves.iter().map(|l| l.regrets.len()).sum::<usize>()
     );
     assert!(
-        solve_postflop_fixed(
+        solve_postflop_fixed_with_state(
             &t,
             &m,
             &Buckets,
             &profile,
             options,
             Some(&[0]),
+            None,
             None,
             |_, _| Ok(())
         )
@@ -4030,92 +4034,6 @@ fn draws_mark_flush_and_open_ended_straight_draws_only() {
 }
 
 #[test]
-fn category_counts_what_the_hole_cards_add_to_the_board() {
-    let cards =
-        |s: &str| -> Vec<Card> { s.split_whitespace().map(|c| c.parse().unwrap()).collect() };
-    let c = |board: &str, hole: &str| {
-        let board = cards(board);
-        let n = super::cards::category(&board, cards(hole).try_into().unwrap());
-        if board.len() == 5 {
-            (n, 0)
-        } else {
-            (n / 6, n % 6)
-        }
-    };
-    // Made hands on the flop, without draws.
-    assert_eq!(c("Kh 9c 2d", "7s 4c"), (0, 0));
-    assert_eq!(c("Kh 9c 2d", "2s 4c"), (1, 0));
-    assert_eq!(c("Kh 9c 2d", "9s 4c"), (2, 0));
-    assert_eq!(c("Kh 9c 2d", "Tc Ts"), (2, 0));
-    assert_eq!(c("Kh 9c 2d", "4c 4s"), (1, 0));
-    assert_eq!(c("Kh 9c 2d", "Ks 4c"), (3, 0));
-    assert_eq!(c("Kh 9c 2d", "As Ac"), (4, 0));
-    assert_eq!(c("Kh 9c 2d", "Ks 9s"), (5, 0));
-    assert_eq!(c("Kh 9c 2d", "9s 9h"), (6, 0));
-    assert_eq!(c("Kh 9c 9d", "9s 4c"), (6, 0));
-    assert_eq!(c("Th 9c 8d", "Js 7c"), (7, 0));
-    assert_eq!(c("Kh 9h 2h", "Ah 4h"), (8, 0));
-    assert_eq!(c("Kh 9c 9d", "Ks Kc"), (9, 0));
-    // The board's own pair is not the hand's: a kicker is nothing, and a
-    // hole card pairing the board on a paired board is a pair.
-    assert_eq!(c("Kh Kc 2d", "As 4c"), (0, 0));
-    assert_eq!(c("Kh Kc 2d", "2s 4c"), (2, 0));
-    // Draws.
-    assert_eq!(c("Kh 9h 2c", "Ah 5h"), (0, 4));
-    assert_eq!(c("Ts Jh 2c", "8c 9d"), (0, 3));
-    assert_eq!(c("Ts Jh 2c", "7c 9d"), (0, 2));
-    assert_eq!(c("Ts Jh 2h", "8h 9h"), (0, 5));
-    assert_eq!(c("Kh 9c 2c", "Ah 5h"), (0, 1));
-    assert_eq!(c("Kh 9h 2c 7s", "Ah 5d"), (0, 0));
-    // The river has no draws.
-    assert_eq!(c("Kh 9h 2c 7s 3d", "Ks 5h"), (3, 0));
-}
-
-#[test]
-fn hand_split_separates_made_hands_from_draws_within_a_class() {
-    let plain = Relative {
-        strength: &Buckets,
-        counts: [3; 3],
-        levels: 1,
-        prior: 0.0,
-        reach: RelativeReach::Current,
-        flops: None,
-        hand: HandSplit::default(),
-        runout: Runout::default(),
-        opponent_levels: [false; 3],
-    };
-    let split = Relative {
-        hand: HandSplit::parse("made:2,draws").unwrap(),
-        ..plain
-    };
-    assert_eq!(split.classes(Street::Flop), 8 * plain.classes(Street::Flop));
-    assert_eq!(split.classes(Street::River), plain.classes(Street::River));
-    assert_ne!(split.state_identity(), plain.state_identity());
-    let board = super::cards::Board::new(fixed("Kh 9h 2c 7s 3d"), &split);
-    let flop = &board.relative.as_ref().unwrap()[0];
-    let combo = |s: &str| {
-        let cards: Vec<Card> = s.split_whitespace().map(|c| c.parse().unwrap()).collect();
-        (0..NUM_COMBOS)
-            .find(|&h| {
-                let c = Classes::get().cards(h);
-                (c[0] == cards[0] && c[1] == cards[1]) || (c[0] == cards[1] && c[1] == cards[0])
-            })
-            .unwrap()
-    };
-    let class = |s: &str| flop.class[combo(s)] % 8;
-    // Low flush draw with no pair: low made-hand half, flush draw. Ace high
-    // is above the median made hand.
-    assert_eq!(class("6h 5h"), 1);
-    assert_eq!(class("Ah 5h"), 5);
-    // Top set: high made-hand half, no draw.
-    assert_eq!(class("Ks Kd"), 4);
-    // Nothing: low half, no draw.
-    assert_eq!(class("4c 5d") % 4, 0);
-    assert!(HandSplit::parse("made:0").is_err());
-    assert!(HandSplit::parse("drawz").is_err());
-}
-
-#[test]
 fn pairs_split_parses_and_counts_classes() {
     let split = HandSplit::parse("draws,pairs").unwrap();
     let source = Relative {
@@ -4197,144 +4115,6 @@ fn pairs_change_the_relative_identity() {
 }
 
 #[test]
-fn weak_draws_mark_backdoor_flush_draws_on_the_flop_and_gutshots() {
-    let cards =
-        |s: &str| -> Vec<Card> { s.split_whitespace().map(|c| c.parse().unwrap()).collect() };
-    let w = |board: &str, hole: &str| {
-        super::cards::weak_draws(&cards(board), cards(hole).try_into().unwrap())
-    };
-    // Backdoor flush draw: three of a suit with a hole card, on the flop only.
-    assert_eq!(w("Kh 9c 2c", "Ah 5h"), 1);
-    assert_eq!(w("Kh 9h 2c", "Ah 5d"), 1);
-    assert_eq!(w("Kh 9h 2h", "As 5d"), 0);
-    assert_eq!(w("Kh 9h 2c", "Ah 5h"), 0);
-    assert_eq!(w("Kh 9c 2c 7s", "Ah 5h"), 0);
-    // Gutshot: exactly one straight out; an OESD or a made straight is not one.
-    assert_eq!(w("Ts Jh 2c", "7c 9d"), 2);
-    assert_eq!(w("Ts Jh 2c", "8c 9d"), 0);
-    assert_eq!(w("Ts Jh Qc", "8c 9d"), 0);
-    assert_eq!(w("Ts Jh 2c 4d", "7c 9d"), 2);
-    assert_eq!(w("Ts Jh 2c", "7h 9h"), 3);
-}
-
-#[test]
-fn backdoor_and_gutshot_add_flop_draw_levels_only() {
-    let source = Relative {
-        strength: &Buckets,
-        counts: [3; 3],
-        levels: 1,
-        prior: 0.0,
-        reach: RelativeReach::Current,
-        flops: None,
-        hand: HandSplit::parse("draws,pairs,backdoor,gutshot").unwrap(),
-        runout: Runout::default(),
-        opponent_levels: [false; 3],
-    };
-    assert_eq!(source.hand_classes(Street::Flop), 18);
-    assert_eq!(source.hand_classes(Street::Turn), 8);
-    assert_eq!(source.hand_classes(Street::River), 1);
-    assert!(HandSplit::parse("backdoor").is_err());
-    assert!(HandSplit::parse("pairs,gutshot").is_err());
-    let plain = Relative {
-        hand: HandSplit::parse("draws,pairs").unwrap(),
-        ..source
-    };
-    assert_ne!(plain.state_identity(), source.state_identity());
-    let cards = fixed("Kh 9c 2c 7s 3d");
-    let flop_cards = &cards[..3];
-    let dead = cards.iter().fold(0_u64, |mask, c| mask | (1 << c.index()));
-    let split = super::cards::Board::new(cards, &source);
-    let base = super::cards::Board::new(cards, &plain);
-    let (split_flop, base_flop) = (
-        &split.relative.as_ref().unwrap()[0],
-        &base.relative.as_ref().unwrap()[0],
-    );
-    let (split_turn, base_turn) = (
-        &split.relative.as_ref().unwrap()[1],
-        &base.relative.as_ref().unwrap()[1],
-    );
-    let catalog = Classes::get();
-    for h in 0..NUM_COMBOS {
-        if catalog.combo_mask(h) & dead != 0 {
-            continue;
-        }
-        let hole = catalog.cards(h);
-        let draws = super::cards::draws(flop_cards, hole);
-        let weak = super::cards::weak_draws(flop_cards, hole);
-        let pair = usize::from(hole[0].rank() == hole[1].rank());
-        // Flop class = strength bucket x (flush 3 x straight 3) x pair 2.
-        let flush = if draws & 1 != 0 {
-            2
-        } else {
-            usize::from(weak & 1)
-        };
-        let straight = if draws & 2 != 0 {
-            2
-        } else {
-            usize::from(weak & 2 != 0)
-        };
-        let class = split_flop.class[h] as usize;
-        assert_eq!(class % 18, (flush * 3 + straight) * 2 + pair, "combo {h}");
-        assert_eq!(class / 18, base_flop.class[h] as usize / 8, "combo {h}");
-        // The turn keeps the classes of draws,pairs.
-        assert_eq!(split_turn.class[h], base_turn.class[h], "combo {h}");
-    }
-}
-
-#[test]
-fn category_split_classes_combos_by_made_hand_and_draw_on_every_street() {
-    let plain = Relative {
-        strength: &Buckets,
-        counts: [1; 3],
-        levels: 1,
-        prior: 0.0,
-        reach: RelativeReach::Current,
-        flops: None,
-        hand: HandSplit::default(),
-        runout: Runout::default(),
-        opponent_levels: [false; 3],
-    };
-    let split = Relative {
-        hand: HandSplit::parse("category:2").unwrap(),
-        ..plain
-    };
-    assert_eq!(split.classes(Street::Flop), 120);
-    assert_eq!(split.classes(Street::River), 20);
-    assert_ne!(split.state_identity(), plain.state_identity());
-    assert_ne!(
-        split.state_identity(),
-        Relative {
-            hand: HandSplit::parse("category").unwrap(),
-            ..plain
-        }
-        .state_identity()
-    );
-    let board = super::cards::Board::new(fixed("Kh 9h 2c 7s 3d"), &split);
-    let relative = board.relative.as_ref().unwrap();
-    let combo = |s: &str| {
-        let cards: Vec<Card> = s.split_whitespace().map(|c| c.parse().unwrap()).collect();
-        (0..NUM_COMBOS)
-            .find(|&h| {
-                let c = Classes::get().cards(h);
-                (c[0] == cards[0] && c[1] == cards[1]) || (c[0] == cards[1] && c[1] == cards[0])
-            })
-            .unwrap()
-    };
-    let category = |street: usize, s: &str| relative[street].class[combo(s)] / 2;
-    // Flop: set, flush draw, top pair with a backdoor flush draw.
-    assert_eq!(category(0, "Ks Kd"), 6 * 6);
-    assert_eq!(category(0, "Ah 5h"), 4);
-    assert_eq!(category(0, "Kd Qh"), 3 * 6 + 1);
-    // River: made hands only.
-    assert_eq!(category(2, "Ks Kd"), 6);
-    assert_eq!(category(2, "Ah 5h"), 0);
-    // The two strength halves of a category: the top set above bottom set.
-    assert!(relative[0].class[combo("Ks Kd")] % 2 >= relative[0].class[combo("2s 2d")] % 2);
-    assert!(HandSplit::parse("category,draws").is_err());
-    assert!(HandSplit::parse("category:0").is_err());
-}
-
-#[test]
 fn runout_split_classes_the_turn_and_river_card_by_its_first_matching_kind() {
     let plain = Relative {
         strength: &Buckets,
@@ -4387,94 +4167,6 @@ fn runout_split_classes_the_turn_and_river_card_by_its_first_matching_kind() {
     );
     assert_eq!(Runout::parse("none").unwrap(), Runout::default());
     assert!(Runout::parse("flsh").is_err());
-}
-
-/// Strength 0 on the flop; on later streets the combo's hearts if the last
-/// card is a heart, else 0.
-struct Hearts;
-
-impl BucketSource for Hearts {
-    fn count(&self, _street: Street) -> usize {
-        3
-    }
-    fn row(&self, board: &[Card]) -> [u32; NUM_COMBOS] {
-        let dead = board.iter().fold(0_u64, |b, c| b | (1 << c.index()));
-        let heart = "2h".parse::<Card>().unwrap().suit();
-        let last_heart = board.len() > 3 && board[board.len() - 1].suit() == heart;
-        std::array::from_fn(|h| {
-            if Classes::get().combo_mask(h) & dead != 0 {
-                u32::MAX
-            } else if last_heart {
-                let cards = Classes::get().cards(h);
-                cards.iter().filter(|c| c.suit() == heart).count() as u32
-            } else {
-                0
-            }
-        })
-    }
-}
-
-#[test]
-fn potential_split_ranks_combos_by_the_variance_of_their_next_card_strength() {
-    let plain = Relative {
-        strength: &Hearts,
-        counts: [3; 3],
-        levels: 1,
-        prior: 0.0,
-        reach: RelativeReach::Current,
-        flops: None,
-        hand: HandSplit::default(),
-        runout: Runout::default(),
-        opponent_levels: [false; 3],
-    };
-    let split = Relative {
-        hand: HandSplit::parse("potential:2").unwrap(),
-        ..plain
-    };
-    assert_eq!(split.classes(Street::Flop), 2 * plain.classes(Street::Flop));
-    assert_eq!(split.classes(Street::River), plain.classes(Street::River));
-    assert_ne!(split.state_identity(), plain.state_identity());
-    let three = Relative {
-        hand: HandSplit::parse("potential:3").unwrap(),
-        ..plain
-    };
-    assert_ne!(split.state_identity(), three.state_identity());
-    let draws = Relative {
-        hand: HandSplit::parse("draws").unwrap(),
-        ..plain
-    };
-    let draws_potential = Relative {
-        hand: HandSplit::parse("draws,potential:2").unwrap(),
-        ..plain
-    };
-    assert_ne!(draws.state_identity(), draws_potential.state_identity());
-    assert_eq!(
-        draws_potential.classes(Street::Flop),
-        8 * plain.classes(Street::Flop)
-    );
-    let board = super::cards::Board::new(fixed("Kh 9h 2c 7s 3d"), &split);
-    let relative = board.relative.as_ref().unwrap();
-    let combo = |s: &str| {
-        let cards: Vec<Card> = s.split_whitespace().map(|c| c.parse().unwrap()).collect();
-        (0..NUM_COMBOS)
-            .find(|&h| {
-                let c = Classes::get().cards(h);
-                (c[0] == cards[0] && c[1] == cards[1]) || (c[0] == cards[1] && c[1] == cards[0])
-            })
-            .unwrap()
-    };
-    // 703 of the 1176 combos live on the flop hold no heart and never vary:
-    // the lower half. One or two hearts vary with the turn card's suit.
-    let flop = |s: &str| relative[0].class[combo(s)];
-    assert_eq!(flop("4c 5d"), 0);
-    assert_eq!(flop("Ah 4c"), 1);
-    assert_eq!(flop("6h 5h"), 1);
-    // The river has no potential split.
-    assert_eq!(
-        relative[2].class[combo("6h 5h")],
-        relative[2].class[combo("4c 5d")]
-    );
-    assert!(HandSplit::parse("potential:0").is_err());
 }
 
 #[test]
@@ -4558,13 +4250,14 @@ fn per_leaf_cards_train_and_evaluate_a_leaf_like_its_own_whole_tree_mapping() {
         let source = LeafCards::new(&t, base, &spec).unwrap();
         assert!(source.leaf_variant(z) > 0);
         let solve = |source: &dyn BucketSource| {
-            solve_postflop_fixed(
+            solve_postflop_fixed_with_state(
                 &t,
                 &m,
                 source,
                 &profile,
                 options,
                 Some(&[z]),
+                None,
                 None,
                 |_, _| Ok(()),
             )
@@ -4615,20 +4308,6 @@ fn oversized_relative_dimensions_are_rejected_before_storage() {
         },
         Relative {
             levels: usize::MAX,
-            ..base
-        },
-        Relative {
-            hand: HandSplit {
-                made: usize::MAX,
-                ..base.hand
-            },
-            ..base
-        },
-        Relative {
-            hand: HandSplit {
-                category: usize::MAX,
-                ..Default::default()
-            },
             ..base
         },
     ] {
@@ -4707,13 +4386,14 @@ fn low_spr_levels_train_and_evaluate_a_leaf_like_its_own_whole_tree_mapping() {
         }
         assert_eq!(source.changed_leaves(), (0, changed));
         let solve = |source: &dyn BucketSource| {
-            solve_postflop_fixed(
+            solve_postflop_fixed_with_state(
                 &t,
                 &m,
                 source,
                 &profile,
                 options,
                 Some(&[z]),
+                None,
                 None,
                 |_, _| Ok(()),
             )
@@ -4879,40 +4559,6 @@ fn informed_best_response_sits_between_the_strategy_and_the_runout_seeing_best()
         )
         .is_err()
     );
-}
-
-#[test]
-fn relative_flop_draw_split_persists_after_draws_complete_or_miss() {
-    let cards = table_level_cards();
-    let plain = Relative {
-        hand: HandSplit::parse("draws").unwrap(),
-        ..cards.source(&Buckets)
-    };
-    let draws = Relative {
-        hand: HandSplit::parse("draws,flop-draws").unwrap(),
-        ..plain
-    };
-    assert_eq!(draws.count(Street::Flop), plain.count(Street::Flop));
-    assert_ne!(draws.state_identity(), plain.state_identity());
-    assert_eq!(draws.count(Street::Turn), 2 * plain.count(Street::Turn));
-    assert_eq!(draws.count(Street::River), 2 * plain.count(Street::River));
-    for cards in [fixed("Kh 9h 2c 7s 3d"), fixed("Kh 9h 2c 7h 3d")] {
-        let board = Board::new(cards, &draws);
-        let base = Board::new(cards, &plain);
-        let later = board.relative.as_ref().unwrap();
-        let base = base.relative.as_ref().unwrap();
-        for &h in &board.sorted {
-            let hole = Classes::get().cards(h);
-            let expected = u32::from(super::cards::draws(&cards[..3], hole) != 0);
-            assert_eq!(later[0].class[h], base[0].class[h]);
-            for s in [1, 2] {
-                assert_eq!(later[s].class[h] / 2, base[s].class[h]);
-                assert_eq!(later[s].class[h] % 2, expected);
-                assert!((later[s].class[h] as usize) < later[s].classes);
-            }
-        }
-    }
-    assert!(HandSplit::parse("category,flop-draws").is_err());
 }
 
 struct BoardPairs;

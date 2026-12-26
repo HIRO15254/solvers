@@ -615,6 +615,7 @@ impl ThreeWayTable {
         })
     }
     /// Build only a single entry, with the same seed and symmetry as full tables.
+    #[cfg(test)]
     pub fn build_entry(c: usize, d: usize, e: usize, samples: u64, seed: u64) -> Result<[f32; 13]> {
         Self::build_entry_dealt(c, d, e, samples, seed, OpponentDeal::Independent)
     }
@@ -659,6 +660,7 @@ impl ThreeWayTable {
     pub fn payload_hash(&self) -> blake3::Hash {
         *self.digest.get_or_init(|| blake3::hash(&self.payload()))
     }
+    #[cfg(any(test, feature = "research"))]
     pub fn payload_len(&self) -> usize {
         self.probabilities.len() * 13 * 4
     }

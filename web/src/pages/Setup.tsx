@@ -16,7 +16,7 @@ import {
   type Issue,
 } from "../components/DocFields";
 import { RangeEditor } from "../components/RangeEditor";
-import { PREFLOP_FIXED_VALUE_KEYS, PREFLOP_KEYS, PreflopSolver } from "../components/PreflopSolver";
+import { PREFLOP_KEYS, PreflopSolver } from "../components/PreflopSolver";
 import { SetupProfile } from "../components/SetupProfile";
 import { SetupStart } from "../components/SetupStart";
 import { SpotCard, ValidationCard, type Validation } from "../components/SetupSummary";
@@ -40,7 +40,7 @@ import {
   TabsTrigger,
 } from "../cryst";
 import { parseBoard } from "../lib/cards";
-import { DRAFT_KEY, fieldText, getAt, readDoc, readSetupDoc, restoreSetupDraft, setAt, setupKind, writeDoc, type Doc } from "../lib/config";
+import { DRAFT_KEY, fieldText, getAt, readDoc, readRunSetupDoc, readSetupDoc, restoreSetupDraft, setAt, setupKind, writeDoc, type Doc } from "../lib/config";
 import { type LineDiagnostic, tomlIssueLine } from "../lib/editor/diagnostics";
 import { replayedLine } from "../lib/format";
 import { freezeRequestDoc, loadFreezeBases } from "../lib/setupFreeze";
@@ -112,10 +112,10 @@ const COMMON_KEYS = [
   "run.memory",
   "run.max_time",
   "run.checkpoint_interval",
+  "run.final_checkpoint",
 ];
 const FORM_KEYS = {
-  "hu-postflop": [...COMMON_KEYS, "spot.line", "spot.board", "solver.storage", "solver.cfr_precision",
-    "solver.algorithm.schedule", "run.final_checkpoint", "output.solution_streets"],
+  "hu-postflop": [...COMMON_KEYS, "spot.line", "spot.board", "solver.storage", "output.solution_streets"],
   "mw-preflop": [...COMMON_KEYS, ...PREFLOP_KEYS],
 };
 
@@ -147,8 +147,7 @@ export function issueStep(issue: Issue, kind: GameKind): { step: Step; onField: 
     step !== "toml" &&
     (issue.path === "ranges" || issue.path.startsWith("ranges.") ||
       issue.path === "table.stacks" || issue.path.startsWith("table.stacks.") ||
-      FORM_KEYS[kind].some(matchesIssue) ||
-      (kind === "mw-preflop" && PREFLOP_FIXED_VALUE_KEYS.some(matchesIssue)));
+      FORM_KEYS[kind].some(matchesIssue));
   const below = FORM_KEYS[kind].some((key) => key.startsWith(`${issue.path}.`));
   return { step: onField || below ? step : "toml", onField };
 }
@@ -297,7 +296,7 @@ export function SetupPage() {
     try {
       const prefill = JSON.parse(text) as { toml: string; node: string; combos?: Record<string, Record<string, number>> };
       if (typeof prefill.toml !== "string" || typeof prefill.node !== "string") return;
-      const loaded = readSetupDoc(prefill.toml);
+      const loaded = readRunSetupDoc(prefill.toml);
       if (setupKind(loaded) !== "hu-postflop") return;
       setGameKind("hu-postflop");
       setDoc(loaded);
@@ -519,7 +518,9 @@ export function SetupPage() {
 
   const openFile = async (file: File) => {
     try {
-      replace(readSetupDoc(await file.text()));
+      // Runs downloads the saved config under its original artifact name.
+      const read = file.name === "run.toml" ? readRunSetupDoc : readSetupDoc;
+      replace(read(await file.text()));
     } catch (error) {
       setOpenError(`${file.name}: ${(error as Error).message}`);
     }
@@ -887,44 +888,26 @@ function SolverStep({ preflop }: { preflop: boolean }) {
               placeholder="auto"
               hint="Bytes as an integer, or an integer with KiB/MiB/GiB. auto is 80% of physical RAM"
             />
-            {preflop ? (
-              <DocSelect label="Probability encoding" path={["output", "probability_encoding"]}
-                options={["u16", "f32"]} defaultLabel="Default (u16)" />
-            ) : (
+            {!preflop && (
               <DocSelect label="Saved streets" path={["output", "solution_streets"]}
                 options={["full", "no-rivers"]} defaultLabel="Default (full)" />
             )}
             <DocText label="Checkpoint interval" path={["run", "checkpoint_interval"]} placeholder="15m" />
           </div>
-          {preflop ? (
+          {preflop && (
             <>
               <Checkbox label="Save class and action EVs" checked={getAt(doc, ["output", "action_ev"]) !== false}
                 onCheckedChange={(checked) => update(["output", "action_ev"], checked ? undefined : false)} />
               <FieldIssue keys={["output.action_ev"]} />
             </>
-          ) : (
-            <>
-              <Checkbox label="Checkpoint at the end" checked={getAt(doc, ["run", "final_checkpoint"]) !== false}
-                onCheckedChange={(checked) => update(["run", "final_checkpoint"], checked ? undefined : false)} />
-              <FieldIssue keys={["run.final_checkpoint"]} />
-            </>
           )}
+          <Checkbox label="Checkpoint at the end" checked={getAt(doc, ["run", "final_checkpoint"]) !== false}
+            onCheckedChange={(checked) => update(["run", "final_checkpoint"], checked ? undefined : false)} />
+          <FieldIssue keys={["run.final_checkpoint"]} />
         </div>
       </Card>
-      {preflop ? <PreflopSolver /> : <Card title="Algorithm">
+      {preflop ? <PreflopSolver /> : <Card title="Storage">
         <div className="form-grid">
-          <DocSelect
-            label="Schedule"
-            path={["solver", "algorithm", "schedule"]}
-            options={["dcfr", "hs-dcfr", "linear-cfr", "cfr-plus", "vanilla"]}
-            defaultLabel="Default (dcfr)"
-          />
-          <DocSelect
-            label="CFR precision"
-            path={["solver", "cfr_precision"]}
-            options={["f32", "f64"]}
-            defaultLabel="Default (f32)"
-          />
           <DocSelect
             label="Storage"
             path={["solver", "storage"]}

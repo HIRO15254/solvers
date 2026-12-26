@@ -10,7 +10,7 @@ const BOARD: &str = "Ks 7h 2d";
 const BASE: &str = r#"schema = 'solvers.nlh/v1'
 [meta]
 name = 'derived test'
-description = 'P1 base'
+description = 'Postflop base'
 [tree]
 script = 'flop when unopened { force bet [a] } turn, river { checkdown }'
 [solver.stop]
@@ -480,7 +480,7 @@ fn assert_derive_artifact_contract(solution: &Path, nondecimal_sol: &Path, evalu
         (
             LINE,
             BOARD,
-            "[solver]\nkind = 'trunk'\n",
+            "[solver]\nbunching = true\n",
             "belongs to the other product",
         ),
         (
@@ -543,6 +543,6 @@ fn assert_derive_artifact_contract(solution: &Path, nondecimal_sol: &Path, evalu
         text(&failed),
     ]);
     assert_eq!(result.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&result.stderr).contains("invalid P2 solution"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("invalid Preflop solution"));
     assert!(!failed.exists());
 }

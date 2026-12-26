@@ -467,11 +467,6 @@ impl<E: TerminalEvaluator, S: Storage> Solver<E, S> {
         &self.game
     }
 
-    /// Consume the solver and recover its compiled game without rebuilding it.
-    pub fn into_game(self) -> CompiledGame<E> {
-        self.game
-    }
-
     /// Consume the solver and recover its game and installed profile.
     pub fn into_game_and_profile(self) -> (CompiledGame<E>, Option<crate::Profile>) {
         (self.game, self.profile.map(|installed| installed.profile))
@@ -596,21 +591,9 @@ impl<E: TerminalEvaluator, S: Storage> Solver<E, S> {
         self.iteration = t;
     }
 
-    /// BR gain from deviations within the disjoint entries, weighted in
-    /// full-game units. The rest of the tree contributes no deviation gain.
-    pub fn evaluate_subtrees(&self, roots: &[SubtreeRoot]) -> PerPlayer<f64> {
-        let mut gains = PerPlayer::new(0.0, 0.0);
-        for values in self.subtree_values(roots) {
-            for p in Player::BOTH {
-                gains[p] += values[p].1 - values[p].0;
-            }
-        }
-        gains
-    }
-
     /// Per-entry EV and BR in full-game units.
     pub fn subtree_values(&self, roots: &[SubtreeRoot]) -> Vec<PerPlayer<(f64, f64)>> {
-        dual::evaluate_subtrees(
+        dual::subtree_values(
             &self.game,
             &self.storage,
             self.profile.as_ref(),

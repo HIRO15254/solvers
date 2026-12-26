@@ -50,6 +50,3 @@ river when aggressions >= 1 { remove raise }
 threads = 1
 memory = "auto"
 checkpoint_interval = "15m"
-
-[output]
-probability_encoding = "u16"

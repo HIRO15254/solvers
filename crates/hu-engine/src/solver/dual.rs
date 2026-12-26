@@ -84,7 +84,7 @@ pub(super) fn evaluate<E: TerminalEvaluator, S: Storage>(
     })
 }
 
-pub(super) fn evaluate_subtrees<E: TerminalEvaluator, S: Storage>(
+pub(super) fn subtree_values<E: TerminalEvaluator, S: Storage>(
     game: &CompiledGame<E>,
     storage: &S,
     profile: Option<&InstalledProfile>,

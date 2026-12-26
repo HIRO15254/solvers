@@ -264,6 +264,7 @@ impl Strategies {
     /// `read_average` of only leaf `terminal`, into storage built by `new_for`
     /// with that leaf kept. The saved average's other leaves may hold sums or
     /// none (an average of `new_for` storage); they are checked and skipped.
+    #[cfg(any(test, feature = "research"))]
     pub fn read_average_leaf(
         &mut self,
         tree: &Tree,

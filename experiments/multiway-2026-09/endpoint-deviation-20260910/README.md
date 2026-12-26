@@ -13,7 +13,8 @@ improvement is established, and no learned policy/default was changed.
 ## Target and method
 
 This follows the [endpoint design](plan.md)
-and [exploration screen](../opponent-exploration-20260910/README.md). The
+and the exploration screen (`experiments/multiway-2026-09/opponent-exploration-20260910/`
+at tag `archive/pre-1.0-cleanup`). The
 frozen seed-0, epsilon-0 checkpoint has 32,768 sweeps in the same partial
 Simple K32 six-seat 100bb cash configuration. UTG/HJ/CO remain active after
 the UTG open, HJ 3bet, CO cold call and UTG call, then six checks through
@@ -130,7 +131,8 @@ profile, not evidence that a production learning intervention has fixed it.
 
 ## Root reach and balanced follow-up
 
-The [earlier root-sampler audit](../conditional-depth-20260910/README.md)
+The earlier root-sampler audit (`experiments/multiway-2026-09/conditional-depth-20260910/`
+at tag `archive/pre-1.0-cleanup`)
 used the same checkpoint/config and exact prefix. These are separate older
 estimates, not a remeasurement with the new proposal:
 

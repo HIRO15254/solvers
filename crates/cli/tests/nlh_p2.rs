@@ -188,7 +188,7 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
         "--write-effective",
         text(&effective2),
     ]);
-    assert!(String::from_utf8_lossy(&human.stdout).contains("P2 (Multiway Preflop)"));
+    assert!(String::from_utf8_lossy(&human.stdout).contains("product=Preflop"));
     assert!(String::from_utf8_lossy(&human.stdout).contains("rule hits: not-checked"));
     assert!(
         String::from_utf8_lossy(&human.stdout)
@@ -211,7 +211,6 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
     for (extra, code, key) in [
         ("solver = 2", "NLH002", "solver"),
         ("output = 2", "NLH002", "output"),
-        ("[solver]\nkind = 19", "NLH002", "solver.kind"),
         (
             "[solver.stop]\ntarget = '0.05'",
             "NLH003",
@@ -222,6 +221,12 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
             "NLH002",
             "solver.leaves.boards",
         ),
+        (
+            "[solver.leaves]\nlevels = 3",
+            "NLH003",
+            "solver.leaves.levels",
+        ),
+        #[cfg(feature = "research")]
         (
             "[output]\nprobability_encoding = []",
             "NLH002",
@@ -240,7 +245,7 @@ fn p2_validation_effective_resources_types_and_preflight_before_directory() {
         (
             "[solver]\nstorage = 'f32'",
             "NLH002",
-            "this spot is solved by P2",
+            "this spot is solved by the Preflop solver",
         ),
     ] {
         let (root_keys, sections) = if extra.starts_with('[') {
@@ -595,23 +600,26 @@ fn resume_rejects_an_edited_bb_chip_scale_before_forking() {
 }
 
 #[test]
-fn removed_and_unknown_solver_kinds_explain_the_replacement() {
+fn validate_rejects_deleted_preflop_keys() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("input.toml");
-    let removed = "range-vector and single-hand were removed; omit solver.kind or set it to trunk, and re-solve";
-    for (kind, message) in [
-        ("range-vector", removed),
-        ("single-hand", removed),
-        ("unknown", "expected trunk"),
+    std::fs::write(
+        &input,
+        "schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2\n\
+         [solver]\nkind = 'trunk'\n[solver.values]\ntwo_way = 'joint'\nfour_plus = 'checkdown'\n",
+    )
+    .unwrap();
+    let failed = cli(&["validate", text(&input)]);
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert_eq!(failed.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("NLH002: solver.kind:"), "{stderr}");
+    assert!(stderr.contains("removed in 1.0.0"), "{stderr}");
+    for extra in [
+        "also delete",
+        "solver.values.two_way",
+        "solver.values.four_plus",
     ] {
-        std::fs::write(&input, format!("schema = 'solvers.nlh/v1'\n[table]\nplayers = 3\nstack = 2\n[solver]\nkind = '{kind}'\n")).unwrap();
-        let failed = cli(&["validate", text(&input)]);
-        let stderr = String::from_utf8_lossy(&failed.stderr);
-        assert_eq!(failed.status.code(), Some(2), "{stderr}");
-        assert!(
-            stderr.contains(&format!("NLH003: solver.kind: {message}")),
-            "{kind}: {stderr}"
-        );
+        assert!(stderr.contains(extra), "{stderr}");
     }
 }
 

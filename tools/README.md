@@ -1,9 +1,9 @@
 # Shared tools
 
 This directory contains reusable repository helpers. Python tests live in
-`tools/tests/`. The dated Multiway validation scripts, frozen runners, and
-their tests are archived with the corresponding experiments in
-[`experiments/multiway-2026-09/scripts/`](../experiments/multiway-2026-09/scripts/).
+`tools/tests/`. The [retained Multiway validation scripts](../experiments/multiway-2026-09/scripts/README.md)
+support the historical quality evidence. The other frozen runners and tests are in
+`experiments/multiway-2026-09/scripts/` at the tag `archive/pre-1.0-cleanup`.
 
 - `workspace_audit.py`: read-only workspace and Git hygiene report.
 - `check_docs.py`: checks the canonical documentation entrypoints, local Markdown
@@ -68,9 +68,8 @@ CLI checkpoint and daemon HTTP behavior on Windows and macOS (resume equivalence
 is additionally checked on Windows). Expensive acceptance tests remain in the
 manually dispatched acceptance workflow.
 
-The old Multiway benchmark and cloud runners are retained with the
-[`multiway-2026-09` experiment](../experiments/multiway-2026-09/README.md)
-or in Git history. They are not current development commands.
+See the [legacy Multiway experiment index](../experiments/multiway-2026-09/README.md)
+for retained evidence. Its archived benchmark and cloud runners are not current development commands.
 
 The products and their quality goals are defined in
 [docs/products.jp.md](../docs/products.jp.md); the migration steps are in the

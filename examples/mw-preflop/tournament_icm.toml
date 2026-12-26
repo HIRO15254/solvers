@@ -18,9 +18,6 @@ flop, turn, river when flop_players == 3 { replace bet [50%] remove raise }
 preflop when aggressions >= 1 { remove raise }
 '''
 
-[solver]
-kind = "trunk"
-
 [solver.stop]
 max_iterations = 2
 

@@ -29,9 +29,7 @@ cap ruleが無ければraise chainはeffective stackとNLHの合法性だけで�
 （[共通Input第9節](nlh-input-v1.jp.md#effectと合法性)）。低SPRの切替は`turn, river when spr <= 1.5 { replace raise [a] }`でも書ける。
 近いsizeは`flop { merge bet within 10% }`のように、大きい候補から順に直前に残した候補とのpot 10%以内の差を削除してまとめる。
 幅は`0.5`や`0.5bb`（BB）、`5c`（chip）、`5%stack`でも書け、all-inに近い候補はall-inへまとまる（[共通Input第9節](nlh-input-v1.jp.md#effectと合法性)）。
-削除済みの`tree.allin_threshold`・`[tree.max_aggressive_actions]`・`tree.preflop_reraise_jam_above_stack`は未知keyの`NLH002`となり、
-これらを埋込みconfigに含む`.sol`・checkpointも読み込めない。
-正規化・実効configにも出力しない。旧Preflop設定の移行は[共通Input第9節](nlh-input-v1.jp.md#9-tree)を参照する。
+`[tree]`の未知keyは`NLH002`となる。
 P1ではPreflop ruleだけが「効果無し」のwarningの対象となる。
 
 ## 2. card、iso併合、payoff
@@ -41,9 +39,9 @@ card abstractionは使わない。各席の開始rangeでweightが正、かつ�
 supportはglobal combo番号の昇順で、木全体で席別の次元と番号を固定する。
 後続の配牌と衝突するhandは再番号付けせずmaskでreachを0にする。
 foldしたplayerのhole card removalは計算しない。
-`solver.iso_merging = true`（既定）はTurn/Riverのsuit同型dealを厳密な商として併合する。
+Turn/Riverのsuit同型dealを厳密な商として併合する。
 rangeとboardに対して同型な枝だけを併合し、確率とcomboの写像を保持する。
-board条件はsuit置換不変の述語だけである。`false`では併合しない。
+board条件はsuit置換不変の述語だけである。
 profileの指定がsuit非対称な場合、rangeとboardに加えその指定も保つ置換に併合を制限する。
 category式はsuit置換不変である。
 `inspect`のmember表示には代表cardに`*`を付ける制限がある。memberの表示remapと計算上の併合を区別する。
@@ -159,8 +157,8 @@ entryの全対象nodeでhandが空なら入力エラーとする。
 基準解のchance代表へsuit置換で対応付け、各handの戦略をprofile側の順序に変換する。
 逆に基準解のgroupingがprofile側より細かく、対応する代表が一意に得られない場合は拒否する。
 また、戦略を対応付けるchance nodeで現在のsuit対称性が基準解の対称性に含まれない場合は、
-代表が同じでも戦略を誤って変換し得るため拒否する。基準profileのsuit制限を維持するか、
-両方の解でsuit mergingを無効にする。suitの統合がないboardではこの理由では拒否しない。
+代表が同じでも戦略を誤って変換し得るため拒否する。基準profileのsuit制限は取り除かずに解き直す。
+suitの統合がないboardではこの理由では拒否しない。
 実効configに記録したSHA-256と基準fileの内容が異なる場合も拒否するが、
 保存済み成果物の読み込み時には基準fileを再読込しない。
 `freeze_upstream`では、解決されたprofile対象nodeのうち他の対象nodeの子孫でない最大の対象nodeを根とする
@@ -240,8 +238,8 @@ drawは勝つhandを保証しない。`nodraw`はflag無し、`draw`は何らか
 `pair`は全one-pair分類を、`twopairplus`はtwo pair以上をまとめるが`boardplay`を除く。
 式は名前と`!`、`&`、`|`を使い、この順に優先する。括弧で順序を変更できる。
 
-`[solver] cfr_precision`は`"f32"`（既定）と`"f64"`を選べる。対象はCFR passの終端kernelとcurrent strategyのregret matchingである。
-f32ではshowdown・foldのreach和、cardごとの和、効用とその演算をf32で計算する。
+CFR passの終端kernelとcurrent strategyのregret matchingはf32で計算する。
+showdown・foldのreach和、cardごとの和、効用とその演算にはf32を使う。
 showdownはloseの効用で重み付けしたtotal/card和から始め、相手groupを順位順にtie、winの重みへ増分更新する。
 自handの値は共通totalから2枚のcard和を引き、同一comboのtie補正を加える。相手reachが0でも分岐せず加算する。
 同順位groupの処理後、直下終端の融合経路は52枚のcard和merge、lane batch経路は同順位handの再走査でtieの重みをwinへ変換する。
@@ -253,7 +251,7 @@ foldは常にこの専用経路を使い、効用は互換reachの計算後に�
 出力はlocal index順の8 hand blockで各終端の行へ転置し、board-dead自handは正の0に保つ。
 その後、下から子順に値を合成し、各更新nodeのregretとreach付き戦略を従来の順で更新する。
 全0相手reachの下でも更新playerのnodeを訪問する。arenaは席別supportに応じてworkerごとに再利用する。
-このsubtree経路の外では、次の直下終端の融合を使う。f64のCFRは従来の再帰経路を維持する。
+このsubtree経路の外では、次の直下終端の融合を使う。
 更新playerのactionで同じ相手reachを受ける同一boardのfold・showdown終端は、f32に限り1回のkernelで評価する。
 相手和と自handのloopを共有し、fold出力は全要素を0で初期化してからshowdown順位表の全live自handへ書き込む。
 相手playerのactionでも、f32に限り終端の子reach（相手reach×各actionの戦略）を先に計算し、
@@ -263,21 +261,12 @@ dead相手handのreachは0なのでfoldの包除和にも同じ表を使える�
 showdown sweepの初期total/card和へfold効用×fold reach和を加え、自handで同一comboのfold補正とtie補正を戻す。
 単独fold・showdownも一時出力と別の加算passを使わず直接加算し、dead自handのnode値は変更しない。
 regret matchingは正部分をf32で合計し、その和のf32逆数を各正部分へ掛ける。和が0なら一様分布とする。
-Exploitability・EV・BR評価、平均戦略の正規化、`.sol`保存EVは両モードで従来の厳密なf64計算を使う。
-両モードで決定性とthread数による結果不変を保つ。旧版とのbit一致は`f64`だけで保証する。
+Exploitability・EV・BR評価、平均戦略の正規化、`.sol`保存EVは厳密なf64計算を使う。thread数を変えても結果は同じである。
 
-scheduleは入力規範第10節の5つである。iteration tの更新前にs = t−1を使って累積値をdiscountする。
-
-| schedule | 更新則 |
-|---|---|
-| `vanilla` | 正負regretと平均の係数1 |
-| `cfr-plus` | regret係数1、更新後の負regretを0へ切り、平均係数s/(s＋1) |
-| `dcfr` | 正regret s^alpha/(s^alpha＋1)、非正regret s^beta/(s^beta＋1)、平均(s/(s＋1))^gamma |
-| `linear-cfr` | DCFRのalpha = beta = gamma = 1、平均reset無し |
-| `hs-dcfr` | 予算nに対してalpha = 1＋3t/n、beta = −1−2t/n、gamma = gamma0−5t/n、reset無し |
-
-初回の平均係数はvanillaでは1、それ以外では0であり、初回regret係数は1である。DCFRの既定係数はalpha = 1.25、beta = 0.5、gamma = 4である。pow4_resetは未指定時にstorageがi16ならtrue、auto・f32・i16-f32avgならfalseで、明示値は常に優先する（利用者決定PF8、2026-10-07）。trueならt = 4, 16, 64, …で平均を捨てる。実効configに値を明示保存する。互換性hashが異なる旧checkpointは再開できず、現行configから再solveする。
-HS-DCFRはplanned iteration予算を使う。パラメータの既定と受理範囲は入力規範に従う。
+配布版はDCFRで学習する。iteration tの更新前にs = t−1を使い、正regretに `s^alpha/(s^alpha＋1)`、非正regretに `s^beta/(s^beta＋1)`、平均戦略の累積に `(s/(s＋1))^gamma` を掛ける。初回だけregretの係数は1、平均の係数は0である。指数はalpha = 1.25、beta = 0.5、gamma = 4（利用者決定PF7、2026-10-07）。
+`i16`ではt = 4, 16, 64, …で平均を捨てる。ほかのstorageでは捨てない（利用者決定PF4・PF8、2026-10-07）。
+f32・i16-f32avgで測定した木ではreset無しの0.1% pot到達が同じか早く、旧i16の測定ではreset有りの場合だけTurn・Riverで0.1% potに届いた（[測定証拠](../experiments/p1-perf-2026-10/dcfr-pdcfr-20261007/README.md)）。
+chance分岐の並列化に使う深さは2、並列化する最小child数は12である。
 
 `storage`は次の4値を受け付ける。利用者決定PF11（2026-10-09）により既定は`auto`である。Lはstorage要素数、Nはaction node数。
 
@@ -290,7 +279,7 @@ HS-DCFRはplanned iteration予算を使う。パラメータの既定と受理�
 
 旧i16の精度床は[収束測定](../experiments/p1-perf-2026-10/convergence-20261007/README.md)でTurn最良0.120%、GTO Wizard風の木で最良0.292%だった。
 `i16-f32avg`は`update_regrets_i16_impl`と共通の`normalize_columns` / `normalize_columns_f32`を旧i16と共用し、平均戦略はf32の累積・正規化を使う。
-同じ木・schedule・反復数ではregret配列とregret scaleが旧i16とbit一致する。
+同じ木・更新則・反復数ではregret配列とregret scaleが旧i16とbit一致する。
 i16の量子化blockはnodeごとのactorの席別support次元であり、support外handの除去でblock scaleと反復結果が変わり得る。
 極小の正regret合計でf32逆数が無限大になる列はf64で正規化する。i16量子化では非零blockのscaleを最小正f32以上にし、旧checkpointのscale 0は従来どおり零に復号する。極小値を含むsolveの結果は旧版と変わり得る。
 新旧layoutのbit一致をi16に要求せず、同じconfig・反復予算で収束品質を照合する。
@@ -406,12 +395,12 @@ checkpointのelapsed_secsはsolveの累積時間である。run.jsonの時刻値
 ## 7. `.sol`とcheckpoint
 
 `resume`では停止目標と反復上限を変えられる。埋込み設定、`run.toml`、flagの順に後の指定を優先する。
-`run.toml`では`[run]`、`[meta]`、`solver.cfr_precision`も変えられる。ほかの変更はexit 3で断る。
+`run.toml`では`[run]`、`[meta]`も変えられる。研究用buildの例外は[CLI reference](cli-reference.jp.md#solvers-resume)を参照する。ほかの変更はexit 3で断る。
 保存済みの反復数より低い上限は`NLH003`で断る。
-`hs-dcfr`、頻度目標、`freeze_upstream`を使うrunには、学習や計算範囲を変えないための[再開時の制限](cli-reference.jp.md#solvers-resume)がある。
-既定の`dcfr`では、頻度目標がなければ上限は反復ごとの学習に影響しない。停止設定を変えると、最初から解いた場合とは評価や停止の反復数が異なることがある。
+頻度目標、`freeze_upstream`、または反復予算を学習の割引に使う保存済みrunには、学習や計算範囲を変えないための[再開時の制限](cli-reference.jp.md#solvers-resume)がある。
+DCFRでは、頻度目標がなければ上限は反復ごとの学習に影響しない。停止設定を変えると、最初から解いた場合とは評価や停止の反復数が異なることがある。
 
-`[run] final_checkpoint`はP1のみのbool、既定true（PF9、2026-10-08）。falseでは停止理由によらず終了時のcheckpointとそのeventを省くが、定期checkpointと`.sol`は保存する。再開できるのは最後の定期checkpointの状態までで、途中の保存が無ければ再solveが必要。run directoryの`run.toml`を編集して切り替えられ、互換性hashには影響しない。keyの無い旧runはtrueになる。再開時のprogressはcrash再開と同じ追記方式で、checkpointより後の既存行も残す。
+`[run] final_checkpoint`は両製品に共通のbool、既定true（Postflopの利用者決定PF9、2026-10-08）。falseでは停止理由によらず終了時のcheckpointとそのeventを省くが、定期checkpointと`.sol`は保存する。再開できるのは最後の定期checkpointの状態までで、途中の保存が無ければ再solveが必要。run directoryの`run.toml`を編集して切り替えられ、互換性hashには影響しない。keyの無い旧runはtrueになる。再開時のprogressはcrash再開と同じ追記方式で、checkpointより後の既存行も残す。
 
 最後のcheckpointを新たに書き、`S + W + C + E + M ≤ memory上限`なら、regretを保持したままcheckpointと`.sol`を並行保存する。checkpointはlevel 1・1 MiB window・run threadsのzstd、`.sol`はchunk単位のlevel 3 zstdで、`.sol`の書き手にC、checkpointのencoderにEを計上する。run用Rayon poolを共有し、両方の完了を待つ。どちらかが失敗すればrunはfailedとなり、`.sol`のerrorを優先する。checkpoint失敗時も並行・直列とも`.sol`を書いてからerror終了する。並行条件を満たさなければcheckpoint（指定時）→ regretとscaleの解放 → `.sol`の順を維持する。並行保存でもmemory見積り式と各artifactの形式は同じである。
 
@@ -469,11 +458,11 @@ chunkは照会したnodeを含むものだけを読み、BLAKE3、展開長、bl
 `.sol`の戦略はsolve storageによらずu16である。値の分解能はblockのピークに対し約1/32767である。
 supportは埋込みconfigから再計算する。開始rangeのweight 0のhandには保存slotが無い。
 support内でもそのnodeで持ち得ないhandの値は0として保存する。戦略と値は同じnode集合を覆う。
-version 1〜6はversion errorで明示的に拒否する。旧solutionは現行configから再solveする。v0.1.0のconfigは削除済みの`tree.include_allin`と`[tree.max_aggressive_actions]`を含むため、[変更履歴](../CHANGELOG.md)に従って移行する。
+version 1〜6はversion errorで明示的に拒否する。非対応の旧solutionは[変更履歴](../CHANGELOG.md)を参照し、現行configから再solveする。
 古いartifactの値は読込み時に補正しない。埋め込まれたconfigを現行parserが拒否すれば照会も失敗する。
 
 共通Input checkpointは`SLVRCKPT` magicの同じ50-byte headerを使う。木全体の反復ではcontainer version 5、頻度目標がある場合はversion 6を使い、version 6はversion 5のmetadataとλのf64 vectorをpostcard tupleにする。部分木modeはcompactなstateを持つversion 8を使い、metadataはversion 5のmetadata、λのf64 vector、`Subtree` mode tag（variant 1）のpostcard tupleである。λ vectorは頻度目標が無い場合も空vectorとして存在する。部分木の一致は互換性hash（profileとbaseのSHA-256を含む）、compact配列の長さ、mode tagで検査する。
-旧buildのcheckpointは互換性hashが異なるためresumeできない。再開したい場合は現行configから再solveする。
+互換性hashが異なる旧checkpointは再開できない。その場合は現行configから再solveする。
 header後はzstd frame（level 1、1 MiB window、run threads数の並列圧縮、frame checksumあり）。
 展開内容は次の順である。整数と浮動小数点配列の各要素はlittle endianである。
 
@@ -511,10 +500,8 @@ Xは1 workerが保持するengine scratchで、1 MiB＋1792 bytes×広い方のr
 process領域・G/16・Xはflop・turn・riverの木で測ったRSSから較正し、Xは各木で測った1 workerあたりの保持量の1.5倍以上である。較正と完全なsolveの最大RSSとの照合は[測定記録](../experiments/p1-efficiency-2026-10/memory-estimate-20261029/README.md)にある。
 NoRiversもfull出力の保守的な見積りを使う。Mは測定から較正した見積りであり、RSSの上限保証ではない。
 
-P1のresume互換性hashは正規化configから`[run]`・`[meta]`・`solver.cfr_precision`を除いたTOMLのblake3である。
-互換性hashは実効configのprofileの順序をそのまま使う。旧版のkey順で計算したhashと一致しないcheckpointは再開できない。現行configから解き直す。
-運用thread・memory・時間・checkpoint間隔と名前・説明は変えられるが、`solver.cfr_precision`以外のsolver/outputを変えるとhashは変わる。
-CFR精度はgame定義にもstate形式にも影響しないため互換性hashから除外し、keyの無い旧runは新既定f32で再開する。
+P1のresume互換性hashは、1.0.0で外したkeyも補った従来の正規化TOMLのblake3である。`[run]`・`[meta]`とCFR精度はhashに含めない。CFR精度を保存していない旧runはf32で再開する。
+1.0.0で外したkeyの固定値を省いたconfigと従来の明示形は同じhashになる。実効configのprofileの順序はそのまま使うため、旧版のkey順で計算したhashと一致しないcheckpointは再開できない。現行configから解き直す。
 実効config全文のmanifest/solution hashとは別である。
 resumeは外部configとcheckpoint埋込みconfigの互換性を照合する。
 再開後のsolution / run.jsonは同じ最終iterationを記録する。終了時checkpointを新たに保存した場合はそれも同じiterationを記録し、定期checkpointのみの場合は最後の保存境界のiterationを記録する。

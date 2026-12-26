@@ -1,8 +1,6 @@
 //! Range-relative buckets and their board and hand classifications.
 use super::BucketSource;
 use super::cards::HandFeatures;
-#[cfg(any(test, feature = "research"))]
-use super::cards::{DRAW_CATEGORIES, MADE_CATEGORIES};
 use nlh::{Card, NUM_COMBOS, Street};
 use serde::Serialize;
 
@@ -136,155 +134,31 @@ impl Runout {
     }
 }
 
-/// Split of relative buckets by what makes a combo strong: its
-/// made hand now, its draws or its potential on the flop and turn, or its
-/// made-hand and draw categories (`cards::category`) on every street. The
-/// product input reaches `draws` and `pairs`; only the experimental tools set
-/// the other parts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(any(test, feature = "research"), derive(Serialize))]
+/// Split of relative buckets on the flop and turn by draws and pocket pairs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HandSplit {
-    /// Equal ranges of the made-hand percentile among the live combos
-    /// (1 = no split).
-    #[cfg(any(test, feature = "research"))]
-    pub made: usize,
-    /// Split by flush draw and open-ended straight draw (`cards::draws`).
+    /// Split by flush draw and open-ended straight draw.
     pub draws: bool,
-    /// Equal ranges of the potential percentile (`BucketSource::hand_potential`:
-    /// the variance of the strength bucket over the next card) among the live
-    /// combos (1 = no split). Hashed separately so that the identities of
-    /// earlier splits stay unchanged.
-    #[cfg(any(test, feature = "research"))]
-    #[serde(skip)]
-    pub potential: usize,
-    /// 0 = no category split; N = split by the made-hand and draw category
-    /// (`cards::category`), each category into N equal ranges of the strength
-    /// percentile among its live combos. Excludes the other splits. Hashed
-    /// separately like `potential`.
-    #[cfg(any(test, feature = "research"))]
-    #[serde(skip)]
-    pub category: usize,
-    /// Keep whether the hand had a flush draw or OESD on the original flop,
-    /// as a binary split on the turn and river.
-    #[cfg(any(test, feature = "research"))]
-    #[serde(skip)]
-    pub flop_draws: bool,
     /// Add a pocket-pair / non-pair split on the flop and turn.
-    #[cfg_attr(any(test, feature = "research"), serde(skip))]
     pub pairs: bool,
-    /// With `draws`, split the flop's no-flush-draw combos by a backdoor flush
-    /// draw (`cards::weak_draws`): three flush levels on the flop.
-    #[cfg(any(test, feature = "research"))]
-    #[serde(skip)]
-    pub backdoor: bool,
-    /// With `draws`, split the flop's no-OESD combos by a gutshot
-    /// (`cards::weak_draws`): three straight levels on the flop.
-    #[cfg(any(test, feature = "research"))]
-    #[serde(skip)]
-    pub gutshot: bool,
-}
-
-impl Default for HandSplit {
-    fn default() -> Self {
-        Self::new(false, false)
-    }
 }
 
 impl HandSplit {
     pub(super) fn new(draws: bool, pairs: bool) -> Self {
-        Self {
-            draws,
-            pairs,
-            #[cfg(any(test, feature = "research"))]
-            made: 1,
-            #[cfg(any(test, feature = "research"))]
-            potential: 1,
-            #[cfg(any(test, feature = "research"))]
-            category: 0,
-            #[cfg(any(test, feature = "research"))]
-            flop_draws: false,
-            #[cfg(any(test, feature = "research"))]
-            backdoor: false,
-            #[cfg(any(test, feature = "research"))]
-            gutshot: false,
-        }
+        Self { draws, pairs }
     }
 
-    /// Parses `none` or a comma list of `draws` and `pairs`. Research builds
-    /// also accept `made:N`, `potential:N`, `flop-draws`, `backdoor` and
-    /// `gutshot` (the last two with `draws`), or `category` / `category:N` alone.
+    /// Parses `none` or a comma list of `draws` and `pairs`.
     pub fn parse(spec: &str) -> anyhow::Result<Self> {
         let mut split = Self::default();
         for part in spec.split(',').filter(|p| *p != "none") {
             match part {
                 "draws" => split.draws = true,
                 "pairs" => split.pairs = true,
-                #[cfg(any(test, feature = "research"))]
-                "flop-draws" => split.flop_draws = true,
-                #[cfg(any(test, feature = "research"))]
-                "backdoor" => split.backdoor = true,
-                #[cfg(any(test, feature = "research"))]
-                "gutshot" => split.gutshot = true,
-                #[cfg(any(test, feature = "research"))]
-                "category" => split.category = 1,
-                #[cfg(any(test, feature = "research"))]
-                _ => {
-                    if let Some(n) = part.strip_prefix("made:") {
-                        split.made = n.parse()?;
-                        anyhow::ensure!(split.made >= 1, "made levels must be at least 1");
-                    } else if let Some(n) = part.strip_prefix("potential:") {
-                        split.potential = n.parse()?;
-                        anyhow::ensure!(
-                            split.potential >= 1,
-                            "potential levels must be at least 1"
-                        );
-                    } else if let Some(n) = part.strip_prefix("category:") {
-                        split.category = n.parse()?;
-                        anyhow::ensure!(split.category >= 1, "category levels must be at least 1");
-                    } else {
-                        anyhow::bail!(
-                            "unknown hand split {part} (made:N, draws, potential:N, flop-draws, pairs, backdoor, gutshot, category[:N])"
-                        );
-                    }
-                }
-                #[cfg(not(any(test, feature = "research")))]
                 _ => anyhow::bail!("unknown hand split {part} (draws, pairs)"),
             }
         }
-        #[cfg(any(test, feature = "research"))]
-        {
-            anyhow::ensure!(
-                split.category == 0
-                    || (split.made == 1
-                        && !split.draws
-                        && split.potential == 1
-                        && !split.flop_draws
-                        && !split.pairs),
-                "category excludes the made, draws, potential, flop-draws and pairs splits"
-            );
-            anyhow::ensure!(
-                split.draws || !(split.backdoor || split.gutshot),
-                "backdoor and gutshot require draws"
-            );
-        }
         Ok(split)
-    }
-
-    /// Extra flush/straight levels only when weak draws split the flop.
-    #[cfg(any(test, feature = "research"))]
-    fn weak_draw_levels(self, street: Street) -> Option<(usize, usize)> {
-        (self.draws && street == Street::Flop && (self.backdoor || self.gutshot)).then_some((
-            2 + usize::from(self.backdoor),
-            2 + usize::from(self.gutshot),
-        ))
-    }
-
-    fn draw_classes(self, _street: Street) -> usize {
-        #[cfg(any(test, feature = "research"))]
-        if let Some((flush, straight)) = self.weak_draw_levels(_street) {
-            return flush * straight;
-        }
-        if self.draws { 4 } else { 1 }
     }
 
     fn pair_classes(self) -> usize {
@@ -292,28 +166,12 @@ impl HandSplit {
     }
 
     pub(super) fn classes(self, street: Street) -> usize {
-        #[cfg(any(test, feature = "research"))]
-        if self.category > 0 {
-            let draws = if street == Street::River {
-                1
-            } else {
-                DRAW_CATEGORIES
-            };
-            return bucket_product(&[MADE_CATEGORIES, draws, self.category]).unwrap_or(0);
-        }
         if street == Street::River {
-            return 1;
+            1
+        } else {
+            let draw_classes = if self.draws { 4 } else { 1 };
+            draw_classes * self.pair_classes()
         }
-
-        bucket_product(&[
-            #[cfg(any(test, feature = "research"))]
-            self.made,
-            self.draw_classes(street),
-            #[cfg(any(test, feature = "research"))]
-            self.potential,
-            self.pair_classes(),
-        ])
-        .unwrap_or(0)
     }
 }
 
@@ -471,37 +329,13 @@ impl BucketSource for Relative<'_> {
         if self.hand != HandSplit::default() {
             hash.update(b"relative-hand");
             // Keep the original postcard sequence (made levels, draws).
-            #[cfg(any(test, feature = "research"))]
-            let made = self.hand.made;
-            #[cfg(not(any(test, feature = "research")))]
-            let made = 1usize;
-            hash.update(&postcard::to_allocvec(&(made, self.hand.draws)).unwrap());
-        }
-        #[cfg(any(test, feature = "research"))]
-        {
-            if self.hand.potential != 1 {
-                hash.update(b"relative-potential");
-                hash.update(&(self.hand.potential as u64).to_le_bytes());
-            }
-            if self.hand.category != 0 {
-                hash.update(b"relative-category");
-                hash.update(&(self.hand.category as u64).to_le_bytes());
-            }
-            if self.hand.flop_draws {
-                hash.update(b"relative-flop-draws");
-            }
+            hash.update(&postcard::to_allocvec(&(1usize, self.hand.draws)).unwrap());
         }
         if self.hand.pairs {
             hash.update(b"relative-pairs");
         }
         #[cfg(any(test, feature = "research"))]
         {
-            if self.hand.backdoor {
-                hash.update(b"relative-backdoor");
-            }
-            if self.hand.gutshot {
-                hash.update(b"relative-gutshot");
-            }
             if self.runout != Runout::default() {
                 hash.update(b"relative-runout");
                 hash.update(&[self.runout.kinds]);
@@ -550,8 +384,6 @@ impl BucketSource for Relative<'_> {
             self.hand.classes(street),
             #[cfg(any(test, feature = "research"))]
             self.runout.classes(street),
-            #[cfg(any(test, feature = "research"))]
-            self.flop_draw_classes(street),
         ])
         .unwrap_or(0)
     }
@@ -567,59 +399,7 @@ impl BucketSource for Relative<'_> {
         } else {
             0
         };
-        #[cfg(any(test, feature = "research"))]
-        let class = {
-            let level = |p: f64, n: usize| ((p * n as f64) as usize).min(n - 1);
-            if self.hand.category > 0 {
-                return (f.category * self.hand.category + level(f.within, self.hand.category))
-                    as u32;
-            }
-            let draws = if let Some((flush_levels, straight_levels)) =
-                self.hand.weak_draw_levels(_street)
-            {
-                let weak = |bit: u8, levels: usize| levels == 3 && f.weak_draws & bit != 0;
-                let flush = if f.draws & 1 != 0 {
-                    flush_levels - 1
-                } else {
-                    usize::from(weak(1, flush_levels))
-                };
-                let straight = if f.draws & 2 != 0 {
-                    straight_levels - 1
-                } else {
-                    usize::from(weak(2, straight_levels))
-                };
-                flush * straight_levels + straight
-            } else {
-                class
-            };
-            let class = level(f.made, self.hand.made) * self.hand.draw_classes(_street) + draws;
-            class * self.hand.potential + level(f.potential, self.hand.potential)
-        };
         (class * self.hand.pair_classes() + usize::from(self.hand.pairs && f.pocket_pair)) as u32
-    }
-
-    #[cfg(any(test, feature = "research"))]
-    fn hand_potential(&self, street: Street) -> bool {
-        self.hand.potential > 1 && street != Street::River
-    }
-
-    #[cfg(any(test, feature = "research"))]
-    fn hand_category(&self) -> bool {
-        self.hand.category > 0
-    }
-
-    #[cfg(any(test, feature = "research"))]
-    fn flop_draw_classes(&self, street: Street) -> usize {
-        if street == Street::Flop {
-            1
-        } else {
-            if self.hand.flop_draws { 2 } else { 1 }
-        }
-    }
-
-    #[cfg(any(test, feature = "research"))]
-    fn flop_draw_class(&self, flop: &[Card], hole: [Card; 2]) -> u32 {
-        u32::from(self.hand.flop_draws && super::cards::draws(flop, hole) != 0)
     }
 
     fn class(&self, board: &[Card], strength: u32) -> u32 {

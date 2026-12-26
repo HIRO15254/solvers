@@ -61,8 +61,10 @@ jobs:
         run: cargo build -p cli
       - name: Test (debug)
         run: cargo test --workspace
-      - name: Clippy (research tools)
-        run: cargo clippy -p mw-preflop -p hu-postflop --features mw-preflop/research,hu-postflop/research --all-targets -- -D warnings
+      - name: Clippy (research tools and CLI)
+        run: cargo clippy -p mw-preflop -p hu-postflop -p cli --features cli/research --all-targets -- -D warnings
+      - name: Test CLI with research options
+        run: cargo test -p cli --features research
 
   windows-smoke:
     runs-on: windows-latest

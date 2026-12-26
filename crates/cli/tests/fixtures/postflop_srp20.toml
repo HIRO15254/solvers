@@ -26,9 +26,6 @@ turn when aggressions >= 2 { remove raise }
 river when aggressions >= 2 { remove raise }
 '''
 
-[solver.algorithm]
-schedule = "dcfr"
-
 [solver.stop]
 max_iterations = 1000
 check_every = 25

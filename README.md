@@ -3,8 +3,8 @@
 English | [日本語](README.jp.md)
 
 No-Limit Hold'em solvers for heads-up postflop (flop, turn, river) and
-2–9 player preflop (cash and tournament ICM). The heads-up postflop solver
-has a browser GUI.
+2–9 player preflop (cash and tournament ICM). Both solvers have a browser GUI
+starting in v1.0.0.
 
 ## Quick start
 
@@ -59,7 +59,7 @@ If it doesn't start, use the `-compat` build. It is for older CPUs without AVX2.
 3. Watch the progress in **Runs** and wait until the solve finishes.
 4. Open **Results** to see the strategy and EVs.
 
-In v0.2.0, use the profile panel for locks, incentives and frequency targets;
+For heads-up Postflop, use the profile panel for locks, incentives and frequency targets;
 **Lock & re-solve** in Results applies them to an existing solution. Setup can
 also freeze upstream strategies to a saved run.
 
@@ -72,10 +72,13 @@ closing it stops the solver. Your results stay in `runs/` inside the extracted f
   with `SHA256SUMS`, the CLI, and how to read results.
 - From v1.0.0 the downloads contain both solvers; v0.2.1 and earlier contain
   only the heads-up postflop solver. The first preflop solve on a computer
-  builds about 130 MB of lookup tables, which takes a few minutes; later
+  builds about 130 MB of lookup tables, which takes a few minutes on a
+  16-core PC and 10 minutes or more on a computer with few cores; later
   solves reuse them. See the
   [Preflop walkthrough](docs/user-guide.jp.md#保存した解を見る) to validate a
   spot, solve it and browse the saved strategy from the CLI.
+- Upgrading an older Postflop config? See the [changelog](CHANGELOG.md#unreleased)
+  for settings to remove. Existing runs with supported formats still open and resume.
 - For developers: [docs/README.md](docs/README.md) and the
   [development guide](docs/development.md).
 

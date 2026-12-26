@@ -77,6 +77,7 @@ impl WeightedFixedFlops {
     }
 
     /// Requires exactly one representative of every strategy group.
+    #[cfg(any(test, feature = "research"))]
     pub fn validate_groups(&self, groups: &super::FlopClusters) -> anyhow::Result<()> {
         let mut seen = vec![false; groups.count()];
         for flop in &self.flops {
@@ -234,61 +235,15 @@ pub trait BucketSource: Sync {
     fn hand_class(&self, _street: Street, _features: &HandFeatures) -> u32 {
         0
     }
-    /// Relative buckets only: whether `hand_class` uses the potential, the
-    /// percentile among the combos live on the board so far (ties count half)
-    /// of the variance of the combo's `row` bucket over the next card.
-    #[cfg(any(test, feature = "research"))]
-    fn hand_potential(&self, _street: Street) -> bool {
-        false
-    }
-    /// Relative buckets only: whether `hand_class` uses the category and the
-    /// percentile within it.
-    #[cfg(any(test, feature = "research"))]
-    fn hand_category(&self) -> bool {
-        false
-    }
-    /// Persistent flop draw class appended to turn and river classes.
-    #[cfg(any(test, feature = "research"))]
-    fn flop_draw_classes(&self, _street: Street) -> usize {
-        1
-    }
-    #[cfg(any(test, feature = "research"))]
-    fn flop_draw_class(&self, _flop: &[Card], _hole: [Card; 2]) -> u32 {
-        0
-    }
 }
 
 /// What `BucketSource::hand_class` may split a live combo by.
 pub struct HandFeatures {
-    /// The made-hand percentile among the combos live on the board so far
-    /// (ties count half).
-    #[cfg(any(test, feature = "research"))]
-    pub made: f64,
     /// `draws`.
     pub draws: u8,
-    /// `weak_draws`: bit 0 a backdoor flush draw, bit 1 a gutshot.
-    #[cfg(any(test, feature = "research"))]
-    pub weak_draws: u8,
-    /// The potential percentile (0 unless `hand_potential`).
-    #[cfg(any(test, feature = "research"))]
-    pub potential: f64,
-    /// `category` and the percentile of the `row` bucket (on the river, the
-    /// showdown rank) among the live combos of that category (0 unless
-    /// `hand_category`).
-    #[cfg(any(test, feature = "research"))]
-    pub category: usize,
-    #[cfg(any(test, feature = "research"))]
-    pub within: f64,
     /// The two hole cards have the same rank.
     pub pocket_pair: bool,
 }
-
-/// Made-hand categories of `category`.
-#[cfg(any(test, feature = "research"))]
-pub const MADE_CATEGORIES: usize = 10;
-/// Draw categories of `category` on the flop and turn.
-#[cfg(any(test, feature = "research"))]
-pub const DRAW_CATEGORIES: usize = 6;
 
 /// Rank masks with the ace also below the deuce: bit r + 1 for rank r.
 fn rank_mask<'a>(cards: impl IntoIterator<Item = &'a Card>) -> u16 {
@@ -327,106 +282,6 @@ fn draw_parts(board: &[Card], hole: [Card; 2]) -> (bool, usize) {
     (flush_draw, outs)
 }
 
-/// A combo's category on a flop, turn or river: its made hand (below) times
-/// `DRAW_CATEGORIES` plus its draw on the flop and turn, its made hand alone
-/// on the river.
-///
-/// Made hands, counting only what the hole cards add to the board: 0 nothing,
-/// 1 weak pair (a pair below the second board rank, or a pocket pair below
-/// it), 2 middle pair (pairing the second board rank, or a pocket pair between
-/// the top two), 3 top pair, 4 overpair, 5 two pair (both hole cards pair the
-/// board), 6 set or trips, 7 straight, 8 flush, 9 full house or better.
-///
-/// Draws: 0 none, 1 backdoor flush draw (flop only: three cards of a suit, at
-/// least one a hole card), 2 gutshot (one straight out), 3 open-ended or
-/// double gutshot (two or more), 4 flush draw, 5 flush draw with straight outs.
-#[cfg(any(test, feature = "research"))]
-pub fn category(board: &[Card], hole: [Card; 2]) -> usize {
-    let mut on_board = [0_u8; 13];
-    let mut all = [0_u8; 13];
-    let mut suits = [0_u8; 4];
-    for c in board {
-        on_board[usize::from(c.rank())] += 1;
-    }
-    all.copy_from_slice(&on_board);
-    for c in board.iter().chain(&hole) {
-        suits[usize::from(c.suit())] += 1;
-    }
-    for c in hole {
-        all[usize::from(c.rank())] += 1;
-    }
-    let full = |n: &[u8; 13]| {
-        n.iter().any(|&x| x >= 4) || (n.contains(&3) && n.iter().filter(|&&x| x >= 2).count() >= 2)
-    };
-    let [a, b] = hole.map(|c| usize::from(c.rank()));
-    let mut ranks = (0..13).rev().filter(|&r| on_board[r] > 0);
-    let top = ranks.next().expect("a board");
-    let second = ranks.next();
-    let made = if full(&all) && !full(&on_board) {
-        9
-    } else if hole.iter().any(|c| suits[usize::from(c.suit())] >= 5) {
-        8
-    } else if straight(rank_mask(board.iter().chain(&hole))) && !straight(rank_mask(board)) {
-        7
-    } else if all[a] >= 3 || all[b] >= 3 {
-        6
-    } else if a != b && on_board[a] > 0 && on_board[b] > 0 {
-        5
-    } else if a == b {
-        if a > top {
-            4
-        } else if second.is_some_and(|s| a > s) {
-            2
-        } else {
-            1
-        }
-    } else if let Some(r) = [a, b].into_iter().filter(|&r| on_board[r] > 0).max() {
-        if r == top {
-            3
-        } else if Some(r) == second {
-            2
-        } else {
-            1
-        }
-    } else {
-        0
-    };
-    if board.len() == 5 {
-        return made;
-    }
-    let (flush_draw, outs) = draw_parts(board, hole);
-    let backdoor =
-        board.len() == 3 && made != 8 && hole.iter().any(|c| suits[usize::from(c.suit())] == 3);
-    let draw = match (flush_draw, outs) {
-        (true, 1..) => 5,
-        (true, 0) => 4,
-        (false, 2..) => 3,
-        (false, 1) => 2,
-        (false, 0) => usize::from(backdoor),
-    };
-    made * DRAW_CATEGORIES + draw
-}
-
-/// Calls `f(item, percentile)` with each item's percentile by key among
-/// `items`, ties counting half.
-#[cfg(any(test, feature = "research"))]
-fn percentiles<K: Ord>(mut items: Vec<(K, usize)>, mut f: impl FnMut(usize, f64)) {
-    items.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-    let n = items.len() as f64;
-    let mut start = 0;
-    while start < items.len() {
-        let mut end = start + 1;
-        while end < items.len() && items[end].0 == items[start].0 {
-            end += 1;
-        }
-        let percentile = (start as f64 + 0.5 * (end - start) as f64) / n;
-        for &(_, h) in &items[start..end] {
-            f(h, percentile);
-        }
-        start = end;
-    }
-}
-
 /// A combo's draws on a flop or turn: bit 0 a flush draw (four cards of a
 /// suit, at least one of them a hole card, and no flush), bit 1 an
 /// open-ended straight draw (at least two ranks complete a straight that the
@@ -434,23 +289,6 @@ fn percentiles<K: Ord>(mut items: Vec<(K, usize)>, mut f: impl FnMut(usize, f64)
 pub fn draws(board: &[Card], hole: [Card; 2]) -> u8 {
     let (flush_draw, outs) = draw_parts(board, hole);
     u8::from(flush_draw) | (u8::from(outs >= 2) << 1)
-}
-
-/// A combo's weak draws: bit 0 a backdoor flush draw (on the flop only: three
-/// cards of a suit, at least one of them a hole card, and no flush draw), bit
-/// 1 a gutshot (exactly one rank completes a straight that the board and that
-/// rank alone do not make, and no straight). The same definitions as the
-/// draw categories of `category`.
-#[cfg(any(test, feature = "research"))]
-pub fn weak_draws(board: &[Card], hole: [Card; 2]) -> u8 {
-    let (flush_draw, outs) = draw_parts(board, hole);
-    let mut suits = [0_u8; 4];
-    for c in board.iter().chain(&hole) {
-        suits[usize::from(c.suit())] += 1;
-    }
-    let backdoor =
-        board.len() == 3 && !flush_draw && hole.iter().any(|c| suits[usize::from(c.suit())] == 3);
-    u8::from(backdoor) | (u8::from(outs == 1) << 1)
 }
 
 impl BucketSource for Ehs2Abstraction {
@@ -569,15 +407,6 @@ impl Board {
         let relative = source.relative().then(|| {
             let prior = source.relative_prior();
             assert!(prior.is_finite() && prior >= 0.0, "invalid relative prior");
-            // Classify flop draws once for both later streets.
-            #[cfg(any(test, feature = "research"))]
-            let flop_draws = (source.flop_draw_classes(Street::Turn) > 1).then(|| {
-                let mut draw_classes = [0; NUM_COMBOS];
-                for &h in members[0] {
-                    draw_classes[h] = source.flop_draw_class(&cards[..3], catalog.cards(h));
-                }
-                draw_classes
-            });
             std::array::from_fn(|s| {
                 let key = |h: usize| {
                     if s == 2 {
@@ -598,77 +427,6 @@ impl Board {
                 let hand = source.hand_classes(street);
                 if hand > 1 {
                     let board = &cards[..s + 3];
-                    #[cfg(any(test, feature = "research"))]
-                    {
-                        let potential = source.hand_potential(street).then(|| {
-                            // Sums of the bucket and its square over the next
-                            // cards; every live combo sees the same number of them.
-                            let seen = board.iter().fold(0_u64, |b, c| b | (1 << c.index()));
-                            let mut sums = vec![(0_u64, 0_u64); NUM_COMBOS];
-                            let mut next = board.to_vec();
-                            next.push(board[0]);
-                            for x in (0..52_u8).filter(|&x| seen & (1 << x) == 0) {
-                                next[board.len()] = Card::from_index(x);
-                                let row = source.row(&next);
-                                for &h in members {
-                                    if catalog.combo_mask(h) & (1 << x) == 0 {
-                                        let v = u64::from(row[h]);
-                                        sums[h].0 += v;
-                                        sums[h].1 += v * v;
-                                    }
-                                }
-                            }
-                            let n = 52 - board.len() as u64 - 2;
-                            let mut potential = vec![0.0; NUM_COMBOS];
-                            percentiles(
-                                members
-                                    .iter()
-                                    .map(|&h| (n * sums[h].1 - sums[h].0 * sums[h].0, h))
-                                    .collect(),
-                                |h, p| potential[h] = p,
-                            );
-                            potential
-                        });
-                        let categories = source.hand_category().then(|| {
-                            let mut category_of = vec![0; NUM_COMBOS];
-                            let mut within = vec![0.0; NUM_COMBOS];
-                            let mut by_category =
-                                vec![Vec::new(); MADE_CATEGORIES * DRAW_CATEGORIES];
-                            for &h in members {
-                                category_of[h] = category(board, catalog.cards(h));
-                                by_category[category_of[h]].push((key(h), h));
-                            }
-                            for items in by_category {
-                                percentiles(items, |h, p| within[h] = p);
-                            }
-                            (category_of, within)
-                        });
-                        percentiles(
-                            members
-                                .iter()
-                                .map(|&h| {
-                                    (rank_of(board.iter().copied().chain(catalog.cards(h))).0, h)
-                                })
-                                .collect(),
-                            |h, made| {
-                                let hole = catalog.cards(h);
-                                let (category, within) =
-                                    categories.as_ref().map_or((0, 0.0), |(c, w)| (c[h], w[h]));
-                                let features = HandFeatures {
-                                    made,
-                                    draws: draws(board, hole),
-                                    weak_draws: weak_draws(board, hole),
-                                    potential: potential.as_ref().map_or(0.0, |p| p[h]),
-                                    category,
-                                    within,
-                                    pocket_pair: hole[0].rank() == hole[1].rank(),
-                                };
-                                class[h] =
-                                    class[h] * hand as u32 + source.hand_class(street, &features);
-                            },
-                        );
-                    }
-                    #[cfg(not(any(test, feature = "research")))]
                     for &h in members {
                         let hole = catalog.cards(h);
                         let features = HandFeatures {
@@ -678,17 +436,6 @@ impl Board {
                         class[h] = class[h] * hand as u32 + source.hand_class(street, &features);
                     }
                 }
-                #[cfg(any(test, feature = "research"))]
-                let hand = {
-                    let flop_draw_classes = source.flop_draw_classes(street);
-                    if flop_draw_classes > 1 {
-                        for &h in members {
-                            class[h] = class[h] * flop_draw_classes as u32
-                                + flop_draws.as_ref().unwrap()[h];
-                        }
-                    }
-                    hand * flop_draw_classes
-                };
                 // A variant changes only the board-wide part of the class (the
                 // same shift moves every live combo's class on this board) and
                 // the number of percentile buckets. A variant with other levels
@@ -699,8 +446,6 @@ impl Board {
                     .iter()
                     .map(|v| {
                         let variant_hand = v.hand_classes(street);
-                        #[cfg(any(test, feature = "research"))]
-                        let variant_hand = variant_hand * v.flop_draw_classes(street);
                         assert_eq!(hand, variant_hand);
                         assert!(
                             v.levels == source.levels() || source.opponent_levels(street),

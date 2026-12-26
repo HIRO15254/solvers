@@ -124,6 +124,54 @@ export function readSetupDoc(text: string): Doc {
   return doc;
 }
 
+type FixedValue = string | number | boolean;
+type RetiredSetting = readonly [Path, FixedValue | Readonly<Record<string, FixedValue>>];
+
+// These are the fixed values in docs/plans/v1-settings.jp.md. Whole retired
+// tables can be dropped only if all their explicitly stored values are fixed.
+const POSTFLOP_RETIRED = [
+  [["solver", "iso_merging"], true],
+  [["solver", "cfr_precision"], "f32"],
+  [["solver", "parallel"], { chance_depth: 2, min_children: 12 }],
+] as const satisfies readonly RetiredSetting[];
+
+const PREFLOP_RETIRED = [
+  [["solver", "kind"], "trunk"],
+  [["solver", "leaves", "low_spr_levels"], "2.5:2"],
+  [["solver", "leaves", "prior"], 10],
+  [["solver", "leaves", "reach"], "current"],
+  [["solver", "leaves", "opponent_levels"], "flop,turn,river"],
+  [["solver", "leaves", "flop_groups"], "recommended"],
+  [["solver", "leaves", "hand"], "draws,pairs"],
+  [["solver", "leaves", "leaf_groups"], "own"],
+  [["solver", "values", "two_way"], "joint"],
+  [["solver", "values", "four_plus"], "checkdown"],
+  [["solver", "values", "solve"], {
+    flops: 128, training_deals: 2_000_000, value_deals: 4000,
+    refresh_every: 100, refresh_until: 1000, seed: 0,
+  }],
+  [["output", "probability_encoding"], "u16"],
+] as const satisfies readonly RetiredSetting[];
+
+function omitRetiredSetting(doc: Doc, [path, fixed]: RetiredSetting): Doc {
+  const value = getAt(doc, path);
+  const same = typeof fixed === "object"
+    ? typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date) &&
+      Object.entries(value).every(([key, item]) => Object.hasOwn(fixed, key) && fixed[key] === item)
+    : value === fixed;
+  return same ? setAt(doc, path, undefined) : doc;
+}
+
+/** Read a saved run as a new solve, leaving non-default retired settings for validation. */
+export function readRunSetupDoc(text: string): Doc {
+  const doc = readSetupDoc(text);
+  if (setupKind(doc) === "mw-preflop") return PREFLOP_RETIRED.reduce<Doc>(omitRetiredSetting, doc);
+  return omitRetiredSetting(POSTFLOP_RETIRED.reduce<Doc>(omitRetiredSetting, doc), [
+    ["solver", "algorithm"],
+    { schedule: "dcfr", alpha: 1.25, beta: 0.5, gamma: 4, pow4_reset: getAt(doc, ["solver", "storage"]) === "i16" },
+  ]);
+}
+
 /** Both products' self-contained examples, bundled at build time. */
 const EXAMPLES = import.meta.glob("../../../examples/{hu-postflop,mw-preflop}/*.toml", {
   query: "?raw",
@@ -142,6 +190,7 @@ export function restoreSetupDraft(): { doc: Doc; error?: string } {
   let error: string | undefined;
   try {
     const saved = localStorage.getItem(DRAFT_KEY);
+    // A draft can contain user edits; it is not a saved run.
     if (saved) return { doc: readSetupDoc(saved) };
   } catch (e) {
     error = (e as Error).message;

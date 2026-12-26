@@ -64,7 +64,9 @@ cli                    → spot, hu-postflop, runfiles, mw-preflop
 CLIは両製品と`derive`を常に含み、`p2` featureは持たない。
 `cargo build --release -p cli -p daemon`で配布と同じ製品範囲をbuildする。
 共通Input・runfilesとdaemonの監視は製品非依存のまま保つ。
-製品crateの非既定`research` featureはCargo exampleなどの研究経路に使い、配布buildには不要である。
+CLIの非既定`research` featureは`spot`と両製品crateへ渡る。研究用の入力や製品crateのCargo exampleなどに使い、配布buildでは有効にしない。
+
+[`spot::removed`](../crates/spot/src/removed.rs)が、1.0.0で入力から外したkeyと研究用buildでの扱いを管理する。新しい入力は`Document::parse`と製品の`prepare`で検査する。既存runは`Document::parse_saved`と製品の`prepare_saved`を通り、保存値を保つ。外部参照を開かずに埋込みconfigを読む場合は`Document::parse_embedded`を使う。製品ごとの実効configは`spot::omit_fixed`で固定値と同じ項目を省く。Postflopのcheckpoint互換性hashは従来の明示形から計算し、保存形式は変えない。
 
 製品crateは`cli`・`protocol`・`daemon`へ依存しない。CLIが公開APIで必要とする下位型は
 製品crateが個別にre-exportする。`Player`・`PerPlayer`はHU専用であり、P2のseat型へ一般化しない。

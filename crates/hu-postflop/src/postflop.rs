@@ -202,7 +202,7 @@ pub struct PostflopGame {
     /// Which tree-script rules' conditions were ever true during this
     /// build -- see [`RuleHits`]. A caller (the CLI) diffs this against
     /// `config.streets` to name every rule that matched nothing and warn
-    /// about it; `memory_usage`'s dry run reports the identical set for the
+    /// about it; `try_memory_usage`'s dry run reports the identical set for the
     /// same config (see that function's doc comment).
     pub rule_hits: RuleHits,
 }
@@ -2131,10 +2131,10 @@ pub struct MemoryEstimate {
     pub game_bytes: u64,
     /// Engine scratch one worker thread retains.
     pub thread_bytes: u64,
-    /// Worker threads: one from [`memory_usage`]; `prepare` sets the run's count.
+    /// Worker threads: one from [`try_memory_usage`]; `prepare` sets the run's count.
     pub threads: u64,
     /// Installed solve profile with its resolution residue: zero from
-    /// [`memory_usage`]; `prepare` sets it when the input has a profile.
+    /// [`try_memory_usage`]; `prepare` sets it when the input has a profile.
     pub profile_bytes: u64,
     pub nodes: u64,
     pub action_nodes: u64,
@@ -2153,15 +2153,6 @@ pub struct MemoryEstimate {
     /// the dead-rule warning from the cheap preflight, before committing to
     /// a possibly very large real build.
     pub rule_hits: RuleHits,
-}
-
-/// Dry-run of [`build_postflop_game`]'s recursion that counts storage
-/// elements, nodes, terminals, and distinct showdown boards without
-/// constructing any `TempNode`s, chance masks, or rank tables — cheap
-/// enough to run as a preflight check before committing to a full build of
-/// a large flop tree.
-pub fn memory_usage(config: &PostflopConfig) -> MemoryEstimate {
-    try_memory_usage(config).expect("postflop tree must have nonempty action menus")
 }
 
 impl MemoryEstimate {
@@ -3261,7 +3252,7 @@ memory = "1GiB"
     }
 
     #[test]
-    fn freeze_budget_covers_fallback_frequency_and_auto_selection() {
+    fn freeze_budget_covers_fallback_and_frequency() {
         let config = PostflopConfig {
             board: cards("As Kd Qh"),
             ..Default::default()
@@ -3311,14 +3302,6 @@ memory = "1GiB"
         let f32 = estimate.required_bytes(crate::input::Storage::F32);
         let mixed = estimate.required_bytes(crate::input::Storage::I16F32Avg);
         assert!(f32 > mixed);
-        assert_eq!(
-            crate::prepare::resolve_storage(crate::input::StorageChoice::Auto, &estimate, f32),
-            crate::input::Storage::F32
-        );
-        assert_eq!(
-            crate::prepare::resolve_storage(crate::input::StorageChoice::Auto, &estimate, f32 - 1),
-            crate::input::Storage::I16F32Avg
-        );
     }
 
     fn cards(text: &str) -> Vec<Card> {

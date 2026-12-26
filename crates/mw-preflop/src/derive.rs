@@ -15,7 +15,7 @@ pub enum DeriveError {
     Input(#[from] spot::SpotError),
     #[error("{seat}: all derived combo weights are zero")]
     EmptyRange { seat: String },
-    #[error("invalid P2 solution")]
+    #[error("invalid Preflop solution")]
     Artifact(#[source] anyhow::Error),
 }
 
@@ -112,11 +112,11 @@ fn from_reader(
     let metadata = reader.metadata();
     spot::require_artifact_config(&metadata.config_toml)
         .map_err(|e| DeriveError::Artifact(e.into()))?;
-    let source = spot::Document::parse(&metadata.config_toml, Path::new("embedded.toml"))
+    let source = spot::Document::parse_saved(&metadata.config_toml, Path::new("embedded.toml"))
         .map_err(|e| DeriveError::Artifact(e.into()))?;
     if source.spot.product != spot::Product::MultiwayPreflop {
         return Err(DeriveError::Artifact(anyhow::anyhow!(
-            "embedded config must describe P2"
+            "embedded config must describe a Preflop spot"
         )));
     }
     crate::input::Settings::parse(&source.spot, &source.solver, &source.output)
@@ -138,7 +138,7 @@ fn from_reader(
             return Err(DeriveError::MissingAction {
                 actor: step.position.clone(),
                 requested: requested.label(),
-                available: "check or fold only, forced by the P2 tree rules".into(),
+                available: "check or fold only, forced by the Preflop tree rules".into(),
             });
         }
         let index = state

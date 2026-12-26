@@ -7,8 +7,7 @@ use nlh::betting::BettingState;
 use std::collections::HashMap;
 use std::path::Path;
 
-fn lowered(raw: &str) -> mw_preflop::input::Lowered {
-    let doc = spot::Document::parse(raw, Path::new("fixture.toml")).unwrap();
+fn lowered(doc: &spot::Document) -> mw_preflop::input::Lowered {
     let settings = Settings::parse(&doc.spot, &doc.solver, &doc.output).unwrap();
     lower(&doc.spot, &settings).unwrap()
 }
@@ -84,18 +83,20 @@ fn walk(
     identity
 }
 
-fn identity(raw: &str) -> (u64, String) {
-    let game = lowered(raw).game;
+fn identity(doc: &spot::Document) -> (u64, String) {
+    let game = lowered(doc).game;
     let root = BettingState::new(&game.setup, &game.betting).unwrap();
     let (nodes, hash) = walk(root, false, &game.betting, &mut HashMap::new());
     (nodes, blake3::Hash::from(hash).to_hex().to_string())
 }
 
-fn assert_normalizes_idempotently(raw: &str) {
-    let doc = spot::Document::parse(raw, Path::new("fixture.toml")).unwrap();
+fn assert_normalizes_idempotently(
+    doc: &spot::Document,
+    parse: fn(&str, &Path) -> Result<spot::Document, spot::SpotError>,
+) {
     let effective = doc.normalize(&P2Sections).unwrap();
     assert_eq!(
-        spot::Document::parse(&effective, Path::new("fixture.toml"))
+        parse(&effective, Path::new("fixture.toml"))
             .unwrap()
             .normalize(&P2Sections)
             .unwrap(),
@@ -104,8 +105,9 @@ fn assert_normalizes_idempotently(raw: &str) {
 }
 
 fn check(raw: &str, expected_nodes: u64, expected_hash: &str) {
-    assert_normalizes_idempotently(raw);
-    let (nodes, hash) = identity(raw);
+    let doc = spot::Document::parse(raw, Path::new("fixture.toml")).unwrap();
+    assert_normalizes_idempotently(&doc, spot::Document::parse);
+    let (nodes, hash) = identity(&doc);
     assert_eq!(nodes, expected_nodes);
     println!("nodes={nodes} hash={hash}");
     assert_eq!(hash, expected_hash);
@@ -169,12 +171,13 @@ fn bench_selector() {
 #[test]
 fn full_surface_has_an_explicit_unrepresentable_first_actor_boundary() {
     let raw = include_str!("fixtures/preflop_multiway_v1_full_surface.toml");
-    assert_normalizes_idempotently(raw);
-    let new = lowered(raw);
+    let doc = spot::Document::parse_saved(raw, Path::new("fixture.toml")).unwrap();
+    assert_normalizes_idempotently(&doc, spot::Document::parse_saved);
+    let new = lowered(&doc);
     assert_eq!(new.game.setup.preflop_first_to_act.index(), 3);
     let attempted_override = raw.replace("[table]", "[table]\npreflop_first_to_act = 4");
     assert!(
-        spot::Document::parse(&attempted_override, Path::new("fixture.toml"))
+        spot::Document::parse_saved(&attempted_override, Path::new("fixture.toml"))
             .err()
             .unwrap()
             .to_string()

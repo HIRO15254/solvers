@@ -216,14 +216,14 @@ fn assert_mwsol_browses_without_cache(file: &Path, config: &Path, ev_output: &st
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("--config"));
     let disguised = directory.join("saved.json");
     std::fs::copy(file, &disguised).unwrap();
-    assert!(success(browse(&disguised, "root", "quit\n")).contains("P2 .mwsol"));
+    assert!(success(browse(&disguised, "root", "quit\n")).contains("Preflop .mwsol"));
     let text = success(browse(
         file,
         "root",
         "show\nstrat\ngrid 0\nrange\ncombos AA\ngo invalid\n0\npath\nup\nroot\nev\nquit\n",
     ));
     for fragment in [
-        "P2 .mwsol",
+        "Preflop .mwsol",
         "seat 0 (BTN)",
         "pot: 1.500 BB",
         "0: fold",

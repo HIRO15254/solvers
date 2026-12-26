@@ -1204,7 +1204,6 @@ BTN = "QhQd,JhJd,ThTd"
 script = "turn { checkdown } river { replace bet [50%] } river when aggressions >= 1 { remove raise }"
 [solver]
 storage = "f32"
-iso_merging = true
 [solver.stop]
 max_iterations = 5000
 check_every = 100
@@ -1451,7 +1450,7 @@ solution_streets='no-rivers'
 threads=1
 memory='1GiB'
 "#;
-        let p = crate::prepare::prepare(raw, Path::new("test.toml")).unwrap();
+        let p = crate::prepare::prepare_saved(raw, Path::new("test.toml")).unwrap();
         let (solver, index, _, _) =
             crate::run::query::<I16Storage>(&p, None, None, &AtomicBool::new(false)).unwrap();
         let offset = p.payoff.ev_offset();

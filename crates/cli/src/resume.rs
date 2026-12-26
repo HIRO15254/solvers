@@ -163,11 +163,10 @@ fn resolve_checkpoint(path: &Path, is_directory: bool) -> Result<std::path::Path
         return Ok(checkpoint);
     }
     let omitted = crate::nlh_v1::read_artifact_run_config(path)?
-        .and_then(|raw| spot::Document::parse(&raw, &path.join(runfiles::RUN_CONFIG_FILE)).ok())
-        .is_some_and(|document| {
-            document.spot.product == spot::Product::HuPostflop
-                && !document.spot.run.final_checkpoint
-        });
+        .and_then(|raw| {
+            spot::Document::parse_saved(&raw, &path.join(runfiles::RUN_CONFIG_FILE)).ok()
+        })
+        .is_some_and(|document| !document.spot.run.final_checkpoint);
     let reason = if omitted {
         "no resumable state was saved (final_checkpoint = false may omit it); re-solve from run.toml"
     } else {
@@ -199,22 +198,25 @@ mod tests {
     }
 
     #[test]
-    fn missing_p2_checkpoint_keeps_the_existing_diagnostic() {
+    fn missing_preflop_checkpoint_distinguishes_disabled_final_save() {
         let directory = tempfile::tempdir().unwrap();
         std::fs::write(
             directory.path().join(runfiles::RUN_CONFIG_FILE),
             "schema = 'solvers.nlh/v1'\n[table]\nplayers = 6\nstack = 100\n",
         )
         .unwrap();
-        assert_eq!(
-            resolve_checkpoint(directory.path(), true)
-                .unwrap_err()
-                .to_string(),
-            format!(
-                "run directory {} has no checkpoint; it never reached its first one",
-                directory.path().display()
-            )
-        );
+        let message = resolve_checkpoint(directory.path(), true)
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("never reached its first one"), "{message}");
+        let config = directory.path().join(runfiles::RUN_CONFIG_FILE);
+        let raw = std::fs::read_to_string(&config).unwrap();
+        std::fs::write(config, format!("{raw}\n[run]\nfinal_checkpoint = false\n")).unwrap();
+        let message = resolve_checkpoint(directory.path(), true)
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("final_checkpoint = false"), "{message}");
+        assert!(message.contains("re-solve from run.toml"), "{message}");
     }
 
     /// A checkpoint file that was moved out of its run directory is still
@@ -434,8 +436,8 @@ impl Product {
             &["solver", "stop", "target"],
         ];
         let extra: &[&[&str]] = match self {
-            Self::Postflop => &[&["solver", "cfr_precision"]],
-            Self::Preflop => &[],
+            Self::Postflop if cfg!(feature = "research") => &[&["solver", "cfr_precision"]],
+            _ => &[],
         };
         SHARED.iter().chain(extra).copied()
     }

@@ -145,9 +145,6 @@ pub struct Options<'a> {
     pub l1_eval_regression: bool,
     pub l1_sampling: Sampling,
     pub l1_eval_sampling: Sampling,
-    /// DCFR's nonpositive-regret exponent for the postflop strategies; the
-    /// trunk's `alpha` and `gamma` apply to both.
-    pub l1_postflop_beta: f64,
 }
 
 impl<'a> Options<'a> {
@@ -241,7 +238,8 @@ impl Serialize for Options<'_> {
             l1_eval_regression,
             l1_sampling: self.l1_sampling,
             l1_eval_sampling: self.l1_eval_sampling,
-            l1_postflop_beta: self.l1_postflop_beta,
+            // Retain the original serialized field for checkpoint identity.
+            l1_postflop_beta: 0.0,
         }
         .serialize(serializer)
     }
@@ -280,7 +278,6 @@ impl Default for Options<'_> {
             l1_eval_regression: true,
             l1_sampling: Sampling::Stratified,
             l1_eval_sampling: Sampling::Random,
-            l1_postflop_beta: 0.0,
         }
     }
 }
@@ -452,10 +449,6 @@ pub(crate) fn solve_observed(
     ensure!(
         tree.nodes.iter().all(|n| n.children.len() <= 254),
         invalid("tree.script", "preflop nodes may have at most 254 actions")
-    );
-    ensure!(
-        options.l1_postflop_beta.is_finite(),
-        invalid("solver", "invalid postflop DCFR beta")
     );
     ensure!(
         options.l1_boards > 0,
@@ -718,13 +711,7 @@ pub(crate) fn solve_observed(
             solve.mark_complete(tree, &mut covered);
         }
         let dcfr = Discounts::new(t, o)?;
-        let postflop_dcfr = Discounts::new(
-            t,
-            SolveOptions {
-                beta: options.l1_postflop_beta,
-                ..o
-            },
-        )?;
+        let postflop_dcfr = Discounts::new(t, SolveOptions { beta: 0.0, ..o })?;
         let phase = Instant::now();
         if !postflop.leaves.is_empty() {
             prepare_boards(source, options, t, &mut training_boards);
@@ -1178,23 +1165,7 @@ fn prepare_fixed_boards(
 /// round-robin flops with seeded uniform runouts or weighted stratified flops
 /// and runouts. `observer` runs after each iteration; `options.max_seconds`
 /// and `options.stop_file` stop after a finished iteration.
-#[allow(clippy::too_many_arguments)]
-#[cfg(any(test, feature = "research"))]
-pub fn solve_postflop_fixed(
-    tree: &Tree,
-    model: &Model<'_>,
-    source: &dyn BucketSource,
-    profile: &Profile,
-    options: Options,
-    leaves: Option<&[usize]>,
-    flops: Option<&FixedFlops>,
-    observer: impl FnMut(u64, &Strategies) -> Result<()>,
-) -> Result<Strategies> {
-    solve_postflop_fixed_with_state(
-        tree, model, source, profile, options, leaves, flops, None, observer,
-    )
-}
-
+///
 /// Fixed-profile training with optional atomic, finished-iteration checkpoints.
 /// Existing state must match all training inputs; the iteration/time bounds
 /// may be extended. Board streams are seeded independently by iteration.
@@ -1220,10 +1191,6 @@ pub fn solve_postflop_fixed_with_state(
     ensure!(
         options.max_seconds.is_none_or(|x| x.is_finite() && x > 0.0),
         "max_seconds must be finite and positive"
-    );
-    ensure!(
-        options.l1_postflop_beta.is_finite(),
-        "invalid postflop DCFR beta"
     );
     ensure!(options.l1_boards > 0, "l1_boards must be positive");
     ensure!(
@@ -1274,13 +1241,7 @@ pub fn solve_postflop_fixed_with_state(
     let mut boards = Vec::new();
     let update_pool = UpdatePool::default();
     for t in iteration.saturating_add(1)..=o.iterations {
-        let dcfr = Discounts::new(
-            t,
-            SolveOptions {
-                beta: options.l1_postflop_beta,
-                ..o
-            },
-        )?;
+        let dcfr = Discounts::new(t, SolveOptions { beta: 0.0, ..o })?;
         let phase = Instant::now();
         if train_leaves {
             prepare_fixed_boards(source, options, flops, t, &mut boards);

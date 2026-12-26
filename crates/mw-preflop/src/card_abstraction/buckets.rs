@@ -334,7 +334,7 @@ impl Sweep {
 /// swept once per completion and folded into every live hero's
 /// accumulators — never re-ranked per hero. Each live combo naturally
 /// accumulates over exactly C(47, 2) = 1,081 of those completions (the ones
-/// not touching its own two cards), matching `ehs::ehs2`'s definition.
+/// not touching its own two cards).
 fn score_flop_board(flop: [Card; 3], sweep: &mut Sweep, hs_scratch: &mut [f64]) -> Vec<f32> {
     let board_set: CardSet = flop.into_iter().collect();
     let remaining: Vec<Card> = ALL_CARDS

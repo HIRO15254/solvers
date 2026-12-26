@@ -15,20 +15,20 @@
 
 `checkdown`は一致した手番のmenuを、call額がなければcheck、あればfoldの1つにする。全ruleの適用後もその行動だけが残る手番では、decision nodeを作らず自動で適用する。ruleの詳細は[共通Input第9節](nlh-input-v1.jp.md#effectと合法性)に従う。
 
-`solver.kind = "range-vector"` / `"single-hand"`は`NLH003: solver.kind: range-vector and single-hand were removed; omit solver.kind or set it to trunk, and re-solve`で拒否する。これらに固有のkey（一覧は[共通Input第13節](nlh-input-v1.jp.md#13-正規化診断error)の移行の表）と、`tree.allin_threshold`・`[tree.max_aggressive_actions]`・`tree.preflop_reraise_jam_above_stack`は未知keyの`NLH002`となる。`solver.kind`を省略するか`"trunk"`にし、該当keyを削除して解き直す。treeの制限は必要なstreetの`remove raise`や`jam raise`で書き、例えば再raiseだけに適用するなら他のPreflop ruleの後に`preflop when aggressions >= 1 { jam raise > 33.333%stack }`を置く。
+`[tree]`の未知keyは`NLH002`となる。
 
 ## 2. 計算の決まり
 
 開始rangeは169 class単位で扱う。`AhKh`などの指定で同じclass内のcombo weightが異なる場合は、未指定のcomboも含めた平均weightを使う。`validate`と`solve` / `resume`は該当する席とclassを標準エラーに警告する。
 
-次は製品の決まりで、利用者は変えられない。`[solver.values]`の`two_way`と`four_plus`はkeyとして書けるが、表の値だけを受け付ける。ほかの項目には設定keyがない。
+次は配布版の計算の決まりである。
 
 | 項目 | 決まり |
 |---|---|
 | Preflopの木 | 木の全nodeをたどるDCFR（古いregretと古い平均戦略の重みを割り引くCFR）で解く。正のregretの割引の指数alphaは1.5、正でないregretの指数betaは1.0、平均戦略の重みの指数gammaは2.0である。一緒に学習するPostflopの戦略では、betaだけ0にする |
-| 2人でFlopに進んだ地点 | 続きの戦略をPreflopと一緒に学習する（`two_way = "joint"`）。賭けられない場合はそのままshowdownとする |
-| 4人以上でFlopに進んだ地点 | 誰もそれ以上賭けないときの値を使う（`four_plus = "checkdown"`） |
-| TurnとRiverの境界 | 続きをたどる（設定keyなし） |
+| 2人でFlopに進んだ地点 | 続きの戦略をPreflopと一緒に学習する。賭けられない場合はそのままshowdownとする |
+| 4人以上でFlopに進んだ地点 | 誰もそれ以上賭けないときの値を使う |
+| TurnとRiverの境界 | 続きをたどる |
 | 一緒に学習する地点の手の組 | FlopとTurnの判断では、自分のrangeの中での順位（`buckets`）と、相手のrangeに対するequity（`levels`）を、そこまでに配られたcardと重ならないcomboの中で数える。まだ配られていないcardは、手の組に影響しない。手そのものの強さの表（EHS²。残りのcardを配ったときの、無作為な相手の手に対する勝率の2乗の平均）は、streetごとに128のbucketである |
 | 内部の標本 | 4人以上が残るshowdownは、terminal・席・classごとに配りを抜き取って数える。学習では256回（相手がそのterminalへ来る重みが小さいほど減らし、最小16回）、評価では2048回である。3人のshowdownの表（T3）は、classの3つ組ごとに4096回の配りで作る。2人のshowdownの表（T2）は全boardを数える。一緒に学習する地点のboardは、学習では全boardを並べた上で等間隔に、評価では無作為に取る |
 
@@ -43,11 +43,15 @@
 | `solver.bunching` | foldした席のcardをmodelに入れるか（[第4節](#4-foldした席のcardbunching)） |
 | `solver.stop` | iterationの予算、評価の間隔、停止目標 |
 | `solver.leaves` | 一緒に学習する地点の手のまとめ方、board数、passの数 |
-| `solver.values` | Flopに進んだ地点の値の出し方（人数別） |
+| `solver.values.three_way` | 3人でFlopに進んだ地点の値の出し方 |
 
-3人でFlopに進んだ地点は、既定の`three_way = "solve"`では、最終passで3人のPostflopの木を解き、手ごとの値の表を更新する。第一pass、`"checkdown"`を指定した場合、表に値がない手では、誰もそれ以上賭けないときの値を使う。3人の木は`[tree] script`のうち、`flop_players == 3`の地点に一致するruleで決まる。scriptを省略するとbetもraiseもなく、ひな形の50% potのbetは書かれたruleによる。1手番8 action、または1地点200,000 nodeを超えると、計算の前に`NLH003`で拒否するので、scriptで木を小さくする（[入力規範](nlh-input-v1.jp.md#p2multiway-preflop)）。表は最終passのiteration 1と、`refresh_until`以下で`refresh_every`の倍数のiterationで更新し、それ以降は固定する。
+3人でFlopに進んだ地点は、既定の`three_way = "solve"`では、最終passで3人のPostflopの木を解き、手ごとの値の表を更新する。第一pass、`"checkdown"`を指定した場合、表に値がない手では、誰もそれ以上賭けないときの値を使う。3人の木は`[tree] script`のうち、`flop_players == 3`の地点に一致するruleで決まる。scriptを省略するとbetもraiseもなく、ひな形の50% potのbetは書かれたruleによる。1手番8 action、または1地点200,000 nodeを超えると、計算の前に`NLH003`で拒否するので、scriptで木を小さくする（[入力規範](nlh-input-v1.jp.md#p2multiway-preflop)）。
+3人の計算では、Flop 128枚を各地点で共有する。各地点の学習に200万回、各席・各手の値に4,000回の配りを使う。乱数seedは0である。表は最終passのiteration 1と、100から1,000までの100の倍数のiterationで更新し、その後は固定する。
 
-一緒に学習するPostflopの判断があり、`leaf_groups = "own"`（既定）のときは、2つのpassで解く。第一passは`leaf_groups = "none"`と同じ手の組で解き、Preflopの平均戦略（class profile）を`pass1.profile.json`としてrun directoryに保存する。最終passは、そのprofileから地点ごとにFlopの組を作り直し、最初から解く。それ以外のときはpassは1つで、それを最終passと呼ぶ。checkpointはpassを識別し、resumeは保存されたpassから続ける。showdownの表（T2・T3）と強さの表（EHS²）はcacheから読み、無ければ作る。cache pathはconfigに書かない。
+一緒に学習するPostflopの判断があれば、配布版では2つのpassで解く。第一passは同梱の49群を使い、Preflopの平均戦略（class profile）を`pass1.profile.json`としてrun directoryに保存する。最終passは、そのprofileから地点ごとにFlopの49群を作り直し、最初から解く。そのような判断がない木は1つのpassで解き、それを最終passと呼ぶ。checkpointはpassを識別し、resumeは保存されたpassから続ける。showdownの表（T2・T3）と強さの表（EHS²）はcacheから読み、無ければ作る。cache pathはconfigに書かない。
+
+順位を数えるrangeには現在の戦略から求めた到達重みを使い、一様な重みを10 combo分足す。Flop・Turn・Riverで、相手のrangeに対するequityで段を決める。FlopのSPRが2.5以下なら段数は2である。FlopとTurnではflush drawと両面straight drawの有無、pocket pairかどうかでも手を分ける。
+学習と評価のぶれを減らすcontrol variateと回帰係数は固定する。
 
 ## 3. 評価と品質の意味
 
@@ -61,7 +65,7 @@ cashは`Nbb`または`N%pot`、tournamentは`Nprizes`または`N%prizes`で指�
 - 3人以上の卓、rakeのあるcash、ICMは、2人の零和gameではない。そのため、この値をexploitabilityとは呼ばず、賞金単位の値をchip potの%にも換算しない。
 - 抽象化・有限tree・samplingの誤差はこの測定に含まれず、Nash/GTO保証ではない。
 - 3人の表の値には、標本による揺れと、更新時点からのrangeのずれが残る。製品の既定設定での精度と所要時間は未測定である。
-- pairの過小プレイは既知の品質上の注意点である。`[solver.leaves] hand`でpairを分けても（既定）、これが解消したことにはならない。
+- pairの過小プレイは既知の品質上の注意点である。pocket pairを別の組に分けても、これが解消したことにはならない。
 - 品質の根拠は、[方式の比べ](../experiments/p2-method-2026-10/trunk-solver/README.md)（Postflopに判断の無い木で、入力のゲームのNashConvが旧方式の約1/3〜1/5）と、[改善策の検証](../experiments/p2-verify-2026-11/README.md)の測定である。外部の解との比べは近さの目安であり、正しさの保証ではない。9人の卓の所要時間とmemoryは記録していない。
 
 ## 4. foldした席のcard（bunching）
@@ -73,8 +77,6 @@ cashは`Nbb`または`N%pot`、tournamentは`Nprizes`または`N%prizes`で指�
 - 1枚ずつの近似で、実際の配りとの一致を保証しない。一緒に学習する地点のPostflopで配るboardは、foldした席のcardで動かさない。
 - ICMでは、foldした席も賞金の値を持つ。その席の値の重みは、その席自身のcardと、ほかのfoldした席が持っていそうなcardを山から抜いたうえで、ほかの全席がそのterminalに至る確率として数える。賞金そのものは、残った席の結果からterminalごとに一度求める（一緒に学習する地点では、配ったboardの上での、残った2席の手の平均）。foldした席がどのcardを持っていたかで、残った席の結果は変えない。2人のPreflop showdownのboardのrankの動きは、foldした席の賞金にも同じく入る。
 - `bunching = false`では、foldした席のcardを山から抜かない。foldした席の値の重みでも、残った席どうしが同じcardを持たないという条件を入れない。
-- `bunching = "ordered"`は全席の開始rangeが`random`（全combo・重み1）のcash専用。残った席の手と既知のboardを先に山から抜き、foldした席のうち実効combo数が少ない席から順に、各cardの残りの重みを更新する。最後のfoldで終わるときは、最後の2人の手をまとめて数える。複数人のfoldは近似で、全配札の列挙ではない。
-- `"ordered"`では、2人のall-inのboardはrankごとの一次近似。2人で一緒に学習する地点では両者の手とboardを組にして重みを付ける。3人の解き直しでもfoldを考慮する。foldから手の情報が得られるとき、3人のcheckdownとall-inは4人以上と同じく配札を抜き取って評価する。計算時間・メモリ使用量が増え、少ない配札数では評価のぶれも大きくなる。通常設定のcheckpointからは切り替えず、別runで解く。
 - どの設定でも`evaluate`・NashConvには近似誤差が残る。
 - 2席のときはsolve・resume・evaluateでT3を作成・読込みしない。`bunching = true`は、3席以上なら残った席の手が重ならない配りで作ったT3を使い、席数によらずT2をboardのrankで分けた表を使う。設定は識別情報に入る。再開と再評価には、checkpointに保存した`bunching`の設定を使う。
 
@@ -84,7 +86,7 @@ cashは`Nbb`または`N%pot`、tournamentは`Nprizes`または`N%prizes`で指�
 
 木は、rootを含む1本の経路を最大512 nodeとする。3人のFlopの木も対象である。基準値のcheckdownは、betを強制した木でも実際の合法手とは独立に求める。これを超える設定は`NLH003`（key `tree`）で断る。`validate`は、`--resources`が無くてもPreflopの木を作り、actionの無い手番（空のaction menu）と深さを検査する。
 
-中断は、各passの最初のiterationに入る前、iterationの完了時、評価の後に確認する。3人の値の表の更新中も確認する。`run.max_time`は、iterationの完了時と評価の後に、累積時間と比べる。passの最初のiterationに入る前に比べるのは、そのpassを始めるまでの累積時間で、passの最初の評価（iteration 0）にかかった時間は入らない。初回評価だけで時間を超えた場合も通常は1回進むが、3人の値の表の初回更新中に上限に達すると0 iterationのまま停止することがある。`run.max_time`には学習中の評価時間を含むが、run全体をその時刻で強制終了する期限ではない。checkpointの書込み間隔はiteration境界で確認し、各passの停止時にも書く。
+中断は、各passの最初のiterationに入る前、iterationの完了時、評価の後に確認する。3人の値の表の更新中も確認する。`run.max_time`は、iterationの完了時と評価の後に、累積時間と比べる。passの最初のiterationに入る前に比べるのは、そのpassを始めるまでの累積時間で、passの最初の評価（iteration 0）にかかった時間は入らない。初回評価だけで時間を超えた場合も通常は1回進むが、3人の値の表の初回更新中に上限に達すると0 iterationのまま停止することがある。`run.max_time`には学習中の評価時間を含むが、run全体をその時刻で強制終了する期限ではない。checkpointの書込み間隔はiteration境界で確認する。第一passから最終passへ進む際にも保存する。runの停止時は`run.final_checkpoint`がtrueの場合だけ保存する（既定true）。
 
 ## 6. checkpointと`.mwsol`
 
@@ -93,7 +95,7 @@ cashは`Nbb`または`N%pot`、tournamentは`Nprizes`または`N%prizes`で指�
 | `run.toml`、`manifest.json` | 実効configとrunの識別・状態 |
 | `events.jsonl`、`progress.jsonl` | runのイベントと評価境界の進捗 |
 | `checkpoint.mwckpt`、`run.json`、`solution.mwsol` | 再開用state、結果、閲覧用の解。solutionは最終passの出力である |
-| `pass1.profile.json` | 一緒に学習する地点があり、`leaf_groups = "own"`で第一passから最終passへ進むときに保存するclass profile |
+| `pass1.profile.json` | 一緒に学習する地点があり、第一passから最終passへ進むときに保存するclass profile |
 | `run.lock` | solve / resumeが更新前に取得し、process終了まで保持するOSの排他lock。fileが残っているだけでは再開を妨げない |
 
 使用中のdirectoryへのin-place `resume`は`run directory <directory> is already locked (manifest pid <pid>)`を出し、runの内容を変更せずexit 1となる。`resume --out`は新しい空の出力先だけをlockし、使用中のsourceからもcheckpointを読み、sourceを書き換えず別runを作る。
@@ -112,20 +114,20 @@ flagでは、`--threads`、`--memory`、`--max-time`（累積時間の上限）�
 
 複数の停止理由が同時に当てはまるときは、`target-reached`、`max-iterations`、`cancelled`、`time-limit`の順に優先する。
 キャンセルを時間上限より先にするのは、キャンセルで始めた評価の間に時間上限を過ぎても、キャンセルで止まったことが分かるようにするためである。
-最初のキャンセルでは、反復か値の表の更新の区切りでcheckpointを保存してから、最後の評価を行う。
-すでに評価中なら、その評価を最後まで行って使う。評価結果をcheckpointと`run.json`に保存する。
-最終passなら、評価結果と、設定が有効な場合は`action_ev`を入れた解も保存する。
-第一passでは解を保存しない。キャンセルで止まった評価は、再開時に繰り返さない。
+最初のキャンセルでは、反復か値の表の更新の区切りで止めて、最後の評価を行う。すでに評価中なら、その評価を最後まで行って使う。
+`run.final_checkpoint`がtrueなら評価の前にcheckpointを保存し、評価後に評価結果も保存する。falseなら停止時の保存はどちらも省くが、定期保存とpass間の保存は変わらない。
+評価結果は`run.json`に保存する。最終passなら、評価結果と、設定が有効な場合は`action_ev`を入れた解も保存する。
+第一passでは解を保存しない。キャンセル時の評価をcheckpointに保存した場合、再開時にその評価を繰り返さない。
 
 checkpointは、一時fileに書いてから置き換える。置き換えに失敗したときは、約10秒のあいだ繰り返す。それでも、定期の保存または第一passの終わりの保存に失敗したときは、`warning: checkpoint save failed; will retry at the next interval: …`を表示して解き続ける。前のcheckpointは残り、次の間隔でもう一度保存する。最終passの終わりの保存に失敗したときは、`solution.mwsol`と`run.json`を書いたうえで、checkpointのpathを示してrunを失敗にする。
 
 **`.mwsol` v10:** 実効configと識別情報、Preflopの木、手番の席のnode・class別の平均戦略、手番の席のclass別・action別の値（`output.action_ev = true`のとき。既定）、最終評価（計算できた場合）、各境界の値の出し方を保存する。Postflopの戦略、regret、再開用stateは持たない。solveが書く解は、判断nodeごとに169 classすべての行を持つ。開始rangeにないclassと、平均の累積が0のclassの行は、学習していない一様な確率である。開始rangeにないclassの行は、到達weightが0で、action別の値を持たない。形式としては行のないnode・classも許す。行がないことは、確率0や一様戦略を意味しない。照会での表し方は[第7節](#7-照会と単位)に従う。
 
-action別の値（定義は[第7節](#7-照会と単位)）は、最終passの評価のたびに計算し、最後の評価の分だけを残す。保存するのは、その評価が最後のiterationのものであるときだけで、strategy blockごとにaction順のf32で持つ。`probability_encoding`には依らない。値を持つのは、全actionの値を定義できたblockだけである。最終評価がない解と、`output.action_ev = false`の解は、値を持たない。値を保存したかどうかはmetadataに記録し、`export summary`のJSONの`action_ev`で分かる。writerとreaderは、この記録と行の値の有無が食い違う解と、値があるのに最終評価がない解を拒否する。
+action別の値（定義は[第7節](#7-照会と単位)）は、最終passの評価のたびに計算し、最後の評価の分だけを残す。保存するのは、その評価が最後のiterationのものであるときだけで、strategy blockごとにaction順のf32で持つ。保存する確率の精度には依らない。値を持つのは、全actionの値を定義できたblockだけである。最終評価がない解と、`output.action_ev = false`の解は、値を持たない。値を保存したかどうかはmetadataに記録し、`export summary`のJSONの`action_ev`で分かる。writerとreaderは、この記録と行の値の有無が食い違う解と、値があるのに最終評価がない解を拒否する。
 
 `action_ev`の設定は、同じiterationまで学習したときの学習の中身、戦略、評価指標と、再開できるかを決めるgame・学習設定の識別情報を変えない。実効config、そのhash、checkpointに埋め込むconfigは変わる。値の計算の分だけ評価の時間が変わるので、`run.max_time`で止まるrunでは、完了するiterationの数が変わりうる。
 
-`output.probability_encoding`は`u16`（既定）または`f32`である。`u16`は確率を正規化して65535倍し、切り捨てた残りを小数部の大きいactionから順に（同率ならaction順に）1ずつ配る。分子の合計を65535に揃える。これはsolutionの保存形式であり、学習時の精度とは別である。
+配布版は戦略の確率を`u16`で保存する。確率を正規化して65535倍し、切り捨てた残りを小数部の大きいactionから順に（同率ならaction順に）1ずつ配る。分子の合計を65535に揃える。これはsolutionの保存形式であり、学習時の精度とは別である。
 
 `.mwsol`のindexは2 GiB以下、非圧縮metadataは4 GiB以下、非圧縮strategy blockは1件16 MiB以下、metadataとstrategy blockの非圧縮合計は64 GiB以下である。両成果物は一時fileに書いてatomicに置換する。`.mwsol` readerはmetadataを保持し、strategyを最大4096件ずつpageで読める。indexには各行にaction別の値があるかを記録する。単一nodeの照会では対象とその祖先の戦略だけを展開する。
 
@@ -166,11 +168,11 @@ nodeは`root`（空文字列も可）、履歴token（`r2.5c`など）、`/`区�
 seat名はInputのseat順のposition名（`BTN`、`SB`、`BB`など）である。`inspect`の`node`と`strategy`では、`--actor`にposition名または0始まりのseat indexを指定できる。`ev`は手番の席の値を返す。`evaluate`の出力と`stored_evaluation`の`seats[].seat`は、0始まりのseat indexであり、`position`にposition名を持つ。
 `class`は169種類の開始handのいずれかである。`weight`はclass内の全comboで割った平均であり、個別comboのweightは復元できない。後続nodeへの到達量はその席自身の過去actionだけで条件付けた量で、他席のactionやcard removalを反映した条件付き確率ではない。あるnodeで戦略がないこと自体は、そのnodeへの到達量が不明という意味ではない。
 
-`summary`の`iterations`は両passの完了iteration合計、`wall_secs`は成果物に保存した累積の学習・評価時間（秒）、`pot`はroot potのBB値である。`nodes`はterminalを含むpublic state数、`stored_nodes`は保存strategy blockが1件以上あるaction node数である。`tree`の`stored`もそのnodeに保存blockが1件以上あることだけを示す。JSONの`null`はCSVでは空欄となり、計算値の0とは区別する。`decision`、`lock`、`--rest-of-street`、`--resolve-rivers`はP2では拒否する。
+`summary`の`iterations`は両passの完了iteration合計、`wall_secs`は成果物に保存した累積の学習・評価時間（秒）、`pot`はroot potのBB値である。`nodes`はterminalを含むpublic state数、`stored_nodes`は保存strategy blockが1件以上あるaction node数である。`tree`の`stored`もそのnodeに保存blockが1件以上あることだけを示す。JSONの`null`はCSVでは空欄となり、計算値の0とは区別する。`export decision`は同じnodeの木・action・戦略・EV・rangeをJSONでまとめて返す。`lock`、`--rest-of-street`、`--resolve-rivers`はPreflopでは使えない。
 
 cash utilityはhand開始stackからの増減を卓のBBで割った値である。uncalled分をpotから除いて返し、残りのpotにrakeを適用する。tournament ICMはhand開始時のICM価値からの増減を賞金単位で表す。計算にはfoldした席とoutside fieldも含める。
 
-action別の値`action_ev`は、Preflopの判断nodeで、あるclassを持つ手番の席がそのactionを選び、その後は自分を含む全席が保存された平均戦略に従うときの、その席の期待値である。単位と基準は最終評価の席ごとの値（`profile_ev`）と同じである。最終評価と同じ材料（評価用のboard、一緒に学習した地点のPostflop平均戦略、3人の値の表、`checkdown`の決まり）を使い、相手の手は最終評価と同じ重み（そのclassと両立する相手の手の重み。`bunching`ではfoldした席のcardの見積りも入る）で平均する。値は、actionごとに求める。そのactionの先にある各terminalの値に、そこへ至る重み（その席自身のその後の平均戦略の確率と、相手がそこへ来る重みの積）を掛けて足し、同じ重みの合計で割る。chip EVでは、foldの値は、その席がそれまでに出したchip（blindとanteを含む）の負数に一致する。nodeの値`ev`は、保存した確率で`action_ev`を平均した値（Σ 確率×`action_ev`）である。`action_ev`は、保存する前の平均戦略（f64）で計算する。保存する確率はf32で、既定ではさらにu16へ丸める。`ev`は、照会のたびに、この丸めた確率で計算する。そのため`ev`は、丸める前の確率での値と、丸めの分だけ違う。到達の重みが正でないaction、開始rangeにないclassでは値を定義せず、定義できないactionが1つでもあるnode・classには値を保存しない。
+action別の値`action_ev`は、Preflopの判断nodeで、あるclassを持つ手番の席がそのactionを選び、その後は自分を含む全席が保存された平均戦略に従うときの、その席の期待値である。単位と基準は最終評価の席ごとの値（`profile_ev`）と同じである。最終評価と同じ材料（評価用のboard、一緒に学習した地点のPostflop平均戦略、3人の値の表、`checkdown`の決まり）を使い、相手の手は最終評価と同じ重み（そのclassと両立する相手の手の重み。`bunching`ではfoldした席のcardの見積りも入る）で平均する。値は、actionごとに求める。そのactionの先にある各terminalの値に、そこへ至る重み（その席自身のその後の平均戦略の確率と、相手がそこへ来る重みの積）を掛けて足し、同じ重みの合計で割る。chip EVでは、foldの値は、その席がそれまでに出したchip（blindとanteを含む）の負数に一致する。nodeの値`ev`は、保存した確率で`action_ev`を平均した値（Σ 確率×`action_ev`）である。`action_ev`は、保存する前の平均戦略（f64）で計算する。配布版では確率をf32にしてからu16へ丸めて保存する。`ev`は、照会のたびに、この丸めた確率で計算する。そのため`ev`は、丸める前の確率での値と、丸めの分だけ違う。到達の重みが正でないaction、開始rangeにないclassでは値を定義せず、定義できないactionが1つでもあるnode・classには値を保存しない。
 
 この値は、平均戦略どうしを当てた評価であり、その後を最善に打つときの値（best response）ではない。手のまとめ方と、3人以上のflopの扱いによる誤差は、最終評価と同じく含む。評価用のboardのsampleによるぶれも含む。classごとの値は、席全体の値より少ない組み合わせの平均なので、このぶれは席全体の値のぶれ以上になる。flopへ進む先を含むactionどうしの値の細かい差は、このぶれと区別できないことがある。`bunching`では、terminalごとの到達の重みが近似で、actionごとに重みの合計が少し違う。そのため、actionごとに割る上の決め方と、nodeごとに1つの重みで割る決め方は、わずかに違う値になる。`bunching = false`では両者は一致する（保存のときの丸めの分を除く）。同じ理由で、`bunching`では、rootの`ev`を開始rangeの重みで平均した値は、その席の`profile_ev`とわずかに違う。
 

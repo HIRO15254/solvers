@@ -9,6 +9,7 @@ mod normalize;
 mod parse;
 mod profile;
 mod relock;
+mod removed;
 mod replay;
 pub mod stop;
 mod summary;
@@ -20,6 +21,7 @@ pub use ir::*;
 /// The table chip denomination, so `cli` reaches it without depending on `nlh`.
 pub use nlh::ChipScale;
 pub use relock::{RelockEdits, relock_config};
+pub use removed::omit_fixed;
 use std::path::Path;
 
 /// Schema failures in a saved artifact are not user input errors.
@@ -83,11 +85,16 @@ pub fn other_product_key(spot: &Spot, key: impl Into<String>) -> SpotError {
 impl Document {
     /// Resolve tree source paths relative to this config file (no environment expansion).
     pub fn parse(text: &str, config_path: &Path) -> Result<Self, SpotError> {
-        parse::document(text, config_path)
+        parse::document(text, config_path, parse::Origin::User)
     }
-    /// Parse a previously validated artifact config without accessing its base solution.
+    /// Parse the config of an existing run, which may spell keys that
+    /// [`Self::parse`] no longer accepts.
+    pub fn parse_saved(text: &str, config_path: &Path) -> Result<Self, SpotError> {
+        parse::document(text, config_path, parse::Origin::Saved)
+    }
+    /// [`Self::parse_saved`] without accessing the config's base solution.
     pub fn parse_embedded(text: &str, config_path: &Path) -> Result<Self, SpotError> {
-        parse::document_with_mode(text, config_path, true)
+        parse::document(text, config_path, parse::Origin::Embedded)
     }
 
     /// Deterministic self-contained TOML; product defaults are supplied by the hook.

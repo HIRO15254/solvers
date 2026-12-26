@@ -321,13 +321,11 @@ pub(crate) fn document(
         "checkpoint_interval",
         Value::String(duration(run.checkpoint_interval_seconds)),
     );
-    if spot.product == Product::HuPostflop {
-        insert(
-            &mut run_fields,
-            "final_checkpoint",
-            Value::Boolean(run.final_checkpoint),
-        );
-    }
+    insert(
+        &mut run_fields,
+        "final_checkpoint",
+        Value::Boolean(run.final_checkpoint),
+    );
     write_table(&mut text, "run", &run_fields);
     write_product(&mut text, "output", output);
     if let Some(profile) = &spot.profile {

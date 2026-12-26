@@ -88,12 +88,9 @@ GTO Wizardの値を含む記録はlocal-onlyで、配布しない（`packaging/g
 | GTO Wizard 100bb相当の木（`b4s-8h/README.md`、local-only） | 2026-10-09 | GTO Wizard Simple 100bb相当の木を長く解くと、GTO Wizardの解に近づくか | 木（`b4s-gtow-raise5.toml`は今の基準の木）と道具（`compare.py`、`cloud_progress.sh`、`gcp/`、`aws/`）は今も使う。GTO Wizardに近づくかという結果は、2026-10-15のKPIの変更で採否に使わない | `m-gtow-loss`（警報のみ）、`m-gtow-tv`（廃止）、`m-main` | `partial` |
 | GTO WizardのPreflopを固定してL1を測る（`gtow-fixed/README.md`、local-only） | 2026-10-10〜 | L1の抽象化（カードの組・Postflopのmenu）の案を、実際のカードのP1を正解にして選ぶ | 前の推奨の組E2（25群、`draws`、prior 10）と攻撃5回の木を決めた。2026-10-29に推奨の組を`r16g49q`に替え（計画のP2D11）、2026-10-30にleafごとの群を加え（P2D12）、2026-11-04に強さのlevelを替えた（P2D14）。2026-11-05に、学習を増やすと推奨の組の値が崩れ、原因は組を学習中の現行戦略で決める作りだと分かった。KPIの候補と崩れの記録は上の「現在地」。概要は`gtow-fixed/README.md`、現行に効く節は`gtow-fixed/notes/`、効かない節は`gtow-fixed/archive/` | `m-kpi`、`m-class`ほか | 節ごとに記録 |
 
-## 索引：アーカイブ（現行の実装と方法に影響しない）
+## 採用しなかった方式
 
-| 実験 | 日付 | 問い | 結論 | 物差し | 再現状態 |
-|---|---|---|---|---|---|
-| 3bet・4bet potのflopにGTO Wizardのsizeを入れる（`lowspr-menu/README.md`、local-only） | 2026-10-09 | 3bet・4bet potのflopに小さいbetを入れると、4betへのcallが出るか | 不採用。4betへのcallは出ず、flopのsizeの違いは原因ではなかった。1 iterationは1.85倍。木`b4s-gtow-lowspr.toml`は`gtow-fixed/notes/03-buckets-and-menu.md`が使う | `m-gtow-loss`（警報のみ）、`m-gtow-tv`（廃止） | `partial` |
-| Postflopの最大sizeをgeometricに替える（`geo-menu/README.md`、local-only） | 2026-10-09 | Postflopのbetを「50%かall-in」から最大sizeをgeometricにした2 sizeに替えると、GTO Wizardの解に近づくか | 不採用。同じ1000 iterationで元の木より悪く、1 iterationは2.2〜2.5倍。4betへのcallは出なかった | `m-gtow-loss`（警報のみ）、`m-gtow-tv`（廃止） | `partial` |
+小さいSPRのbetサイズと幾何サイズの比較は[全体索引](../README.md#採らなかった方式)を参照する。公開の実行記録はタグ `archive/pre-1.0-cleanup` に残した。木や比較値は従来どおりlocal-only。
 
-`gtow-fixed/archive/`の節（QREの到達range・prior、flopのrecall、B07など）もアーカイブである。
+QREの到達range・prior、flopのrecall、B07など、非配布の `gtow-fixed/archive/` が説明する試行の公開出力は [`gtow-fixed/results/`](gtow-fixed/results/) に残した。
 ここに残したcodeの実験用のflag（`--l1-low-spr`、`--l1-qre-prior`、`--l1-regret-weight`、`--l1-hand backdoor,gutshot`など）は、製品の既定では使わない。

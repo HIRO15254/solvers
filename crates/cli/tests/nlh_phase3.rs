@@ -236,21 +236,7 @@ fn postflop_resume_stop_overrides_keep_the_default_strategy() {
 fn postflop_resume_rejects_limits_that_can_change_learning() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("spot.toml");
-    for (raw, reason) in [
-        (
-            RIVER.replace(
-                "[solver.stop]",
-                "[solver.algorithm]\nschedule = 'hs-dcfr'\n[solver.stop]",
-            ),
-            "hs-dcfr uses the planned iteration limit",
-        ),
-        (
-            format!(
-                "{RIVER}\n[[profile.frequency]]\nnode = 'root'\naction = 'check'\ntarget = 0.5\n"
-            ),
-            "frequency targets update training",
-        ),
-    ] {
+    let check = |raw: String, reason: &str| {
         let run = tempfile::tempdir_in(temp.path()).unwrap();
         std::fs::write(&path, raw).unwrap();
         ok(&["solve", text(&path), "--out", text(run.path())]);
@@ -263,7 +249,19 @@ fn postflop_resume_rejects_limits_that_can_change_learning() {
         );
         let output = ok(&["resume", text(run.path()), "--stop-target", "100bb"]);
         assert_run_stop(run.path(), &output, "target-reached", 16);
-    }
+    };
+    check(
+        format!("{RIVER}\n[[profile.frequency]]\nnode = 'root'\naction = 'check'\ntarget = 0.5\n"),
+        "frequency targets update training",
+    );
+    #[cfg(feature = "research")]
+    check(
+        RIVER.replace(
+            "[solver.stop]",
+            "[solver.algorithm]\nschedule = 'hs-dcfr'\n[solver.stop]",
+        ),
+        "hs-dcfr uses the planned iteration limit",
+    );
 }
 
 #[test]
@@ -1113,13 +1111,7 @@ fn spec_p1_example_validate_text_json_effective_and_resources() {
     ]);
     let json: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(json["product"], "HuPostflop");
-    assert_eq!(
-        json["effectiveConfig"]["solver"]["algorithm"]["pow4_reset"],
-        false
-    );
-    for (key, value) in [("alpha", 1.25), ("beta", 0.5), ("gamma", 4.0)] {
-        assert_eq!(json["effectiveConfig"]["solver"]["algorithm"][key], value);
-    }
+    assert!(json["effectiveConfig"]["solver"].get("algorithm").is_none());
     assert_eq!(json["start"]["pot"], 5.5);
     assert_eq!(json["start"]["effective_stack"], 97.5);
     assert_eq!(json["start"]["oop"]["position"], "BB");
@@ -1134,10 +1126,7 @@ fn spec_p1_example_validate_text_json_effective_and_resources() {
             .count(),
         4
     );
-    assert_eq!(
-        json["effectiveConfig"]["solver"]["parallel"]["chance_depth"],
-        2
-    );
+    assert!(json["effectiveConfig"]["solver"].get("parallel").is_none());
     assert!(json["resources"]["memoryLimitBytes"].as_u64().unwrap() > 0);
     let effective2 = temp.path().join("effective2.toml");
     let result = ok(&[
@@ -1148,7 +1137,7 @@ fn spec_p1_example_validate_text_json_effective_and_resources() {
         text(&effective2),
     ]);
     let stdout = String::from_utf8(result.stdout).unwrap();
-    assert!(stdout.contains("P1 (HU Postflop)"));
+    assert!(stdout.contains("product=Postflop"));
     assert!(stdout.contains("5.5"));
     assert_eq!(
         std::fs::read(effective).unwrap(),
@@ -1175,7 +1164,6 @@ fn solve_resume_fork_effective_hashes_units_and_monitoring() {
         "1h",
     ]);
     let effective = std::fs::read_to_string(run.join("run.toml")).unwrap();
-    assert!(effective.contains("pow4_reset = false"));
     let solution = hu_postflop::sol::read_sol(&run.join("solution.sol")).unwrap();
     let checkpoint =
         hu_postflop::checkpoint::read_checkpoint(&run.join("checkpoint.ckpt")).unwrap();
@@ -1248,6 +1236,154 @@ fn solve_resume_fork_effective_hashes_units_and_monitoring() {
     assert!(!rejected.exists());
 }
 
+#[cfg(not(feature = "research"))]
+#[test]
+fn validate_names_postflop_settings_removed_in_v1() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("spot.toml");
+    let raw = RIVER.replace(
+        "[solver.stop]",
+        "[solver]\niso_merging = true\ncfr_precision = 'f32'\n[solver.stop]",
+    );
+    std::fs::write(&config, raw).unwrap();
+    let result = cli(&["validate", text(&config)]);
+    let message = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(2), "{message}");
+    for expected in [
+        "NLH002: solver.iso_merging:",
+        "removed in 1.0.0",
+        "also delete solver.cfr_precision",
+    ] {
+        assert!(message.contains(expected), "{message}");
+    }
+}
+
+#[cfg(not(feature = "research"))]
+#[test]
+fn old_postflop_defaults_in_run_config_and_embedded_artifacts_resume_and_relock() {
+    use hu_postflop::{checkpoint, prepare::compatibility_hash, sol};
+
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("spot.toml");
+    std::fs::write(&config, RIVER).unwrap();
+    let run = temp.path().join("base");
+    ok(&["solve", text(&config), "--out", text(&run)]);
+
+    let run_config = run.join(runfiles::RUN_CONFIG_FILE);
+    let effective = std::fs::read_to_string(&run_config).unwrap();
+    let legacy = effective
+        .replace("[solver]\n", "[solver]\niso_merging = true\ncfr_precision = 'f32'\n")
+        .replace(
+            "[solver.stop]",
+            "[solver.algorithm]\nschedule = 'dcfr'\nalpha = 1.25\nbeta = 0.5\ngamma = 4.0\npow4_reset = false\n\
+             [solver.parallel]\nchance_depth = 2\nmin_children = 12\n[solver.stop]",
+        );
+    assert_eq!(
+        compatibility_hash(&legacy).unwrap(),
+        compatibility_hash(&effective).unwrap()
+    );
+    std::fs::write(&run_config, &legacy).unwrap();
+
+    let relocked = temp.path().join("relocked");
+    ok(&["relock", text(&run), "--out", text(&relocked)]);
+    assert_eq!(normalized_solution(&run), normalized_solution(&relocked),);
+
+    let solution = run.join(runfiles::RUN_HU_SOLUTION_FILE);
+    let mut payload = sol::read_sol(&solution).unwrap();
+    payload.config_toml = legacy.clone();
+    sol::write_sol(&solution, &payload).unwrap();
+    let printed = ok(&["relock", text(&solution), "--print-config"]);
+    assert_eq!(printed.stdout, effective.as_bytes());
+
+    let checkpoint_path = run.join(runfiles::RUN_HU_CHECKPOINT_FILE);
+    let current = checkpoint::read_checkpoint(&checkpoint_path).unwrap();
+    let resumed_from_old_run = temp.path().join("resumed-from-run");
+    ok(&[
+        "resume",
+        text(&run),
+        "--out",
+        text(&resumed_from_old_run),
+        "--max-iterations",
+        "20",
+    ]);
+    checkpoint::write_checkpoint_with_config(
+        &checkpoint_path,
+        current.config_hash,
+        &current.state,
+        &legacy,
+        current.elapsed_secs.unwrap(),
+    )
+    .unwrap();
+    let resumed_from_old_checkpoint = temp.path().join("resumed-from-checkpoint");
+    ok(&[
+        "resume",
+        text(&checkpoint_path),
+        "--out",
+        text(&resumed_from_old_checkpoint),
+        "--max-iterations",
+        "20",
+    ]);
+    let resumed = |path: &Path| {
+        let checkpoint =
+            checkpoint::read_checkpoint(&path.join(runfiles::RUN_HU_CHECKPOINT_FILE)).unwrap();
+        assert_eq!(checkpoint.iteration, 20);
+        checkpoint.state
+    };
+    assert_eq!(
+        resumed(&resumed_from_old_run),
+        resumed(&resumed_from_old_checkpoint)
+    );
+}
+
+#[test]
+fn precision_can_change_on_postflop_resume_only_in_a_research_build() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("spot.toml");
+    std::fs::write(&config, RIVER).unwrap();
+    let run = temp.path().join("base");
+    ok(&["solve", text(&config), "--out", text(&run)]);
+    let run_config = run.join(runfiles::RUN_CONFIG_FILE);
+    let effective = std::fs::read_to_string(&run_config).unwrap();
+    std::fs::write(
+        &run_config,
+        effective.replace("[solver]\n", "[solver]\ncfr_precision = 'f64'\n"),
+    )
+    .unwrap();
+
+    let resumed = temp.path().join("resumed");
+    let result = cli(&[
+        "resume",
+        text(&run),
+        "--out",
+        text(&resumed),
+        "--max-iterations",
+        "17",
+    ]);
+    let message = String::from_utf8_lossy(&result.stderr);
+    if cfg!(feature = "research") {
+        assert!(result.status.success(), "{message}");
+        assert!(
+            std::fs::read_to_string(resumed.join(runfiles::RUN_CONFIG_FILE))
+                .unwrap()
+                .contains("cfr_precision = \"f64\"")
+        );
+    } else {
+        assert_eq!(result.status.code(), Some(3), "{message}");
+        assert!(
+            message.contains("does not match run.toml at solver.cfr_precision"),
+            "{message}"
+        );
+        assert!(
+            message.contains(
+                "Only [run], [meta], solver.stop.max_iterations and solver.stop.target may change"
+            ),
+            "{message}"
+        );
+        assert!(!resumed.exists());
+    }
+}
+
+#[cfg(feature = "research")]
 #[test]
 fn explicit_legacy_dcfr_saved_config_resumes_and_omitted_original_is_rejected() {
     for reset in [false, true] {
@@ -1308,13 +1444,14 @@ fn explicit_legacy_dcfr_saved_config_resumes_and_omitted_original_is_rejected() 
     }
 }
 
+#[cfg(feature = "research")]
 #[test]
 fn i16_saved_false_from_pf7_resumes_without_adopting_new_default() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("pf7-i16.toml");
     let raw = RIVER.replace(
         "[solver.stop]",
-        "[solver]\nstorage = 'i16'\n[solver.algorithm]\nalpha = 1.25\nbeta = 0.5\ngamma = 4.0\npow4_reset = false\n[solver.stop]",
+        "[solver]\nstorage = 'i16'\n[solver.algorithm]\npow4_reset = false\n[solver.stop]",
     );
     std::fs::write(&config, &raw).unwrap();
     let partial = temp.path().join("partial");
@@ -1447,7 +1584,7 @@ fn rejects_memory_p2_sol_streets_and_empty_menus_before_creating_a_run() {
     )
     .unwrap();
     let result = ok(&["validate", text(&config)]);
-    assert!(String::from_utf8_lossy(&result.stdout).contains("P2 (Multiway Preflop)"));
+    assert!(String::from_utf8_lossy(&result.stdout).contains("product=Preflop"));
     std::fs::write(&config, RIVER.replace("replace bet [1bb]", "remove check")).unwrap();
     for args in [
         vec!["validate", text(&config)],
@@ -1466,28 +1603,17 @@ fn rejects_memory_p2_sol_streets_and_empty_menus_before_creating_a_run() {
 
 #[test]
 fn compatibility_hash_ignores_meta_and_run_only() {
-    let base = r#"schema = "solvers.nlh/v1"
-
-[meta]
-name = "a"
-
-[table]
-players = 2
-stack = 100
-
-[run]
-threads = 1
-"#;
+    let base = format!("{RIVER}\n[meta]\nname = \"a\"\n");
     let hash = |text: &str| hu_postflop::prepare::compatibility_hash(text).unwrap();
     assert_eq!(
-        hash(base),
+        hash(&base),
         hash(&base.replace("name = \"a\"", "name = \"b\""))
     );
     assert_eq!(
-        hash(base),
+        hash(&base),
         hash(&base.replace("threads = 1", "threads = 2"))
     );
-    assert_ne!(hash(base), hash(&base.replace("stack = 100", "stack = 50")));
+    assert_ne!(hash(&base), hash(&base.replace("stack = 5", "stack = 6")));
 }
 
 #[test]
@@ -1540,11 +1666,11 @@ fn p1_rounding_warning_reaches_both_validation_formats_once() {
         "{}",
         rounded[0]
     );
-    assert!(
-        warnings
-            .iter()
-            .any(|w| w.as_str().unwrap().contains("have no effect in P1"))
-    );
+    assert!(warnings.iter().any(|w| {
+        w.as_str()
+            .unwrap()
+            .contains("have no effect in the heads-up Postflop solver")
+    }));
     let human = ok(&["validate", text(&config)]);
     let human = String::from_utf8_lossy(&human.stdout);
     assert_eq!(
@@ -1573,7 +1699,7 @@ fn p1_rounding_warning_reaches_both_validation_formats_once() {
 
 fn p1_ignored_warning(text: &str) -> usize {
     text.lines()
-        .filter(|line| line.contains("have no effect in P1"))
+        .filter(|line| line.contains("have no effect in the heads-up Postflop solver"))
         .count()
 }
 
@@ -1592,7 +1718,7 @@ fn preflop_rules_warn_once_and_normalized_defaults_do_not_warn() {
             .unwrap()
             .iter()
             .filter_map(|w| w.as_str())
-            .filter(|w| w.contains("have no effect in P1"))
+            .filter(|w| w.contains("have no effect in the heads-up Postflop solver"))
             .collect();
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("Preflop tree rules"));
@@ -1603,7 +1729,14 @@ fn preflop_rules_warn_once_and_normalized_defaults_do_not_warn() {
         );
     }
     for template in ["minimal", "full"] {
-        let result = ok(&["config", "new", "--product", "p1", "--template", template]);
+        let result = ok(&[
+            "config",
+            "new",
+            "--product",
+            "postflop",
+            "--template",
+            template,
+        ]);
         std::fs::write(&config, result.stdout).unwrap();
         let result = ok(&["validate", text(&config), "--format", "json"]);
         assert_eq!(
@@ -1656,7 +1789,15 @@ fn preflop_rules_warn_once_and_normalized_defaults_do_not_warn() {
 fn full_p1_template_profile_example_resolves_against_its_tree() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("full.toml");
-    let full = ok(&["config", "new", "--product", "p1", "--template", "full"]).stdout;
+    let full = ok(&[
+        "config",
+        "new",
+        "--product",
+        "postflop",
+        "--template",
+        "full",
+    ])
+    .stdout;
     let full = String::from_utf8(full).unwrap();
     let (spot, example) = full.split_once("# Optional opponent profile").unwrap();
     // The upstream solution path is a placeholder; every other example line is live.
@@ -1902,9 +2043,10 @@ fn auto_storage_resource_failure_preserves_normalized_choice() {
     ]);
     let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(value["effectiveConfig"]["solver"]["storage"], "auto");
-    assert_eq!(
-        value["effectiveConfig"]["solver"]["algorithm"]["pow4_reset"],
-        false
+    assert!(
+        value["effectiveConfig"]["solver"]
+            .get("algorithm")
+            .is_none()
     );
     assert_eq!(value["resources"]["storage"], "i16-f32avg");
     assert_eq!(value["resources"]["withinLimit"], false);

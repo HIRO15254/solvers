@@ -347,14 +347,21 @@ fn line_sections(text: &str, read_line: bool) -> String {
     result
 }
 
-pub(crate) fn document(text: &str, config_path: &Path) -> Result<Document, SpotError> {
-    document_with_mode(text, config_path, false)
+/// Where a config comes from decides what it may contain.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// Written by a person: removed keys are errors.
+    User,
+    /// Stored by a run: removed keys keep their stored value.
+    Saved,
+    /// Stored by a run, whose base solution may be gone.
+    Embedded,
 }
 
-pub(crate) fn document_with_mode(
+pub(crate) fn document(
     text: &str,
     config_path: &Path,
-    embedded: bool,
+    origin: Origin,
 ) -> Result<Document, SpotError> {
     let mut value: Value = text.parse().map_err(|e: toml::de::Error| SpotError {
         code: Code::NLH002,
@@ -392,6 +399,9 @@ pub(crate) fn document_with_mode(
         Some(_) => return Err(type_error("schema", "string")),
     }
     shape(&value, "", "document")?;
+    if origin == Origin::User {
+        crate::removed::reject(&value)?;
+    }
     // Preserve numeric spelling for exact BB rounding and warning text: TOML's
     // f64 decoder can otherwise erase a sub-chip tail before rounding.
     let lexical: toml_edit::DocumentMut =
@@ -428,13 +438,13 @@ pub(crate) fn document_with_mode(
                 if !ranges.contains_key(name) {
                     return Err(value_error(
                         format!("ranges.{name}"),
-                        "both remaining P1 players require a range",
+                        "both remaining players require a range",
                     ));
                 }
             } else if ranges.contains_key(name) {
                 return Err(value_error(
                     format!("ranges.{name}"),
-                    "P1 ranges may name only the two remaining players",
+                    "ranges may name only the two remaining players",
                 ));
             }
         }
@@ -499,10 +509,14 @@ pub(crate) fn document_with_mode(
                 ),
             ));
         }
-        Some(profile) => Some(crate::profile::parse(&profile, config_path, embedded)?),
+        Some(profile) => Some(crate::profile::parse(
+            &profile,
+            config_path,
+            origin == Origin::Embedded,
+        )?),
         None => None,
     };
-    let run = run(raw.run, product)?;
+    let run = run(raw.run)?;
     Ok(Document {
         spot: Spot {
             meta: raw.meta,
@@ -1430,17 +1444,7 @@ fn duration(text: &str, key: &str) -> Result<f64, SpotError> {
     Ok(seconds)
 }
 
-fn run(raw: RawRun, product: Product) -> Result<Run, SpotError> {
-    if raw.final_checkpoint.is_some() && product != Product::HuPostflop {
-        return Err(SpotError::new(
-            Code::NLH002,
-            "run.final_checkpoint",
-            format!(
-                "this spot is solved by {}; this key belongs to the other product",
-                product.name()
-            ),
-        ));
-    }
+fn run(raw: RawRun) -> Result<Run, SpotError> {
     let threads = match raw.threads {
         None => None,
         Some(Value::String(s)) if s == "auto" => None,

@@ -33,12 +33,12 @@ pub use refine::Runout;
 pub use refine::{
     FlopClass, FlopClusters, HandSplit, Relative, RelativeReach, canonical_flop, parse_streets,
 };
+#[cfg(any(test, feature = "research"))]
+pub use solve::solve_postflop_fixed_with_state;
 pub use solve::{
     Checkpoint, Options, Progress, Solution, Timings, evaluation_boards, solve, solve_with_state,
 };
 pub(crate) use solve::{Observation, solve_observed};
-#[cfg(any(test, feature = "research"))]
-pub use solve::{solve_postflop_fixed, solve_postflop_fixed_with_state};
 #[cfg(any(test, feature = "research"))]
 pub use spec::leaf_of_line;
 pub(crate) use spec::validate_product_dimensions;

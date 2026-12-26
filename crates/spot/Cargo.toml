@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Accept research-only solver keys as input.
+research = []
+
 [dependencies]
 nlh.workspace = true
 economics.workspace = true

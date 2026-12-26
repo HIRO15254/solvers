@@ -14,8 +14,9 @@ pub fn run(
     let solution = run.join(runfiles::RUN_SOLUTION_FILE);
     let derived = mw_preflop::derive::derive(&solution, line, board)
         .with_context(|| format!("deriving from {}", solution.display()))?;
-    let manifest = runfiles::RunManifest::read(run)
-        .map_err(|e| crate::nlh_v1::InvalidArtifact(format!("reading P2 run manifest: {e}")))?;
+    let manifest = runfiles::RunManifest::read(run).map_err(|e| {
+        crate::nlh_v1::InvalidArtifact(format!("reading Preflop run manifest: {e}"))
+    })?;
     let base_text = base
         .map(std::fs::read_to_string)
         .transpose()
@@ -39,7 +40,7 @@ pub fn run(
         },
     )?;
     let prepared = hu_postflop::prepare::prepare_document(document)
-        .context("validating derived P1 input")
+        .context("validating derived Postflop input")
         .map_err(|error| {
             if error.chain().any(|cause| {
                 cause.is::<spot::SpotError>()
@@ -54,7 +55,7 @@ pub fn run(
     warnings.extend(hu_postflop::prepare::warnings(&prepared));
     if manifest.state != runfiles::RunState::Completed {
         warnings.push(format!(
-            "P2 run state is {}, not completed; using saved solution",
+            "Preflop run state is {}, not completed; using saved solution",
             manifest.state.as_str()
         ));
     }

@@ -79,6 +79,7 @@ impl Profile {
     }
 
     /// Copy the profile, replacing all of one seat's rows with pure actions.
+    #[cfg(test)]
     pub fn with_pure_rows(&self, tree: &Tree, seat: usize, actions: &[u8]) -> Result<Self> {
         self.validate(tree)?;
         ensure!(seat < tree.seats, "seat outside tree");

@@ -36,7 +36,7 @@ fn wrong_product() -> spot::SpotError {
     spot::SpotError::new(
         spot::Code::NLH005,
         "spot.product",
-        "this command requires a P1 (HU Postflop) spot",
+        "this command requires a heads-up Postflop spot",
     )
 }
 
@@ -149,6 +149,11 @@ pub fn prepare(raw: &str, path: &Path) -> Result<Prepared> {
     prepare_document(spot::Document::parse(raw, path)?)
 }
 
+/// [`prepare`] for the config of an existing run.
+pub fn prepare_saved(raw: &str, path: &Path) -> Result<Prepared> {
+    prepare_document(spot::Document::parse_saved(raw, path)?)
+}
+
 /// Prepare a document already parsed for product dispatch.
 pub fn prepare_document(document: spot::Document) -> Result<Prepared> {
     let settings = Settings::parse(&document.spot, &document.solver, &document.output)?;
@@ -227,16 +232,6 @@ pub fn prepare_document(document: spot::Document) -> Result<Prepared> {
     })
 }
 
-/// Select the fastest allowed backend. When neither fits, retain the mixed
-/// requirement for resource reporting; `check_memory_limit` rejects execution.
-pub fn resolve_storage(
-    choice: input::StorageChoice,
-    estimate: &crate::MemoryEstimate,
-    limit: u64,
-) -> input::Storage {
-    resolve_storage_for_spans(choice, estimate, None, limit)
-}
-
 fn estimate_required(
     estimate: &crate::MemoryEstimate,
     spans: Option<&[hu_engine::StorageSpan]>,
@@ -248,6 +243,8 @@ fn estimate_required(
     }
 }
 
+/// Select the fastest allowed backend. When neither fits, retain the mixed
+/// requirement for resource reporting; `check_memory_limit` rejects execution.
 fn resolve_storage_for_spans(
     choice: input::StorageChoice,
     estimate: &crate::MemoryEstimate,
@@ -313,7 +310,7 @@ pub fn warnings_for_hits(p: &Prepared, hits: &crate::RuleHits) -> Vec<String> {
         .iter()
         .any(|rule| rule.street == Street::Preflop)
     {
-        warnings.push("Preflop tree rules: have no effect in P1 (HU Postflop)".into());
+        warnings.push("Preflop tree rules: have no effect in the heads-up Postflop solver".into());
     }
     for street in [Street::Flop, Street::Turn, Street::River] {
         for (index, &hit) in hits[street].iter().enumerate() {
@@ -408,8 +405,14 @@ pub(crate) fn internal_history(history: &str, scale: nlh::ChipScale) -> Result<S
 }
 
 /// Compatibility identity excluding the operational run settings and descriptive metadata.
+/// It covers every setting, so a default that changed since the checkpoint was
+/// written refuses the resume.
 pub fn compatibility_hash(effective: &str) -> Result<[u8; 32]> {
-    let mut document: toml_edit::DocumentMut = effective.parse()?;
+    let config = spot::Document::parse_embedded(effective, Path::new("run.toml"))?;
+    let settings = Settings::parse(&config.spot, &config.solver, &config.output)?;
+    let mut document: toml_edit::DocumentMut = config
+        .normalize(&input::IdentitySections(&settings))?
+        .parse()?;
     document.remove("run");
     document.remove("meta");
     // CFR precision changes neither the game definition nor the state format.
@@ -467,45 +470,11 @@ pub struct ResumeState {
     pub elapsed: Option<std::time::Duration>,
 }
 
-/// Verify historical/embedded inputs and retain the open checkpoint reader.
-pub fn restore(raw: &str, checkpoint_path: &Path) -> Result<ResumeState> {
-    spot::require_artifact_config(raw)?;
-    let historical = prepare(raw, Path::new("run.toml"))?;
-    let checkpoint = crate::checkpoint::CheckpointReader::open(checkpoint_path)?;
-    if let Some(embedded) = &checkpoint.config_toml {
-        spot::require_artifact_config(embedded)?;
-    }
-    let expected = verify_checkpoint_hash(&checkpoint, &historical.effective)?;
-    let embedded =
-        checkpoint
-            .config_toml
-            .as_deref()
-            .ok_or(crate::checkpoint::CheckpointError::Invalid(
-                "checkpoint has no effective config",
-            ))?;
-    let embedded = prepare(embedded, Path::new("run.toml"))?;
-    if compatibility_hash(&embedded.effective)? != expected {
-        return Err(crate::checkpoint::CheckpointError::Invalid(
-            "checkpoint embedded config hash does not match run.toml",
-        )
-        .into());
-    }
-    resume_state(checkpoint)
-}
-
 /// Verify the stored hash against the embedded configuration before applying overrides.
 pub fn restore_embedded(
     checkpoint: crate::checkpoint::CheckpointReader,
     effective: &str,
 ) -> Result<ResumeState> {
-    verify_checkpoint_hash(&checkpoint, effective)?;
-    resume_state(checkpoint)
-}
-
-fn verify_checkpoint_hash(
-    checkpoint: &crate::checkpoint::CheckpointReader,
-    effective: &str,
-) -> Result<[u8; 32]> {
     let expected = compatibility_hash(effective)?;
     if checkpoint.config_hash != expected {
         return Err(crate::checkpoint::CheckpointError::Invalid(
@@ -513,10 +482,6 @@ fn verify_checkpoint_hash(
         )
         .into());
     }
-    Ok(expected)
-}
-
-fn resume_state(checkpoint: crate::checkpoint::CheckpointReader) -> Result<ResumeState> {
     let elapsed = checkpoint
         .elapsed_secs
         .map(std::time::Duration::try_from_secs_f64)
@@ -535,6 +500,54 @@ mod budget_tests {
     use super::*;
     use std::sync::atomic::AtomicBool;
     use std::time::Duration;
+
+    #[test]
+    fn auto_storage_resolves_at_memory_boundaries_and_reports_both_requirements() {
+        use input::{Storage, StorageChoice};
+        let mut p = prepare(CONFIG, Path::new("river.toml")).unwrap();
+        p.estimate = crate::MemoryEstimate {
+            f32_bytes: 1000,
+            i16_f32avg_bytes: 750,
+            i16_bytes: 500,
+            ..Default::default()
+        };
+        let resident = p.estimate.checkpoint_bytes() + p.estimate.resident_bytes();
+        for (limit, backend, fits) in [
+            (1000, Storage::F32, true),
+            (999, Storage::I16F32Avg, true),
+            (750, Storage::I16F32Avg, true),
+            (749, Storage::I16F32Avg, false),
+            (500, Storage::I16F32Avg, false),
+        ] {
+            let limit = limit + resident;
+            p.limit = limit;
+            p.settings.solver.storage =
+                resolve_storage_for_spans(StorageChoice::Auto, &p.estimate, None, limit);
+            assert_eq!(p.settings.solver.storage, backend);
+            let result = check_memory_limit(&p);
+            assert_eq!(result.is_ok(), fits);
+            if let Err(error) = result {
+                assert_eq!(error.required, 750 + resident);
+                assert_eq!(error.auto_f32_required, Some(1000 + resident));
+                assert_eq!(error.limit, limit);
+                let message = error.to_string();
+                for part in [
+                    "auto",
+                    &format!("f32 {}", 1000 + resident),
+                    &format!("i16-f32avg {}", 750 + resident),
+                    &format!("limit {limit}"),
+                ] {
+                    assert!(message.contains(part), "{message}");
+                }
+            }
+        }
+        for storage in [Storage::F32, Storage::I16, Storage::I16F32Avg] {
+            assert_eq!(
+                resolve_storage_for_spans(storage.into(), &p.estimate, None, 1),
+                storage
+            );
+        }
+    }
 
     #[test]
     fn malformed_display_raise_returns_error() {

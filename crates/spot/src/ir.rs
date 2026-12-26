@@ -16,8 +16,8 @@ pub enum Product {
 impl Product {
     pub fn name(self) -> &'static str {
         match self {
-            Self::HuPostflop => "P1 (HU Postflop)",
-            Self::MultiwayPreflop => "P2 (Multiway Preflop)",
+            Self::HuPostflop => "the heads-up Postflop solver",
+            Self::MultiwayPreflop => "the Preflop solver",
         }
     }
 }

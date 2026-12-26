@@ -1,8 +1,0 @@
-[
- {"case":"rep-predict","seats":3,"steps":48,"boards":8,"evaluation":32,"first":8,"seed":163,"window":12,"mode":"single","arm":"seed3+shallow+predict=0.25","seconds":14},
- {"case":"rep-acc","seats":3,"steps":48,"boards":8,"evaluation":32,"first":8,"seed":163,"window":12,"mode":"cross","seconds":14},
- {"case":"rep-alternate","seats":3,"steps":48,"boards":8,"evaluation":32,"first":8,"seed":163,"window":12,"mode":"single","variant":"alternate","seconds":14},
- {"case":"rep-fixed","seats":3,"steps":48,"boards":8,"evaluation":32,"first":8,"seed":163,"window":12,"mode":"single","variant":"fixed","seconds":14},
- {"case":"rep-priority","seats":3,"steps":48,"boards":8,"evaluation":32,"first":8,"seed":163,"window":12,"mode":"single","variant":"priority","seconds":14},
- {"case":"rep-long","seats":3,"steps":176,"boards":8,"evaluation":32,"first":8,"seed":164,"window":44,"mode":"single","eval_seed":25193,"arm":"base","compare":[["rep-acc","clock"],["rep-predict","clock"],["rep-alternate","clock"],["rep-fixed","clock"],["rep-priority","clock"]]}
-]

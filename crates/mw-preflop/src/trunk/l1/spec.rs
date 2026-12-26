@@ -25,8 +25,8 @@ impl FlopClusters {
         Self::parse(RECOMMENDED_FLOP_GROUPS).expect("bundled flop groups are valid")
     }
 
-    /// `none`, `recommended` or a file of [`FlopClusters::parse`], the last
-    /// two optionally followed by `:flop` to split only the flop.
+    /// `none` or `recommended`; research builds also accept a group file path.
+    /// `:flop` limits the groups to the flop.
     pub fn from_spec(spec: &str) -> anyhow::Result<Option<Self>> {
         if spec == "none" {
             return Ok(None);
@@ -38,9 +38,15 @@ impl FlopClusters {
         let mut groups = if name == "recommended" {
             Self::recommended()
         } else {
-            let text = std::fs::read_to_string(name)
-                .with_context(|| format!("reading flop groups {name}"))?;
-            Self::parse(&text).map_err(|e| invalid("solver.leaves.flop_groups", e.to_string()))?
+            #[cfg(any(test, feature = "research"))]
+            {
+                let text = std::fs::read_to_string(name)
+                    .with_context(|| format!("reading flop groups {name}"))?;
+                Self::parse(&text)
+                    .map_err(|e| invalid("solver.leaves.flop_groups", e.to_string()))?
+            }
+            #[cfg(not(any(test, feature = "research")))]
+            anyhow::bail!("unknown flop groups {name} (none, recommended)");
         };
         groups.flop_only = flop_only;
         Ok(Some(groups))
@@ -426,6 +432,7 @@ impl<'a> LeafCards<'a> {
     }
 
     /// Counts leaves with their own flop groups or different strength levels or buckets.
+    #[cfg(any(test, feature = "research"))]
     pub fn changed_leaves(&self) -> (usize, usize) {
         let mut counts = (0, 0);
         for &v in self.by_node.iter().filter(|&&v| v > 0) {
@@ -484,21 +491,5 @@ impl BucketSource for LeafCards<'_> {
     }
     fn hand_class(&self, street: Street, features: &HandFeatures) -> u32 {
         self.base.hand_class(street, features)
-    }
-    #[cfg(any(test, feature = "research"))]
-    fn hand_potential(&self, street: Street) -> bool {
-        self.base.hand_potential(street)
-    }
-    #[cfg(any(test, feature = "research"))]
-    fn hand_category(&self) -> bool {
-        self.base.hand_category()
-    }
-    #[cfg(any(test, feature = "research"))]
-    fn flop_draw_classes(&self, street: Street) -> usize {
-        self.base.flop_draw_classes(street)
-    }
-    #[cfg(any(test, feature = "research"))]
-    fn flop_draw_class(&self, flop: &[Card], hole: [Card; 2]) -> u32 {
-        self.base.flop_draw_class(flop, hole)
     }
 }

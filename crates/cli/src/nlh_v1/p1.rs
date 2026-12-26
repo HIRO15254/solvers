@@ -3,7 +3,7 @@ use super::SCHEMA;
 use crate::run_dir::RunAction;
 use anyhow::{Context, Result};
 use hu_postflop::input;
-use hu_postflop::prepare::{bb, prepare, required_bytes, utility_unit, warnings};
+use hu_postflop::prepare::{bb, prepare_saved, required_bytes, utility_unit, warnings};
 use hu_postflop::run::{self, RunSummary};
 use hu_postflop::{Player, Street};
 use serde_json::json;
@@ -55,7 +55,7 @@ pub(super) fn validate(
     }
     if !super::write_validation(&mut value, format, show, write, normalized, None)? {
         println!(
-            "valid: schema={SCHEMA} product=P1 (HU Postflop) amounts={} utility={}",
+            "valid: schema={SCHEMA} product=Postflop amounts={} utility={}",
             if p.config.scale.is_decimal() {
                 "BB"
             } else {
@@ -191,7 +191,7 @@ fn human_summary(p: &hu_postflop::prepare::Prepared) -> String {
     out
 }
 
-pub(super) fn solve(document: spot::Document, out: &Path) -> Result<()> {
+pub(crate) fn solve(document: spot::Document, out: &Path) -> Result<()> {
     let p = hu_postflop::prepare::prepare_document(document)?;
     hu_postflop::prepare::check_memory_limit(&p)?;
     let _lock = crate::run_dir::create_or_adopt(out)?;
@@ -254,7 +254,7 @@ pub(crate) fn resume(
     let merged = edited
         .as_deref()
         .map(|edited| {
-            let edited_effective = prepare(edited, &path)?.effective;
+            let edited_effective = prepare_saved(edited, &path)?.effective;
             crate::resume::merge_config(
                 crate::resume::Product::Postflop,
                 &historical.effective,
@@ -276,7 +276,7 @@ pub(crate) fn resume(
             drop(historical);
             // The historical parser skipped touching the frozen base. Check
             // it against the live file before reopening the run directory.
-            prepare(&raw, &path)?
+            prepare_saved(&raw, &path)?
         }
     };
     if p.settings.solver.stop.target != historical_target
