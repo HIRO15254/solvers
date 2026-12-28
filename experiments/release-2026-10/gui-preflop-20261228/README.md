@@ -28,7 +28,7 @@ release workflowが作ったWindows版のarchiveを展開し、同梱の`solvers
 | resume | 78 iterationの続きから進み、100 iterationの評価が同じ図に加わった |
 | 中断と失敗 | solverのprocessを外から止めると`interrupted`になり、Resumeが出た。checkpointを1,000 byteに切り詰めてResumeすると`failed`になり、「checkpoint is shorter than its header」と理由が出た |
 | CLIで始めたrun | 同梱の`solvers.exe`で同じ`runs/`へsolveしたrunが、Refreshの後に一覧へ出て、名前と%potのNashConvも表示された |
-| 結果の閲覧 | rootと、`raise to 6`、`call`、`fold`と進んだ各判断で、169 classの戦略を見た。EVとRangeはrootで見た。終端は「End of Preflop」と残りのrangeを表示した。rangeから外したhandは空で表示された。reload後も同じ線が開いた |
+| 結果の閲覧 | rootと、`raise to 6`、`call`、`fold`と進んだ各判断で、169 classの戦略を見た。EVとRangeはrootで見た。終端は「End of Preflop」と残りのrangeを表示した。rangeから外したhandは空で表示された。reloadすると最初の判断に戻る（たどった線は残らない） |
 | CSV | ExportのCSV（`raise to 6`の後のSBの判断、169 class）は、CLIの`export … strategy --format csv`の出力と一致した |
 | 行動の色 | いちばん大きいraiseの色を変えると、カードの色が変わった。reload後も残り、Reset to defaultで紫（`#8b40b2`）に戻った |
 | tournament ICM | `tournament_icm`の例をsolveした。NashConvは%prizesで、EVのgridも表示された |
