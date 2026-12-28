@@ -97,7 +97,7 @@ const SECTIONS: Section[] = [
     alt: "The Validation card with the tree size and the memory estimate",
     steps: [
       "Each edit is validated by the daemon. A problem is marked on its step tab and shown under the field; Fix in opens that step.",
-      "When it passes, check warnings and the memory estimate. Postflop reports terminals and storage. Preflop reports strategy and training slots; budget separately for three-way flop solves.",
+      "When it passes, check warnings and the memory estimate. Postflop reports terminals and storage. Preflop lists its strategy, tables and workspace; budget separately for three-way flop solves. Solve stays off while the estimate is over the memory limit.",
       "Save effective config downloads the config with its defaults filled in.",
     ],
   },
@@ -119,8 +119,9 @@ const SECTIONS: Section[] = [
     image: "runs.png",
     alt: "The Runs page with a finished run selected",
     steps: [
-      "Runs lists every run with its state. Select one for its progress, convergence chart and artifacts.",
-      "The convergence chart shows NashConv divided by two for Postflop or by the number of seats for Preflop. The unit is shown next to the metric. In Preflop, compare the final pass to the target; held and auxiliary evaluations are diagnostics.",
+      "Runs lists every run with its state, newest first, including runs started from the command line in the same folder. Select one for its progress, convergence chart and artifacts.",
+      "The first Preflop solve on a machine builds tables before its first iteration; Runs says so while it lasts.",
+      "The convergence chart shows NashConv divided by two for Postflop or by the number of seats for Preflop. The unit is shown next to the metric. In Preflop, compare the final pass to the target; Internal measures are diagnostics.",
       "Cancel a queued or running run, or resume a stopped run with a checkpoint. Canceling a queued resume keeps its checkpoint.",
       "A stopped run can have a solution even if it did not finish. If no solution was saved, check the events and artifacts before attempting a resume.",
     ],
@@ -128,6 +129,8 @@ const SECTIONS: Section[] = [
   {
     id: "results",
     title: "Results: Preflop",
+    image: "results-preflop.png",
+    alt: "Preflop Results with the actions taken, the strategy grid and the Overview",
     steps: [
       "Select a saved run. Press an action to go down the tree, or a small card above the grid to return to that decision. Percentages on the path are weighted action frequencies.",
       "Cell height shows how much of a class reaches the decision, and its colors show the strategy. Range shows reach weight by seat, including after the last Preflop action. If saved, EV is the acting player's value from the start of the hand, before posting blinds.",
@@ -142,7 +145,7 @@ const SECTIONS: Section[] = [
     image: "results.png",
     alt: "The Results page with a strategy grid",
     steps: [
-      "Press an action to go down the tree and pick a card at a chance node. Lock & re-solve creates a new run with a changed profile.",
+      "Press an action to go down the tree and pick a card at a chance node. Lock & re-solve opens beside the grid and creates a new run with a changed profile.",
       "The 13×13 grid shows the strategy, EV or range per hand class; the Hands tab lists the combos. Export saves the node's strategy as CSV.",
       "A run saved with Saved streets = no-rivers keeps no River strategies. Opening a River node solves that River on the spot from the stored reach, which can take a few seconds; moving within the same River then needs no wait, and picking a River card again solves it anew. The notice above the grid marks those strategies and EVs as recomputed, not the original solve's.",
     ],

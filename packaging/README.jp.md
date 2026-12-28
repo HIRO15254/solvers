@@ -33,14 +33,17 @@ sh start-gui.sh
 このフォルダーで`sh start-gui.sh`を実行します。
 起動しない場合は、`-compat`付きの版を使ってください。古いCPU（AVX2非対応）向けです。
 
-## GUIでheads-up postflopを解く
+## GUIで解く
 
 1. **Setup**で局面を設定します。最初は表示されている例のままでもかまいません。右側の**Validation**に、必要なメモリが表示されます。
 2. 右上の**Solve**を押します。
 3. **Runs**で進み具合を確かめます。終わるまで待ちます。
 4. **Results**で戦略とEVを見ます。
 
-profileパネルではlock・incentive・frequency targetを設定できます。Resultsの
+最初はheads-up postflopの画面です。Preflopを解くときは、**Setup**の上部で**Preflop**を選びます。
+最初の1回は、**Load template**の小さい例`3max_smoke`がおすすめです。初回は表を作るため、数分かかります。
+
+heads-up postflopでは、profileパネルでlock・incentive・frequency targetを設定できます。Resultsの
 **Lock & re-solve**で再solveでき、Setupでは保存済みrunの上流戦略を固定できます。
 
 GUIを使っている間は、起動したときに開いた黒いウィンドウ（ターミナル）を閉じないでください。
