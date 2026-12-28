@@ -34,6 +34,7 @@
 | RP14 | 手順7は、新しい推奨設定を作らずに閉じる（2026-12-26。RP13と同じ指示で進めた）。P2D11・P2D12・P2D14の値は、そのまま製品の既定である。方式の再設計計画の「暫定」の印は、全体の解で測っていないことを示すので、残す（RP11と同じ扱い）。資源の水準ごとの推奨設定（P2D13）は、配布の後に回す |
 | RP15 | versionを1.0.0とする（2026-12-26。「1.0.0で良くて」）。CHANGELOGの互換の決まりを、0.xの決まりから1.xの決まりに書き直した。1.xでは`solvers.nlh/v1`のkeyを削除・改名せず、成果物の形式はminor releaseでだけ変え得る |
 | RP16 | 品質の文（[Preflop solverの仕様](../mw-preflop.jp.md)の第3節）を承認する。利用者wikiを、詳しい部分をリポジトリの文書へのlinkにした短い形にすることも、受け入れる（2026-12-26。「2,3に関してはいったん問題ないです」）。手順6は、これで終わる |
+| RP17 | GUIの仕上げで、次を決める（2026-12-28）。行動の色は利用者が変えられるようにし、既定はfoldを青、check・callを緑、bet・raiseを赤の系統にする。いちばん大きいraiseは紫にする（「大raiseの色は紫にしてほしい」）。Preflopの結果の画面から、席ごとのEVの表を外す（「各ハンドの期待値みたいなセクションいらない」。Runsの詳細には残す）。次の点は、作業した側が決めた。過去の判断を小さいカードにするのはPreflopだけにする。GUIでのPreflopからPostflopへの引き渡し、runの比較と削除、携帯電話の画面は、配布の後に回す |
 
 ## 2. 範囲
 
@@ -74,7 +75,7 @@ Linearの親IssueはSOL-71である。手順1はSOL-72、手順2はSOL-73、手�
 |---|---|---|
 | 7.5 nodeごとの値の出力 | Preflopの各判断で、classごと・行動ごとの値（EV）を、solveの最後の評価の中で計算し、解のfile（`.mwsol`）に保存する（RP7）。Postflopの平均戦略と3人の値の表は固定する。設定は`[output] action_ev`（既定は入れる）で、省ける。`export ev`・`inspect`・`browse`が、解のfileだけで、root以外のnodeでも値を返す。実装した（2026-12-17）。値は、行動の後を全員が解の戦略どおりに打つ値である。計算は、初めの案だった実験用の道具（`node_ev_cards`）からの移し替えをやめ、最後の評価と一緒に出す形にした（値のための余分な評価が要らない）。小さい卓で、札の配り方の補正なしでは、道具の値と一致した。補正ありでは、道具のほうに、割る数に補正の分が入らない不具合があり、道具の値が、classとnodeで変わる倍率だけずれていた。8人の決勝卓の1つ（短いsolve）で、solveの時間の延びは見えず、解のfileは5.8%大きくなった。値の定義、設定の名前と既定は、聞かずに決めたので、利用者の確認を待つ（[記録](../../experiments/p2-verify-2026-11/node-values-20261217/README.md)）。同じ日に、code reviewと日本語のreviewを受けて直した（[記録](../../experiments/p2-verify-2026-11/review-20261217/README.md)） | 小さい卓で、札の配り方の補正なしの保存した値が、実験用の道具の値と一致する。`export ev`が、rootとroot以外のnodeで値を返す。省く設定では、今と同じく空を返す。8人の決勝卓の1つで、solveの時間の延びと、解のfileの大きさを記録する。仕様・CLI reference・手引き・試験が同じ変更でそろう |
 | 8 製品のCLIの通し | `solvers`で、6人のcash、6人のICM、9人のICMを、validate → solve（2回のpass） → resume → evaluate → inspect・export → derive → HU Postflop solverで解く、まで通す。残っている不具合（SOL-34、SOL-64、SOL-65、SOL-77、SOL-79）と、確かめていない指摘（suitを指定したrangeの警告がCLIに届かない、`docs/architecture.md`の`trunk`の説明が古い）を片付ける | 通しの記録と、不具合ごとの試験がある |
-| 9 GUI | daemonとWeb GUIで、Preflop solverの入力の編集、runの進捗、結果の閲覧（nodeごとの169 classの戦略と値。値は、手順7.5で解のfileに入れたもの）ができる | 配布するGUIでの各操作を、browserで確かめた証拠がある |
+| 9 GUI | daemonとWeb GUIで、Preflop solverの入力の編集、runの進捗、結果の閲覧（nodeごとの169 classの戦略と値。値は、手順7.5で解のfileに入れたもの）ができる | 配布するGUIでの各操作を、browserで確かめた証拠がある。確かめた（2026-12-28、[記録](../../experiments/release-2026-10/gui-preflop-20261228/README.md)） |
 | 10 配布build | Preflop solverとderiveを含むbuildを配布の既定にする。release workflow、初回に作る表（EHS²、showdownの表）の時間とdiskの扱い、動作要件（memoryと時間の目安）を決める。mainで手動のrelease workflowを走らせ、6つのarchiveのbuildとsmokeが通った（2026-12-18。macOSのrunnerを`macos-15`へ替えた）。このsmokeは、Preflop solverでは`validate`だけを行い、solveはしていない。Windowsのarchiveで、cacheが空の状態から同梱の`3max_smoke.toml`を解くと、表の作成に1,182秒掛かった（この例は`threads = 1`。16 threadでは219秒）。cacheは130 MBで、2回目のsolveは3秒だった（16 coreのPC）。2026-12-26に、表はarchiveに入れず初回のsolveでcacheに作ると決め、smokeに空のcacheからのPreflopのsolveとGUIの起動を足した。mainのrelease workflow（手動）では、Windowsの2つのarchiveが、Git Bashに`unzip`が無いため失敗した。展開をPythonに替えたbranchで手動のrelease workflowを走らせ、6つのarchiveのbuildとsmokeが通った（run 51905263984）。Preflopのsolveは、cacheが空の状態から6分44秒〜13分4秒だった。試験用のtagは打たず、手動のrunで代えた（tagからdraft Releaseを作るjobは、v0.2.xの配布で使ったもの） | 試験用のtagで、各targetの成果物ができる。各OSで、Preflop solverの小さいsolveとGUIの起動が成功する |
 
 ### 3.4 配布
