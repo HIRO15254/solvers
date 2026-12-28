@@ -11,7 +11,7 @@ export const DEFAULT_PALETTE: ActionPalette = {
   fold: "#3772bb",
   passive: "#247e56",
   small: "#ce3727",
-  large: "#81202d",
+  large: "#8b40b2",
 };
 
 const KEYS = Object.keys(DEFAULT_PALETTE) as (keyof ActionPalette)[];
@@ -52,8 +52,8 @@ export function resetPalette(): ActionPalette {
 
 /**
  * CSS colors for one node's action labels. Bets and raises take their shade
- * by their order in the menu, which runs from small to large: up to four
- * take one of four even steps each, more spread over the whole range.
+ * by their order in the menu, which runs from small to large: the first is
+ * `small`, the last of several is `large`, and the others lie evenly between.
  */
 export function actionColors(labels: string[]): string[] {
   const count = labels.filter((label) => label !== "fold" && label !== "check" && label !== "call").length;
@@ -61,7 +61,7 @@ export function actionColors(labels: string[]): string[] {
   return labels.map((label) => {
     if (label === "fold") return "var(--action-fold)";
     if (label === "check" || label === "call") return "var(--action-passive)";
-    const large = Math.round((rank++ * 1000) / Math.max(3, count - 1)) / 10;
+    const large = Math.round((rank++ * 1000) / Math.max(1, count - 1)) / 10;
     return `color-mix(in oklab, var(--action-large) ${large}%, var(--action-small))`;
   });
 }

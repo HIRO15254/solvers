@@ -746,7 +746,7 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
   - HU Postflop: rootから節点ごとに辿る。action cardで手を選び、chance nodeではcardを選ぶ。
     action cardは画面幅に収まらなければ次の行へ折り返し、狭い画面では詰めて表示する。
     13×13 gridは戦略・EV・Rangeをclassごとに到達weightで集計し、hand tabでcombo別の値を見る。戦略の色はセル幅いっぱいに
-    actionの割合で区切り線なしに塗り分ける。既定ではfoldは青、check・callは緑、bet・raiseはmenuの小さい順に赤を濃くする。
+    actionの割合で区切り線なしに塗り分ける。既定ではfoldは青、check・callは緑、bet・raiseは最小が赤、最大が紫で、間のsizeはその間の色になる(1つだけなら赤)。
     画面上部のpalette buttonで両製品の色を変えられる。色はそのbrowserにだけ保存され、「Reset to default」で戻る。
     Rangeで手番でない席を選ぶと、hand tabはその席の到達weightとEVを表示する（戦略は手番の席のみ）。
     「Lock & re-solve」では現在の節点にlock・incentive・頻度目標を追加し、不要なentryを取り除いてから

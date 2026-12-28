@@ -28,11 +28,11 @@ describe("action colors", () => {
     expect(loadPalette()).toEqual({ ...DEFAULT_PALETTE, fold: "#112233" });
   });
 
-  it("darkens bets with their size and reaches the largest shade from four sizes on", () => {
+  it("spreads bets from the smallest to the largest color", () => {
     const share = (color: string) => Number(/large\) ([\d.]+)%/.exec(color)![1]);
     const bets = (n: number) => actionColors(["check", ...Array.from({ length: n }, (_, i) => `bet ${i + 1}`)]).slice(1).map(share);
     expect(bets(1)).toEqual([0]);
+    expect(bets(2)).toEqual([0, 100]);
     expect(bets(4)).toEqual([0, 33.3, 66.7, 100]);
-    expect(bets(6).at(-1)).toBe(100);
   });
 });
