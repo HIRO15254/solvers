@@ -7,7 +7,8 @@ import { SpotCard, ValidationCard } from "./SetupSummary";
 vi.mock("../cryst", () => {
   const container = ({ children }: { children?: ReactNode }) => createElement("div", null, children);
   return {
-    Alert: ({ title, children }: { title?: ReactNode; children?: ReactNode }) => createElement("div", null, title, children),
+    Alert: ({ title, description, children }: { title?: ReactNode; description?: ReactNode; children?: ReactNode }) =>
+      createElement("div", null, title, description, children),
     Badge: container, Button: container, Card: container, CardAction: container,
     CardContent: container, CardHeader: container, CardTitle: container, Icon: container,
     IconButton: container, Input: container, Progress: container,
@@ -28,6 +29,22 @@ describe("validation warnings", () => {
     for (const warning of warnings) expect(html).toContain(warning);
     expect(html).not.toContain("No warnings");
   });
+});
+
+it("replaces the valid status with the shortfall when the estimate exceeds the memory limit", () => {
+  const render = (memoryLimitBytes: number) => renderToStaticMarkup(<ValidationCard
+    validation={{ state: "ok", response: { effectiveConfigToml: "", summary: {
+      status: "valid", schema: "solvers.nlh/v1", gameKind: "hu-postflop", product: "HuPostflop",
+      amountUnit: "BB", utilityUnit: "chips", warnings: [],
+      resources: { nodes: 1, terminals: 1, storage: "f32", f32Bytes: 0, i16Bytes: 0, i16F32avgBytes: 0,
+        memoryEstimateBytes: 3 * 1024 ** 3, memoryLimitBytes, withinLimit: 3 * 1024 ** 3 <= memoryLimitBytes },
+    } } }}
+    storageAuto={false} errorStep={null} onRevalidate={() => {}}
+  />);
+  const over = render(2 * 1024 ** 3);
+  expect(over).toContain("needs 3.00 GiB, over the limit of 2.00 GiB");
+  expect(over).not.toContain(">valid<");
+  expect(render(4 * 1024 ** 3)).toContain(">valid<");
 });
 
 describe("spot table amounts", () => {

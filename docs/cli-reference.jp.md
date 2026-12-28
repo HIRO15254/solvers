@@ -398,7 +398,7 @@ solvers runs ls <ROOT> [--format human|json]
 | `--from` | `0` | watch開始のevents.jsonl byte offset |
 | `--poll-secs` | `1` | watchのpoll間隔。最小0.05秒 |
 
-statusはstate・進捗・completionと`eventsOffset`を返す。runningのpidが消えた場合は同一hostで
+statusはstate・進捗・completion・受付時刻（`createdUnixMs`、JSONだけ）と`eventsOffset`を返す。runningのpidが消えた場合は同一hostで
 `interrupted`を導出し、JSONの`recordedState`へ記録状態を残す。`resumable`は停止状態とcheckpointの存在による表示である。
 Windowsではprocessの終了とcreation timeを確認する。run開始時刻より1秒超遅く作成された同じpidは別processとみなし、access deniedは保守的にaliveとする。
 watchは停止時までeventを追い、不完全な末尾（最後の改行以降）をoffsetに含めない。statusの`eventsOffset`も同じ完全record境界であり、progressも不完全な最終行を無視する。runs lsはROOT直下だけを列挙する。

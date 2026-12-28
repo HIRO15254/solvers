@@ -55,7 +55,9 @@ impl RunsRoot {
                 Err(error) => eprintln!("warning: skipping run {}: {error}", directory.display()),
             }
         }
-        runs.sort_unstable_by(|a, b| a.run_id.cmp(&b.run_id));
+        runs.sort_unstable_by(|a, b| {
+            (a.created_unix_ms, &a.run_id).cmp(&(b.created_unix_ms, &b.run_id))
+        });
         Ok(runs)
     }
 

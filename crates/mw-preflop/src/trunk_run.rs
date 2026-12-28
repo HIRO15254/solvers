@@ -106,6 +106,9 @@ impl ProductTables {
         let dir = cache.join("p2-trunk");
         let start = Instant::now();
         let cached = dir.join("t2-v1.bin").exists();
+        if !cached {
+            observer(TrunkRunObservation::BuildingTable { table: "T2" })?;
+        }
         let t2 = HuShowdownTable::load_or_build(&dir)?;
         observer(TrunkRunObservation::Tables {
             table: "T2",
@@ -123,6 +126,9 @@ impl ProductTables {
             let cached = dir
                 .join(ThreeWayTable::file_name(DEFAULT_T3_SAMPLES, 0, deal))
                 .exists();
+            if !cached {
+                observer(TrunkRunObservation::BuildingTable { table: "T3" })?;
+            }
             let t3 = ThreeWayTable::load_or_build_dealt(&dir, DEFAULT_T3_SAMPLES, 0, deal)?;
             observer(TrunkRunObservation::Tables {
                 table: "T3",
@@ -148,6 +154,11 @@ impl ProductTables {
         let ranks = if bunching {
             let start = Instant::now();
             let cached = dir.join(BoardRankTable::FILE_NAME).exists();
+            if !cached {
+                observer(TrunkRunObservation::BuildingTable {
+                    table: "T2 board ranks",
+                })?;
+            }
             let ranks = BoardRankTable::load_or_build(&dir, &t2)?;
             observer(TrunkRunObservation::Tables {
                 table: "T2 board ranks",
@@ -595,6 +606,9 @@ fn product_run_with_checkpoint(
             .context("missing cache path")?;
         let start = Instant::now();
         let cached = ehs_path.exists();
+        if !cached {
+            observer(TrunkRunObservation::BuildingTable { table: "EHS2" })?;
+        }
         let table = pool.install(|| {
             Ehs2Abstraction::load_or_build(
                 params,
@@ -1026,6 +1040,10 @@ pub enum TrunkRunObservation {
         phase: TrunkCheckpointPhase,
         slots: usize,
         storage_bytes: u64,
+    },
+    /// A table is not in the machine cache; building it can take minutes.
+    BuildingTable {
+        table: &'static str,
     },
     Tables {
         table: &'static str,

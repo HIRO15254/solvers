@@ -4,7 +4,7 @@ import { freezeRequestDoc, isFreezeBase, loadFreezeBases } from "./setupFreeze";
 import { readDoc, writeDoc } from "./config";
 
 function run(runId: string, state: RunSummary["state"], gameKind: RunSummary["gameKind"] = "hu-postflop"): RunSummary {
-  return { runId, state, gameKind, configHash: "", eventsOffset: 0, resumable: false };
+  return { runId, state, gameKind, configHash: "", createdUnixMs: 0, eventsOffset: 0, resumable: false };
 }
 
 const solution = [{ name: "solution.sol", bytes: 10 }];

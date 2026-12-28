@@ -514,7 +514,10 @@ export function SetupPage() {
       setSubmitting(false);
     }
   };
-  const canSolve = !submitting && currentValidation.state === "ok" && tomlError === null;
+  const overLimit = summary?.resources?.withinLimit === false;
+  const canSolve = !submitting && currentValidation.state === "ok" && tomlError === null && !overLimit;
+  const solveBlocked = tomlError ? "Fix the unreadable TOML before solving"
+    : overLimit ? "The memory estimate exceeds the limit" : undefined;
 
   const openFile = async (file: File) => {
     try {
@@ -582,7 +585,7 @@ export function SetupPage() {
         >
           Save TOML
         </Button>
-        <Button icon="player-play" disabled={!canSolve} title={tomlError ? "Fix the unreadable TOML before solving" : undefined} onClick={solve}>
+        <Button icon="player-play" disabled={!canSolve} title={solveBlocked} onClick={solve}>
           Solve
         </Button>
       </header>
@@ -704,7 +707,7 @@ export function SetupPage() {
 
           {step === "solver" ? (
             <div className="step-footer">
-              <Button icon="player-play" disabled={!canSolve} title={tomlError ? "Fix the unreadable TOML before solving" : undefined} onClick={solve}>
+              <Button icon="player-play" disabled={!canSolve} title={solveBlocked} onClick={solve}>
                 Solve
               </Button>
             </div>
@@ -741,6 +744,7 @@ export function SetupPage() {
             errorStep={
               errorStep && errorStep.id !== step ? { label: errorStep.label, open: () => openStep(errorStep.id) } : null
             }
+            onOpenSolver={step === "solver" ? undefined : () => openStep("solver")}
             onRevalidate={() => void validate(requestToml)}
           />
           {!preflop && <TreeCard toml={requestToml} ready={currentValidation.state === "ok"} roles={lineRoles} start={start ?? null} bbChips={cursor?.bbChips || 1000} />}

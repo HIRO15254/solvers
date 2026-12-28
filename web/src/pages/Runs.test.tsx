@@ -126,7 +126,7 @@ describe("Runs list polling", () => {
   it("discovers an external run on the idle poll and polls fast until it finishes", async () => {
     const run = {
       runId: "external", state: "queued", gameKind: "mw-preflop",
-      configHash: "x", eventsOffset: 0, resumable: false,
+      configHash: "x", createdUnixMs: 0, eventsOffset: 0, resumable: false,
     } satisfies RunSummary;
     let list: RunSummary[] = [];
     mount(() => [...list]);
@@ -151,7 +151,7 @@ describe("Runs list polling", () => {
 
 describe("run Results button", () => {
   it("only offers Results for terminal runs with a solution, including failed or stopped Preflop runs", () => {
-    const run = { runId: "resume", state: "completed", gameKind: "hu-postflop", configHash: "x", eventsOffset: 0, resumable: true } satisfies RunSummary;
+    const run = { runId: "resume", state: "completed", gameKind: "hu-postflop", configHash: "x", createdUnixMs: 0, eventsOffset: 0, resumable: true } satisfies RunSummary;
     expect(renderToStaticMarkup(<ResultsButton run={run} hasSolution />)).toContain("Results");
     expect(renderToStaticMarkup(<ResultsButton run={{ ...run, state: "running" }} hasSolution />)).toBe("");
     expect(renderToStaticMarkup(<ResultsButton run={{ ...run, state: "queued" }} hasSolution />)).toBe("");

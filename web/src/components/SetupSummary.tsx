@@ -145,12 +145,15 @@ export function ValidationCard({
   validation,
   storageAuto,
   errorStep,
+  onOpenSolver,
   onRevalidate,
 }: {
   validation: Validation;
   storageAuto: boolean;
   /** The step whose fields the error names, if any. */
   errorStep: { label: string; open: () => void } | null;
+  /** Opens the step that holds the memory limit; absent on that step. */
+  onOpenSolver?: () => void;
   onRevalidate: () => void;
 }) {
   return (
@@ -180,21 +183,38 @@ export function ValidationCard({
             }
           />
         )}
-        {validation.state === "ok" && <ValidationSummary response={validation.response} storageAuto={storageAuto} />}
+        {validation.state === "ok" && <ValidationSummary response={validation.response} storageAuto={storageAuto} onOpenSolver={onOpenSolver} />}
       </CardContent>
     </Card>
   );
 }
 
-function ValidationSummary({ response, storageAuto }: { response: ValidateResponse; storageAuto: boolean }) {
+function ValidationSummary({ response, storageAuto, onOpenSolver }: {
+  response: ValidateResponse; storageAuto: boolean; onOpenSolver?: () => void;
+}) {
   const { summary } = response;
   const resources = summary.resources;
+  const overLimit = resources?.withinLimit === false;
   return (
     <div className="stack" style={{ gap: 20 }}>
+      {overLimit && (
+        <Notice
+          variant="destructive"
+          title="Not enough memory to solve"
+          description={`This setup needs ${bytes(resources.memoryEstimateBytes)}, over the limit of ${bytes(resources.memoryLimitBytes)}. Raise the memory limit in the Solver step if this computer has more memory, or make the tree smaller.`}
+          actions={onOpenSolver && (
+            <Button size="sm" variant="outline" iconRight="arrow-right" onClick={onOpenSolver}>
+              Open Solver
+            </Button>
+          )}
+        />
+      )}
       <div className="row wrap" style={{ gap: 8 }}>
-        <Badge variant="success" icon="circle-check">
-          {summary.status}
-        </Badge>
+        {!overLimit && (
+          <Badge variant="success" icon="circle-check">
+            {summary.status}
+          </Badge>
+        )}
         <Badge>{summary.schema}</Badge>
         <Badge>{summary.gameKind}</Badge>
       </div>

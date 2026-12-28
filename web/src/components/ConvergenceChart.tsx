@@ -17,11 +17,14 @@ export function ConvergenceChart({
   points,
   target,
   unit,
+  empty,
 }: {
   title: string;
   points: { x: number; y: number }[];
   target: number | null;
   unit: string;
+  /** Shown in place of the plot while there are no points. */
+  empty: { title: string; description?: string };
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const tipPoint = points[hover ?? points.length - 1];
@@ -38,7 +41,7 @@ export function ConvergenceChart({
         )}
       </div>
       {points.length === 0 ? (
-        <EmptyState size="sm" icon="chart-line" title="No evaluation points yet" />
+        <EmptyState size="sm" icon="chart-line" title={empty.title} description={empty.description} />
       ) : (
         <Plot title={title} points={points} target={target} onHover={setHover} />
       )}

@@ -56,6 +56,9 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   multiple layers with the same eligible winners.
 - Preflop training needs smaller update buffers and does less repeated work per
   board.
+- The GUI blocks Solve while the memory estimate exceeds the limit, shows why a
+  run failed before it started, reports the first-use table build in Runs, and
+  lists the newest run first.
 
 ### Removed
 

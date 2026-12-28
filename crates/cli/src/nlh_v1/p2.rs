@@ -329,6 +329,16 @@ fn execute_trunk(
             } => {
                 println!("storage: phase={phase:?} slots={slots} bytes={storage_bytes}");
             }
+            TrunkRunObservation::BuildingTable { table } => {
+                eprintln!("tables: building {table} (first use on this machine)");
+                let message = format!(
+                    "Building the {}. This happens once per machine and can take several minutes.",
+                    table_label(table)
+                );
+                let _ = recorder
+                    .events_mut()
+                    .info(runfiles::RunEventPayload::Notice { message });
+            }
             TrunkRunObservation::Tables {
                 table,
                 cached,
@@ -346,6 +356,17 @@ fn execute_trunk(
     match result {
         Ok(result) => finish_trunk(result, paths, recorder, &positions),
         Err(error) => recorder.finish(Err(error)),
+    }
+}
+
+/// The name of a machine-cache table in the run's events.
+fn table_label(table: &str) -> &str {
+    match table {
+        "T2" => "two-player showdown table",
+        "T3" => "three-player showdown table",
+        "T2 board ranks" => "board rank table",
+        "EHS2" => "Postflop hand strength table",
+        other => other,
     }
 }
 

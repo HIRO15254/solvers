@@ -35,6 +35,8 @@ struct Running {
     directory: PathBuf,
     pid: u32,
     started: u64,
+    /// Where this attempt's output starts in the appended `stdout.log`.
+    log_start: u64,
     signalled: bool,
 }
 
@@ -140,6 +142,8 @@ impl JobRunner {
                 child: None,
                 pid,
                 started,
+                log_start: std::fs::metadata(directory.join("stdout.log"))
+                    .map_or(0, |log| log.len()),
                 signalled: false,
             });
         } else {
@@ -280,6 +284,10 @@ impl JobRunner {
             .append(true)
             .open(directory.join("stdout.log"))
             .with_context(|| format!("opening stdout.log in {}", directory.display()))?;
+        let log_start = log
+            .metadata()
+            .with_context(|| format!("reading stdout.log in {}", directory.display()))?
+            .len();
         let errors = log
             .try_clone()
             .context("duplicating the run log handle for stderr")?;
@@ -304,6 +312,7 @@ impl JobRunner {
             child: Some(child),
             pid,
             started,
+            log_start,
             signalled: false,
         });
         Ok(())
@@ -328,7 +337,7 @@ impl JobRunner {
                 };
                 if !record_failure_if_unowned(
                     &running.directory,
-                    &format!("solver exited with {status} before starting; see stdout.log"),
+                    &early_exit_message(&status, &running.directory, running.log_start),
                 )? {
                     let manifest = runfiles::RunManifest::read(&running.directory)?;
                     if manifest.state == runfiles::RunState::Running && !manifest.is_stale() {
@@ -353,6 +362,30 @@ impl JobRunner {
             }
         }
     }
+}
+
+/// Quotes the error that the child printed after `log_start`, so that a client
+/// shows the reason without downloading the log.
+fn early_exit_message(status: &str, directory: &Path, log_start: u64) -> String {
+    const MAX_CHARS: usize = 1000;
+    let output = std::fs::read(directory.join("stdout.log")).unwrap_or_default();
+    let output = usize::try_from(log_start)
+        .ok()
+        .and_then(|start| output.get(start..))
+        .map(String::from_utf8_lossy)
+        .unwrap_or_default();
+    let mut lines = output
+        .lines()
+        .skip_while(|line| !line.starts_with("Error: ") && !line.starts_with("error: "));
+    let Some(first) = lines.next() else {
+        return format!("solver exited with {status} before starting; see stdout.log");
+    };
+    let reason = std::iter::once(&first["Error: ".len()..])
+        .chain(lines)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let reason: String = reason.trim_end().chars().take(MAX_CHARS).collect();
+    format!("{reason}\n(solver exited with {status} before starting)")
 }
 
 fn running_marker(directory: &Path) -> PathBuf {
@@ -491,6 +524,7 @@ mod tests {
                 run_id: "hold".into(),
                 pid: child.id(),
                 started: runfiles::unix_millis(),
+                log_start: 0,
                 directory: first.clone(),
                 child: Some(child),
                 signalled: false,
@@ -541,6 +575,7 @@ mod tests {
                 run_id: "hold".into(),
                 pid: child.id(),
                 started: runfiles::unix_millis(),
+                log_start: 0,
                 directory: base.path().to_path_buf(),
                 child: Some(child),
                 signalled: true,
@@ -606,6 +641,7 @@ mod tests {
                 child: None,
                 pid: std::process::id(),
                 started: runfiles::unix_millis(),
+                log_start: 0,
                 signalled: false,
             });
         }
