@@ -34,7 +34,7 @@ The first line lifts macOS Gatekeeper's block on unsigned apps for this folder o
 Run `sh start-gui.sh` in this folder. If it doesn't start, use the `-compat`
 build. It is for older CPUs without AVX2.
 
-## Solve heads-up postflop in the GUI
+## Solve in the GUI
 
 1. In **Setup**, describe the spot. For a first try, you can keep the example
    that is already filled in. **Validation** on the right shows how much memory
@@ -43,7 +43,11 @@ build. It is for older CPUs without AVX2.
 3. Watch the progress in **Runs** and wait until the solve finishes.
 4. Open **Results** to see the strategy and EVs.
 
-The profile panel supports locks, incentives and frequency targets. Results
+The page starts with heads-up postflop. For Preflop, choose **Preflop** at the
+top of **Setup**; `3max_smoke` in **Load template** is a small first try. The
+first Preflop solve builds tables, which takes several minutes.
+
+For postflop, the profile panel supports locks, incentives and frequency targets. Results
 offers **Lock & re-solve**; Setup can freeze upstream to a saved run.
 
 Keep the terminal window that opened at startup open while you use the GUI;
