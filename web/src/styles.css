@@ -972,11 +972,12 @@ select.mono,
 
 /* Results matrix: taller cells with the class top-left and a value bottom-right. */
 .hand-grid.large {
-  min-width: 560px;
+  min-width: 540px;
 }
 
+/* Shorter cells on low windows keep the whole grid on screen under the history. */
 .hand-grid.large .hand-cell {
-  height: 42px;
+  height: clamp(30px, calc((100dvh - 390px) / 13), 42px);
   padding: 0;
   border: none;
   font-weight: var(--weight-medium);
@@ -1010,6 +1011,10 @@ select.mono,
 
 .hand-grid.large .fill {
   background: var(--primary);
+}
+
+.hand-grid.large .fill.reach {
+  opacity: 0.45;
 }
 
 .hand-grid.large .fill.stacked {
@@ -1405,6 +1410,21 @@ button.line-chip:focus-visible {
 
 .history-card[aria-current="step"] {
   border-color: var(--ring);
+}
+
+/* Preflop: past decisions shrink to the action taken, so nine seats fit on one row. */
+.history.compact {
+  align-items: flex-start;
+}
+
+.history.compact button.history-card {
+  gap: var(--space-1);
+  padding: var(--space-15) 10px;
+  cursor: pointer;
+}
+
+.history.compact button.history-card:hover {
+  background: var(--accent);
 }
 
 button.history-card:focus-visible {
