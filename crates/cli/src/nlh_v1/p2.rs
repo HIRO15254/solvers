@@ -232,8 +232,15 @@ fn execute(
         Some(Continuation::InPlace(_)) => RunAction::Resume,
         Some(Continuation::Fork { .. }) => RunAction::Fork,
     };
+    let display = super::run_display(
+        &p.document,
+        "mw-preflop",
+        utility_unit(p),
+        &p.effective,
+        serde_json::to_value(plan.resources())?,
+    )?;
     let (recorder, hash) =
-        crate::run_dir::RunRecorder::begin(&paths, "mw-preflop", &p.effective, action)?;
+        crate::run_dir::RunRecorder::begin(&paths, "mw-preflop", &p.effective, display, action)?;
     let checkpoint = match continuation {
         None => None,
         Some(Continuation::InPlace(path)) => Some(path),

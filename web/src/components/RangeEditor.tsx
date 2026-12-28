@@ -54,7 +54,7 @@ export function RangeEditor({
         <span className="meta-item">
           <Icon name="cards" />
           <span className="mono">{integer(Math.round(counts.combos * 10) / 10)}</span>{" "}
-          {counts.combos === 1 ? "combo" : "combos"} (excluding board conflicts)
+          {counts.combos === 1 ? "combo" : "combos"}{board.length > 0 && " (excluding board conflicts)"}
         </span>
       </div>
       <div className="row wrap" style={{ alignItems: "flex-start", gap: 20 }}>

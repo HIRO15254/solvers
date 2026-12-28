@@ -14,7 +14,7 @@ const ENTRIES = TEMPLATES.map((template) => {
     ...template,
     doc,
     title: text(["meta", "name"]) || template.text.match(/^# (.+)/)?.[1] || template.name,
-    table: `${text(["table", "players"])} players · ${amountDisplay(getAt(doc, ["table", "stack"]), Number(getAt(doc, ["table", "bb_chips"]) ?? 1000), text(["table", "chip_rounding"]) || "nearest") || "?"} · ${text(["economics", "kind"]) || "cash"}`,
+    table: `${text(["table", "players"])} players · ${amountDisplay(getAt(doc, ["table", "stack"]), Number(getAt(doc, ["table", "bb_chips"]) ?? 1000), text(["table", "chip_rounding"]) || "nearest") || "?"} BB · ${text(["economics", "kind"]) || "cash"}`,
     line: text(["spot", "line"]) || "Preflop root",
     board: parseBoard(text(["spot", "board"])) ?? [],
   };

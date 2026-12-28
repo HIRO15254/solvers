@@ -3,6 +3,7 @@ import { PRODUCTS, type RunSummary } from "../api/types";
 import { Select } from "../cryst";
 import { runMeta } from "../lib/runMeta";
 import { navigate } from "../route";
+import { ActionColors } from "./ActionColors";
 
 export interface ResultProps {
   run: RunSummary;
@@ -24,6 +25,7 @@ export function ResultHeader({ run, runs, children }: ResultProps & { children?:
       </div>
       <span className="mono meta muted">{[meta.line, meta.economics].filter(Boolean).join(" · ")}</span>
       <span className="grow" />
+      <ActionColors />
       {children}
     </header>
   );

@@ -253,11 +253,15 @@ function Solution({ run, runs }: ResultProps) {
   }, [path, nodes, run.runId]);
 
   const node = nodes[current];
+  const shown = node?.row.kind === "action" && node.strategy && node.ev ? node : null;
   const position = (seat: Seat | null) =>
     seat === null
       ? ""
       : ((seat === "oop" ? meta?.start?.oop.position : meta?.start?.ip.position) ?? seat.toUpperCase());
-  const seatName = (seat: Seat) => `${position(seat)}（${seat.toUpperCase()}）`;
+  const seatName = (seat: Seat) => {
+    const name = position(seat);
+    return name === seat.toUpperCase() ? name : `${name} (${seat.toUpperCase()})`;
+  };
 
   const go = (index: number, child: string) => {
     setPath([...path.slice(0, index + 1), child]);
@@ -306,7 +310,6 @@ function Solution({ run, runs }: ResultProps) {
         {error && <Notice variant="destructive" title="Cannot load solution" description={error} />}
         {exportError && <Notice variant="destructive" title="Cannot export strategy" description={exportError} />}
         {run.relockedFrom && <div>Relocked from <a href={`#/results/${encodeURIComponent(run.relockedFrom)}`}>{run.relockedFrom}</a></div>}
-        <div hidden={!showRelock}><RelockPanel runId={run.runId} history={current} row={node?.row} strategy={node?.strategy} profile={summary?.profile ?? undefined} config={summary?.profile_config ?? null} /></div>
         {summary?.profile?.general_sum && (
           <Notice variant="info" title="General-sum profile"
             description="Incentives change the acting player's utility. Displayed EVs exclude incentives and are true EVs; convergence measures are not zero-sum exploitability." />
@@ -401,84 +404,92 @@ function Solution({ run, runs }: ResultProps) {
           })}
         </nav>
 
-        {node?.row.kind === "chance" && <CardPicker row={node.row} onPick={pickCard} />}
-        {node?.row.kind === "terminal" && (
-          <Card>
-            <EmptyState size="sm" icon="flag" title="Terminal node (hand ended). Select an earlier node to go back." />
-          </Card>
-        )}
-        {node?.row.kind === "action" &&
-          node.resolved &&
-          (node.resolveError ? (
-            <Notice variant="warning" title="Cannot re-solve this River node" description={node.resolveError} />
-          ) : node.resolving ? (
-            <Notice
-              variant="info"
-              icon={null}
-              title={
-                <span className="row" style={{ gap: 8 }}>
-                  <Icon name="loader-2" className="spin" />
-                  Re-solving this River subgame
-                </span>
-              }
-              description="This run did not store River nodes (solution_streets = no-rivers). It can take a few seconds."
-            />
-          ) : (
-            <Notice
-              variant="info"
-              title="River re-solved on demand"
-              description="This run did not store River nodes, so this subgame was solved now from the stored reach. Strategy and EV are recomputed values, not the original solve's."
-            />
-          ))}
-        {node?.row.kind === "action" && node.strategy && node.ev && (
-          <div className="row wrap" style={{ alignItems: "flex-start", gap: 16 }}>
-            <Card className="matrix-card" aria-label="Hand matrix">
-              <CardContent className="stack" style={{ gap: 12 }}>
-                <div className="row wrap" style={{ gap: 12 }}>
-                  <Tabs
-                    variant="pill"
-                    items={TABS}
-                    value={tab}
-                    onValueChange={(value) => setTab(TABS.find((t) => t.id === value)?.id ?? "strategy")}
-                  />
-                  {tab === "range" && (
-                    <Tabs
-                      variant="pill"
-                      items={(["oop", "ip"] as const).map((seat) => ({ id: seat, label: seatName(seat) }))}
-                      value={rangeSeat}
-                      onValueChange={(value) => setRangeSeat(value === "ip" ? "ip" : "oop")}
-                    />
-                  )}
-                  <span className="grow" />
-                  <span style={{ fontWeight: 500 }}>{seatName(node.row.actor!)} to act</span>
-                  <span className="mono meta muted">
-                    pot <PotAmount value={node.row.pot ?? 0} bbChips={meta?.bbChips ?? 1000} /> ·{" "}
-                    {integer(Math.round(seatTotals(node.ev, node.row.actor!).weight * 10) / 10)} combos
-                  </span>
-                </div>
-                <NodeGrid
-                  node={node}
-                  tab={tab}
-                  rangeSeat={rangeSeat}
-                  selected={selectedClass}
-                  onSelect={(name) => {
-                    setSelectedClass(name);
-                    setSide("hands");
-                  }}
+        <div className="row wrap" style={{ alignItems: "flex-start", gap: 16 }}>
+          <div className="result-main stack" style={{ gap: 16 }}>
+            {node?.row.kind === "chance" && <CardPicker row={node.row} onPick={pickCard} />}
+            {node?.row.kind === "terminal" && (
+              <Card>
+                <EmptyState size="sm" icon="flag" title="Terminal node (hand ended). Select an earlier node to go back." />
+              </Card>
+            )}
+            {node?.row.kind === "action" &&
+              node.resolved &&
+              (node.resolveError ? (
+                <Notice variant="warning" title="Cannot re-solve this River node" description={node.resolveError} />
+              ) : node.resolving ? (
+                <Notice
+                  variant="info"
+                  icon={null}
+                  title={
+                    <span className="row" style={{ gap: 8 }}>
+                      <Icon name="loader-2" className="spin" />
+                      Re-solving this River subgame
+                    </span>
+                  }
+                  description="This run did not store River nodes (solution_streets = no-rivers). It can take a few seconds."
                 />
-              </CardContent>
-            </Card>
+              ) : (
+                <Notice
+                  variant="info"
+                  title="River re-solved on demand"
+                  description="This run did not store River nodes, so this subgame was solved now from the stored reach. Strategy and EV are recomputed values, not the original solve's."
+                />
+              ))}
+            {shown && (
+                <Card className="matrix-card" aria-label="Hand matrix">
+                  <CardContent className="stack" style={{ gap: 12 }}>
+                    <div className="row wrap" style={{ gap: 12 }}>
+                      <Tabs
+                        variant="pill"
+                        items={TABS}
+                        value={tab}
+                        onValueChange={(value) => setTab(TABS.find((t) => t.id === value)?.id ?? "strategy")}
+                      />
+                      {tab === "range" && (
+                        <Tabs
+                          variant="pill"
+                          items={(["oop", "ip"] as const).map((seat) => ({ id: seat, label: seatName(seat) }))}
+                          value={rangeSeat}
+                          onValueChange={(value) => setRangeSeat(value === "ip" ? "ip" : "oop")}
+                        />
+                      )}
+                      <span className="grow" />
+                      <span style={{ fontWeight: 500 }}>{seatName(shown.row.actor!)} to act</span>
+                      <span className="mono meta muted">
+                        pot <PotAmount value={shown.row.pot ?? 0} bbChips={meta?.bbChips ?? 1000} /> ·{" "}
+                        {integer(Math.round(seatTotals(shown.ev!, shown.row.actor!).weight * 10) / 10)} combos
+                      </span>
+                    </div>
+                    <NodeGrid
+                      node={shown}
+                      tab={tab}
+                      rangeSeat={rangeSeat}
+                      selected={selectedClass}
+                      onSelect={(name) => {
+                        setSelectedClass(name);
+                        setSide("hands");
+                      }}
+                    />
+                  </CardContent>
+                </Card>
+            )}
+          </div>
+          {shown && !showRelock && (
             <SidePanel
-              node={node}
+              node={shown}
               side={side}
               setSide={setSide}
               selectedClass={selectedClass}
-              detailSeat={tab === "range" ? rangeSeat : node.row.actor!}
+              detailSeat={tab === "range" ? rangeSeat : shown.row.actor!}
               seatName={seatName}
               unit={meta?.utilityUnit ?? "BB"}
             />
+          )}
+          <div className="side-card" hidden={!showRelock}>
+            <RelockPanel runId={run.runId} history={current} row={node?.row} strategy={node?.strategy}
+              profile={summary?.profile ?? undefined} config={summary?.profile_config ?? null} />
           </div>
-        )}
+        </div>
       </main>
     </>
   );
@@ -777,7 +788,7 @@ export function SidePanel({
               <h2 className="overline">Range at this node</h2>
               <InfoHint
                 label="Range at this node"
-                text="Combo is the sum of reach weights; EV is measured from the start of the spot (hu-postflop.jp.md §3)."
+                text="Combo is the sum of reach weights; EV is measured from the start of the spot."
                 align="end"
               />
             </div>

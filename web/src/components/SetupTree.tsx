@@ -37,7 +37,7 @@ const SIZE_HELP =
   "33% is 33% of the pot; 3 or 3bb is 3 BB and 300c is 300 chips. 2.5x is 2.5 times the largest wager on the street (for raises), e reaches all-in geometrically over the streets left, a is all-in, and min is the minimum. BB amounts use the table's chip rounding mode. Separate with commas or spaces; an empty cell leaves that action out.";
 
 const SCRIPT_HELP =
-  "The tree grammar in docs/nlh-input-v1.jp.md §9. Ctrl+Space completes keywords, variables and sizes; hover a word for its meaning. Ctrl+F searches, Ctrl+/ toggles a comment, Ctrl+[ / Ctrl+] indents, Ctrl+Shift+[ folds a block. Tab indents; press Esc, then Tab, to leave the editor.";
+  "A script that builds the action tree. Ctrl+Space completes keywords, variables and sizes; hover a word for its meaning. Ctrl+F searches, Ctrl+/ toggles a comment, Ctrl+[ / Ctrl+] indents, Ctrl+Shift+[ folds a block. Tab indents; press Esc, then Tab, to leave the editor.";
 
 function withSizes(table: SizeTable, street: SizeStreet, role: SizeRole, kind: SizeKind, list: string[]): SizeTable {
   const sizes = table.sizes[street];

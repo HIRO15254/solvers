@@ -240,6 +240,24 @@ fn validation_json(
     Ok(value)
 }
 
+/// The display values of a run, as the daemon derives them from `validate`.
+fn run_display(
+    document: &spot::Document,
+    game_kind: &str,
+    utility: &str,
+    effective: &str,
+    resources: serde_json::Value,
+) -> Result<runfiles::RunDisplay> {
+    let mut summary =
+        validation_json(&document.summary(), document, game_kind, utility, effective)?;
+    summary["resources"] = resources;
+    let config: toml::Value = toml::from_str(effective)?;
+    Ok(runfiles::RunDisplay::from_config(
+        &serde_json::to_value(config)?,
+        &summary,
+    ))
+}
+
 fn write_validation(
     value: &mut serde_json::Value,
     format: crate::validate::ValidationFormat,

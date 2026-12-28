@@ -1,40 +1,67 @@
-/**
- * The default action colors, sampled from GTO Wizard's strategy views: fold
- * blue, check and call green, and bets and raises in four reds that darken
- * as the size grows.
- */
-const FOLD = "#3d7cb8";
-const PASSIVE = "#5ab966";
-const AGGRESSIVE = ["#f03c3c", "#ca3232", "#a32929", "#7d1f1f"];
+/** The colors of a strategy: bets and raises run from `small` to `large` by size. */
+export interface ActionPalette {
+  fold: string;
+  passive: string;
+  small: string;
+  large: string;
+}
 
-function mix(a: string, b: string, t: number): string {
-  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16);
-  return `#${[0, 1, 2]
-    .map((i) =>
-      Math.round(channel(a, i) + (channel(b, i) - channel(a, i)) * t)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
+/** Each default reaches a contrast ratio of 4.5 with the white hand labels. */
+export const DEFAULT_PALETTE: ActionPalette = {
+  fold: "#3772bb",
+  passive: "#247e56",
+  small: "#ce3727",
+  large: "#8b40b2",
+};
+
+const KEYS = Object.keys(DEFAULT_PALETTE) as (keyof ActionPalette)[];
+const STORAGE_KEY = "solvers.actionColors";
+
+/** The palette saved in this browser; a missing or unreadable color is the default. */
+export function loadPalette(): ActionPalette {
+  let saved: Partial<Record<keyof ActionPalette, unknown>> | null = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+  } catch {
+    // Not JSON: use the defaults.
+  }
+  const palette = { ...DEFAULT_PALETTE };
+  for (const key of KEYS) {
+    const color = saved?.[key];
+    if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)) palette[key] = color;
+  }
+  return palette;
+}
+
+/** Shows the palette on the whole page. The colors are CSS variables, so nothing renders again. */
+export function applyPalette(palette: ActionPalette): void {
+  for (const key of KEYS) document.documentElement.style.setProperty(`--action-${key}`, palette[key]);
+}
+
+export function savePalette(palette: ActionPalette): void {
+  applyPalette(palette);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(palette));
+}
+
+/** Forgets the saved palette, so this browser follows the default again. */
+export function resetPalette(): ActionPalette {
+  localStorage.removeItem(STORAGE_KEY);
+  applyPalette(DEFAULT_PALETTE);
+  return DEFAULT_PALETTE;
 }
 
 /**
- * Colors for one node's action labels. Bets and raises take the reds by
- * their order in the menu, which runs from small to large: up to four take
- * one red each, more spread from the lightest to the darkest.
+ * CSS colors for one node's action labels. Bets and raises take their shade
+ * by their order in the menu, which runs from small to large: the first is
+ * `small`, the last of several is `large`, and the others lie evenly between.
  */
 export function actionColors(labels: string[]): string[] {
   const count = labels.filter((label) => label !== "fold" && label !== "check" && label !== "call").length;
   let rank = 0;
   return labels.map((label) => {
-    if (label === "fold") return FOLD;
-    if (label === "check" || label === "call") return PASSIVE;
-    const i = rank++;
-    if (count <= AGGRESSIVE.length) return AGGRESSIVE[i]!;
-    const at = (i * (AGGRESSIVE.length - 1)) / (count - 1);
-    const low = Math.floor(at);
-    return low >= AGGRESSIVE.length - 1
-      ? AGGRESSIVE[AGGRESSIVE.length - 1]!
-      : mix(AGGRESSIVE[low]!, AGGRESSIVE[low + 1]!, at - low);
+    if (label === "fold") return "var(--action-fold)";
+    if (label === "check" || label === "call") return "var(--action-passive)";
+    const large = Math.round((rank++ * 1000) / Math.max(1, count - 1)) / 10;
+    return `color-mix(in oklab, var(--action-large) ${large}%, var(--action-small))`;
   });
 }

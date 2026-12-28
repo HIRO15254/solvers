@@ -53,7 +53,7 @@ export function convergence(run: RunSummary) {
   return {
     label: seats ? (preflop ? "NashConv / seats" : "NashConv / 2") : "NashConv",
     scale, unit, target,
-    format: (nashConv?: number) => nashConv === undefined ? "—" : `${significant(nashConv * scale)} ${unit}`.trim(),
+    format: (nashConv?: number) => nashConv === undefined ? "—" : `${significant(nashConv * scale)}${unit.startsWith("%") ? "" : " "}${unit}`.trim(),
   };
 }
 

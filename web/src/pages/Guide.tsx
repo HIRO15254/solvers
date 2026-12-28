@@ -133,6 +133,7 @@ const SECTIONS: Section[] = [
       "Cell height shows how much of a class reaches the decision, and its colors show the strategy. Range shows reach weight by seat, including after the last Preflop action. If saved, EV is the acting player's value from the start of the hand, before posting blinds.",
       "Overview lists the action totals and the ranges left. Select a class to see its details under Hand.",
       "A question mark means unknown or not stored. An empty cell has zero reach; its saved mix can be an untrained default. Export downloads the saved classes as CSV.",
+      "The palette button changes the action colors of both solvers' results in this browser.",
     ],
   },
   {

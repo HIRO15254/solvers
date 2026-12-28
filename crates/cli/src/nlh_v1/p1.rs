@@ -39,19 +39,7 @@ pub(super) fn validate(
     }
     let normalized = p.normalized();
     if resources {
-        value["resources"] = json!({
-            "storage": p.settings.solver.storage.name(),
-            "nodes": p.estimate.nodes, "terminals": p.estimate.terminals,
-            "f32Bytes": p.estimate.f32_bytes, "i16Bytes": p.estimate.i16_bytes,
-            "i16F32avgBytes": p.estimate.i16_f32avg_bytes,
-            "saveWorkspaceBytes": p.estimate.save_bytes, "compressionWorkspaceBytes": p.estimate.compression_bytes,
-            "checkpointWorkspaceBytes": p.estimate.checkpoint_bytes(),
-            "residentBytes": p.estimate.resident_bytes(), "gameBytes": p.estimate.game_bytes,
-            "profileBytes": p.estimate.profile_bytes, "threads": p.estimate.threads,
-            "threadWorkspaceBytes": p.estimate.thread_bytes,
-            "memoryEstimateBytes": required_bytes(&p), "memoryLimitBytes": p.limit,
-            "withinLimit": required_bytes(&p) <= p.limit,
-        });
+        value["resources"] = resources_json(&p);
     }
     if !super::write_validation(&mut value, format, show, write, normalized, None)? {
         println!(
@@ -96,6 +84,22 @@ pub(super) fn validate(
         }
     }
     Ok(())
+}
+
+fn resources_json(p: &hu_postflop::prepare::Prepared) -> serde_json::Value {
+    json!({
+        "storage": p.settings.solver.storage.name(),
+        "nodes": p.estimate.nodes, "terminals": p.estimate.terminals,
+        "f32Bytes": p.estimate.f32_bytes, "i16Bytes": p.estimate.i16_bytes,
+        "i16F32avgBytes": p.estimate.i16_f32avg_bytes,
+        "saveWorkspaceBytes": p.estimate.save_bytes, "compressionWorkspaceBytes": p.estimate.compression_bytes,
+        "checkpointWorkspaceBytes": p.estimate.checkpoint_bytes(),
+        "residentBytes": p.estimate.resident_bytes(), "gameBytes": p.estimate.game_bytes,
+        "profileBytes": p.estimate.profile_bytes, "threads": p.estimate.threads,
+        "threadWorkspaceBytes": p.estimate.thread_bytes,
+        "memoryEstimateBytes": required_bytes(p), "memoryLimitBytes": p.limit,
+        "withinLimit": required_bytes(p) <= p.limit,
+    })
 }
 
 fn human_summary(p: &hu_postflop::prepare::Prepared) -> String {
@@ -366,8 +370,15 @@ fn execute(
     fork_progress: Option<&Path>,
 ) -> Result<()> {
     let paths = crate::run_dir::RunPaths::heads_up(directory);
+    let display = super::run_display(
+        &p.document,
+        "hu-postflop",
+        utility_unit(&p),
+        &p.effective,
+        resources_json(&p),
+    )?;
     let (mut recorder, hash) =
-        crate::run_dir::RunRecorder::begin(&paths, "hu-postflop", &p.effective, action)?;
+        crate::run_dir::RunRecorder::begin(&paths, "hu-postflop", &p.effective, display, action)?;
     if let Some(source) = fork_progress
         && let Err(error) = crate::run_dir::copy_if_present(source, &paths.progress)
     {
