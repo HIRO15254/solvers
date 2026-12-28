@@ -131,7 +131,7 @@ const SECTIONS: Section[] = [
     steps: [
       "Select a saved run. Press an action to go down the tree, or a small card above the grid to return to that decision. Percentages on the path are weighted action frequencies.",
       "Cell height shows how much of a class reaches the decision, and its colors show the strategy. Range shows reach weight by seat, including after the last Preflop action. If saved, EV is the acting player's value from the start of the hand, before posting blinds.",
-      "Overview lists the action totals, the ranges left and the EV of each seat. Select a class to see its details under Hand.",
+      "Overview lists the action totals and the ranges left. Select a class to see its details under Hand.",
       "A question mark means unknown or not stored. An empty cell has zero reach; its saved mix can be an untrained default. Export downloads the saved classes as CSV.",
     ],
   },
