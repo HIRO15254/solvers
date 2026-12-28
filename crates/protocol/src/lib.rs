@@ -324,6 +324,7 @@ mod tests {
             game_kind: "mw-preflop".into(),
             config_schema: Some("solvers.nlh/v1".into()),
             config_hash: "aa".into(),
+            created_unix_ms: 5,
             display: None,
             completion: None,
             failure: None,
@@ -338,6 +339,7 @@ mod tests {
         assert_eq!(json["relockedFrom"], "source");
         assert_eq!(json["state"], "running");
         assert_eq!(json["eventsOffset"], 256);
+        assert_eq!(json["createdUnixMs"], 5);
         assert_eq!(json["lastProgress"]["sweeps"], 12);
         // Absent rather than null, so a client can treat presence as meaning.
         assert!(json.get("completion").is_none());

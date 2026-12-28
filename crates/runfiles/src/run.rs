@@ -315,6 +315,9 @@ pub struct RunSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_schema: Option<String>,
     pub config_hash: String,
+    /// When the run was accepted. A resume keeps it.
+    #[serde(default)]
+    pub created_unix_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<RunDisplay>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -356,6 +359,7 @@ impl RunSummary {
             game_kind: manifest.game_kind,
             config_schema: manifest.config_schema,
             config_hash: manifest.config_hash,
+            created_unix_ms: manifest.created_unix_ms,
             display: manifest.display,
             completion: manifest.completion,
             failure: manifest.failure,

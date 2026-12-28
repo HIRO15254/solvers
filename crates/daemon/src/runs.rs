@@ -55,7 +55,9 @@ impl RunsRoot {
                 Err(error) => eprintln!("warning: skipping run {}: {error}", directory.display()),
             }
         }
-        runs.sort_unstable_by(|a, b| a.run_id.cmp(&b.run_id));
+        runs.sort_unstable_by(|a, b| {
+            (a.created_unix_ms, &a.run_id).cmp(&(b.created_unix_ms, &b.run_id))
+        });
         Ok(runs)
     }
 
@@ -192,6 +194,25 @@ mod tests {
         assert_eq!(runs[0].run_id, "run-a");
         assert_eq!(runs[0].state, RunState::Completed);
         assert_eq!(runs[0].progress, Some(7));
+    }
+
+    #[test]
+    fn listing_is_in_creation_order() {
+        let (_guard, root) = root();
+        for (id, created) in [("a-newest", 30), ("m-oldest", 10), ("z-middle", 20)] {
+            write_run(&root, id, RunState::Completed);
+            let directory = root.directory(id).unwrap();
+            let mut manifest = RunManifest::read(&directory).unwrap();
+            manifest.created_unix_ms = created;
+            manifest.write_atomic(&directory).unwrap();
+        }
+        let ids: Vec<_> = root
+            .list()
+            .unwrap()
+            .into_iter()
+            .map(|run| run.run_id)
+            .collect();
+        assert_eq!(ids, ["m-oldest", "z-middle", "a-newest"]);
     }
 
     #[test]

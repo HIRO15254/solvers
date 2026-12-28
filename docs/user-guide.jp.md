@@ -103,7 +103,8 @@ cacheは約130 MBで、同じ例を2回目に解くと3秒だった。この例�
 coreの少ない計算機では長くなる。GitHub Actionsの配布用の確認（2026-12-26、既定のthread数）では、cacheが空の状態からのこの例のsolveが、Linuxで約7〜10分、Windowsで約8〜11分、macOSで約12〜13分掛かった。
 EHS² tableを使う設定では、追加の構築時間とdisk容量が必要になる。
 
-CLIはtableごとに構築・読み込みが終わると`tables: … built/loaded in …s`を表示する。
+CLIはtableの構築を始めるときに`tables: building …`、構築・読み込みが終わると`tables: … built/loaded in …s`を表示する。
+構築の開始と終了はrunのevent（`notice`）にも残り、GUIのRunsは評価点が出るまでその内容を表示する。
 tableを作っている途中の進捗は表示しないため、初回は数分間新しい行が出ないことがある。
 同梱例ではWindowsでのmemory見積りが約1.38 GiB、設定上の上限が2 GiBである。
 より大きな木の目安と見積り方法は[solveの設定](#4-solveする)を参照する。

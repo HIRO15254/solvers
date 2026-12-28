@@ -963,7 +963,6 @@ preflop when aggressions >= 4 { remove raise }
 '''
 
 [run]
-memory = "6GiB"
 max_time = "12h"
 ```
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { RunDisplay, RunEvent, RunSummary } from "../api/types";
-import { convergence, runMeta, savingResult } from "./runMeta";
+import { activity, convergence, runMeta, savingResult } from "./runMeta";
 
 const run = {
-  runId: "cash", configHash: "hash", gameKind: "hu-postflop", state: "completed", resumable: false, eventsOffset: 0,
+  runId: "cash", configHash: "hash", createdUnixMs: 0, gameKind: "hu-postflop", state: "completed", resumable: false, eventsOffset: 0,
 } as const;
 const display: RunDisplay = { generalSum: false, utilityUnit: "BB" };
 
@@ -47,6 +47,20 @@ describe("run display snapshot", () => {
       expect(meta.generalSum).toBe(true);
     }
   });
+});
+
+it("describes a run that has no evaluation point from its current attempt's events", () => {
+  const event = { level: "info" } as const;
+  const events: RunEvent[] = [
+    { ...event, seq: 0, unixMs: 0, kind: "state", state: "running" },
+    { ...event, seq: 1, unixMs: 1_000, kind: "notice", message: "Building the table." },
+  ];
+  expect(activity("queued", [], 0).title).toBe("Waiting for a free run slot");
+  expect(activity("running", events.slice(0, 1), 5_000)).toEqual({ title: "Solving", description: "No evaluation point yet · 5.0 s" });
+  expect(activity("running", events, 131_000)).toEqual({ title: "Building the table.", description: "No evaluation point yet · 2m 10s" });
+  events.push({ ...event, seq: 2, unixMs: 200_000, kind: "state", state: "running" });
+  expect(activity("running", events, 201_000).title).toBe("Solving");
+  expect(activity("failed", events, 0)).toEqual({ title: "No evaluation points" });
 });
 
 it("keeps cancel available for a queued resume even with a previous stop", () => {

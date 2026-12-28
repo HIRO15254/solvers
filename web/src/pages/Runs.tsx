@@ -17,7 +17,7 @@ import {
   Tabs,
 } from "../cryst";
 import { bytes, clock, integer, seconds, significant } from "../lib/format";
-import { convergence, runMeta, savingResult, type RunMeta } from "../lib/runMeta";
+import { activity, convergence, runMeta, savingResult, type RunMeta } from "../lib/runMeta";
 import { navigate } from "../route";
 
 type Filter = "all" | "active" | "done";
@@ -316,7 +316,8 @@ function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta: RunMeta; o
         <ResultsButton run={run} hasSolution={hasSolution} />
       </div>
       {actionError && <Notice variant="destructive" title="Action failed" description={actionError} />}
-      {run.failure && <Notice variant="destructive" title="Run failed" description={run.failure} />}
+      {run.failure && <Notice variant="destructive" title="Run failed"
+        description={<span style={{ whiteSpace: "pre-line" }}>{run.failure}</span>} />}
       {terminal && product && artifacts && !hasSolution && (
         <Notice variant="warning" title="No saved solution" description={`${product.solution} is not available for this run.`} />
       )}
@@ -333,7 +334,8 @@ function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta: RunMeta; o
       </div>
       {meta.generalSum && <span className="muted">General-sum profile; convergence includes incentives.</span>}
       {progressError && <Notice variant="warning" title="Cannot load progress" description={progressError} />}
-      {product && <ConvergenceChart title={title} points={points} target={metric.target} unit={metric.unit} />}
+      {product && <ConvergenceChart title={title} points={points} target={metric.target} unit={metric.unit}
+        empty={activity(run.state, events, Date.now())} />}
       {mw && (
         <section className="section">
           <h3 className="overline">Preflop evaluation · {meta.utilityUnit ?? "utility"}</h3>

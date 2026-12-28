@@ -205,7 +205,7 @@ queued ──spawn──▶ running ──正常終了──▶ completed
 実行中の cancel は solver の協調停止を使い、checkpoint の存在と状態を確認して resumable を判断する。
 同じ実行中jobへのcancel再要求は最初の協調停止signalを重複送信しない。
 recording開始後の失敗は`run.json`の書込み失敗を含めてfailedとfailure textをmanifestへ記録する。
-daemonは空きslotを背景schedulerで処理する。queued solveとresumeの順序・commandはmanifestに保存し、再起動時に復元する。旧manifestにqueue情報がない場合は作成時刻とrun IDで順序を決める。再起動前の生存processもslotを占有し、記録したprocess groupへのcancelを受け付ける。起動失敗またはCLIがrunを引き取る前の終了はfailure textと終了時刻を記録して次のjobへ進む。起動中processの識別にはruns root直下の隠しmarkerも使う。
+daemonは空きslotを背景schedulerで処理する。queued solveとresumeの順序・commandはmanifestに保存し、再起動時に復元する。旧manifestにqueue情報がない場合は作成時刻とrun IDで順序を決める。再起動前の生存processもslotを占有し、記録したprocess groupへのcancelを受け付ける。起動失敗またはCLIがrunを引き取る前の終了はfailure textと終了時刻を記録して次のjobへ進む。引き取る前の終了では、そのprocessが`stdout.log`に書いたerrorをfailure textに含める。起動中processの識別にはruns root直下の隠しmarkerも使う。
 process生成直後からmarker保存までにdaemonが停止すると、再起動時に重複起動する短い時間窓が残る。
 
 ### 5.3 manifest.json
@@ -307,6 +307,7 @@ progress pageの`rows`は最大1024件の完全行で、未完了の行はoffset
 progressの`terminal`はrunが終了状態で、かつ読取り時点の末尾まで読み終えた場合にtrueとなる。
 run一覧と詳細の`RunSummary.lastProgress`は最後の`progress.jsonl`行を製品固有のkeyのまま返す
 （行が無ければ省略）。`progress`・`elapsedSecs`は最新行から得る。
+run一覧は受付時刻（`RunSummary.createdUnixMs`、resumeでは変わらない）の古い順で、同時刻ならrun ID順である。GUIは新しい順に表示する。
 `RunSummary.display`には投入時の表示用snapshotを返す。これを記録しない旧runでは省略する。
 
 認証 token は明示 `--token`、`SOLVERSD_TOKEN`、新規乱数の順で選び、起動時に表示する。

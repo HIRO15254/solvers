@@ -1,6 +1,6 @@
 import type { RunEvent, RunState, RunSummary, StartState } from "../api/types";
 import { parseBoard } from "./cards";
-import { amountDisplay, bb, chipDisplay, significant } from "./format";
+import { amountDisplay, bb, chipDisplay, seconds, significant } from "./format";
 
 export interface RunMeta {
   name?: string;
@@ -54,6 +54,17 @@ export function convergence(run: RunSummary) {
     label: seats ? (preflop ? "NashConv / seats" : "NashConv / 2") : "NashConv",
     scale, unit, target,
     format: (nashConv?: number) => nashConv === undefined ? "—" : `${significant(nashConv * scale)} ${unit}`.trim(),
+  };
+}
+
+/** What a run without evaluation points is doing, from the latest event of its current attempt. */
+export function activity(state: RunState, events: RunEvent[], now: number): { title: string; description?: string } {
+  if (state === "queued") return { title: "Waiting for a free run slot" };
+  if (state !== "running") return { title: "No evaluation points" };
+  const last = events.at(-1);
+  return {
+    title: last?.kind === "notice" ? last.message : "Solving",
+    description: `No evaluation point yet${last ? ` · ${seconds(Math.max(0, now - last.unixMs) / 1000)}` : ""}`,
   };
 }
 

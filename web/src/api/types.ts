@@ -48,6 +48,7 @@ export type RunSummary = {
   recordedState?: RunState;
   configSchema?: string;
   configHash: string;
+  createdUnixMs: number;
   completion?: string;
   failure?: string;
   progress?: number;
