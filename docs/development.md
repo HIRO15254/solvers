@@ -20,9 +20,13 @@ CIの定義は次の3つである。
 
 | workflow | 契機 | 内容 |
 |---|---|---|
-| [CI](../.github/workflows/ci.yml) | mainへのpush、pull request | 文書・Python、Web GUI、両製品を含む通常buildの必須検証、研究用targetのclippy、Windows・macOSのCLI・daemon smoke |
+| [CI](../.github/workflows/ci.yml) | mainへのpush、pull request | 文書・Python、Web GUI、両製品を含む通常buildの必須検証、研究用targetのclippy、Windows・macOSのCLI・daemon smoke。pull requestでは、変更が影響しないsolve試験を省く（下記） |
 | [Long-running acceptance](../.github/workflows/acceptance.yml) | 手動 | release buildでignored試験を含む全試験（3.4節） |
 | [Release](../.github/workflows/release.yml) | `v*` tagのpush、手動 | 第三者表記の照合、配布archiveのbuildとsmoke。tagの場合はdraft Releaseも作成（第6節） |
+
+実際にsolveする重い試験は、CIでは3つのjob（`test-postflop`、`test-preflop`、`test-cli`）に分かれる。
+pull requestでは、変更した全pathがそのjobに影響しないと[tools/ci_scope.py](../tools/ci_scope.py)に列挙されている場合だけ、jobを省く。列挙のないpathは全jobを走らせる。
+例えば`web/`、`crates/daemon/`、大半の`docs/`だけの変更では3つとも走らない。mainへのpushでは常にすべて走る。
 
 `.cargo/config.toml`はローカルCPU向けの`target-cpu=native`を設定する。CIとReleaseはRUSTFLAGSで上書きしてportableにbuildする。
 CIはstableを追うため、再現性が必要な実行と受入証拠には`rustc -Vv`、`cargo -V`、OS、CPU/RAM、Cargo.lockとビルド設定を記録する。

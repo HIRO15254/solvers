@@ -11,6 +11,31 @@ env:
   RUSTFLAGS: "-D warnings"
 
 jobs:
+  # Solving tests take most of the time, so a pull request runs only the suites
+  # its files can affect. A push to main always runs all of them.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      postflop: ${{ steps.scope.outputs.postflop }}
+      preflop: ${{ steps.scope.outputs.preflop }}
+      cli: ${{ steps.scope.outputs.cli }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: scope
+        env:
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          if [ "$PULL_REQUEST" = true ]; then
+            # The checkout is the merge commit; its first parent is the base.
+            git diff --name-only --no-renames HEAD^1 HEAD | tee /dev/stderr \
+              | python3 tools/ci_scope.py | tee "$GITHUB_OUTPUT"
+          else
+            printf '%s=true\n' postflop preflop cli | tee "$GITHUB_OUTPUT"
+          fi
+
   documentation:
     runs-on: ubuntu-latest
     steps:
@@ -57,12 +82,48 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Build the CLI the daemon spawns
-        run: cargo build -p cli
-      - name: Test (debug)
-        run: cargo test --workspace
       - name: Clippy (research tools and CLI)
         run: cargo clippy -p mw-preflop -p hu-postflop -p cli --features cli/research --all-targets -- -D warnings
+      - name: Build the CLI the daemon spawns
+        run: cargo build -p cli
+      - name: Test (debug, without the solving suites)
+        run: >
+          cargo test --workspace
+          --exclude cfr-ref --exclude hu-engine --exclude hu-postflop
+          --exclude mw-preflop --exclude cli
+
+  test-postflop:
+    needs: scope
+    if: needs.scope.outputs.postflop == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test heads-up postflop (debug)
+        run: cargo test -p cfr-ref -p hu-engine -p hu-postflop
+
+  test-preflop:
+    needs: scope
+    if: needs.scope.outputs.preflop == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test Preflop (debug)
+        run: cargo test -p mw-preflop
+
+  test-cli:
+    needs: scope
+    if: needs.scope.outputs.cli == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test CLI (debug)
+        run: cargo test -p cli
       - name: Test CLI with research options
         run: cargo test -p cli --features research
 
