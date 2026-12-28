@@ -61,6 +61,8 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
   lists the newest run first.
 - Preflop Results matches Postflop Results: cell height shows reach, Overview
   sums up actions and ranges, and the whole grid fits below nine seats' actions.
+- The strategy colors are new and can be changed in Results. The GUI also shows
+  the seat names, units and target of runs started from the command line.
 
 ### Removed
 

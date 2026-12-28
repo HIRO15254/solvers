@@ -264,8 +264,9 @@ impl RunManifest {
     }
 }
 
-/// Display metadata captured from the accepted config, without revalidating it
-/// on list/detail requests. Older runs may not have it.
+/// Display metadata captured from the accepted config when the run is queued or
+/// started, without revalidating it on list/detail requests. Older runs may not
+/// have it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RunDisplay {

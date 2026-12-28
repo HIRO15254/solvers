@@ -292,6 +292,7 @@ impl RunRecorder {
         paths: &RunPaths,
         game_kind: &str,
         effective: &str,
+        display: RunDisplay,
         action: RunAction,
     ) -> Result<(Self, [u8; 32])> {
         let open = if matches!(action, RunAction::Resume) {
@@ -304,7 +305,7 @@ impl RunRecorder {
             RunAction::Resume | RunAction::Fork => "resume",
         };
         let hash = runfiles::config_hash(effective.as_bytes());
-        let recorder = open(
+        let mut recorder = open(
             &paths.directory,
             game_kind,
             Some(crate::nlh_v1::SCHEMA.into()),
@@ -312,6 +313,15 @@ impl RunRecorder {
             effective,
             vec![command.into(), paths.directory.display().to_string()],
         )?;
+        // The daemon records the display values when it queues a run. A run
+        // started from the command line records them here.
+        if recorder.manifest.display.is_none() {
+            recorder.manifest.display = Some(display);
+            recorder
+                .manifest
+                .write_atomic(&paths.directory)
+                .context("recording the run's display values")?;
+        }
         Ok((recorder, hash))
     }
 

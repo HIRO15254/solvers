@@ -75,52 +75,6 @@ fn reject_external_paths(config: &str) -> ApiResult<()> {
     Ok(())
 }
 
-fn display_metadata(config: &toml::Value, summary: &serde_json::Value) -> RunDisplay {
-    let get = |keys: &[&str]| keys.iter().try_fold(config, |value, &key| value.get(key));
-    let text = |keys: &[&str]| get(keys).and_then(toml::Value::as_str).map(str::to_owned);
-    let numeric = |value: &toml::Value| {
-        value
-            .as_float()
-            .or_else(|| value.as_integer().map(|n| n as f64))
-    };
-    let prize_pool = get(&["economics", "payouts"])
-        .and_then(toml::Value::as_array)
-        .map(|payouts| serde_json::json!(payouts.iter().filter_map(numeric).sum::<f64>()));
-    let rake = get(&["economics", "rake", "rate"])
-        .and_then(numeric)
-        .map(|rate| serde_json::json!(rate));
-    let stack = get(&["table", "stack"]).and_then(|value| serde_json::to_value(value).ok());
-    RunDisplay {
-        name: text(&["meta", "name"]),
-        line: text(&["spot", "line"]),
-        board: text(&["spot", "board"]),
-        bb_chips: get(&["table", "bb_chips"])
-            .and_then(toml::Value::as_integer)
-            .and_then(|n| u64::try_from(n).ok()),
-        start: summary
-            .get("start")
-            .filter(|value| !value.is_null())
-            .cloned(),
-        utility_unit: summary["utilityUnit"].as_str().map(str::to_owned),
-        target: text(&["solver", "stop", "target"]),
-        threads: get(&["run", "threads"]).map(|value| {
-            value
-                .as_str()
-                .map_or_else(|| value.to_string(), str::to_owned)
-        }),
-        resources: summary.get("resources").cloned(),
-        stack,
-        rake,
-        economics: text(&["economics", "kind"]),
-        prize_pool,
-        general_sum: ["incentive", "frequency"].iter().any(|&key| {
-            get(&["profile", key])
-                .and_then(toml::Value::as_array)
-                .is_some_and(|items| !items.is_empty())
-        }),
-    }
-}
-
 fn solution_output(output: Output) -> ApiResult<Vec<u8>> {
     if output.status.success() {
         Ok(output.stdout)
@@ -428,7 +382,10 @@ impl Api {
         let config_hash = summary["configHash"]
             .as_str()
             .ok_or_else(|| internal("validated configuration has no configHash"))?;
-        let display = display_metadata(&document, &summary);
+        let display = RunDisplay::from_config(
+            &serde_json::to_value(&document).map_err(internal)?,
+            &summary,
+        );
         let directory = self
             .runs
             .allocate(requested_id, runfiles::unix_millis())

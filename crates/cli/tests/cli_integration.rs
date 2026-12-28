@@ -476,6 +476,8 @@ fn solve_checkpoint_and_metrics_smoke() {
     let manifest: serde_json::Value =
         serde_json::from_slice(&std::fs::read(run.join("manifest.json")).unwrap()).unwrap();
     assert_eq!(manifest["cliVersion"], env!("CARGO_PKG_VERSION"));
+    assert!(manifest["display"]["start"]["oop"]["position"].is_string());
+    assert!(manifest["display"]["resources"]["memoryEstimateBytes"].as_u64() > Some(0));
     let (events, _) = runfiles::read_events(&run.join("events.jsonl"), 0).unwrap();
     let reason = events
         .iter()
@@ -1714,6 +1716,11 @@ fn a_solve_records_a_complete_run_directory() {
     assert_eq!(manifest["gameKind"], "mw-preflop");
     assert_eq!(manifest["configSchema"], "solvers.nlh/v1");
     assert!(manifest["finishedUnixMs"].as_u64().is_some());
+    // The GUI names seats and units from these values, also without a daemon.
+    let display = &manifest["display"];
+    assert_eq!(display["start"]["seats"][0]["position"], "BTN");
+    assert!(display["utilityUnit"].is_string());
+    assert!(display["resources"]["memoryEstimateBytes"].as_u64() > Some(0));
 
     // `run.toml` must be the config the run actually used, so a run
     // directory can be re-solved from itself.

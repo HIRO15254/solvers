@@ -801,7 +801,7 @@ function RangeStep({
   const extra = keys.filter((key) => !seats.includes(key));
   const active = chosen && [...seats, ...extra].includes(chosen) ? chosen : (seats[0] ?? null);
   const label = (position: string) =>
-    roles?.oop === position ? `${position}（OOP）` : roles?.ip === position ? `${position}（IP）` : position;
+    roles?.oop === position ? `${position} (OOP)` : roles?.ip === position ? `${position} (IP)` : position;
   const swap = (pair: Record<SizeRole, string>) =>
     setDoc((d) => {
       const oop = fieldText(getAt(d, ["ranges", pair.oop]));

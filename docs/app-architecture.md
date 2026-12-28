@@ -150,7 +150,7 @@ relockのprofile mergeは`solvers relock --print-config`、solveは通常のjob�
 
 job 受理時に `run.toml` と `queued` manifest を書く。manifestの`gameKind`・`configSchema`・`configHash`は検証結果から、
 `display`は実効configと検証結果から得る。`display`は名前・開始状態・単位・停止目標・資源見積りなどの表示用snapshotで、
-進捗行のない待機中から一覧・詳細に返す。起動時は queued run を再投入するが、
+進捗行のない待機中から一覧・詳細に返す。CLIから直接始めたrunでは、CLIが開始時に同じ値を記録する。起動時は queued run を再投入するが、
 interrupted run を自動 resume しない。queue中の cancel は manifest を atomic に `canceled` に
 更新してから dequeue し、再起動時も再投入しない。未開始の新規 run は checkpoint が無いため
 `resumable: false` である。待機中の resume を cancel した場合は元の checkpoint が残る。
@@ -308,7 +308,7 @@ progressの`terminal`はrunが終了状態で、かつ読取り時点の末尾�
 run一覧と詳細の`RunSummary.lastProgress`は最後の`progress.jsonl`行を製品固有のkeyのまま返す
 （行が無ければ省略）。`progress`・`elapsedSecs`は最新行から得る。
 run一覧は受付時刻（`RunSummary.createdUnixMs`、resumeでは変わらない）の古い順で、同時刻ならrun ID順である。GUIは新しい順に表示する。
-`RunSummary.display`には投入時の表示用snapshotを返す。これを記録しない旧runでは省略する。
+`RunSummary.display`には投入時（CLIから始めたrunでは開始時）の表示用snapshotを返す。これを記録しない旧runでは省略する。
 
 認証 token は明示 `--token`、`SOLVERSD_TOKEN`、新規乱数の順で選び、起動時に表示する。
 自動的に client の設定 directory へ保存する動作は持たない。TLS と bind の条件は R7 に従う。
@@ -412,7 +412,7 @@ protocol crateからの型生成とdesktop shellは持たない。
 |---|---|
 |range grid・action履歴card・Setupのlineのreplayと次のaction（streetごとのaction chip。replayのchipを押すとその前へ戻し、手番が来る席は破線枠の`primary`文字のchipで、押すとCrystのPopoverにその席のactionを出す）・収束図・script editor・TOML editor（CodeMirror 6。下記）|solverの表示であり、Crystに対応する部品が無い。色は`primary`（table見出し・script keyword・次のaction）・`success`（key）・`info`（文字列）・`warning`（数値）・`muted-foreground`（comment、lineに書かずに済むfold）|
 |4色deck（♠`foreground`・♥`destructive`・♦`info`・♣`success`）。lineが配らないboardのcardは破線枠・打ち消し線・不透明度0.4|suitを色で区別し、cardの読み違いを減らす。無視するcardは消さずに使わないことを示す|
-|Resultsのactionの色（fold `#3d7cb8`、check・call `#5ab966`、bet・raiseはmenuの小さい順に`#f03c3c`・`#ca3232`・`#a32929`・`#7d1f1f`、5つ以上はその間を等分）。gridのセルとmix barはactionごとの割合を幅の百分率で区切り線なしに並べる|GTO Wizardの既定の配色に揃え、他のsolverと見比べやすくする。色はthemeの意味（成功・警告）ではなくactionの種類を表すため、Cryst tokenではなく固定の値を`web/src/lib/actions.ts`に置く|
+|Resultsのactionの色（fold、check・call、最小のbet・raise、最大のbet・raiseの4色。間のsizeはmenuの小さい順にその間の色を取る）と、それを選ぶPopoverの`<input type="color">`。gridのセルとmix barはactionごとの割合を幅の百分率で区切り線なしに並べる|foldを青、check・callを緑、bet・raiseを赤とする慣例に合わせ、既定値は白いhand名との比が4.5以上になる色を`web/src/lib/actions.ts`に置く。色はthemeの意味（成功・警告）ではなくactionの種類を表すため、Cryst tokenではなくCSS変数`--action-*`とする。選んだ色はそのbrowserのlocalStorageにだけ保存し、「Reset to default」で戻す。色を選ぶ部品がCrystに無い|
 |Resultsのaction履歴cardの折返しと、1280px以下での詰めた表示（cardの最小幅を外し、action行を20px・`text-xs`にする）|節点の列が横に溢れて見えなくならないよう、横scrollではなく折り返す。P2では最大9席が続けて行動するので、過ぎた決定を選んだactionだけの小さいcardにし（押すとその決定へ戻る）、9席でも1段に収める。CrystにResponsiveな履歴部品が無い|
 |board選択dialogのdeck（13×4のcard button）|52枚から順序付きで選ぶ部品がCrystに無い。選択は`primary`枠と`selection`塗り|
 |Setupの右列の卓の図（楕円のfeltと席、street wager、button、pot・effective・SPR・board、席名の横のOOP / IPの印）とtemplate選択dialogの行|卓の状態を席の配置で示し、席の押下でactive playerを選ぶ部品、例を中身付きで並べる部品がCrystに無い。選んだ席は`primary`枠と`selection`の外光。OOP / IPの印は`selection`塗りに`primary`文字。席の値はすべて`solvers line`の`seats`から受け取る。template・賞金のDialogは560px幅|

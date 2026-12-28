@@ -199,6 +199,9 @@ export function restoreSetupDraft(): { doc: Doc; error?: string } {
   return { doc: setAt(readSetupDoc(template.text), ["meta", "name"], undefined), error };
 }
 
+/** Listed before the small examples. */
+const FULL_EXAMPLES = ["flop_srp", "6max_100bb_cash"];
+
 // External tree files cannot be carried in a self-contained daemon config.
 export const TEMPLATES: Template[] = Object.entries(EXAMPLES)
   .map(([path, text]): Template => ({
@@ -207,4 +210,4 @@ export const TEMPLATES: Template[] = Object.entries(EXAMPLES)
     text,
   }))
   .filter((template) => !/^\s*source\s*=/m.test(template.text))
-  .sort((a, b) => a.name.localeCompare(b.name));
+  .sort((a, b) => Number(FULL_EXAMPLES.includes(b.name)) - Number(FULL_EXAMPLES.includes(a.name)) || a.name.localeCompare(b.name));

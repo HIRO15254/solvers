@@ -11,7 +11,7 @@ describe("run display snapshot", () => {
   it("uses the prize pool, never the chip pot, for absolute ICM targets and samples", () => {
     const chart = convergence({ ...run, display: { ...display, utilityUnit: "prizes", prizePool: 200, target: "2.5prizes" } });
     expect(chart.target).toBe(1.25);
-    expect(chart.format(5)).toBe("1.25 % prizes");
+    expect(chart.format(5)).toBe("1.25% prizes");
   });
 
   it("does not label historical runs as cash or infer a heads-up divisor for Preflop", () => {
@@ -32,7 +32,7 @@ describe("run display snapshot", () => {
     expect(convergence(preflop).target).toBe(0.25);
     expect(convergence({ ...preflop, display: { ...display, start: {
       street: "preflop", board: [], seats: [], pot: 1.5, oop: null, ip: null, effective_stack: null, previous_street_aggressor: null,
-    } } }).format(0.45)).toBe("10 % pot");
+    } } }).format(0.45)).toBe("10% pot");
   });
 
   it("formats stacks, rake and persisted wagers with the table chip scale", () => {

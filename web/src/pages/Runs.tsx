@@ -341,14 +341,17 @@ function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta: RunMeta; o
           <h3 className="overline">Preflop evaluation · {meta.utilityUnit ?? "utility"}</h3>
           <KeyValue label={mw.phase === "first-pass" ? "First pass" : "Final pass"}>iteration {integer(mw.phase_iteration)}</KeyValue>
           <KeyValue label="NashConv">{significant(mw.nash_conv)}</KeyValue>
-          <KeyValue label="Held NashConv">{significant(mw.held_nash_conv)}</KeyValue>
-          <KeyValue label="Auxiliary NashConv">{significant(mw.auxiliary_nash_conv)}</KeyValue>
-          <KeyValue label="Auxiliary held NashConv">{significant(mw.auxiliary_held_nash_conv)}</KeyValue>
           {mw.seats.map((seat) => (
             <KeyValue key={seat.seat} label={run.display?.start?.seats.find((s) => s.seat === seat.seat)?.position ?? `Seat ${seat.seat}`}>
               EV {significant(seat.value)} · gain {significant(seat.gain)}
             </KeyValue>
           ))}
+          <details>
+            <summary className="muted meta">Internal measures</summary>
+            <KeyValue label="Held NashConv">{significant(mw.held_nash_conv)}</KeyValue>
+            <KeyValue label="Auxiliary NashConv">{significant(mw.auxiliary_nash_conv)}</KeyValue>
+            <KeyValue label="Auxiliary held NashConv">{significant(mw.auxiliary_held_nash_conv)}</KeyValue>
+          </details>
           <span className="muted meta">Approximate. The stopping target applies only to the final pass.</span>
         </section>
       )}
@@ -358,9 +361,7 @@ function RunDetail({ run, meta, onChanged }: { run: RunSummary; meta: RunMeta; o
           <>
             <KeyValue label="Nodes">{integer(resources.nodes)}</KeyValue>
             <KeyValue label="Memory estimate">{bytes(resources.memoryEstimateBytes)}</KeyValue>
-            {"storage" in resources
-              ? <KeyValue label="Storage">{resources.storage}</KeyValue>
-              : <KeyValue label="Strategy slots">{integer(resources.slots)}</KeyValue>}
+            {"storage" in resources && <KeyValue label="Storage">{resources.storage}</KeyValue>}
           </>
         )}
         <KeyValue label="Threads">{run.display?.threads ?? "—"}</KeyValue>

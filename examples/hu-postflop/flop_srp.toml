@@ -1,4 +1,4 @@
-# Specification section 14: six-max BTN vs BB single-raised flop pot with cash rake.
+# Six-max BTN vs BB single-raised flop pot with cash rake.
 # Lean GTO Wizard-style tree: one flop c-bet size, no donk bets, small raises then all-in.
 # About 3.7 GiB of f32 storage; see the user guide for adding sizes and their memory cost.
 schema = "solvers.nlh/v1"

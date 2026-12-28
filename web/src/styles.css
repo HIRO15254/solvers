@@ -987,6 +987,12 @@ select.mono,
   color: var(--foreground);
 }
 
+/* A label can lie across two colors, and a user may choose light ones. */
+.hand-grid.large .hand-cell.on:not(.strong) .label,
+.hand-grid.large .hand-cell.on:not(.strong) .value {
+  text-shadow: 0 0 3px rgb(0 0 0 / 0.75);
+}
+
 .hand-grid.large .hand-cell.strong {
   color: var(--primary-foreground);
 }
@@ -1558,6 +1564,40 @@ button.history-card:focus-visible {
   box-shadow:
     0 0 0 2px var(--background),
     0 0 0 4px var(--ring);
+}
+
+.color-input {
+  width: 40px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.color-input::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.color-input::-webkit-color-swatch {
+  border: none;
+  border-radius: 2px;
+}
+
+.color-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.result-main {
+  flex: 999 1 560px;
+  min-width: 0;
+}
+
+/* A column here, so the basis would be a height. */
+.result-main > .matrix-card {
+  flex: none;
 }
 
 .matrix-card {

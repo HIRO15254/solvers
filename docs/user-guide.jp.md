@@ -601,7 +601,7 @@ nodes省略・空配列ならrootだけで、childrenの履歴を次のnodesへ�
 外部source参照は拒否されるため、先にvalidate --write-effectiveでinline化する。
 daemonは同じCLIを起動し、run directoryに状態を保存する。再起動後もrun rootから一覧を復元する。
 待機中のsolveとresumeはFIFO順で保存され、再起動後も復元される。空きslotができると操作を待たずに次を開始する。再起動前から生存するprocessも同時実行数に含まれ、cancelできる。起動前の失敗は`failed`とfailureに記録される。
-run一覧・詳細は進捗があれば`lastProgress`に最後のraw進捗行を含む。投入時に検証したspotや資源の情報は、待機中から`display`で確認できる（旧runには無い場合がある）。
+run一覧・詳細は進捗があれば`lastProgress`に最後のraw進捗行を含む。投入時に検証したspotや資源の情報は、待機中から`display`で確認できる。CLIから直接始めたrunでは開始時に記録する（旧runには無い場合がある）。
 `GET /v1/runs/{id}/progress?from=OFFSET`は完全な進捗行を製品固有のfieldのまま返す。最初はoffset 0から読み、以降は応答の`nextOffset`を使う。停止済みで最後の行まで返したページでは`terminal`がtrueになる。
 停止済みPostflop solutionからは`POST /v1/runs/{id}/relock`へ
 `{"profileToml":"...", "replace":true, "clearProfile":false, "freezeUpstream":false}`を送り、
@@ -739,13 +739,15 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
   Preflopではpass・pass内の反復数、held・auxiliary評価、席別EV・利得も確認できる。停止目標は最終passに適用する。
   実行中の停止eventから終了状態になるまでは「Stopping (saving)」と表示する。
 - Results: 両製品とも、終了状態（`completed`・`failed`・`canceled`・`interrupted`）で対応するsolutionがあるrunを閲覧できる。再開後の待機中・実行中は開かない。解が無い場合はその旨を表示する。
-  - Preflop: 保存されたPreflopの木を辿り、action頻度と13×13のclass gridを見る。Strategyの色はclassごとのactionの割合、Rangeのセルの高さはその席のclass内の平均到達weightを示す。
+  - Preflop: 保存されたPreflopの木を辿り、action頻度と13×13のclass gridを見る。Strategyの色はclassごとのactionの割合、セルの高さはその節点で最も多く残るclassを基準にした到達weightを示す。
+    過ぎた決定は選んだactionだけの小さいcardになり、押すとその決定へ戻る。右のOverviewはactionごとのcombo数、残っているrange、席別EVを、Handは選んだclassの詳細を示す。
     EVを保存した解では、手番の席のclass別・action別EVも確認できる。`?`は不明または未保存で、0とは異なる。
     Preflopの終端では到達rangeだけを表示し、Flop以降の戦略、lock、River再解決はない。保存戦略がある節点はCSVでも保存できる。
   - HU Postflop: rootから節点ごとに辿る。action cardで手を選び、chance nodeではcardを選ぶ。
     action cardは画面幅に収まらなければ次の行へ折り返し、狭い画面では詰めて表示する。
     13×13 gridは戦略・EV・Rangeをclassごとに到達weightで集計し、hand tabでcombo別の値を見る。戦略の色はセル幅いっぱいに
-    actionの割合で区切り線なしに塗り分ける。foldは青、check・callは緑、bet・raiseはmenuの小さい順に赤を濃くする。
+    actionの割合で区切り線なしに塗り分ける。既定ではfoldは青、check・callは緑、bet・raiseはmenuの小さい順に赤を濃くする。
+    画面上部のpalette buttonで両製品の色を変えられる。色はそのbrowserにだけ保存され、「Reset to default」で戻る。
     Rangeで手番でない席を選ぶと、hand tabはその席の到達weightとEVを表示する（戦略は手番の席のみ）。
     「Lock & re-solve」では現在の節点にlock・incentive・頻度目標を追加し、不要なentryを取り除いてから
     再solveできる。replaceと上流固定の選択はまとめて送るprofileに適用される。

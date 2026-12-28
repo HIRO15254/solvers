@@ -215,8 +215,6 @@ function ValidationSummary({ response, storageAuto, onOpenSolver }: {
             {summary.status}
           </Badge>
         )}
-        <Badge>{summary.schema}</Badge>
-        <Badge>{summary.gameKind}</Badge>
       </div>
       {summary.gameKind === "mw-preflop" && (
         <KeyValue label={`${summary.ranges.length} players`}>{summary.table.firstActor} acts first</KeyValue>
@@ -226,8 +224,6 @@ function ValidationSummary({ response, storageAuto, onOpenSolver }: {
           <KeyValue label="Nodes">{integer(resources.nodes)}</KeyValue>
           {"slots" in resources ? (
             <>
-              <KeyValue label="Strategy slots">{integer(resources.slots)}</KeyValue>
-              <KeyValue label="Training buffer slots">{integer(resources.trainingBufferSlots)}</KeyValue>
               <KeyValue label="Strategy">{bytes(resources.strategyBytes)}</KeyValue>
               <KeyValue label="Tables">{bytes(resources.tableBytes)}</KeyValue>
               <KeyValue label="Workspace">{bytes(resources.workspaceBytes)}</KeyValue>
