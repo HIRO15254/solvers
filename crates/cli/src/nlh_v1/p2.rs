@@ -348,6 +348,13 @@ fn execute_trunk(
                     "tables: {table} {} in {elapsed_secs:.2}s",
                     if cached { "loaded" } else { "built" }
                 );
+                if !cached {
+                    let message =
+                        format!("Built the {} in {elapsed_secs:.0} s", table_label(table));
+                    let _ = recorder
+                        .events_mut()
+                        .info(runfiles::RunEventPayload::Notice { message });
+                }
             }
         }
         Ok(())

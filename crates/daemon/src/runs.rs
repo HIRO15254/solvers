@@ -197,6 +197,25 @@ mod tests {
     }
 
     #[test]
+    fn listing_is_in_creation_order() {
+        let (_guard, root) = root();
+        for (id, created) in [("a-newest", 30), ("m-oldest", 10), ("z-middle", 20)] {
+            write_run(&root, id, RunState::Completed);
+            let directory = root.directory(id).unwrap();
+            let mut manifest = RunManifest::read(&directory).unwrap();
+            manifest.created_unix_ms = created;
+            manifest.write_atomic(&directory).unwrap();
+        }
+        let ids: Vec<_> = root
+            .list()
+            .unwrap()
+            .into_iter()
+            .map(|run| run.run_id)
+            .collect();
+        assert_eq!(ids, ["m-oldest", "z-middle", "a-newest"]);
+    }
+
+    #[test]
     fn event_offset_excludes_partial_records() {
         let (_guard, root) = root();
         write_run(&root, "run-a", RunState::Completed);

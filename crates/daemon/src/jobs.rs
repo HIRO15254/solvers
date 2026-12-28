@@ -668,6 +668,24 @@ mod tests {
     }
 
     #[test]
+    fn early_exit_message_quotes_only_this_attempts_error() {
+        let base = tempfile::tempdir().unwrap();
+        let previous = "Error: an earlier attempt\n";
+        let write = |rest: &str| {
+            std::fs::write(base.path().join("stdout.log"), format!("{previous}{rest}")).unwrap();
+            early_exit_message("exit code: 75", base.path(), previous.len() as u64)
+        };
+        assert_eq!(
+            write("tree: nodes=1\nError: over the limit\n\nCaused by:\n    detail\n"),
+            "over the limit\n\nCaused by:\n    detail\n(solver exited with exit code: 75 before starting)"
+        );
+        assert_eq!(
+            write("tree: nodes=1\n"),
+            "solver exited with exit code: 75 before starting; see stdout.log"
+        );
+    }
+
+    #[test]
     fn failed_duplicate_does_not_replace_live_or_terminal_manifest() {
         let (base, _) = runner(1);
         let directory = run_dir(base.path(), "winner");
