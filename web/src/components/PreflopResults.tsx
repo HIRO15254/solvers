@@ -3,7 +3,7 @@ import { api, saveBlob } from "../api/client";
 import type { MwSolSummary } from "../api/types";
 import { Button, Card, CardContent, EmptyState, Icon, Tabs } from "../cryst";
 import { actionColors } from "../lib/actions";
-import { integer, percent, significant } from "../lib/format";
+import { integer, percent } from "../lib/format";
 import { loadPreflopNode, type PreflopNode } from "../lib/preflopResults";
 import { ALL_CLASSES, classCombos } from "../lib/range";
 import { convergence } from "../lib/runMeta";
@@ -296,32 +296,14 @@ function NodeOverview({ node, seats }: { node: PreflopNode; seats: string[] }) {
 
 function SolutionOverview({ summary, metric }: { summary: MwSolSummary; metric: ReturnType<typeof convergence> }) {
   const { evaluation, pass1_iterations } = summary.trunk;
-  const span = Math.max(0, ...summary.seats.map(({ profile_ev }) => Math.abs(profile_ev)));
   return (
-    <>
-      {summary.seats.length > 0 && <div className="data-list">
-        <div className="data-head">
-          <span className="grow">Whole hand · {summary.utility_unit}</span>
-          <span className="num" style={{ width: 72 }}>EV</span>
-          <span className="num" style={{ width: 64 }}>Gain</span>
-        </div>
-        {inActionOrder(summary.seats).map(({ seat, profile_ev, gain }) => (
-          <div key={seat} className="data-row plain row" style={{ gap: 12, paddingBlock: 4 }}>
-            <span className="grow">{seat}</span>
-            <span className="mono num" style={{ width: 72 }}>{evText(profile_ev, span, 1)}</span>
-            <span className="mono num muted" style={{ width: 64 }}>{significant(gain)}</span>
-          </div>
-        ))}
-        <span className="muted meta">Gain is what a seat could still win by changing only its own strategy.</span>
-      </div>}
-      <div className="stack" style={{ gap: 6 }}>
-        <KeyValue label="Iterations">
-          {integer(summary.iterations)}{pass1_iterations > 0 && ` + ${integer(pass1_iterations)} first pass`}
-        </KeyValue>
-        {evaluation && <KeyValue label={metric.label}>{metric.format(evaluation.nash_conv)}</KeyValue>}
-        <KeyValue label="Stored nodes">{integer(summary.stored_nodes)} / {integer(summary.nodes)}</KeyValue>
-      </div>
-    </>
+    <div className="stack" style={{ gap: 6 }}>
+      <KeyValue label="Iterations">
+        {integer(summary.iterations)}{pass1_iterations > 0 && ` + ${integer(pass1_iterations)} first pass`}
+      </KeyValue>
+      {evaluation && <KeyValue label={metric.label}>{metric.format(evaluation.nash_conv)}</KeyValue>}
+      <KeyValue label="Stored nodes">{integer(summary.stored_nodes)} / {integer(summary.nodes)}</KeyValue>
+    </div>
   );
 }
 
