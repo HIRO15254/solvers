@@ -301,6 +301,52 @@ pub struct RunDisplay {
     pub general_sum: bool,
 }
 
+impl RunDisplay {
+    /// Reads the display values from an effective config and the product's
+    /// validation summary, both as JSON.
+    pub fn from_config(config: &serde_json::Value, summary: &serde_json::Value) -> Self {
+        let get = |keys: &[&str]| keys.iter().try_fold(config, |value, &key| value.get(key));
+        let text = |keys: &[&str]| get(keys).and_then(|v| v.as_str()).map(str::to_owned);
+        Self {
+            name: text(&["meta", "name"]),
+            line: text(&["spot", "line"]),
+            board: text(&["spot", "board"]),
+            bb_chips: get(&["table", "bb_chips"]).and_then(|v| v.as_u64()),
+            start: summary
+                .get("start")
+                .filter(|value| !value.is_null())
+                .cloned(),
+            utility_unit: summary["utilityUnit"].as_str().map(str::to_owned),
+            target: text(&["solver", "stop", "target"]),
+            threads: get(&["run", "threads"]).map(|value| {
+                value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_owned)
+            }),
+            resources: summary.get("resources").cloned(),
+            stack: get(&["table", "stack"]).cloned(),
+            rake: get(&["economics", "rake", "rate"])
+                .and_then(|v| v.as_f64())
+                .map(Into::into),
+            economics: text(&["economics", "kind"]),
+            prize_pool: get(&["economics", "payouts"])
+                .and_then(|v| v.as_array())
+                .map(|payouts| {
+                    payouts
+                        .iter()
+                        .filter_map(|v| v.as_f64())
+                        .sum::<f64>()
+                        .into()
+                }),
+            general_sum: ["incentive", "frequency"].iter().any(|&key| {
+                get(&["profile", key])
+                    .and_then(|v| v.as_array())
+                    .is_some_and(|items| !items.is_empty())
+            }),
+        }
+    }
+}
+
 /// One run as observed by both local status and the daemon.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
