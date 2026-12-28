@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, saveBlob } from "../api/client";
 import {
   isTerminal,
@@ -15,8 +15,9 @@ import {
 } from "../api/types";
 import { CardGrid } from "../components/CardGrid";
 import { RelockPanel } from "../components/RelockPanel";
+import { ResultHeader, type ResultProps } from "../components/ResultHeader";
 import { Board, InfoHint, KeyValue, Notice, PlayingCard } from "../components/common";
-import { Button, Card, CardContent, EmptyState, Icon, Select, Tabs } from "../cryst";
+import { Button, Card, CardContent, EmptyState, Icon, Tabs } from "../cryst";
 import { actionColors } from "../lib/actions";
 import { STREET_LABEL } from "../lib/cards";
 import { integer, percent } from "../lib/format";
@@ -25,7 +26,6 @@ import { evTint, Legend, MixBar, PotAmount, Segments } from "../components/Resul
 import { ALL_CLASSES, classCombos, classOf } from "../lib/range";
 import { runMeta } from "../lib/runMeta";
 import { freezeBaseRun } from "../lib/setupFreeze";
-import { navigate } from "../route";
 
 /** What the GUI knows about one node of a solution. */
 interface NodeData {
@@ -191,31 +191,6 @@ export function ResultsPage({ runId }: { runId?: string }) {
   );
 }
 
-interface ResultProps {
-  run: RunSummary;
-  runs: RunSummary[];
-}
-
-function ResultHeader({ run, runs, children }: ResultProps & { children?: ReactNode }) {
-  const meta = runMeta(run);
-  return (
-    <header className="page-header">
-      <h1>Results</h1>
-      <div style={{ flex: "0 1 280px", minWidth: 0, marginLeft: 8 }}>
-        <Select aria-label="Run" size="sm" className="mono" value={run.runId}
-          options={runs.map((r) => ({
-            value: r.runId,
-            label: `${r.runId} · ${PRODUCTS[r.gameKind].label}${r.state !== "completed" ? ` (${r.state})` : ""}`,
-          }))}
-          onValueChange={(value) => navigate({ page: "results", runId: value })} />
-      </div>
-      <span className="mono meta muted">{[meta.line, meta.economics].filter(Boolean).join(" · ")}</span>
-      <span className="grow" />
-      {children}
-    </header>
-  );
-}
-
 function SavedSolution(props: ResultProps) {
   const { run } = props;
   const [available, setAvailable] = useState(false);
@@ -228,7 +203,7 @@ function SavedSolution(props: ResultProps) {
     }).catch((e) => setError((e as Error).message));
   }, [run]);
   if (available) return run.gameKind === "mw-preflop"
-    ? <><ResultHeader {...props} /><PreflopResults run={run} /></>
+    ? <PreflopResults {...props} />
     : <Solution {...props} />;
   return (
     <>

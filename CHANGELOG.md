@@ -59,6 +59,8 @@ run manifests keep `cliVersion` as the plain workspace semantic version.
 - The GUI blocks Solve while the memory estimate exceeds the limit, shows why a
   run failed before it started, reports the first-use table build in Runs, and
   lists the newest run first.
+- Preflop Results matches Postflop Results: cell height shows reach, Overview
+  sums up actions and ranges, and the whole grid fits below nine seats' actions.
 
 ### Removed
 
