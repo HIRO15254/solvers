@@ -740,7 +740,7 @@ GUIの表示は英語である。sidebarのGuideは、各画面のscreenshot付�
   実行中の停止eventから終了状態になるまでは「Stopping (saving)」と表示する。
 - Results: 両製品とも、終了状態（`completed`・`failed`・`canceled`・`interrupted`）で対応するsolutionがあるrunを閲覧できる。再開後の待機中・実行中は開かない。解が無い場合はその旨を表示する。
   - Preflop: 保存されたPreflopの木を辿り、action頻度と13×13のclass gridを見る。Strategyの色はclassごとのactionの割合、セルの高さはその節点で最も多く残るclassを基準にした到達weightを示す。
-    過ぎた決定は選んだactionだけの小さいcardになり、押すとその決定へ戻る。右のOverviewはactionごとのcombo数、残っているrange、席別EVを、Handは選んだclassの詳細を示す。
+    過ぎた決定は選んだactionだけの小さいcardになり、押すとその決定へ戻る。右のOverviewはactionごとのcombo数と残っているrangeを、Handは選んだclassの詳細を示す。
     EVを保存した解では、手番の席のclass別・action別EVも確認できる。`?`は不明または未保存で、0とは異なる。
     Preflopの終端では到達rangeだけを表示し、Flop以降の戦略、lock、River再解決はない。保存戦略がある節点はCSVでも保存できる。
   - HU Postflop: rootから節点ごとに辿る。action cardで手を選び、chance nodeではcardを選ぶ。
